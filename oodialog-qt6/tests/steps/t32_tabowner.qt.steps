@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t32_tabowner.steps (v0.27.0).
+wait .ood-dlg >> text=Cancel
+expect tabsCur ==> Alpha* Beta Gamma One Two*
+expect childShown ==> Page Alpha|Page Two
+click .ood-tabbtn >> text=Beta
+sleep 600
+expect childShown ==> Page Beta|Page Two
+expect childInTab Page Beta ==> True
+fill .ood-child:has-text("Page Beta") input => changed beta
+click .ood-dlg >> text=Report
+wait .ood-dlg >> text=reported
+click .ood-dlg >> text=Next
+sleep 600
+expect tabsCur ==> Alpha Beta Gamma* One Two*
+expect childShown ==> Page Gamma|Page Two
+shot tabowner
+click .ood-dlg >> text=Ok
