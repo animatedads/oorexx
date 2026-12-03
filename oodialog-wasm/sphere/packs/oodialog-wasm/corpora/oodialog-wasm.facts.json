@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.18",
+  "version": "0.19",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -449,7 +449,7 @@
       "topic": "seams",
       "article": "ref.oodialog-wasm.seams",
       "field": "seams",
-      "rule": "Binary resources (.dll, .res): the port does not read them. Set .oodn~resourceProvider to an object that answers dialogTemplate(library, id) and menuTemplate(library, id). The shapes are in the comment above the attribute resourceProvider in src/oodWeb.cls. Test: tests/res/t07_resdialog_binary."
+      "rule": "Binary resources (.dll, .res): the port does not read them. Set .oodn~resourceProvider to an object that answers dialogTemplate(library, id) and menuTemplate(library, id), and for ResourceImage resourceData(library, type, id). The shapes are in the comment above the attribute resourceProvider in src/oodWeb.cls. Test: tests/res/t07_resdialog_binary."
     },
     {
       "topic": "seams",
@@ -775,31 +775,31 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.30.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.31.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.30.0, 3 December 2026."
+      "rule": "Version 0.31.0, 3 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,159 of 1,182 (1,159 at v0.29.0; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,159 at v0.30.0; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 68 of 68 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 69 of 69 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Sweep of the 140 upstream examples: 84 show their dialog (two of them then report the missing reader of binary resources), 7 run to the end, 8 show only a message box, 1 stops at a native not ported, 9 stop on an error (8 of them wait for a reader of binary resources), 24 are components, 7 are outside ooDialog."
+      "rule": "Sweep of the 140 upstream examples at v0.31.0: 83 show their dialog (two of them then report the missing reader of binary resources), 7 run to the end, 8 show only a message box, none stops at a native not ported, 11 stop on an error (9 of them wait for a reader of binary resources, 1 for a .dll that upstream builds on Windows, 1 is broken upstream), 24 are components, 7 are outside ooDialog. Probe at v0.31.0, 91 examples: 75 clean, 12 connect an event that is not produced, 4 with a problem outside the port."
     },
     {
       "topic": "state",
@@ -931,6 +931,18 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "done",
+      "rule": "v0.31.0, a change every host must make: load five files, not four. The KDE icons left oodWeb.cls (they are under the LGPL, oodWeb.cls is under the CPL). They are in oodKdeIcons.txt. Put it in the same directory as oodWeb.cls: ooDialog.cls, oodWeb.cls, ooShapes.cls, oodPrint.cls, oodKdeIcons.txt. Without it nothing fails, but there are no system images and a message box has no icon."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.31.0: ResourceImage (7 natives). new(file), new(dialog), getImage(id, type, size, flags), getImages, isNull, systemErrorCode, handle, release. The port does not read the binary. The reader set in .oodn~resourceProvider answers one more message: resourceData(library, type, id), which returns .nil or the bytes of that resource. type is a number: 1 cursor, 2 bitmap, 3 icon, 12 cursor group, 14 icon group. The native layer makes a .bmp, .ico or .cur file of the bytes. Test: tests/res/t36_resimage, over a binary made by llvm-rc and lld-link. Not done: the flags argument, resources named by a string, a size for a bitmap. Still missing: 16 natives (CategoryDialog 4, debug hooks 12)."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
       "rule": "v0.30.0: pictures from image lists are drawn in a list-view, tree-view, tab control, tool bar and status bar. An image added to a list may be one bitmap of several pictures; getCount answers the pictures, as Windows. Not done: the mask colour of addMasked, STATE lists, the icon views of a list-view, a picture changed after the item was made."
     },
     {
@@ -943,7 +955,7 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
-      "rule": "23 natives: ResourceImage (7, needs the reader of binary resources); CategoryDialog (4, not planned: deprecated upstream, no example uses it, and one Rexx object owns several templates there); upstream's debugging hooks and lv_zTest (12, no defined behaviour)."
+      "rule": "16 natives: CategoryDialog (4, not planned: deprecated upstream, no example uses it, and one Rexx object owns several templates there); upstream's debugging hooks and lv_zTest (12, no defined behaviour)."
     },
     {
       "topic": "state",
@@ -955,31 +967,19 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
-      "rule": "ControlDlgInfo and the tab owner dialogs."
-    },
-    {
-      "topic": "state",
-      "article": "ref.oodialog-wasm.state",
-      "field": "not_done",
       "rule": "connectActivate, connectHelp, connectPosChanged, connectResizing (accepted, not produced)."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
-      "rule": "Image-list icons are not drawn; ResourceImage needs images from a binary resource."
+      "rule": "ResourceImage: the flags argument, resources named by a string, a size for a bitmap. The port has no reader of binary resources of its own; one is plugged in."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
       "rule": "Wizard header and watermark images."
-    },
-    {
-      "topic": "state",
-      "article": "ref.oodialog-wasm.state",
-      "field": "not_done",
-      "rule": "The CommonDialogCustomizations controls of the shell dialogs."
     },
     {
       "topic": "state",

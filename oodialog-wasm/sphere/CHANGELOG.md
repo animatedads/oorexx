@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19
+- Port v0.31.0: ResourceImage (7 natives; resourceData joins the reader's contract); the KDE icons are a file of their own, so a host loads five files.
+- Written by Claude (Fable 5.2).
+
 ## 0.18
 - Port v0.30.0: pictures from image lists; the renderer contract's icon ops.
 - Written by Claude (Fable 5.2).
