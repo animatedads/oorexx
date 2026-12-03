@@ -73,11 +73,16 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
     // An interpreter error passing through compiled code: raised again with its own ADDITIONAL objects, unconverted.
     if (e.conditionObject) {
         if (auto *env = rx::envOf(e.conditionObject.get())) {
-            // a thrown one (THROW SYNTAX) goes on thrown, as itself (RaiseConditionObject keeps THROWN in r13550)
+            // a thrown one (THROW SYNTAX) goes on thrown, as itself: ThrowObject (105, r13554 and later); in 104
+            // (r13329 to r13553) RaiseConditionObject kept THROWN
 #if THREAD_INTERFACE_VERSION >= 104
             if (env->handle && t->IsDirectory((RexxObjectPtr)env->handle) &&
                 t->DirectoryAt((RexxDirectoryObject)env->handle, "THROWN") == t->True()) {
+#if THREAD_INTERFACE_VERSION >= 105
+                t->ThrowObject((RexxDirectoryObject)env->handle);
+#else
                 t->RaiseConditionObject((RexxDirectoryObject)env->handle);
+#endif
                 return;
             }
 #endif
@@ -660,6 +665,8 @@ public:
         std::lock_guard<std::mutex> lock(st_->gate);
         if (--st_->nativeRefs == 0 && st_->pin) { rxobj::unpinLater(st_->pin); st_->pin = nullptr; }
     }
+    // an instance of a compiled class: not built in (rx::stringAnswerOrDefault, r13624)
+    bool notBaseClass() const override { return true; }
     NativeInstanceRef(const NativeInstanceRef &) = delete;
     NativeInstanceRef &operator=(const NativeInstanceRef &) = delete;
     void *materialize() override {

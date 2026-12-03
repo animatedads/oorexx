@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Whole programs, one file each (fifth part of test_program_constructs.sh: each run stays well under the regression's
-# 60-minute limit): ::OPTIONS condition SYNTAX (NOVALUE / ERROR / FAILURE / LOSTDIGITS / NOSTRING / NOTREADY / ALL).
-# Output identical to the interpreter (trunk r13550). Claude (Opus 5.5), 2026-11-21.
+# 60-minute limit): ::OPTIONS condition SYNTAX (NOVALUE / ERROR / FAILURE / LOSTDIGITS / NOSTRING / NOTREADY / ALL);
+# the interpreter changes of trunk r13554 to r13762 (needs an interpreter of r13762 or later).
+# Output identical to the interpreter (trunk r13550; r13762 from 2026-12-03). Claude (Opus 5.5), 2026-11-21.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OO_ROOT=${OO_ROOT:-${OO_REXX_ROOT:-/usr/local}}
@@ -20,4 +21,6 @@ check options_syntax "$OUT/src/options_syntax.rex"   # ::OPTIONS ALL SYNTAX: 98.
 check options_partial "$OUT/src/options_partial.rex"   # ::OPTIONS policies accumulate (ALL SYNTAX, then NOVALUE / NOSTRING / FAILURE CONDITION)
 check options_more "$OUT/src/options_more.rex"   # untrapped FAILURE as ERROR (98.970), SIGNAL OFF / CALL ON turn the option off for the activation only, NOVALUE ERROR, methods and routines without traps
 check options_interpret "$OUT/src/options_interpret.rex"   # INTERPRET has the ::OPTIONS policies in force; a CATCH around it wins, SIGNAL ON turns them off
+check raise_signed "$OUT/src/raise_signed.rex"   # RAISE / THROW ERROR | FAILURE with a signed number (FR #892, r13681): the code as written, CATCH ERROR -3 takes THROW ERROR -3
+check trunk_r13762 "$OUT/src/trunk_r13762.rex"   # r13554-r13762: DESCRIPTION as a string (#2199), THROW SYNTAX bad codes (#2180), STRING answers with no string value (#1743), message RESULT (#2200), FINALLY settles a failed send (#2198), 98.941 (#2179)
 echo "PASS program constructs (5): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

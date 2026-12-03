@@ -381,6 +381,9 @@ struct ObjectDispatch {
     // True for an object of a class that is not built in (RexxInternalObject::isBaseClass false): its string value is
     // asked for with REQUEST('STRING'), which the class may override, then STRING (RexxInternalObject::requestString).
     virtual bool requestsString() const { return false; }
+    // RexxInternalObject::isBaseClass false: an object of a class that is not built in. Compiled class instances, which
+    // answer MAKESTRING directly, say so here (requestString's STRING answer check, r13624).
+    virtual bool notBaseClass() const { return requestsString(); }
     virtual bool isNilObject() const { return false; }
     // The compiled stem object behind this (rx_compound_symbols.hpp), without a dynamic_cast.
     virtual StemObject *asStem() { return nullptr; }
@@ -963,6 +966,7 @@ struct NativeInstance final : ObjectDispatch {
     std::shared_ptr<NativeClass> definingClass;
     Variables fields;
     explicit NativeInstance(std::shared_ptr<NativeClass> cls) : definingClass(std::move(cls)) {}
+    bool notBaseClass() const override { return true; }
     MessageResult sendMessage(const std::string &selector,
                               const std::vector<Value> &args) override;
 };
@@ -1974,21 +1978,45 @@ inline Value logicalOr(const Value &lhs, const Value &rhs) {
 // RexxObject::requestString: MAKESTRING when the object has it; otherwise STRING, and the NOSTRING condition is raised
 // in the running activation (trapped there, or ignored: noStringHook).
 inline void (*&noStringHook())(const Value &text, const Value &object) { static void (*hook)(const Value &, const Value &) = nullptr; return hook; }
+// An answer of STRING that is an Array or a MutableBuffer converts as it is (primitiveMakeString): the native library
+// lane installs the test (rx::primitiveStringAnswer).
+inline std::optional<Value> (*&primitiveStringAnswerHook())(const Value &answer) { static std::optional<Value> (*hook)(const Value &) = nullptr; return hook; }
+// RexxInternalObject::requestString (trunk r13624, bug #1743): STRING's answer must have a string value; when it has
+// none (no answer, .nil, a Directory, the object itself), the default STRING is used, which is OBJECTNAME's answer,
+// and the default name when that has none either. The conversion always ends in a string and raises no error.
+inline Value stringAnswerOrDefault(const MessageResult &answer, const Value &receiver) {
+    if (answer && !answer->isObject()) return *answer;
+    if (answer && !answer->object->isNilObject()) {
+        if (primitiveStringAnswerHook())
+            if (std::optional<Value> s = primitiveStringAnswerHook()(*answer)) return *s;
+        // an object of a class that is not built in converts when REQUEST('STRING') does (one level: makeString)
+        if (answer->object->notBaseClass()) {
+            MessageResult m = answer->object->sendMessage("REQUEST", {Value::string("STRING")});
+            if (m && !m->isObject()) return *m;
+        }
+    }
+    MessageResult name = receiver.object->sendMessage("OBJECTNAME", {});
+    if (name && !name->isObject()) return *name;
+    MessageResult fallback = receiver.object->sendMessage("DEFAULTNAME", {});
+    if (fallback && !fallback->isObject()) return *fallback;
+    throw std::runtime_error("object has no string value");
+}
 inline Value requestString(const Value &v) {
     if (!v.isObject()) return v;
     MessageResult r;
     bool viaString = v.object->noMakeString();
+    // REQUEST and MAKESTRING can be redefined: no answer, or an answer with no string value, did not convert (r13624)
     if (v.object->requestsString()) {
         r = v.object->sendMessage("REQUEST", {Value::string("STRING")});
-        if (!r || (r->isObject() && r->object->isNilObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
+        if (!r || r->isObject()) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
     else if (viaString) r = v.object->sendMessage("STRING", {});
     else {
         try { r = v.object->sendMessage("MAKESTRING", {}); }
         catch (const NoMethod &) { r = v.object->sendMessage("STRING", {}); viaString = true; }
+        if (!viaString && (!r || r->isObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
-    if (!r) throw std::runtime_error("object has no string value");
-    Value text = r->isObject() ? Value::string(r->object->display()) : *r;
+    Value text = viaString ? stringAnswerOrDefault(r, v) : *r;
     if (viaString && noStringHook()) noStringHook()(text, v);
     return text;
 }

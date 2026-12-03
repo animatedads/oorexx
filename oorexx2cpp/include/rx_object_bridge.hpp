@@ -1597,12 +1597,15 @@ inline std::vector<const void *> thrownLevels(const MethodTraps *origin);
     throw ThrownCondition{raisedName.isObject() ? name : raisedName.bytes.str(), object, thrownLevels(origin)};
 }
 // A thrown condition leaves compiled code for its interpreter caller: thrown on from there (a thrown condition the
-// native activation keeps goes on, NativeActivation::checkConditions; r13550's RaiseConditionObject keeps THROWN).
+// native activation keeps goes on, NativeActivation::checkConditions). 105 (r13554 and later): ThrowObject throws it,
+// RaiseConditionObject would raise it (THROWN .false). 104 (r13329 to r13553): RaiseConditionObject kept THROWN.
 inline void throwToCaller(const std::shared_ptr<ObjectDispatch> &object) {
     RexxThreadContext *t = rxobj::need();
     auto *env = object ? envOf(object.get()) : nullptr;
     if (!env || !env->handle) { t->RaiseException1(Rexx_Error_Execution_user_defined, t->String("a thrown condition has no condition object")); return; }
-#if THREAD_INTERFACE_VERSION >= 104
+#if THREAD_INTERFACE_VERSION >= 105
+    t->ThrowObject((RexxDirectoryObject)env->handle);
+#elif THREAD_INTERFACE_VERSION >= 104
     t->RaiseConditionObject((RexxDirectoryObject)env->handle);
 #else
     RexxObjectPtr name = t->DirectoryAt((RexxDirectoryObject)env->handle, "CONDITION");
@@ -3090,6 +3093,25 @@ struct NativeArrayClass final : NativeRefBase {
 };
 // .STEM in compiled library code: NEW gives a native StemObject (it becomes an interpreter stem when it crosses, or on a
 // message it does not answer itself); any other message, and the class as an argument, is the interpreter's Stem class.
+// An object answered by STRING (rx::stringAnswerOrDefault, trunk r13624: stringAnswerOrNil) that converts as it is:
+// an Array or a MutableBuffer (their primitiveMakeString: ArrayClass::toString, the buffer's data), the compiled ones
+// and the interpreter's.
+inline std::optional<Value> primitiveStringAnswer(const Value &answer) {
+    const char *selector = nullptr;
+    if (dynamic_cast<NativeArray *>(answer.object.get())) selector = "TOSTRING";
+    else if (dynamic_cast<NativeMutableBuffer *>(answer.object.get())) selector = "STRING";
+    else if (EnvObject *env = answer.object->asEnv()) {
+        if (!env->handle) return std::nullopt;
+        RexxThreadContext *t = rxobj::need();
+        if (t->IsArray((RexxObjectPtr)env->handle)) selector = "TOSTRING";
+        else if (t->IsMutableBuffer((RexxObjectPtr)env->handle)) selector = "STRING";
+    }
+    if (!selector) return std::nullopt;
+    MessageResult m = answer.object->sendMessage(selector, {});
+    if (m && !m->isObject()) return *m;
+    return std::nullopt;
+}
+inline const bool primitiveStringAnswerInstalled = (primitiveStringAnswerHook() = &primitiveStringAnswer, true);
 struct NativeStemClass final : NativeRefBase {
     static Value interpreterClass() { return envClass("STEM"); }
     void *materialize() override { return static_cast<EnvObject *>(interpreterClass().object.get())->handle; }
