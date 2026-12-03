@@ -1,6 +1,10 @@
 /* oodWeb.cls -- the native layer of ooDialog for ooRexx/WASM.
  *
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+ * Copyright (c) 2026 Tom Dyer.
+ * This program and the accompanying materials are made available under the terms of the
+ * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+ * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
  *
  * ooDialog.cls (generated from upstream by oodgen.rex) sends every call that
  * the Windows DLL used to answer to .oodn, with the name of the DLL function
@@ -24,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.28.2"
+  return "0.29.0"
 ::method module_lastChanged class
-  return "2026-11-22"
+  return "2026-12-03"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -102,9 +106,9 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.28.2"
+  return "0.29.0"
 ::method module_lastChanged class
-  return "2026-11-22"
+  return "2026-12-03"
 ::attribute rexxSelf unguarded
 ::attribute isBar unguarded
 ::attribute wID unguarded
@@ -131,9 +135,9 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.28.2"
+  return "0.29.0"
 ::method module_lastChanged class
-  return "2026-11-22"
+  return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
 ::attribute id unguarded
 ::attribute kind unguarded
@@ -149,9 +153,9 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.28.2"
+  return "0.29.0"
 ::method module_lastChanged class
-  return "2026-11-22"
+  return "2026-12-03"
 ::method module_version unguarded
   return self~class~module_version
 ::method module_lastChanged unguarded
@@ -9362,6 +9366,68 @@ noPackage:
 ::method tod_tabOwnerCancel unguarded
   use arg self_
   return self~todEnd(self_, .false)
+
+/*==== v0.29.0 ===========================================================================*/
+/* MonthCalendar~getGridInfo(info): a part of the calendar.  The directory names the part:
+   PART (CONTROL NEXT PREV FOOTER CALENDAR HEADER BODY ROW CELL), WHAT (words of DATE RECT
+   NAME), INDEX (the calendar, 1), ROW and COL (1-based) for a row or a cell.  It is filled
+   with STARTDATE and ENDDATE, RECT, NAME, and SELECTED for a cell.  True; false if there is
+   no such part.  The page shows one calendar, so INDEX above 1 answers false.
+   Upstream's DLL reads WHAT wrongly (RECT gives the name and NAME the rectangle, and only
+   one of the three is answered); here each word asked for is answered. */
+::method mc_getGridInfo unguarded
+  use arg self_, msg, a
+  info = a[1]
+  if \info~isA(.Directory) then raise syntax 93.948 array(1, "Directory")
+  if info["PART"] == .nil then raise syntax 93.900 array("the directory, argument 1, must have the index PART")
+  if info["WHAT"] == .nil then raise syntax 93.900 array("the directory, argument 1, must have the index WHAT")
+  part = info["PART"]~strip~upper
+  if "CONTROL NEXT PREV FOOTER CALENDAR HEADER BODY ROW CELL"~wordPos(part) == 0 then raise syntax 93.900 array("the index PART of the directory, argument 1, must be one of CONTROL, NEXT, PREV, FOOTER, CALENDAR, HEADER, BODY, ROW, or CELL; found" info["PART"])
+  what = info["WHAT"]~upper
+  if what~pos("DATE") == 0 & what~pos("RECT") == 0 & what~pos("NAME") == 0 then raise syntax 93.900 array("the index WHAT of the directory, argument 1, must have at least one of DATE, RECT, or NAME; found" info["WHAT"])
+  if info["INDEX"] == .nil then info["INDEX"] = 1
+  if \info["INDEX"]~datatype("W") then raise syntax 93.900 array("the index INDEX of the directory, argument 1, must be a whole number; found" info["INDEX"])
+  row = 1
+  col = 1
+  if part == "ROW" | part == "CELL" then do
+    row = info["ROW"]
+    if row == .nil then raise syntax 93.900 array("the directory, argument 1, must have the index ROW")
+    if \row~datatype("W") then raise syntax 93.900 array("the index ROW of the directory, argument 1, must be a whole number; found" row)
+  end
+  if part == "CELL" then do
+    col = info["COL"]
+    if col == .nil then raise syntax 93.900 array("the directory, argument 1, must have the index COL")
+    if \col~datatype("W") then raise syntax 93.900 array("the index COL of the directory, argument 1, must be a whole number; found" col)
+  end
+  if info["INDEX"] \== 1 then return .false
+  answer = self~op(self_, "mc.grid", part, (row - 1) (col - 1))
+  if answer == "" then return .false
+  parse var answer rect (self~sep) from (self~sep) to (self~sep) name (self~sep) selected
+  if part == "CELL" then info["SELECTED"] = (selected == 1)
+  if what~pos("DATE") > 0 then if from \== "" then do
+    info["STARTDATE"] = .DateTime~fromIsoDate(from".000000")
+    info["ENDDATE"] = .DateTime~fromIsoDate(to".000000")
+  end
+  if what~pos("RECT") > 0 then do
+    parse var rect left top right bottom .
+    info["RECT"] = self~classOf("Rect")~new(left, top, right, bottom)
+  end
+  if what~pos("NAME") > 0 then if "CALENDAR CELL HEADER"~wordPos(part) > 0 then info["NAME"] = name
+  return .true
+/* dimBitmap(id, hBmp, width, height, stepX, stepY, steps): Windows paints the bitmap onto
+   the button in steps, as a grid of growing squares.  Here it is painted once, whole: the
+   end of that effect.  0; -1 if the ID is not a button. */
+::method dlgext_dimBitmap unguarded
+  expose bitmaps
+  use arg self_, msg, a
+  id = self~resolveId(self_, a[1])
+  if id < 1 then return -1
+  d = self_~oodPeer
+  if d~kinds[id] \== "BUTTON" then return -1
+  key = bitmaps[a[2]]
+  if key == .nil then return -1
+  self~ctlOp(d, id, "gdi", "image", .array~of(key, 0, 0, 0, 0, a[3], a[4])~makeString("L", self~sep), "")
+  return 0
 
 /*==== v0.28.0: CommonDialogCustomizations: the program's own controls in a file dialog ===*/
 /* The controls are kept as entries of the dialog's state and drawn by OodFileDialog

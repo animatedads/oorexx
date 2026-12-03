@@ -1,6 +1,10 @@
 
 -- ======== ooDialog/WASM additions (src/oodExtras.cls) ========
 -- Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+-- Copyright (c) 2026 Tom Dyer.
+-- This program and the accompanying materials are made available under the terms of the
+-- Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+-- licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
 -- Classes of the port that need ooDialog's own classes; appended by oodgen.rex.
 
 /* OodFileDialog: FileNameDialog() for ooRexx/WASM.  Windows shows its common

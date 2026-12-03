@@ -1,6 +1,10 @@
 /* oodpdfkit.rex -- collect the files a printing ooDialog/WASM program needs from the estate's
  * packages oorexx_pdf and oorexx_font_manager into one directory.
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+ * Copyright (c) 2026 Tom Dyer.
+ * This program and the accompanying materials are made available under the terms of the
+ * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+ * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
  * usage: rexx tools/oodpdfkit.rex ALCHEMY_CLONE OUT_DIR
  * Each step is logged.  Two repairs of PdfCore.cls (oorexx_pdf v0.1-dev6) are applied when
  * they are needed, and reported.  Each is found by the exact faulty text, so when the

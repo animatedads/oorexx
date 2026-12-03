@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17
+- Port v0.29.0: licence (CPL v1.0, as ooDialog), upstream's tab owner example runs, getGridInfo, dimBitmap, two lessons.
+- Written by Claude (Fable 5.2).
+
 ## 0.16
 - Port v0.28.2: measured on ooRexx/WASM 0.2.5 (CATCH, FINALLY, THROW); how to move a copy to it.
 - Written by Claude (Fable 5.2).

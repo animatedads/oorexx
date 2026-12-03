@@ -1,9 +1,13 @@
-# ooDialog for ooRexx/WASM — v0.28.2
+# ooDialog for ooRexx/WASM — v0.29.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513 (CPL 1.0).
+
+Licence: Common Public License v1.0, the licence of ooDialog itself (file
+`LICENSE`). `NOTICE.md` says which licence each part is under; the KDE icons
+in `src/kde/` are the one part under another licence (LGPL 3 or later).
 
 ## What it is
 
@@ -66,17 +70,12 @@ Needs Node 22, `npm i oorexxwasm`, the `oorexxwasm-web` release files in
     python3 tools/oodtest.py --poke upstream/examples 0 24
     python3 tools/oodtest.py --tree upstream/examples tests/t*.rex tests/up/calculator.rex tests/up/oodpbar.rex tests/up/oodStandardRoutines.rex
 
-## State on 2026-11-22 (v0.28.2)
+## State on 2026-12-03 (v0.29.0)
 
-v0.28.2 changes no code of the port: it is v0.28.1 measured on ooRexx/WASM
-0.2.5. `dist/oodWeb.cls` built by the 0.2.5 interpreter is byte for byte the
-file built by 0.2.4. The 65 tests, the demo check and the sweep give the same
-results on both runtimes. The probe was not run again.
-
-
-- Natives ported: 1,157 of 1,182 (97.9%; 1,129 at v0.27.0). v0.28.0 added 28: the
-  program's own controls in a file dialog (see "File dialog customizations", which
-  also lists the 25 still missing). v0.27.0 added 11: the
+- Natives ported: 1,159 of 1,182 (98.1%; 1,157 at v0.28.2). v0.29.0 added 2:
+  `MonthCalendar~getGridInfo` and `dimBitmap` (see "v0.29.0", which also lists the
+  23 still missing and why). v0.28.0 added 28: the
+  program's own controls in a file dialog (see "File dialog customizations"). v0.27.0 added 11: the
   tab owner dialog (see "Tab owner dialog"). v0.26.0 added none: it is
   the release that makes KDE Breeze icons stand for the system images of Windows
   (see "System images"). v0.25.0 added 20: user
@@ -93,7 +92,7 @@ results on both runtimes. The probe was not run again.
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 65 of 65 pass in headless Chromium (`tests/t01`..`t33` with expected
+- Tests: 67 of 67 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
   output, the binary resource hand-off test `tests/res/t07_resdialog_binary`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -114,7 +113,7 @@ results on both runtimes. The probe was not run again.
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.28.2, on ooRexx/WASM 0.2.5): 84 show their dialog
+  `sweep.tsv`), each run from its own directory (last run at v0.29.0, on its final build): 84 show their dialog
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, 1 stops at a native not ported yet (`RI_INIT`), 9
@@ -135,12 +134,12 @@ results on both runtimes. The probe was not run again.
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.28.0, on its final build). Of 92, 74 come through with no error, no unhandled Windows
+  at v0.29.0, on its final build). Of 91, 74 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
   v0.22.0 and ended in the run at v0.23.0; its own test passes). 12 more have no fault except connecting an event
-  this layer does not produce. 6 have a problem, each named in `poke.tsv`, and
+  this layer does not produce. 5 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
-  alone, `sample.rex` (ResourceImage), `BinaryMenuBar.rex` and `TabOwnerDemo.rex` need a reader of binary resources, and
+  alone, `sample.rex` (ResourceImage) and `TabOwnerDemo.rex` need a reader of binary resources, and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
   faults of this layer, all fixed in it: a ControlDialog did not take its
   owner from its init argument; calcDisplayRect did not adjust the rectangle
@@ -303,6 +302,44 @@ The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 
+## v0.29.0
+
+2 natives; 1,159 of 1,182 are ported. Tests: `tests/t34_gridinfo`,
+`tests/up11/tabOwnerDemoRc`.
+
+- `MonthCalendar~getGridInfo(info)`: the dates, rectangle and name of a part
+  of the calendar: CONTROL, NEXT, PREV, FOOTER, CALENDAR, HEADER, BODY, ROW,
+  CELL. The page shows one calendar, so INDEX above 1 answers false.
+  Upstream's DLL reads WHAT wrongly (RECT gives the name, NAME the rectangle,
+  and only one of the three is answered); here each word asked for is
+  answered.
+- `dimBitmap`: Windows paints the bitmap onto the button in steps, as a grid
+  of growing squares. Here it is painted once, whole.
+- Upstream's `TabOwnerDemo.rex` now runs. It takes its pages from
+  `TabOwnerDemo.dll`, which is not in the source tree; the same dialogs are in
+  `rc\TabOwnerDemo.rc`. `tests/up11/tabOwnerDemoRc.rex` changes two things in
+  a copy of the program (the page classes become RcControlDialog and get the
+  `.rc` file) and runs the copy through all its tabs.
+- Two faults that this example showed, both in dialogs that `fit()` had scaled
+  down to the window: a page dialog made later was measured in the scaled
+  pixels, so it came out smaller than the first pages; and the tab's rectangle
+  was answered in scaled pixels, so the page was put in the wrong place. A
+  dialog inside a scaled one now takes its units, and a tab answers its
+  rectangles, in the dialog's own pixels. Other rectangle answers of a scaled
+  dialog are still in screen pixels.
+- Licence: see the top of this file and `NOTICE.md`. `dist/ooDialog.cls` now
+  begins with ooDialog's own licence header, word for word; until v0.28.2 the
+  generator replaced it by three lines of its own, which was a fault.
+
+Still missing (23), and why:
+- `ri_*` (7): ResourceImage, needs the reader of binary resources.
+- `catdlg_*` (4): CategoryDialog. Not planned. One Rexx object owns several
+  dialog templates there, which the native layer's one-template-per-dialog
+  state does not hold; upstream has deprecated the class and no upstream
+  example uses it.
+- The `*_test` debugging hooks, `routineTest` and `lv_zTest` (12): they have
+  no defined behaviour.
+
 ## File dialog customizations (v0.28.0)
 
 28 natives; 1,157 of 1,182 are ported. Test: `tests/t33_customize`.
@@ -338,12 +375,6 @@ controls are ordinary ooDialog controls drawn below the file type.
 - The dialog grows by one row for each control. A dialog with very many
   controls is taller than a phone screen; the page then scales it down.
 
-Still missing (25):
-- `ri_*` (7): ResourceImage, needs the reader of binary resources.
-- `catdlg_*` (4): CategoryDialog, deprecated upstream.
-- The `*_test` debugging hooks and `routineTest` (11).
-- `lv_zTest`, `dimBitmap`, `MonthCalendar~getGridInfo`.
-
 ## Tab owner dialog (v0.27.0)
 
 11 natives; 1,129 of 1,182 are ported. Test: `tests/t32_tabowner`.
@@ -373,11 +404,11 @@ prints debugging lines for them; this port follows the DLL's source.
 - As upstream, a page's `execute` runs after its `initDialog` and sets the
   controls from the page's data attributes. Text put into a data-connected
   control in `initDialog` is therefore replaced.
-- Pages may be UserControlDialog (tested), RcControlDialog (not tested) or
+- Pages may be UserControlDialog (tested), RcControlDialog (tested) or
   ResControlDialog (needs the reader of binary resources; not tested).
-- Not done: the owner started from a resource (ResDialog, RcDialog) does not
-  start its tabs; only a UserDialog owner does. `wantNotifications` is
-  ignored.
+- RcControlDialog pages are tested since v0.29.0 (`tests/up11`).
+- Not done: an owner that is a ResDialog does not start its tabs.
+  `wantNotifications` is ignored.
 
 ## System images: KDE Breeze icons (v0.26.0)
 
@@ -717,7 +748,7 @@ connectActivate,
 connectHelp, connectPosChanged and connectResizing (accepted, not produced);
 drawing the icons of image lists; wizard header and
 watermark images; the remaining list-view and tree-view events; the
-25 natives listed under "File dialog customizations".
+23 natives listed under "v0.29.0".
 
 ## Known
 

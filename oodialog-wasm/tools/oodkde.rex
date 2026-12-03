@@ -1,5 +1,9 @@
 /* oodkde.rex -- take the KDE Breeze icons that stand for the Windows system images.
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+ * Copyright (c) 2026 Tom Dyer.
+ * This program and the accompanying materials are made available under the terms of the
+ * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+ * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
  * usage: rexx tools/oodkde.rex BREEZE_DIR [COMMIT]     (from the project directory)
  *   BREEZE_DIR: a clone of https://github.com/KDE/breeze-icons
  *   COMMIT: the commit of that clone, written to src/kde/SOURCE.txt

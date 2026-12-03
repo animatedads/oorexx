@@ -1,5 +1,9 @@
 // oodfiles.js: Windows file names for ooRexx/WASM.
 // Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+// Copyright (c) 2026 Tom Dyer.
+// This program and the accompanying materials are made available under the terms of the
+// Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+// licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
 //
 // Windows programs name files in ::requires and CALL with "\" and without regard
 // to case: ::requires "support\View.rex" finds Support/View.rex.  The WASM machine

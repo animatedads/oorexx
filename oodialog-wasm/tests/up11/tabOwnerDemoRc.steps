@@ -1,0 +1,19 @@
+wait .ood-dlg >> text=List View
+expect [...document.querySelectorAll('.ood-tabbtn')].map(b => b.textContent + (b.classList.contains('ood-cur') ? '*' : '')).join(' ') ==> List View* Tree View Progress Bar Track Bar Tab Blank 1* Blank 2 Blank 3 Blank 4 Blank 5
+expect document.querySelectorAll('.ood-child .ood-lv tr').length > 20 ==> True
+click .ood-tabbtn >> text=Tree View
+sleep 900
+expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); return v.length + ' ' + v.some(e => e.querySelector('.ood-tv')) + ' ' + v.some(e => e.querySelector('.ood-lv')); })() ==> 2 true false
+click .ood-tabbtn >> text=Progress Bar
+sleep 900
+expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); return v.some(e => e.querySelectorAll('.ood-progress').length === 5); })() ==> True
+click .ood-tabbtn >> text=Track Bar
+sleep 900
+expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); return v.some(e => e.querySelectorAll('.ood-track, input[type=range]').length >= 6); })() ==> True
+click .ood-tabbtn >> text=Blank 3
+sleep 900
+expect [...document.querySelectorAll('.ood-tabbtn')].filter(b => b.classList.contains('ood-cur')).map(b => b.textContent).join(',') ==> Track Bar,Blank 3
+shot tabownerdemo2
+expect [...document.querySelectorAll(".ood-child")].map(e => e.style.left + " " + e.offsetWidth).filter((v, i, a) => a.indexOf(v) === i).length ==> 2
+expect [...document.querySelectorAll(".ood-child")].map(e => e.offsetWidth + "x" + e.offsetHeight).filter((v, i, a) => a.indexOf(v) === i).length ==> 1
+click .ood-dlg >> button:text-is("Ok")

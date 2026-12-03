@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """ooddemo.py -- check the demo page (site/oodialog.html) in headless Chromium:
 run the calculator sample, compute 7*6, end it, then run a second sample in the same page.
-Architecture: Tom Dyer.  Code: Claude (Fable 5.2)."""
+Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+Copyright (c) 2026 Tom Dyer.
+This program and the accompanying materials are made available under the terms of the
+Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html"""
 import subprocess, sys, time, pathlib
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent

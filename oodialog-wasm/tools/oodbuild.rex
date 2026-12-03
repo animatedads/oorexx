@@ -1,5 +1,9 @@
 /* oodbuild.rex -- build dist/ for ooDialog/WASM.
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+ * Copyright (c) 2026 Tom Dyer.
+ * This program and the accompanying materials are made available under the terms of the
+ * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+ * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
  * usage: rexx tools/oodbuild.rex   (from the project directory)
  * Steps, each logged: generate ooDialog.cls from upstream; embed the page
  * runtime and the KDE icons (src/kde, taken by tools/oodkde.rex) into oodWeb.cls;

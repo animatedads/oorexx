@@ -2,6 +2,10 @@
 """oodsphere.py: build, check and package the sphere oodialog-wasm.
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2).
+Copyright (c) 2026 Tom Dyer.
+This program and the accompanying materials are made available under the terms of the
+Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
 
 The articles are data in sphere-src/articles.py. This tool makes the sphere from
 them with the estate's Sphere Editor (LLM Gopher), so the layout is the editor's.

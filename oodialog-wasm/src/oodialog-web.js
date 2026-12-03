@@ -1,5 +1,9 @@
 /* oodialog-web.js -- the page side of ooDialog for ooRexx/WASM.
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
+ * Copyright (c) 2026 Tom Dyer.
+ * This program and the accompanying materials are made available under the terms of the
+ * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
+ * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
  *
  * Runs in the page's realm (window.__ood).  It stands where user32/comctl32
  * stand for the Windows DLL: it owns the dialogs and controls (DOM elements),
@@ -180,7 +184,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     s.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
     s.textContent = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
     client.appendChild(s);
-    const r = s.getBoundingClientRect();
+    const seen = s.getBoundingClientRect(), hk = host ? shrink(host.el) : 1;   // a dialog made inside a scaled one must not take the scale
+    const r = { width: seen.width / hk, height: seen.height / hk };
     client.removeChild(s);
     dlg.fx = Math.floor((r.width / 26 + 1) / 2) / 4;
     dlg.fy = Math.round(r.height) / 8;
@@ -328,6 +333,10 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
      part of it outside the window (a resource script's x and y are for a large screen), is
      moved in, by as little as is needed.  Done when a dialog is first shown and when the
      window changes size (a phone is turned). */
+  /* shrink(el): the factor by which the element is drawn smaller than its own pixels, because
+     fit() scaled its top-level dialog into a small window: 1 when not scaled.  A rectangle
+     measured on the screen is divided by it to give the dialog's own pixels. */
+  function shrink(el) { const w = el.offsetWidth; if (!w) return 1; const k = el.getBoundingClientRect().width / w; return k > 0 ? k : 1; }
   function fit(dlg) {
     const el = dlg.el, w = el.offsetWidth, h = el.offsetHeight;
     const k = Math.min(1, (W.innerWidth - 8) / w, (W.innerHeight - 8) / h);
@@ -917,6 +926,27 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const r = Math.ceil(c.el.offsetWidth) + ' ' + Math.ceil(c.el.offsetHeight); c.el.style.width = w; c.el.style.height = h; return r; }
       case 'todayWidth': { const t = c.el.querySelector('.ood-mc-foot'); if (!t) return '0';
         const g = D.createElement('canvas').getContext('2d'); g.font = getComputedStyle(t).font; return String(Math.ceil(g.measureText(t.textContent).width) + 12); }
+      case 'grid': {                                           // a part of the calendar: rect SEP first date SEP last date SEP name SEP selected; '' if there is no such part
+        const o = c.el.getBoundingClientRect(), cells = [...c.el.querySelectorAll('.ood-mc-day')], q = String(b).split(' ').map(Number);
+        const iso = (e) => e.dataset.date + 'T00:00:00', title = () => c.el.querySelector('.ood-mc-title').textContent;
+        const monthEnd = new Date(m.view.getFullYear(), m.view.getMonth() + 1, 0);
+        const box = (list) => { const r = list.map((e) => e.getBoundingClientRect());
+          return [Math.min(...r.map((x) => x.left)) - o.left, Math.min(...r.map((x) => x.top)) - o.top, Math.max(...r.map((x) => x.right)) - o.left, Math.max(...r.map((x) => x.bottom)) - o.top].map(Math.round).join(' '); };
+        const one = (sel) => { const e = c.el.querySelector(sel); return e ? [e] : null; };
+        let list = null, from = '', to = '', name = '', sel = 0;
+        switch (a) {
+          case 'CONTROL': list = [c.el]; from = iso(cells[0]); to = iso(cells[41]); break;
+          case 'NEXT': list = one('.ood-mc-next'); break;
+          case 'PREV': list = one('.ood-mc-prev'); break;
+          case 'FOOTER': list = one('.ood-mc-foot'); break;
+          case 'CALENDAR': list = [c.el]; from = mcIso(m.view); to = mcIso(monthEnd); name = title(); break;
+          case 'HEADER': list = one('.ood-mc-head'); from = mcIso(m.view); to = mcIso(monthEnd); name = title(); break;
+          case 'BODY': list = cells; from = iso(cells[0]); to = iso(cells[41]); break;
+          case 'ROW': if (q[0] >= 0 && q[0] < 6) { list = cells.slice(q[0] * 7, q[0] * 7 + 7); from = iso(list[0]); to = iso(list[6]); } break;
+          case 'CELL': if (q[0] >= 0 && q[0] < 6 && q[1] >= 0 && q[1] < 7) { const e = cells[q[0] * 7 + q[1]]; list = [e]; from = to = iso(e); name = e.textContent; sel = e.classList.contains('ood-mc-sel') ? 1 : 0; } break;
+        }
+        if (!list) return '';
+        return [box(list), from, to, name, sel].join(SEP); }
       case 'hit': {                                            // what is at a point of the client area: "DATE iso" | "TITLE" | "PREV" | "NEXT" | "TODAY" | "NOWHERE"
         const o = c.el.getBoundingClientRect(), t = D.elementFromPoint(o.left + Number(a), o.top + Number(b));
         if (!t || !c.el.contains(t)) return 'NOWHERE';
@@ -1952,9 +1982,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'text': return c.tabs[i] ? c.tabs[i].text : '';
       case 'setText': if (!c.tabs[i]) return '0'; c.tabs[i].text = String(b); tabRender(c); return '1';
       case 'selectText': { const t = String(a).toLowerCase(), k = c.tabs.findIndex((x) => plain(x.text).toLowerCase() === t || x.text.toLowerCase() === t); if (k >= 0) { c.cur = k; tabRender(c); } return String(k); }
-      case 'outer': { const o = dlg.client.getBoundingClientRect(), r = c.el.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top].map(Math.round).join(' '); }   // the whole control, in the dialog's client area
-      case 'itemRect': { const e = c.strip.children[i]; if (!e) return ''; const o = c.el.getBoundingClientRect(), r = e.getBoundingClientRect(); return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top].map(Math.round).join(' '); }   // one tab, in the control's client area
-      case 'rect': { const o = dlg.client.getBoundingClientRect(), r = c.page.getBoundingClientRect(); return [r.left - o.left + 2, r.top - o.top + 2, r.right - o.left - 2, r.bottom - o.top - 2].map(Math.round).join(' '); }
+      case 'outer': { const o = dlg.client.getBoundingClientRect(), r = c.el.getBoundingClientRect(), k = shrink(c.el); return [(r.left - o.left) / k, (r.top - o.top) / k, (r.right - o.left) / k, (r.bottom - o.top) / k].map(Math.round).join(' '); }   // the whole control, in the dialog's client area
+      case 'itemRect': { const e = c.strip.children[i]; if (!e) return ''; const o = c.el.getBoundingClientRect(), r = e.getBoundingClientRect(), k = shrink(c.el); return [(r.left - o.left) / k, (r.top - o.top) / k, (r.right - o.left) / k, (r.bottom - o.top) / k].map(Math.round).join(' '); }   // one tab, in the control's client area
+      case 'rect': { const o = dlg.client.getBoundingClientRect(), r = c.page.getBoundingClientRect(), k = shrink(c.el); return [(r.left - o.left) / k + 2, (r.top - o.top) / k + 2, (r.right - o.left) / k - 2, (r.bottom - o.top) / k - 2].map(Math.round).join(' '); }
     }
     return '';
   }
