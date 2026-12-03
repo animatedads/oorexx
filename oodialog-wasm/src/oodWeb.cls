@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -1717,7 +1717,10 @@ noPackage:
   use arg self_, which, a, set
   images = self~tbImages(self_)
   old = images[which]
-  if set then images[which] = a[1]
+  if set then do
+    images[which] = a[1]
+    if which == "NORMAL" then self~ilPush(self_, a[1], "NORMAL")
+  end
   return old
 ::method tb_getImageList unguarded
   use arg self_, msg, a
@@ -1822,10 +1825,13 @@ noPackage:
   if a[1] == 4278190080 then self~op(self_, "sb.bk", "")
   else self~op(self_, "sb.bk", self~colorOf(a[1]))
   return old
-::method stb_setIcon unguarded     -- (icons in a status bar are not drawn; the icon is kept and answered)
+::method stb_setIcon unguarded     -- setIcon(icon, part): the picture before the part's text; .nil takes it away
   use arg self_, msg, a
   p = self_~oodPeer
   p~dlg~store[p~id "icon" a[2]] = a[1]
+  key = ""
+  if a[1] \== .nil then if a[1]~hasMethod("oodPeer") then key = a[1]~oodPeer
+  self~ctlOpWhenLive(p~dlg, p~id, "sb.icon", a[2] - 1, key)
   return .true
 ::method stb_getIcon unguarded
   use arg self_, msg, a
@@ -4046,22 +4052,61 @@ noPackage:
   use arg self_, msg, a
   self_~oodPeer = a[1]
   return 0
+/* An image list is a row of pictures of one size.  An image added to it may be one bitmap
+   that holds several pictures side by side; each gets its own place.  state~images holds
+   the Image object of each place and state~cells "x" its place in that image, in pixels. */
+::method ilAppend unguarded        -- add one Image: the index of its first picture, -1 if it is a null image
+  use arg self_, image
+  state = self_~oodPeer
+  if state~cells == .nil then do
+    state~cells = .array~new
+    do i = 1 to state~images~items
+      state~cells~append(0)
+    end
+  end
+  if \image~hasMethod("oodPeer") then return -1
+  key = image~oodPeer
+  if key == "" then return -1
+  count = 1
+  size = self~imageSize(key)
+  width = state~size~width
+  if size \== .nil then if width > 0 then if size[1] >= 2 * width then count = size[1] % width
+  first = state~images~items
+  do i = 0 to count - 1
+    state~images~append(image)
+    state~cells~append(i * width)
+  end
+  return first
+::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
+  use arg list
+  if list == .nil then return ""
+  if \list~isA(self~classOf("ImageList")) then return ""
+  state = list~oodPeer
+  if state~cells == .nil then self~ilAppend(list, "")
+  json = ""
+  do i = 1 to state~images~items
+    key = state~images[i]~oodPeer~changeStr("\", "\\")~changeStr('"', '\"')
+    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height']'
+  end
+  return "["json~substr(2)"]"
+::method ilPush unguarded          -- give a control one of its image lists to draw from
+  use arg self_, list, which
+  p = self_~oodPeer
+  self~ctlOpWhenLive(p~dlg, p~id, "icons", self~ilJson(list), which)
+  return
 ::method il_add unguarded
   use arg self_, msg, a
-  images = self_~oodPeer~images
-  images~append(a[1])
-  return images~items - 1
+  return self~ilAppend(self_, a[1])
 ::method il_addMasked unguarded
   forward message "il_add"
 ::method il_addIcon unguarded
   forward message "il_add"
 ::method il_addImages unguarded
   use arg self_, msg, a
-  images = self_~oodPeer~images
   do image over a[1]
-    images~append(image)
+    self~ilAppend(self_, image)
   end
-  return images~items - 1
+  return self_~oodPeer~images~items - 1
 ::method il_getCount unguarded
   use arg self_
   return self_~oodPeer~images~items
@@ -4080,15 +4125,18 @@ noPackage:
   images = self_~oodPeer~images
   if a[1] < 0 | a[1] >= images~items then return .false
   images~delete(a[1] + 1)
+  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~delete(a[1] + 1)
   return .true
 ::method il_removeAll unguarded
   use arg self_
   self_~oodPeer~images~empty
+  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~empty
   return .true
 ::method il_duplicate unguarded
   use arg self_
   state = .directory~new
   state~images = self_~oodPeer~images~copy
+  if self_~oodPeer~cells \== .nil then state~cells = self_~oodPeer~cells~copy
   state~size = self_~oodPeer~size
   return self_~class~new(state)
 ::method image_fromFiles_cls unguarded
@@ -4098,20 +4146,32 @@ noPackage:
     out~append(self_~new(self~imageKey(file)))
   end
   return out
-::method setImageListOf unguarded  -- the control keeps its image list; the previous one is the answer
-  use arg self_, list
+/* The control keeps its image list and the page draws from it; the previous one is the
+   answer.  type: NORMAL (the default), SMALL or STATE.  A list-view draws its rows from the
+   SMALL list, or from the NORMAL one if it has no SMALL list. */
+::method setImageListOf unguarded
+  use arg self_, list, type = "NORMAL"
   p = self_~oodPeer
   key = p~id "imagelist"
+  if type \== "NORMAL" then key = p~id "imagelist" type
   old = p~dlg~store[key]
   p~dlg~store[key] = list
+  if list == .nil | list~isA(self~classOf("ImageList")) then self~ilPush(self_, list, type)
   if old == .nil then return .nil
   return old
-::method lv_setImageList unguarded
+::method ilType unguarded          -- the type argument of setImageList and getImageList
+  use arg a, i
+  type = self~opt(a, i)~strip~upper
+  if type == "" then return "NORMAL"
+  if type~datatype("W") then return "NORMAL SMALL STATE"~word(type + 1)
+  if "NORMAL SMALL STATE"~wordPos(type) == 0 then raise syntax 93.914 array(i, "NORMAL, SMALL, or STATE", a[i])
+  return type
+::method lv_setImageList unguarded     -- setImageList(imageList, type)
   use arg self_, msg, a
-  return self~setImageListOf(self_, a[1])
-::method tv_setImageList unguarded
+  return self~setImageListOf(self_, a[1], self~ilType(a, 2))
+::method tv_setImageList unguarded     -- setImageList(imageList, type)
   use arg self_, msg, a
-  return self~setImageListOf(self_, a[1])
+  return self~setImageListOf(self_, a[1], self~ilType(a, 2))
 ::method tab_setImageList unguarded
   use arg self_, msg, a
   return self~setImageListOf(self_, a[1])
@@ -4162,9 +4222,11 @@ noPackage:
   end
   return self~setImageListOf(self_, a[1])
 ::method getImageListOf unguarded
-  use arg self_
+  use arg self_, type = "NORMAL"
   p = self_~oodPeer
-  list = p~dlg~store[p~id "imagelist"]
+  key = p~id "imagelist"
+  if type \== "NORMAL" then key = p~id "imagelist" type
+  list = p~dlg~store[key]
   if list == .nil then return .nil
   return list
 ::method bc_getImageList unguarded     -- a directory: imageList, rect (the margins), alignment, alignmentKeyword; .nil if none
@@ -4182,11 +4244,11 @@ noPackage:
   info~alignment = "LEFT RIGHT TOP BOTTOM CENTER"~wordPos(keyword) - 1
   return info
 ::method lv_getImageList unguarded
-  use arg self_
-  return self~getImageListOf(self_)
+  use arg self_, msg, a
+  return self~getImageListOf(self_, self~ilType(a, 1))
 ::method tv_getImageList unguarded
-  use arg self_
-  return self~getImageListOf(self_)
+  use arg self_, msg, a
+  return self~getImageListOf(self_, self~ilType(a, 1))
 ::method tab_getImageList unguarded
   use arg self_
   return self~getImageListOf(self_)
@@ -6517,12 +6579,24 @@ noPackage:
   do i = 4 to a~size
     texts = texts || self~sep || self~opt(a, i)
   end
-  return self~op(self_, "lv.insRow", at, texts)
+  row = self~op(self_, "lv.insRow", at, texts)
+  if a~hasIndex(2) then self~lvIcon(self_, row, a[2])
+  return row
+::method lvIcon unguarded          -- the place of a row's picture in the image list
+  use arg self_, row, index
+  if row == "" | row < 0 then return
+  if \index~datatype("W") then return
+  self~op(self_, "lv.icon", row, index)
+  return
 ::method lv_add unguarded          -- add(text, imageIndex): a new item; add(,, text): the next subitem of the last item
   use arg self_, msg, a
   first = a~first
   if first == .nil then return -1
-  if first == 1 then return self~op(self_, "lv.insRow", -1, a[1])
+  if first == 1 then do
+    row = self~op(self_, "lv.insRow", -1, a[1])
+    if a~hasIndex(2) then self~lvIcon(self_, row, a[2])
+    return row
+  end
   last = self~wb_sendWinIntMsg(self_, "", .array~of(4100, 0, 0)) - 1
   if last < 0 then return -1
   self~op(self_, "lv.setCell", last, first - 1, a[first])
@@ -6534,7 +6608,9 @@ noPackage:
   if sub == 0 then do
     at = -1
     if a~hasIndex(1) then at = a[1]
-    return self~op(self_, "lv.insRow", at, a[3])
+    row = self~op(self_, "lv.insRow", at, a[3])
+    if a~hasIndex(4) then self~lvIcon(self_, row, a[4])
+    return row
   end
   item = self~lvIndex(self_, a, 1)
   if self~op(self_, "lv.setCell", item, sub, a[3]) == 1 then return item
@@ -7197,7 +7273,10 @@ noPackage:
   if a~hasIndex(4) then image = a[4]
   selected = image
   if a~hasIndex(5) then selected = a[5]
-  if image \== -1 | selected \== -1 then p~dlg~store[p~id "tvimg" h] = .array~of(image, selected)
+  if image \== -1 | selected \== -1 then do
+    p~dlg~store[p~id "tvimg" h] = .array~of(image, selected)
+    if image~datatype("W") & selected~datatype("W") then self~op(self_, "tv.icon", h, image selected)
+  end
   return self~tvHandle(h)
 ::method tv_delete unguarded
   use arg self_, msg, a
@@ -7288,7 +7367,9 @@ noPackage:
   use arg self_, msg, a
   at = -1
   if a~hasIndex(1) then at = a[1]
-  return self~op(self_, "tab.ins", at, self~opt(a, 2))
+  index = self~op(self_, "tab.ins", at, self~opt(a, 2))
+  if a~hasIndex(3) then if a[3]~datatype("W") then self~op(self_, "tab.icon", index, a[3])
+  return index
 ::method tab_addSequence unguarded
   use arg self_, msg, a
   last = -1
@@ -7301,6 +7382,7 @@ noPackage:
   last = -1
   do i = 1 to a~size by 3
     last = self~op(self_, "tab.ins", -1, self~opt(a, i))
+    if a~hasIndex(i + 1) then if a[i + 1]~datatype("W") then self~op(self_, "tab.icon", last, a[i + 1])
   end
   return last
 ::method tab_itemInfo unguarded

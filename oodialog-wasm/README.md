@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.29.0
+# ooDialog for ooRexx/WASM — v0.30.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -33,7 +33,7 @@ so event methods run on it; nested modal dialogs nest the loop.
 
 ## Demo page
 
-`site/oodialog.html` runs eleven samples (five of them upstream's unchanged)
+`site/oodialog.html` runs eighteen samples (five of them upstream's unchanged; seven are the tests of v0.24 to v0.30)
 in the browser. "Calculator with keys" is upstream's calculator plus one block
 of connectKeyPress calls: upstream's own has no keyboard code and a read-only
 display, so typing into it does nothing. Enter presses the default button "=",
@@ -70,9 +70,20 @@ Needs Node 22, `npm i oorexxwasm`, the `oorexxwasm-web` release files in
     python3 tools/oodtest.py --poke upstream/examples 0 24
     python3 tools/oodtest.py --tree upstream/examples tests/t*.rex tests/up/calculator.rex tests/up/oodpbar.rex tests/up/oodStandardRoutines.rex
 
-## State on 2026-12-03 (v0.29.0)
+Every test, with one line a group and the total at the end (the argument is the
+directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 
-- Natives ported: 1,159 of 1,182 (98.1%; 1,157 at v0.28.2). v0.29.0 added 2:
+    sh tools/oodsuite.sh PDF_KIT_DIR
+
+Every sample of the demo page, in each browser engine that is installed:
+
+    python3 tools/ooddemo.py
+
+## State on 2026-12-03 (v0.30.0)
+
+- Natives ported: 1,159 of 1,182 (98.1%; 1,159 at v0.29.0). v0.30.0 added none: the
+  natives of image lists were there and answered, but nothing was drawn; this
+  release draws the pictures (see "Pictures from image lists"). v0.29.0 added 2:
   `MonthCalendar~getGridInfo` and `dimBitmap` (see "v0.29.0", which also lists the
   23 still missing and why). v0.28.0 added 28: the
   program's own controls in a file dialog (see "File dialog customizations"). v0.27.0 added 11: the
@@ -92,7 +103,7 @@ Needs Node 22, `npm i oorexxwasm`, the `oorexxwasm-web` release files in
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 67 of 67 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
+- Tests: 68 of 68 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
   output, the binary resource hand-off test `tests/res/t07_resdialog_binary`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -113,7 +124,7 @@ Needs Node 22, `npm i oorexxwasm`, the `oorexxwasm-web` release files in
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.29.0, on its final build): 84 show their dialog
+  `sweep.tsv`), each run from its own directory (last run at v0.30.0, on its final build): 84 show their dialog
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, 1 stops at a native not ported yet (`RI_INIT`), 9
@@ -134,7 +145,7 @@ Needs Node 22, `npm i oorexxwasm`, the `oorexxwasm-web` release files in
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.29.0, on its final build). Of 91, 74 come through with no error, no unhandled Windows
+  at v0.30.0, on its final build). Of 91, 74 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
   v0.22.0 and ended in the run at v0.23.0; its own test passes). 12 more have no fault except connecting an event
   this layer does not produce. 5 have a problem, each named in `poke.tsv`, and
@@ -301,6 +312,30 @@ bitmap and chevron; the bar's image list, colour scheme and extended style.
 The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
+
+## Pictures from image lists (v0.30.0)
+
+Test: `tests/up11/icons`; also `tests/up11` (upstream's tab owner example).
+
+Until v0.29.0 an image list was kept and answered, and no control drew from
+it. Now:
+
+- **ListView**: `setImageList(list, SMALL | NORMAL)`; the picture of a row is
+  the image index given to `addRow`, `add`, `insert`. Rows are drawn from the
+  SMALL list, or from the NORMAL one if there is no SMALL list.
+- **TreeView**: `setImageList(list)`; `insert(..., image, selectedImage)`. The
+  selected item shows its selected picture.
+- **Tab**: `setImageList(list)`; the image index of `insert` and `addFullSeq`.
+- **ToolBar**: `setImageList(list)`; the bitmap index of each `TbButton`.
+- **StatusBar**: `setIcon(image, part)`.
+- An image added to an image list may be one bitmap of several pictures side
+  by side, as Windows allows: a 64 x 16 bitmap added to a 16 x 16 list is four
+  pictures. `getCount` now answers the pictures, as Windows does; before it
+  answered the images added. A null image is not added and answers -1.
+- Not done: the mask colour of `addMasked` (the picture is drawn with its
+  background), the STATE list of a list-view or tree-view, pictures in the
+  icon views of a list-view, a picture changed after the item was made
+  (`setItemImage`, `modify`), the disabled and hot lists of a tool bar.
 
 ## v0.29.0
 

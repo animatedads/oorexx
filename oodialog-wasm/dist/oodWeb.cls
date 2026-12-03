@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -1717,7 +1717,10 @@ noPackage:
   use arg self_, which, a, set
   images = self~tbImages(self_)
   old = images[which]
-  if set then images[which] = a[1]
+  if set then do
+    images[which] = a[1]
+    if which == "NORMAL" then self~ilPush(self_, a[1], "NORMAL")
+  end
   return old
 ::method tb_getImageList unguarded
   use arg self_, msg, a
@@ -1822,10 +1825,13 @@ noPackage:
   if a[1] == 4278190080 then self~op(self_, "sb.bk", "")
   else self~op(self_, "sb.bk", self~colorOf(a[1]))
   return old
-::method stb_setIcon unguarded     -- (icons in a status bar are not drawn; the icon is kept and answered)
+::method stb_setIcon unguarded     -- setIcon(icon, part): the picture before the part's text; .nil takes it away
   use arg self_, msg, a
   p = self_~oodPeer
   p~dlg~store[p~id "icon" a[2]] = a[1]
+  key = ""
+  if a[1] \== .nil then if a[1]~hasMethod("oodPeer") then key = a[1]~oodPeer
+  self~ctlOpWhenLive(p~dlg, p~id, "sb.icon", a[2] - 1, key)
   return .true
 ::method stb_getIcon unguarded
   use arg self_, msg, a
@@ -4046,22 +4052,61 @@ noPackage:
   use arg self_, msg, a
   self_~oodPeer = a[1]
   return 0
+/* An image list is a row of pictures of one size.  An image added to it may be one bitmap
+   that holds several pictures side by side; each gets its own place.  state~images holds
+   the Image object of each place and state~cells "x" its place in that image, in pixels. */
+::method ilAppend unguarded        -- add one Image: the index of its first picture, -1 if it is a null image
+  use arg self_, image
+  state = self_~oodPeer
+  if state~cells == .nil then do
+    state~cells = .array~new
+    do i = 1 to state~images~items
+      state~cells~append(0)
+    end
+  end
+  if \image~hasMethod("oodPeer") then return -1
+  key = image~oodPeer
+  if key == "" then return -1
+  count = 1
+  size = self~imageSize(key)
+  width = state~size~width
+  if size \== .nil then if width > 0 then if size[1] >= 2 * width then count = size[1] % width
+  first = state~images~items
+  do i = 0 to count - 1
+    state~images~append(image)
+    state~cells~append(i * width)
+  end
+  return first
+::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
+  use arg list
+  if list == .nil then return ""
+  if \list~isA(self~classOf("ImageList")) then return ""
+  state = list~oodPeer
+  if state~cells == .nil then self~ilAppend(list, "")
+  json = ""
+  do i = 1 to state~images~items
+    key = state~images[i]~oodPeer~changeStr("\", "\\")~changeStr('"', '\"')
+    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height']'
+  end
+  return "["json~substr(2)"]"
+::method ilPush unguarded          -- give a control one of its image lists to draw from
+  use arg self_, list, which
+  p = self_~oodPeer
+  self~ctlOpWhenLive(p~dlg, p~id, "icons", self~ilJson(list), which)
+  return
 ::method il_add unguarded
   use arg self_, msg, a
-  images = self_~oodPeer~images
-  images~append(a[1])
-  return images~items - 1
+  return self~ilAppend(self_, a[1])
 ::method il_addMasked unguarded
   forward message "il_add"
 ::method il_addIcon unguarded
   forward message "il_add"
 ::method il_addImages unguarded
   use arg self_, msg, a
-  images = self_~oodPeer~images
   do image over a[1]
-    images~append(image)
+    self~ilAppend(self_, image)
   end
-  return images~items - 1
+  return self_~oodPeer~images~items - 1
 ::method il_getCount unguarded
   use arg self_
   return self_~oodPeer~images~items
@@ -4080,15 +4125,18 @@ noPackage:
   images = self_~oodPeer~images
   if a[1] < 0 | a[1] >= images~items then return .false
   images~delete(a[1] + 1)
+  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~delete(a[1] + 1)
   return .true
 ::method il_removeAll unguarded
   use arg self_
   self_~oodPeer~images~empty
+  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~empty
   return .true
 ::method il_duplicate unguarded
   use arg self_
   state = .directory~new
   state~images = self_~oodPeer~images~copy
+  if self_~oodPeer~cells \== .nil then state~cells = self_~oodPeer~cells~copy
   state~size = self_~oodPeer~size
   return self_~class~new(state)
 ::method image_fromFiles_cls unguarded
@@ -4098,20 +4146,32 @@ noPackage:
     out~append(self_~new(self~imageKey(file)))
   end
   return out
-::method setImageListOf unguarded  -- the control keeps its image list; the previous one is the answer
-  use arg self_, list
+/* The control keeps its image list and the page draws from it; the previous one is the
+   answer.  type: NORMAL (the default), SMALL or STATE.  A list-view draws its rows from the
+   SMALL list, or from the NORMAL one if it has no SMALL list. */
+::method setImageListOf unguarded
+  use arg self_, list, type = "NORMAL"
   p = self_~oodPeer
   key = p~id "imagelist"
+  if type \== "NORMAL" then key = p~id "imagelist" type
   old = p~dlg~store[key]
   p~dlg~store[key] = list
+  if list == .nil | list~isA(self~classOf("ImageList")) then self~ilPush(self_, list, type)
   if old == .nil then return .nil
   return old
-::method lv_setImageList unguarded
+::method ilType unguarded          -- the type argument of setImageList and getImageList
+  use arg a, i
+  type = self~opt(a, i)~strip~upper
+  if type == "" then return "NORMAL"
+  if type~datatype("W") then return "NORMAL SMALL STATE"~word(type + 1)
+  if "NORMAL SMALL STATE"~wordPos(type) == 0 then raise syntax 93.914 array(i, "NORMAL, SMALL, or STATE", a[i])
+  return type
+::method lv_setImageList unguarded     -- setImageList(imageList, type)
   use arg self_, msg, a
-  return self~setImageListOf(self_, a[1])
-::method tv_setImageList unguarded
+  return self~setImageListOf(self_, a[1], self~ilType(a, 2))
+::method tv_setImageList unguarded     -- setImageList(imageList, type)
   use arg self_, msg, a
-  return self~setImageListOf(self_, a[1])
+  return self~setImageListOf(self_, a[1], self~ilType(a, 2))
 ::method tab_setImageList unguarded
   use arg self_, msg, a
   return self~setImageListOf(self_, a[1])
@@ -4162,9 +4222,11 @@ noPackage:
   end
   return self~setImageListOf(self_, a[1])
 ::method getImageListOf unguarded
-  use arg self_
+  use arg self_, type = "NORMAL"
   p = self_~oodPeer
-  list = p~dlg~store[p~id "imagelist"]
+  key = p~id "imagelist"
+  if type \== "NORMAL" then key = p~id "imagelist" type
+  list = p~dlg~store[key]
   if list == .nil then return .nil
   return list
 ::method bc_getImageList unguarded     -- a directory: imageList, rect (the margins), alignment, alignmentKeyword; .nil if none
@@ -4182,11 +4244,11 @@ noPackage:
   info~alignment = "LEFT RIGHT TOP BOTTOM CENTER"~wordPos(keyword) - 1
   return info
 ::method lv_getImageList unguarded
-  use arg self_
-  return self~getImageListOf(self_)
+  use arg self_, msg, a
+  return self~getImageListOf(self_, self~ilType(a, 1))
 ::method tv_getImageList unguarded
-  use arg self_
-  return self~getImageListOf(self_)
+  use arg self_, msg, a
+  return self~getImageListOf(self_, self~ilType(a, 1))
 ::method tab_getImageList unguarded
   use arg self_
   return self~getImageListOf(self_)
@@ -6517,12 +6579,24 @@ noPackage:
   do i = 4 to a~size
     texts = texts || self~sep || self~opt(a, i)
   end
-  return self~op(self_, "lv.insRow", at, texts)
+  row = self~op(self_, "lv.insRow", at, texts)
+  if a~hasIndex(2) then self~lvIcon(self_, row, a[2])
+  return row
+::method lvIcon unguarded          -- the place of a row's picture in the image list
+  use arg self_, row, index
+  if row == "" | row < 0 then return
+  if \index~datatype("W") then return
+  self~op(self_, "lv.icon", row, index)
+  return
 ::method lv_add unguarded          -- add(text, imageIndex): a new item; add(,, text): the next subitem of the last item
   use arg self_, msg, a
   first = a~first
   if first == .nil then return -1
-  if first == 1 then return self~op(self_, "lv.insRow", -1, a[1])
+  if first == 1 then do
+    row = self~op(self_, "lv.insRow", -1, a[1])
+    if a~hasIndex(2) then self~lvIcon(self_, row, a[2])
+    return row
+  end
   last = self~wb_sendWinIntMsg(self_, "", .array~of(4100, 0, 0)) - 1
   if last < 0 then return -1
   self~op(self_, "lv.setCell", last, first - 1, a[first])
@@ -6534,7 +6608,9 @@ noPackage:
   if sub == 0 then do
     at = -1
     if a~hasIndex(1) then at = a[1]
-    return self~op(self_, "lv.insRow", at, a[3])
+    row = self~op(self_, "lv.insRow", at, a[3])
+    if a~hasIndex(4) then self~lvIcon(self_, row, a[4])
+    return row
   end
   item = self~lvIndex(self_, a, 1)
   if self~op(self_, "lv.setCell", item, sub, a[3]) == 1 then return item
@@ -7197,7 +7273,10 @@ noPackage:
   if a~hasIndex(4) then image = a[4]
   selected = image
   if a~hasIndex(5) then selected = a[5]
-  if image \== -1 | selected \== -1 then p~dlg~store[p~id "tvimg" h] = .array~of(image, selected)
+  if image \== -1 | selected \== -1 then do
+    p~dlg~store[p~id "tvimg" h] = .array~of(image, selected)
+    if image~datatype("W") & selected~datatype("W") then self~op(self_, "tv.icon", h, image selected)
+  end
   return self~tvHandle(h)
 ::method tv_delete unguarded
   use arg self_, msg, a
@@ -7288,7 +7367,9 @@ noPackage:
   use arg self_, msg, a
   at = -1
   if a~hasIndex(1) then at = a[1]
-  return self~op(self_, "tab.ins", at, self~opt(a, 2))
+  index = self~op(self_, "tab.ins", at, self~opt(a, 2))
+  if a~hasIndex(3) then if a[3]~datatype("W") then self~op(self_, "tab.icon", index, a[3])
+  return index
 ::method tab_addSequence unguarded
   use arg self_, msg, a
   last = -1
@@ -7301,6 +7382,7 @@ noPackage:
   last = -1
   do i = 1 to a~size by 3
     last = self~op(self_, "tab.ins", -1, self~opt(a, i))
+    if a~hasIndex(i + 1) then if a[i + 1]~datatype("W") then self~op(self_, "tab.icon", last, a[i + 1])
   end
   return last
 ::method tab_itemInfo unguarded
@@ -10470,6 +10552,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (k === 0 && c.ex.has('CHECKBOXES')) {
           const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb);
         }
+        if (k === 0) { const ic = iconEl(c, row.icon, 'SMALL'); if (ic) td.appendChild(ic); }
         td.append(row.cells[k] == null ? '' : row.cells[k]);
         if (report && c.cols[k]) td.style.textAlign = c.cols[k].fmt;
         tr.appendChild(td);
@@ -10549,6 +10632,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return -1;
   }
 
+  /* iconEl(c, index, which): the image at a place of one of the control's image lists, as an
+     element; null if there is none.  A list is rows of [image name, x, y, width, height]: the
+     image and the part of it to show (an image list is often one bitmap of many pictures). */
+  function iconEl(c, index, which) {
+    const lists = c.icons; if (!lists || index == null || index < 0) return null;
+    const list = lists[which] || lists.SMALL || lists.NORMAL, cell = list && list[index]; if (!cell) return null;
+    const url = ood.images.get(cell[0]); if (!url) return null;
+    const e = D.createElement('span'); e.className = 'ood-icon'; e.dataset.icon = String(index);
+    e.style.cssText = 'display:inline-block;flex:none;vertical-align:middle;margin-right:4px;background-repeat:no-repeat';
+    e.style.width = cell[3] + 'px'; e.style.height = cell[4] + 'px';
+    e.style.backgroundImage = 'url("' + url + '")'; e.style.backgroundPosition = (-cell[1]) + 'px ' + (-cell[2]) + 'px';
+    return e;
+  }
   function tvRender(c) {
     c.body.textContent = '';
     const walk = (list, depth) => list.forEach((h) => {
@@ -10558,7 +10654,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const tw = D.createElement('span'); tw.className = 'ood-tvtw';
       tw.textContent = nd.kids.length ? (nd.open ? '▾' : '▸') : '';
       const tx = D.createElement('span'); tx.textContent = nd.text; if (nd.bold) tx.style.fontWeight = 'bold';
-      row.append(tw, tx); c.body.appendChild(row);
+      const ic = iconEl(c, h === c.selH && nd.simg >= 0 ? nd.simg : nd.img, 'NORMAL');
+      row.append(tw); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
       if (nd.open) walk(nd.kids, depth + 1);
     });
     walk(c.roots, 0);
@@ -10730,7 +10827,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     c.tabs.forEach((t, i) => {
       const b = D.createElement('button'); b.type = 'button'; b.className = 'ood-tabbtn'; b.tabIndex = i === c.cur ? 0 : -1;
       if (c.minTab != null) b.style.minWidth = c.minTab + 'px';
-      label(b, t.text); if (i === c.cur) b.classList.add('ood-cur'); c.strip.appendChild(b);
+      label(b, t.text); { const ic = iconEl(c, t.img, 'NORMAL'); if (ic) b.prepend(ic); }
+      if (i === c.cur) b.classList.add('ood-cur'); c.strip.appendChild(b);
     });
   }
   function tabWire(dlg, c) {
@@ -11361,6 +11459,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         return '1';
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }
       case 'top': el.style.zIndex = ++ood.z; return '1';
+      case 'icons': {                                          // one of the control's image lists: a = JSON rows of [image, x, y, w, h] or '', b = NORMAL SMALL STATE
+        if (!c) return '0';
+        if (!c.icons) c.icons = {};
+        c.icons[String(b || 'NORMAL')] = a === '' || a == null ? null : JSON.parse(String(a));
+        if (c.kind === 'LISTVIEW') later(c, lvRender); else if (c.kind === 'TREEVIEW') later(c, tvRender); else if (c.kind === 'TAB') tabRender(c); else if (c.kind === 'TOOLBAR') tbRender(dlg, c);
+        return '1'; }
       case 'gbAlign': if (!c || !c.textEl) return '0'; c.textEl.style.marginLeft = a === 'LEFT' ? '' : 'auto'; c.textEl.style.marginRight = a === 'RIGHT' ? '' : (a === 'CENTER' ? 'auto' : ''); return '1';   // a group box's title: LEFT CENTER RIGHT
       case 'default': {                                     // DM_SETDEFID
         const old = dlg.ctrls.get(dlg.defId); if (old && old.kind === 'BUTTON') old.main.classList.remove('ood-def');
@@ -11515,6 +11619,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (b.state.has('HIDDEN')) return;
       if (b.style.has('SEP')) { const sp = D.createElement('span'); sp.className = 'ood-tbsep'; c.el.appendChild(sp); return; }
       const e = D.createElement('button'); e.type = 'button'; e.className = 'ood-tbbtn'; e.dataset.cmd = String(b.cmd); e.textContent = b.text;
+      { const ic = iconEl(c, b.image, 'NORMAL'); if (ic) { if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0'; e.prepend(ic); } }
       e.disabled = !b.state.has('ENABLED');
       if (b.state.has('CHECKED') || b.state.has('PRESSED')) e.classList.add('ood-pushed');
       if (b.state.has('INDETERMINATE')) e.style.opacity = '.6';
@@ -11546,7 +11651,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'get': return c.btns[Number(a)] ? show(c.btns[Number(a)]) : '';
       case 'byCmd': { const x = byCmd(a); return x ? show(x) : ''; }
       case 'setText': { const x = byCmd(a); if (!x) return '0'; x.text = String(b); tbRender(dlg, c); return '1'; }
-      case 'setImage': { const x = byCmd(a); if (!x) return '0'; x.image = Number(b); return '1'; }
+      case 'setImage': { const x = byCmd(a); if (!x) return '0'; x.image = Number(b); tbRender(dlg, c); return '1'; }
       case 'setState': { const x = byCmd(a); if (!x) return '0'; if (c2 === '1') x.state.add(String(b)); else x.state.delete(String(b)); tbRender(dlg, c); return '1'; }
       case 'has': { const x = byCmd(a); return x && x.state.has(String(b)) ? '1' : '0'; }
       case 'height': return String(Math.round(c.el.getBoundingClientRect().height));
@@ -11564,6 +11669,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     let left = 0;
     c.parts.forEach((part, i) => {
       const p = D.createElement('div'); p.className = 'ood-stbpart'; p.dataset.part = String(i); p.textContent = part.text; if (part.tip) p.title = part.tip;
+      if (part.icon && ood.images.get(part.icon)) { const im = D.createElement('img'); im.className = 'ood-icon'; im.src = ood.images.get(part.icon); im.alt = ''; im.style.cssText = 'width:16px;height:16px;vertical-align:middle;margin-right:4px'; p.prepend(im); }
       if (part.edge < 0) p.style.flex = '1'; else { p.style.width = Math.max(0, part.edge - left) + 'px'; left = part.edge; }
       el.appendChild(p);
     });
@@ -11572,8 +11678,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const i = Number(a), part = c.parts[i];
     switch (name) {
       case 'setParts': { const edges = String(a).split(' ').map(Number); if (!edges.length || edges.some((e) => !Number.isInteger(e))) return '0';
-        c.parts = edges.map((e, k) => ({ edge: e, text: c.parts[k] ? c.parts[k].text : '', tip: c.parts[k] ? c.parts[k].tip : '' })); stbRender(c); return '1'; }
+        c.parts = edges.map((e, k) => ({ edge: e, text: c.parts[k] ? c.parts[k].text : '', tip: c.parts[k] ? c.parts[k].tip : '', icon: c.parts[k] ? c.parts[k].icon : '' })); stbRender(c); return '1'; }
       case 'parts': return c.parts.map((p) => p.edge).join(' ');
+      case 'icon': if (!part) return '0'; part.icon = String(b); stbRender(c); return '1';   // the name of a part's image, '' for none
       case 'setText': if (i === 255 || c.simple && a === '') { c.simpleText = String(b); stbRender(c); return '1'; } if (!part) return '0'; part.text = String(b); stbRender(c); return '1';
       case 'text': if (i === 255) return c.simpleText; return part ? part.text : '';
       case 'has': return part || i === 255 ? '1' : '0';                // (part 256 of Windows, here 255, is the simple mode's text)
@@ -11626,6 +11733,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         later(c, lvRender); return c2 === 'U' ? at + ' ' + c.uid : String(at); }       // (with 'U': the index and the new row's uid)
       case 'setCell': if (!c.rows[i]) return '0'; c.rows[i].cells[Number(b)] = String(c2); later(c, lvRender); return '1';
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
+      case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
+      case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
       case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
       case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
       case 'next': return String(lvNext(c, i, String(b)));
@@ -11669,6 +11778,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const h = Number(a), nd = c.nodes.get(h);
     const sibs = (x) => (x.parent ? c.nodes.get(x.parent).kids : c.roots);
     switch (name) {
+      case 'icon': { if (!nd) return '0'; const q = String(b).split(' ').map(Number); nd.img = q[0]; nd.simg = q.length > 1 ? q[1] : q[0]; later(c, tvRender); return '1'; }   // the item's picture, and its picture when selected
       case 'hit': {                                            // what is at a point of the client area: "handle LOCATION"
         const o = c.el.getBoundingClientRect(), t = D.elementFromPoint(o.left + c.el.clientLeft + Number(a), o.top + c.el.clientTop + Number(b));
         const row = t && c.el.contains(t) ? t.closest('.ood-tvrow') : null;
@@ -11726,6 +11836,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   function tabOp(dlg, c, name, a, b) {
     const i = Number(a);
     switch (name) {
+      case 'icon': if (!c.tabs[i]) return '0'; c.tabs[i].img = Number(b); tabRender(c); return '1';
       case 'ins': { const at = i < 0 || i > c.tabs.length ? c.tabs.length : i; c.tabs.splice(at, 0, { text: String(b) }); if (c.cur < 0) c.cur = 0; else if (at <= c.cur) c.cur++; tabRender(c); return String(at); }
       case 'text': return c.tabs[i] ? c.tabs[i].text : '';
       case 'setText': if (!c.tabs[i]) return '0'; c.tabs[i].text = String(b); tabRender(c); return '1';

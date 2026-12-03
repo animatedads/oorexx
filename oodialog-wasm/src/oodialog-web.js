@@ -722,6 +722,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (k === 0 && c.ex.has('CHECKBOXES')) {
           const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb);
         }
+        if (k === 0) { const ic = iconEl(c, row.icon, 'SMALL'); if (ic) td.appendChild(ic); }
         td.append(row.cells[k] == null ? '' : row.cells[k]);
         if (report && c.cols[k]) td.style.textAlign = c.cols[k].fmt;
         tr.appendChild(td);
@@ -801,6 +802,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return -1;
   }
 
+  /* iconEl(c, index, which): the image at a place of one of the control's image lists, as an
+     element; null if there is none.  A list is rows of [image name, x, y, width, height]: the
+     image and the part of it to show (an image list is often one bitmap of many pictures). */
+  function iconEl(c, index, which) {
+    const lists = c.icons; if (!lists || index == null || index < 0) return null;
+    const list = lists[which] || lists.SMALL || lists.NORMAL, cell = list && list[index]; if (!cell) return null;
+    const url = ood.images.get(cell[0]); if (!url) return null;
+    const e = D.createElement('span'); e.className = 'ood-icon'; e.dataset.icon = String(index);
+    e.style.cssText = 'display:inline-block;flex:none;vertical-align:middle;margin-right:4px;background-repeat:no-repeat';
+    e.style.width = cell[3] + 'px'; e.style.height = cell[4] + 'px';
+    e.style.backgroundImage = 'url("' + url + '")'; e.style.backgroundPosition = (-cell[1]) + 'px ' + (-cell[2]) + 'px';
+    return e;
+  }
   function tvRender(c) {
     c.body.textContent = '';
     const walk = (list, depth) => list.forEach((h) => {
@@ -810,7 +824,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const tw = D.createElement('span'); tw.className = 'ood-tvtw';
       tw.textContent = nd.kids.length ? (nd.open ? '▾' : '▸') : '';
       const tx = D.createElement('span'); tx.textContent = nd.text; if (nd.bold) tx.style.fontWeight = 'bold';
-      row.append(tw, tx); c.body.appendChild(row);
+      const ic = iconEl(c, h === c.selH && nd.simg >= 0 ? nd.simg : nd.img, 'NORMAL');
+      row.append(tw); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
       if (nd.open) walk(nd.kids, depth + 1);
     });
     walk(c.roots, 0);
@@ -982,7 +997,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     c.tabs.forEach((t, i) => {
       const b = D.createElement('button'); b.type = 'button'; b.className = 'ood-tabbtn'; b.tabIndex = i === c.cur ? 0 : -1;
       if (c.minTab != null) b.style.minWidth = c.minTab + 'px';
-      label(b, t.text); if (i === c.cur) b.classList.add('ood-cur'); c.strip.appendChild(b);
+      label(b, t.text); { const ic = iconEl(c, t.img, 'NORMAL'); if (ic) b.prepend(ic); }
+      if (i === c.cur) b.classList.add('ood-cur'); c.strip.appendChild(b);
     });
   }
   function tabWire(dlg, c) {
@@ -1613,6 +1629,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         return '1';
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }
       case 'top': el.style.zIndex = ++ood.z; return '1';
+      case 'icons': {                                          // one of the control's image lists: a = JSON rows of [image, x, y, w, h] or '', b = NORMAL SMALL STATE
+        if (!c) return '0';
+        if (!c.icons) c.icons = {};
+        c.icons[String(b || 'NORMAL')] = a === '' || a == null ? null : JSON.parse(String(a));
+        if (c.kind === 'LISTVIEW') later(c, lvRender); else if (c.kind === 'TREEVIEW') later(c, tvRender); else if (c.kind === 'TAB') tabRender(c); else if (c.kind === 'TOOLBAR') tbRender(dlg, c);
+        return '1'; }
       case 'gbAlign': if (!c || !c.textEl) return '0'; c.textEl.style.marginLeft = a === 'LEFT' ? '' : 'auto'; c.textEl.style.marginRight = a === 'RIGHT' ? '' : (a === 'CENTER' ? 'auto' : ''); return '1';   // a group box's title: LEFT CENTER RIGHT
       case 'default': {                                     // DM_SETDEFID
         const old = dlg.ctrls.get(dlg.defId); if (old && old.kind === 'BUTTON') old.main.classList.remove('ood-def');
@@ -1767,6 +1789,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (b.state.has('HIDDEN')) return;
       if (b.style.has('SEP')) { const sp = D.createElement('span'); sp.className = 'ood-tbsep'; c.el.appendChild(sp); return; }
       const e = D.createElement('button'); e.type = 'button'; e.className = 'ood-tbbtn'; e.dataset.cmd = String(b.cmd); e.textContent = b.text;
+      { const ic = iconEl(c, b.image, 'NORMAL'); if (ic) { if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0'; e.prepend(ic); } }
       e.disabled = !b.state.has('ENABLED');
       if (b.state.has('CHECKED') || b.state.has('PRESSED')) e.classList.add('ood-pushed');
       if (b.state.has('INDETERMINATE')) e.style.opacity = '.6';
@@ -1798,7 +1821,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'get': return c.btns[Number(a)] ? show(c.btns[Number(a)]) : '';
       case 'byCmd': { const x = byCmd(a); return x ? show(x) : ''; }
       case 'setText': { const x = byCmd(a); if (!x) return '0'; x.text = String(b); tbRender(dlg, c); return '1'; }
-      case 'setImage': { const x = byCmd(a); if (!x) return '0'; x.image = Number(b); return '1'; }
+      case 'setImage': { const x = byCmd(a); if (!x) return '0'; x.image = Number(b); tbRender(dlg, c); return '1'; }
       case 'setState': { const x = byCmd(a); if (!x) return '0'; if (c2 === '1') x.state.add(String(b)); else x.state.delete(String(b)); tbRender(dlg, c); return '1'; }
       case 'has': { const x = byCmd(a); return x && x.state.has(String(b)) ? '1' : '0'; }
       case 'height': return String(Math.round(c.el.getBoundingClientRect().height));
@@ -1816,6 +1839,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     let left = 0;
     c.parts.forEach((part, i) => {
       const p = D.createElement('div'); p.className = 'ood-stbpart'; p.dataset.part = String(i); p.textContent = part.text; if (part.tip) p.title = part.tip;
+      if (part.icon && ood.images.get(part.icon)) { const im = D.createElement('img'); im.className = 'ood-icon'; im.src = ood.images.get(part.icon); im.alt = ''; im.style.cssText = 'width:16px;height:16px;vertical-align:middle;margin-right:4px'; p.prepend(im); }
       if (part.edge < 0) p.style.flex = '1'; else { p.style.width = Math.max(0, part.edge - left) + 'px'; left = part.edge; }
       el.appendChild(p);
     });
@@ -1824,8 +1848,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const i = Number(a), part = c.parts[i];
     switch (name) {
       case 'setParts': { const edges = String(a).split(' ').map(Number); if (!edges.length || edges.some((e) => !Number.isInteger(e))) return '0';
-        c.parts = edges.map((e, k) => ({ edge: e, text: c.parts[k] ? c.parts[k].text : '', tip: c.parts[k] ? c.parts[k].tip : '' })); stbRender(c); return '1'; }
+        c.parts = edges.map((e, k) => ({ edge: e, text: c.parts[k] ? c.parts[k].text : '', tip: c.parts[k] ? c.parts[k].tip : '', icon: c.parts[k] ? c.parts[k].icon : '' })); stbRender(c); return '1'; }
       case 'parts': return c.parts.map((p) => p.edge).join(' ');
+      case 'icon': if (!part) return '0'; part.icon = String(b); stbRender(c); return '1';   // the name of a part's image, '' for none
       case 'setText': if (i === 255 || c.simple && a === '') { c.simpleText = String(b); stbRender(c); return '1'; } if (!part) return '0'; part.text = String(b); stbRender(c); return '1';
       case 'text': if (i === 255) return c.simpleText; return part ? part.text : '';
       case 'has': return part || i === 255 ? '1' : '0';                // (part 256 of Windows, here 255, is the simple mode's text)
@@ -1878,6 +1903,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         later(c, lvRender); return c2 === 'U' ? at + ' ' + c.uid : String(at); }       // (with 'U': the index and the new row's uid)
       case 'setCell': if (!c.rows[i]) return '0'; c.rows[i].cells[Number(b)] = String(c2); later(c, lvRender); return '1';
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
+      case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
+      case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
       case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
       case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
       case 'next': return String(lvNext(c, i, String(b)));
@@ -1921,6 +1948,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const h = Number(a), nd = c.nodes.get(h);
     const sibs = (x) => (x.parent ? c.nodes.get(x.parent).kids : c.roots);
     switch (name) {
+      case 'icon': { if (!nd) return '0'; const q = String(b).split(' ').map(Number); nd.img = q[0]; nd.simg = q.length > 1 ? q[1] : q[0]; later(c, tvRender); return '1'; }   // the item's picture, and its picture when selected
       case 'hit': {                                            // what is at a point of the client area: "handle LOCATION"
         const o = c.el.getBoundingClientRect(), t = D.elementFromPoint(o.left + c.el.clientLeft + Number(a), o.top + c.el.clientTop + Number(b));
         const row = t && c.el.contains(t) ? t.closest('.ood-tvrow') : null;
@@ -1978,6 +2006,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   function tabOp(dlg, c, name, a, b) {
     const i = Number(a);
     switch (name) {
+      case 'icon': if (!c.tabs[i]) return '0'; c.tabs[i].img = Number(b); tabRender(c); return '1';
       case 'ins': { const at = i < 0 || i > c.tabs.length ? c.tabs.length : i; c.tabs.splice(at, 0, { text: String(b) }); if (c.cur < 0) c.cur = 0; else if (at <= c.cur) c.cur++; tabRender(c); return String(at); }
       case 'text': return c.tabs[i] ? c.tabs[i].text : '';
       case 'setText': if (!c.tabs[i]) return '0'; c.tabs[i].text = String(b); tabRender(c); return '1';
