@@ -4459,8 +4459,97 @@ inline bool interpreterHasFinally(RexxThreadContext *t) {
     if (t->CheckCondition()) t->ClearCondition();
     return known == 1;
 }
+// SIGNAL ON / OFF and CALL OFF clauses of an INTERPRET string, in order: they change the trap settings of the
+// activation the string runs in (RexxActivation::trapOn / trapOff: INTERPRET runs in the activation itself). The
+// string runs in a helper here, so they are read from its clauses and applied when it has run (applyInterpretTraps).
+// A clause is found at its start (after ';', a line end that does not continue, THEN, ELSE, OTHERWISE or a label;
+// a THEN, ELSE or OTHERWISE that is a variable's name is taken as the keyword: a SIGNAL clause after it is still found).
+// CALL ON is not taken: its handler must be an internal routine the method calls (MethodTraps::setCall's target).
+struct InterpretTrapClause { bool signal, on; std::string condition, label; };
+inline std::vector<InterpretTrapClause> interpretTrapClauses(std::string_view src) {
+    std::vector<InterpretTrapClause> out;
+    std::vector<std::string> clause;   // upper-cased symbols; a literal string as itself, marked by a leading '\''
+    bool continued = false;
+    auto finish = [&] {
+        std::size_t k = 0;
+        while (k + 1 < clause.size() && clause[k + 1] == ":") k += 2;   // labels
+        if (clause.size() >= k + 3 && (clause[k] == "SIGNAL" || clause[k] == "CALL") && (clause[k + 1] == "ON" || clause[k + 1] == "OFF")) {
+            InterpretTrapClause c{clause[k] == "SIGNAL", clause[k + 1] == "ON", clause[k + 2], std::string()};
+            std::size_t at = k + 3;
+            if (c.condition == "USER" && at < clause.size()) { c.condition += " " + clause[at]; c.label = clause[at]; ++at; }
+            else c.label = c.condition;
+            if (at + 1 < clause.size() && clause[at] == "NAME") {
+                const std::string &l = clause[at + 1];
+                c.label = !l.empty() && l[0] == '\'' ? l.substr(1) : l;
+            }
+            static const std::unordered_set<std::string> known{"ANY", "ERROR", "FAILURE", "HALT", "LOSTDIGITS", "NOMETHOD",
+                                                               "NOSTRING", "NOTREADY", "NOVALUE", "SYNTAX"};
+            if (known.count(c.condition) || c.condition.rfind("USER ", 0) == 0) out.push_back(std::move(c));
+        }
+        clause.clear();
+    };
+    auto symbolChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '!' || c == '?'; };
+    std::size_t i = 0;
+    const std::size_t n = src.size();
+    while (i < n) {
+        const char c = src[i];
+        if (c == ' ' || c == '\t' || c == '\r') { ++i; continue; }
+        if (c == '\n') { if (!continued) finish(); continued = false; ++i; continue; }
+        if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+            int depth = 0;
+            while (i < n) {
+                if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') { ++depth; i += 2; }
+                else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') { i += 2; if (--depth == 0) break; }
+                else ++i;
+            }
+            continue;
+        }
+        if (c == '-' && i + 1 < n && src[i + 1] == '-') { while (i < n && src[i] != '\n') ++i; continue; }
+        continued = false;
+        if (c == ';') { finish(); ++i; continue; }
+        if (c == ',') { continued = true; clause.push_back(","); ++i; continue; }
+        if (c == '\'' || c == '"') {
+            std::string text("\'");
+            ++i;
+            while (i < n) {
+                if (src[i] == c) { if (i + 1 < n && src[i + 1] == c) { text += c; i += 2; continue; } ++i; break; }
+                text += src[i++];
+            }
+            clause.push_back(std::move(text));
+            continue;
+        }
+        if (symbolChar(c)) {
+            std::string word;
+            while (i < n && symbolChar(src[i])) word += static_cast<char>(std::toupper(static_cast<unsigned char>(src[i++])));
+            // THEN, ELSE and OTHERWISE end the clause before them (IF ... THEN SIGNAL ON ...): the next one starts after
+            if (word == "THEN" || word == "ELSE" || word == "OTHERWISE") { finish(); continue; }
+            clause.push_back(std::move(word));
+            continue;
+        }
+        clause.push_back(std::string(1, c));
+        ++i;
+    }
+    finish();
+    return out;
+}
+// The labels of the method or routine an INTERPRET is in (its trap-loop indexes), for the SIGNAL ON of the string.
+using InterpretLabels = std::vector<std::pair<std::string, int>>;
+inline void applyInterpretTraps(std::string_view src, const InterpretLabels *labels) {
+    ActivationScope *a = ActivationScope::current();
+    MethodTraps *m = a ? a->traps : nullptr;
+    if (!m) return;
+    for (const InterpretTrapClause &c : interpretTrapClauses(src)) {
+        if (!c.on) { m->clear(c.condition.c_str(), c.signal); continue; }
+        if (!c.signal) continue;
+        int target = -1;
+        if (labels) for (const auto &l : *labels) if (l.first == c.label) { target = l.second; break; }
+        if (target >= 0) m->set(c.condition.c_str(), target);
+        else m->setMissing(c.condition.c_str(), c.label);
+    }
+}
 inline std::optional<Value> interpretInActivation(Variables &vars, const Value &code,
-                                                 const std::vector<std::optional<Value>> &arguments) {
+                                                 const std::vector<std::optional<Value>> &arguments,
+                                                 const InterpretLabels *labels = nullptr) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     RexxThreadContext *t = rxobj::need();
@@ -4665,6 +4754,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     if (stash) { t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(stashKey.c_str()))); if (t->CheckCondition()) t->ClearCondition(); }
     applyState(result);
     deliverQueued();
+    applyInterpretTraps(code.bytes.view(), labels);
     if (t->ArraySize(result) >= 6) {   // a condition the activation traps: raised here
         RexxObjectPtr cond = t->ArrayAt(result, 6);
         RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");

@@ -20,5 +20,18 @@
   finallyLine = 0
   if ctx~hasMethod('FINALLYLINE') then finallyLine = ctx~finallyLine
   if finallyLine \= 0 then leave = 'throw rx::finallyExitError("RETURN", ' || finallyLine || ');'
-  ctx~current~addInstruction('{ std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments); if (_rxInterpreted)' leave '}')
+  /* the method's labels, for a SIGNAL ON in the string (rx::applyInterpretTraps); only with trap settings to change */
+  table = ''
+  labelArg = ''
+  method = ctx~current
+  if method~hasMethod('LABELS') & method~hasMethod('TRAPPED') then if method~trapped then do
+    do name over method~labels~allIndexes
+      if table \== '' then table = table || ', '
+      table = table || '{' || .RxQuote~cpp(name) || ', ' || method~labels[name] || '}'
+    end
+    table = 'static const rx::InterpretLabels _rxIL{' || table || '}; '
+    labelArg = ', &_rxIL'
+  end
+  ctx~current~addInstruction('{ ' || table || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || '); if (_rxInterpreted)' leave '}')
   s~separator
+::requires 'core/RxQuote.cls'
