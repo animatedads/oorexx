@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.lessons",
-  "version": "0.16",
+  "version": "0.17",
   "sphere": "oodialog-wasm",
   "title": "Lessons from the port: faults made and how each is now prevented",
   "summary": "Each lesson is a fault that happened in this work, its cause, and the rule that prevents it. They are here so that the next task does not repeat them.",
@@ -13,6 +13,8 @@
     "method"
   ],
   "lessons": [
+    "The generated ooDialog.cls left out ooDialog's licence header and put three lines of the port's own in its place, from the first release to v0.28.2. The Common Public License asks that the notices stay in the code. Nobody had read the top of the generated file with that question. Rule: a tool that copies or generates from licensed source writes the source's notice word for word, and the release check reads the top of every shipped file.",
+    "The first tab owner test used small pages in a large window, and passed. Upstream's own example is larger than the window, so the page scaled it, and two faults of scaled dialogs showed in the screenshot at once. Rule: test each feature once with upstream's example, not only with a test written for the port.",
     "The demo page had seventeen samples and the checker ran five. One of the other twelve had never worked on the page: its entry did not list its files. Two more faults needed a second run or a press of Stop to show. Josep Maria Blasco found all three in his first session with a real browser. Rule: the checker runs every sample of the page, presses Stop while the dialog is open, and counts what is left on the page.",
     "A field of a directory was named items, and before that index and start. Each is a method of every Directory, so entry~items answered a count, not the field. Rule: read a field whose name could be a method with entry[NAME], or choose another name.",
     "The fix for that was one sed over the whole file. It also changed three lines where entry was an array and items was right; three key tests failed. The full suite caught it before the commit. Rule: after a rename over a whole file, list every changed line and read it.",
@@ -40,22 +42,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-aa4cd70.zip",
-      "sha256": "66700affd37ff5a0dd5e5301c76ca6100418d7fea568efde9cd66ad093551500",
+      "artifact": "oodialog-wasm-f380d10.zip",
+      "sha256": "b7ff0c7570528577f30856cf35ac10debbe7e5195e91d9fbf1a806579ee43d4c",
       "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 618,
-      "line_end": 623,
+      "line_start": 622,
+      "line_end": 627,
       "claim": "onPumpThread: the rule that came from the msSleep race.",
-      "note": "git archive of animatedads/oorexx commit aa4cd70 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit f380d10 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-aa4cd70.zip",
-      "sha256": "66700affd37ff5a0dd5e5301c76ca6100418d7fea568efde9cd66ad093551500",
+      "artifact": "oodialog-wasm-f380d10.zip",
+      "sha256": "b7ff0c7570528577f30856cf35ac10debbe7e5195e91d9fbf1a806579ee43d4c",
       "member": "oodialog-wasm/README.md",
-      "line_start": 210,
-      "line_end": 225,
+      "line_start": 209,
+      "line_end": 224,
       "claim": "ResizingAdmin was not ported until v0.17.0.",
-      "note": "git archive of animatedads/oorexx commit aa4cd70 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit f380d10 (branch oodialog-wasm)"
     }
   ]
 }

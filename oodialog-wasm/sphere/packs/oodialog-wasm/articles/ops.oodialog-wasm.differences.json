@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.differences",
-  "version": "0.16",
+  "version": "0.17",
   "sphere": "oodialog-wasm",
   "title": "Where the port differs from ooDialog on Windows, by design",
   "summary": "These differences come from the browser, not from faults. Check this list before reporting a behaviour as a bug.",
@@ -35,31 +35,31 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-aa4cd70.zip",
-      "sha256": "66700affd37ff5a0dd5e5301c76ca6100418d7fea568efde9cd66ad093551500",
+      "artifact": "oodialog-wasm-f380d10.zip",
+      "sha256": "b7ff0c7570528577f30856cf35ac10debbe7e5195e91d9fbf1a806579ee43d4c",
       "member": "oodialog-wasm/README.md",
-      "line_start": 588,
-      "line_end": 617,
+      "line_start": 619,
+      "line_end": 648,
       "claim": "What tool tips do and where they differ from Windows.",
-      "note": "git archive of animatedads/oorexx commit aa4cd70 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit f380d10 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-aa4cd70.zip",
-      "sha256": "66700affd37ff5a0dd5e5301c76ca6100418d7fea568efde9cd66ad093551500",
+      "artifact": "oodialog-wasm-f380d10.zip",
+      "sha256": "b7ff0c7570528577f30856cf35ac10debbe7e5195e91d9fbf1a806579ee43d4c",
       "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 8594,
-      "line_end": 8617,
+      "line_start": 8598,
+      "line_end": 8621,
       "claim": "msSleep handles events only on the event thread; other threads sleep.",
-      "note": "git archive of animatedads/oorexx commit aa4cd70 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit f380d10 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-aa4cd70.zip",
-      "sha256": "66700affd37ff5a0dd5e5301c76ca6100418d7fea568efde9cd66ad093551500",
+      "artifact": "oodialog-wasm-f380d10.zip",
+      "sha256": "b7ff0c7570528577f30856cf35ac10debbe7e5195e91d9fbf1a806579ee43d4c",
       "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 2998,
-      "line_end": 3007,
+      "line_start": 3002,
+      "line_end": 3011,
       "claim": "An owned dialog is finished with its owner.",
-      "note": "git archive of animatedads/oorexx commit aa4cd70 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit f380d10 (branch oodialog-wasm)"
     }
   ]
 }
