@@ -20,7 +20,7 @@ call refuses "a plugin there is not", "host~enable('nosuch')"
 p = host~enable("bostoncrab")
 call check "switched on: its class", p~class~id~caselessEquals("BostonCrabPlugin") & host~enabledIds == "bostoncrab"
 call check "it says what it does", p~provides == "diagnose fix"
-call check "module_version", p~module_version == "0.8.0" & .OodPluginHost~module_version == "0.8.0"
+call check "module_version", p~module_version == "0.9.0" & .OodPluginHost~module_version == "0.8.0"
 code = "use arg n" || "0a"x || "say '""'(n)'""'" || "0a"x || "x = 'zz'x" || "0a"x || "Total = 1; total2 = TOTAL"
 f = host~diagnose(code)~makeArray("0a"x)
 call check "findings, in order:" f~items, f~items = 3
@@ -34,6 +34,15 @@ parse value f[3] with . "09"x rule3 "09"x . "09"x . "09"x . "09"x fix3 "09"x msg
 call check "  P3, no fix:" msg3, rule3 == "P3" & fix3 == ""
 call check "fixing both leaves only P3", host~diagnose(host~fix("bostoncrab", fixed, host~diagnose(fixed)~makeArray("0a"x)[1]~makeArray("09"x)[6]))~makeArray("0a"x)~items = 1
 call check "a fix that no longer applies changes nothing", host~fix("bostoncrab", fixed, "2:13") == fixed
+-- P5 (Boston Crab v0.26): its own message, not P4's
+r5 = "Result = this~that(thing)" || "0a"x || "call mycall .true" || "0a"x || "say result"
+f5 = host~diagnose(r5)~makeArray("0a"x)
+parse value f5[1] with . "09"x rule5 "09"x line5 "09"x . "09"x . "09"x fix5 "09"x msg5
+call check "P5 on line 3, no fix:" msg5, f5~items = 1 & rule5 == "P5" & line5 == 3 & fix5 == ""
+call check "  it names the two lines", msg5~pos("line 1") > 0 & msg5~pos("line 2") > 0 & msg5~pos("loop variable") = 0
+call check "RESULT read straight after a CALL is not flagged", host~diagnose("call mycall .true" || "0a"x || "say result") == ""
+unknown = .directory~new; unknown~rule = "P9"      -- a rule a later checker might add
+call check "a rule the plugin does not know keeps its own name", p~message(unknown)~left(3) == "P9:"
 host~setLanguage("de")
 .OodUi~use("de")
 parse value host~diagnose(code)~makeArray("0a"x)[1] with . "09"x . "09"x . "09"x . "09"x . "09"x . "09"x msgDe

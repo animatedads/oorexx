@@ -8,7 +8,7 @@
 
    usage: rexx tools/plugins.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR
      ESTATE_PACKAGES_DIR: the estate's packages/ (Alchemy's repository has
-     them all), or a folder of links to: oorexx_slam_bostoncrab_v0.24,
+     them all), or a folder of links to: oorexx_slam_bostoncrab_v0.26,
      alchemy_objects_v0.8, oorexx_crypto_v0.1, oorexx_secret_broker_v0.2,
      oorexx_ai_access_v0.6, oorexx_ai_provider_anthropic_v0.5,
      oorexx_ai_provider_openai_compat_v0.6.
@@ -23,9 +23,9 @@ call makeDirs dst
 call SysMkDir dst"/bostoncrab"
 call copy src"/index.txt", dst"/index.txt"
 call copy src"/bostoncrab/BostonCrabPlugin.cls", dst"/bostoncrab/BostonCrabPlugin.cls"
-call copy estate"/oorexx_slam_bostoncrab_v0.24/tests/PitfallChecker.cls", dst"/bostoncrab/PitfallChecker.cls"
+call copy estate"/oorexx_slam_bostoncrab_v0.26/tests/PitfallChecker.cls", dst"/bostoncrab/PitfallChecker.cls"
 call SysMkDir dst"/common"
-call copy estate"/oorexx_slam_bostoncrab_v0.24/tests/PitfallChecker.cls", dst"/common/PitfallChecker.cls"
+call copy estate"/oorexx_slam_bostoncrab_v0.26/tests/PitfallChecker.cls", dst"/common/PitfallChecker.cls"
 call SysFileTree src"/common/*.cls", "cm.", "FO"
 do i = 1 to cm.0
   call copy cm.i, dst"/common/"cm.i~substr(cm.i~lastPos("/") + 1)

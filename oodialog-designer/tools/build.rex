@@ -8,7 +8,7 @@
      REXX_PARSER_DIR    Josep Maria Blasco's Rexx Parser (its bin/ is copied, with a
                         manifest the page reads to put it in the session)
      ESTATE_PACKAGES_DIR  the Alchemy estate's packages/ (or a folder of links to
-                        them): Boston Crab v0.24 (PitfallChecker.cls) for the Boston
+                        them): Boston Crab v0.26 (PitfallChecker.cls) for the Boston
                         Crab and assist plugins, and for the assist plugin the AI
                         stack: alchemy_objects v0.8, crypto v0.1, secret_broker v0.2,
                         ai_access v0.6, ai_provider_anthropic v0.5,

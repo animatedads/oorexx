@@ -22,7 +22,7 @@ The page (site/) and its browser tests (tools/dztest.py), not run by Autobuild:
   assembles site/.
 
 The plugins (plugins/, optional, none loaded until switched on):
-- Boston Crab and code assistance: oorexx_slam_bostoncrab v0.24
+- Boston Crab and code assistance: oorexx_slam_bostoncrab v0.26
   (tests/PitfallChecker.cls)
 - code assistance, git and ssc: oorexx_secret_broker v0.2 (with
   alchemy_objects v0.8 and oorexx_crypto v0.1); code assistance also

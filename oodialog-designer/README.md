@@ -1,9 +1,9 @@
-# ooDialog Designer — v0.23.0
+# ooDialog Designer — v0.24.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
 designer v0.16, v0.7.0 up to v0.15; designer v0.19 also qualified on
-v0.27.0) and on Josep Maria
+v0.27.0, designer v0.24 on v0.28.2) and on Josep Maria
 Blasco's ooRexx/WASM runtime: 0.2.5 (trunk r13591, with CATCH, FINALLY and
 THROW) since designer v0.23, and 0.2.4 before it; both are qualified. The graph view parses event code with Josep
 Maria Blasco's Rexx Parser (beta 0.7, refresh 20261115, with CATCH and
@@ -360,7 +360,7 @@ one `kind` line; a new code-insertion action is one `action` line.
   panel and strip (`site/plugins.js`, shared).
   The plugins:
   - **Boston Crab** (`plugins/bostoncrab/`): Boston Crab's own ooRexx
-    pitfall checks, `RexxPitfallChecker` (oorexx_slam_bostoncrab v0.24,
+    pitfall checks, `RexxPitfallChecker` (oorexx_slam_bostoncrab v0.26,
     `tests/PitfallChecker.cls`, copied into the site by the build, not into
     this source), P1–P4, with the fix for P1 and P2.
   - **Code assistance** (`plugins/assist/`, provides `assist`): **Ask…**
@@ -470,7 +470,7 @@ browser tests also need Python Playwright with Chromium.
     node site/serve.mjs site --port 8080
 
 `ESTATE_PACKAGES_DIR` holds the estate packages the plugins use, by their
-folder names: oorexx_slam_bostoncrab_v0.24, alchemy_objects_v0.8,
+folder names: oorexx_slam_bostoncrab_v0.26, alchemy_objects_v0.8,
 oorexx_crypto_v0.1, oorexx_secret_broker_v0.2, oorexx_ai_access_v0.6,
 oorexx_ai_provider_anthropic_v0.5, oorexx_ai_provider_openai_compat_v0.6;
 and, for bound dialogs, oorexx_mapped_objects_v0.1 and nosqlserver_v0.92-dev1
@@ -501,7 +501,20 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-11-22, v0.23.0)
+## State (2026-12-03, v0.24.0)
+
+v0.24: the Boston Crab plugin (0.9.0) takes RexxPitfallChecker from Boston
+Crab v0.26, which adds P5: a value put in RESULT, then a CALL (or a message
+sent as an instruction), then RESULT read. The plugin's `message` used to
+send every rule it did not name to P4's text, so P5 would have been shown
+as P4, with a line number in place of the loop variable. P4 and P5 now have
+their own texts (English and German), and a rule a later checker adds is
+shown under its own name. t06 has four new checks. Qualified on
+ooDialog/WASM v0.28.2 (8064406) and ooRexx/WASM 0.2.5: dztest 23/23,
+run_all 10/10, Object Editor oxtest 13/13. ooDialog/WASM's new
+`oodPrint.cls` is not copied: only a program that prints requires it, and
+the designer generates none.
+
 
 v0.23: qualified on ooRexx/WASM 0.2.5 (trunk r13591), now the build's default
 runtime (`tools/make.sh`, `tools/test.sh`); only the seven runtime files
@@ -827,8 +840,8 @@ Autobuild but was not published: its publish path still named v0.14).
   `executeAsync` failures that makes 24 of 31.
 - Not yet run on Windows: the Windows-1252 conversion assumes the ANSI
   ooDialog of the 4.2 line; the ContactsDE checks confirm it or not.
-- Pitfall lint (Boston Crab v0.24 `rexx_pitfalls.rex`): clean on the code,
-  the plugins and the tests.
+- Pitfall lint (Boston Crab v0.26 `rexx_pitfalls.rex`, with P5): clean on
+  the code, the plugins, the tests and the tools (38 files, v0.24).
 - Not yet run on Windows ooDialog. The generated code uses only documented
   upstream API (`createXxx`, `connectXxxEvent`, `newXxx`, `setData`/`getData`,
   `isDialogActive`, `start`, `SysSleep`, `UserMenuBar`, `insertColumn`,
