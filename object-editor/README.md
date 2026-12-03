@@ -1,4 +1,4 @@
-# ooRexx Object Editor — v0.5.0
+# ooRexx Object Editor — v0.6.0
 
 The shared **Database Lab…** panel is also available here (described under
 the ooDialog Designer's Database Lab section). It runs the canonical Alchemy
@@ -162,6 +162,22 @@ Then open `http://localhost:8080/objed.html`.
     REXX_PATH=../src:DESIGNER/src:PARSER_PARENT rexx ../tests/t01_object.rex Person.cls
     cd ..
     python3 tools/oxtest.py
+
+## State (2026-12-03, v0.6.0)
+
+v0.6: OxDocs reads ooRexxDoc with ooRexx's own Rexx Parser, `parser.cls`
+(part of ooRexx since trunk r13591; in ooRexx/WASM 0.2.5's library), not a
+copy of the parser's own release; `site/rexx-parser` is gone, and the build
+and the page no longer copy or load it. A source the parser cannot read
+still gives no docs: the parser now says so with USER REXX.PARSER.ERROR
+(THROW), which OxDocs traps itself, since its callers' SIGNAL ON SYNTAX does
+not see it. The parser's 1.0 API (trunk since 2026-11-26) keeps every name
+OxDocs uses. The build copies the KDE Breeze icons' licence (LGPL 3 or later,
+`COPYING-ICONS`) and origin (`SOURCE.txt`) beside ooDialog/WASM's
+`oodWeb.cls`, which carries them. On ooRexx/WASM 0.2.5: t01 73/73, t02
+29/29, oxtest 13/13; on native trunk 17d0d8c3 (parser 1.0): t01 73/73.
+The Object Editor's own licence is not yet stated (Tom Dyer's decision;
+the ooDialog Designer took ooRexx's, the CPL 1.0, at its v0.25).
 
 ## State (2026-11-22, v0.5.0)
 

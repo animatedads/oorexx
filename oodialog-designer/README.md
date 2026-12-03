@@ -1,14 +1,23 @@
-# ooDialog Designer — v0.24.0
+# ooDialog Designer — v0.25.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
 designer v0.16, v0.7.0 up to v0.15; designer v0.19 also qualified on
 v0.27.0, designer v0.24 on v0.28.2) and on Josep Maria
 Blasco's ooRexx/WASM runtime: 0.2.5 (trunk r13591, with CATCH, FINALLY and
-THROW) since designer v0.23, and 0.2.4 before it; both are qualified. The graph view parses event code with Josep
-Maria Blasco's Rexx Parser (beta 0.7, refresh 20261115, with CATCH and
-FINALLY; Apache License 2.0), shipped unchanged in
-`site/rexx-parser/` with its `LICENSE`, `NOTICE` and `VERSION`.
+THROW) since designer v0.23, and only 0.2.5 or later since v0.25. The graph
+view parses event code with Josep Maria Blasco's Rexx Parser, which is part
+of ooRexx since trunk r13591 (`parser.cls`, in the runtime's own library);
+until v0.24 the designer carried a copy of its own release.
+
+Licence: the designer's own files are under the Common Public License v1.0,
+the licence of ooRexx (`CPLv1.0.txt`); copyright Tom Dyer. `NOTICE` says
+which parts are others' and under what terms. Each file of the designer's
+own carries ooRexx's notice at its top; `tools/licence.rex` puts it there,
+and checks it:
+
+    rexx tools/licence.rex . check
+
 
 A drag-and-drop designer that writes ooDialog programs in ooRexx. You drop
 controls on a form, select an event and type a few lines of Rexx; the
@@ -462,11 +471,11 @@ so the design and the running dialog match.
 
 ## Build, run, test
 
-Needs Node 22 and `npm i oorexxwasm`. The `oorexxwasm-web-0.2.4` release must
+Needs Node 22 and `npm i oorexxwasm` (0.2.5 or later). The `oorexxwasm-web-0.2.5` release (or later) must
 be unpacked somewhere, and ooDialog/WASM's `dist/` must be available. The
 browser tests also need Python Playwright with Chromium.
 
-    rexx tools/build.rex RUNTIME_DIR OODIALOG_WASM_DIST OBJECT_EDITOR_DIR REXX_PARSER_DIR ESTATE_PACKAGES_DIR
+    rexx tools/build.rex RUNTIME_DIR OODIALOG_WASM_DIST OBJECT_EDITOR_DIR ESTATE_PACKAGES_DIR
     node site/serve.mjs site --port 8080
 
 `ESTATE_PACKAGES_DIR` holds the estate packages the plugins use, by their
@@ -483,17 +492,18 @@ before ooRexx starts.
 Then open `http://localhost:8080/designer.html`.
 
     REXX_PATH=src:tests rexx tests/t01_model.rex
-    REXX_PATH=src:tests:PARSER_PARENT rexx tests/t02_graph.rex
+    REXX_PATH=src:tests rexx tests/t02_graph.rex
     python3 tools/dztest.py
 
 Python drives the browser in the second command only; everything the
 designer decides is in ooRexx.
 
 All the ooRexx tests, each in its own process, with a running log (how
-Alchemy Autobuild runs them; `vendor/` holds the Rexx Parser in the
-`packages/oorexx_oodialog_designer_v0.7` copy):
+Alchemy Autobuild runs them). t02 needs an ooRexx with `parser.cls` (trunk
+r13591 or later, or ooRexx/WASM 0.2.5); on one without it, `run_all.rex`
+skips t02 and says so, and t04 skips its one graph check:
 
-    REXX_PATH=src:tests:vendor ESTATE_PACKAGES=ALCHEMY/packages rexx tests/run_all.rex .
+    REXX_PATH=src:tests ESTATE_PACKAGES=ALCHEMY/packages rexx tests/run_all.rex .
 
 With `ESTATE_PACKAGES` set, `run_all.rex` lays the plugins out with the
 estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
@@ -501,7 +511,35 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-03, v0.24.0)
+## State (2026-12-03, v0.25.0)
+
+v0.25 (Tom Dyer's decisions of 2026-12-03):
+- Licence: the Common Public License v1.0, as ooRexx; copyright Tom Dyer.
+  `CPLv1.0.txt` (ooRexx's, byte for byte), `NOTICE`, and ooRexx's notice at
+  the top of each of the designer's 53 own files (`tools/licence.rex`).
+  ChatGPT's Database Lab files are left to that lane. ooDialog/WASM's
+  `oodWeb.cls` carries KDE Breeze icons (LGPL 3 or later): the build now
+  copies their `COPYING-ICONS` and `SOURCE.txt` beside it.
+- The Rexx Parser is ooRexx's own `parser.cls`; `vendor/rexx-parser` and
+  `site/rexx-parser` are gone. Two of its APIs are in use: ooRexx/WASM 0.2.5
+  has the parser from before its 1.0; ooRexx trunk has had 1.0 since
+  2026-11-26 ("the cut of the tree API"). In 1.0 SELECT's `whenThenInstructions`
+  is `whenSections` and `otherwiseSequence` is `otherwiseInstructions`, and
+  FINALLY moved from `catchSections` to `finallySection`. OodGraph asks
+  each node which names it answers to (three routines), so it reads both.
+  A parse error is now USER REXX.PARSER.ERROR, raised by THROW: SIGNAL ON
+  SYNTAX does not see it. OodGraph traps it (`condition("A")` is the error
+  object: code, line, message), and the Object Editor's OxDocs (v0.6.0) does too.
+- ooRexx/WASM 0.2.4 is no longer supported (no `parser.cls`).
+- Autobuild runs ooRexx 5.3.0 r13196 (August 2026), which has neither THROW
+  nor `parser.cls`: there t02 is skipped, and says so, until its ooRexx is
+  trunk 17d0d8c3 or later (Tom Dyer).
+- Results: t02 50/50 on ooRexx/WASM 0.2.5 and on native trunk 17d0d8c3
+  (parser 1.0); run_all on trunk 5f066c9 and on the 5.1.0-point build skips
+  t02 and says why. On ooRexx/WASM 0.2.5: run_all 10/10, dztest 23/23,
+  Object Editor t01 73/73, t02 29/29, oxtest 13/13. The 5.1.0-point build
+  fails t09 (no .JsonString); so did v0.24.
+
 
 v0.24: the Boston Crab plugin (0.9.0) takes RexxPitfallChecker from Boston
 Crab v0.26, which adds P5: a value put in RESULT, then a CALL (or a message

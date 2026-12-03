@@ -1,3 +1,40 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* t04_ui.rex -- the designer's own texts (OodUi.cls): every language has every
    key, with the same %n; the page and the graph use only keys there are; the
    designer refuses in the language chosen.
@@ -86,8 +123,13 @@ call check "a text in German", .OodUi~text("btn.close") == "Schließen"
 call check "%1 in German", .OodUi~text("st.added", "btn1")~pos("btn1 hinzugefügt.") = 1
 m = refusal("d~setProp('form', 'name', '1abc')")
 call check "a refusal in German:" m, m == "Der Name 1abc muss mit einem Buchstaben oder _ beginnen"
-m = refusal(".OodGraph~new('if a then b = 1')~insertCode(1, 'then', 1, 'nop')")
-call check "a graph refusal in German:" m, m~pos("erst in do...end einschließen") > 0
+-- the graph needs ooRexx's parser.cls (trunk r13591+, ooRexx/WASM 0.2.5):
+-- loaded here, not by ::requires, so the rest of t04 runs without it
+if graphLoaded() then do
+  m = refusal(".OodGraph~new('if a then b = 1')~insertCode(1, 'then', 1, 'nop')")
+  call check "a graph refusal in German:" m, m~pos("erst in do...end einschließen") > 0
+end
+else say "  SKIP a graph refusal in German: this ooRexx has no parser.cls (ooRexx trunk r13591+, ooRexx/WASM 0.2.5)"
 call check "use fr (none): en", .OodUi~use("fr") == "en"
 m = refusal("d~setProp('form', 'name', '1abc')")
 call check "a refusal in English:" m, m == "Name 1abc must start with a letter or _"
@@ -161,6 +203,13 @@ check: procedure expose fails checks
   end
   return
 
+
+graphLoaded: procedure
+  signal on syntax name noGraph
+  .context~package~loadPackage("OodGraph.cls")
+  return .true
+noGraph:
+  return .false
+
 ::requires "OodUi.cls"
 ::requires "OodDesigner.cls"
-::requires "OodGraph.cls"

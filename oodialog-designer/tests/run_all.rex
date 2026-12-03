@@ -1,3 +1,40 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* run_all.rex -- the ooDialog Designer's ooRexx tests, each in a process of
    its own (t05 must start with nothing set up), in a scratch directory (t01
    and t03 write files).  A running log: one line as each test starts and
@@ -5,8 +42,10 @@
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
    usage: rexx run_all.rex PACKAGE_ROOT [test ...]
-     REXX_PATH must hold PACKAGE_ROOT/src, PACKAGE_ROOT/tests and
-     PACKAGE_ROOT/vendor (the Rexx Parser, for t02).  t06 to t09 need the
+     REXX_PATH must hold PACKAGE_ROOT/src and PACKAGE_ROOT/tests.  t02
+     needs ooRexx's own parser.cls (the Rexx Parser, part of ooRexx since
+     trunk r13591; ooRexx/WASM 0.2.5): on an ooRexx without it, t02 is
+     skipped, and says so (v0.25).  t06 to t09 need the
      plugins laid out with the estate files they use: with ESTATE_PACKAGES
      set (the estate's packages/), tools/plugins.rex lays them out in the
      scratch directory (if that fails, they fail); else the built
@@ -78,6 +117,10 @@ if plugins \== "" & plugins \== "FAILED" then do
 end
 skipped = .array~new
 failed = .array~new
+-- t02 (the graph) needs ooRexx's parser.cls, which uses THROW: an older
+-- ooRexx has neither, so loading it fails
+hasParser = parserLoads()
+if \hasParser then say "run_all: this ooRexx has no parser.cls (the Rexx Parser, part of ooRexx since trunk r13591; ooRexx/WASM 0.2.5): t02 is skipped"
 -- t07 to t09 start their stand-in servers with a POSIX shell (node in the
 -- background, kill): on Windows they are skipped, and say so
 posixOnly = "T07_ASSIST T08_GIT T09_SSC"
@@ -96,6 +139,11 @@ do t over tests
   end
   if needs~hasIndex(t~upper) & needs[t~upper] == "" then do
     say "run_all: SKIP" t "(no plugins laid out)"
+    skipped~append(t)
+    iterate
+  end
+  if \hasParser, t~upper == "T02_GRAPH" then do
+    say "run_all: SKIP" t "(this ooRexx has no parser.cls: ooRexx trunk r13591+ or ooRexx/WASM 0.2.5 has it)"
     skipped~append(t)
     iterate
   end
@@ -133,6 +181,14 @@ return failed~items
 
 -- a plugin's paths = entries in plugins/index.txt, as REXX_PATH entries
 -- under the laid-out plugins
+-- does this ooRexx have the Rexx Parser (parser.cls) and run it?
+parserLoads: procedure
+  signal on syntax name noParser
+  .context~package~loadPackage("parser.cls")
+  return .true
+noParser:
+  return .false
+
 pluginPaths: procedure
   use arg ppRoot, ppPlugins, ppId
   ppIn = .stream~new(ppRoot"/plugins/index.txt")

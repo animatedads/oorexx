@@ -1,8 +1,47 @@
 /*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/*----------------------------------------------------------------------------*/
 /* OodGraph.cls -- an event method's code as a graph of blocks, and back.     */
 /*                                                                            */
 /* Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                          */
-/* Parsing: Josep Maria Blasco's Rexx Parser (Apache 2.0), METHOD option.     */
+/* Parsing: Josep Maria Blasco's Rexx Parser, part of ooRexx since trunk      */
+/* r13591 (parser.cls), METHOD option.  v0.25: a parse error arrives as       */
+/* USER REXX.PARSER.ERROR (raised by THROW), no longer as SYNTAX.             */
 /*                                                                            */
 /* The code is the truth.  The graph is read from Josep Maria's parser: one   */
 /* node per instruction, nested as the language nests them (IF: THEN and      */
@@ -34,9 +73,18 @@
   nodes = .array~new
   error = ""
   if code~strip == "" then return
+  -- the program's own error: the parser THROWs USER REXX.PARSER.ERROR, whose
+  -- ADDITIONAL is the error object (code, line, message); SIGNAL ON SYNTAX
+  -- does not see it.  SYNTAX is for anything else that goes wrong.
+  signal on user rexx.parser.error name parseError
   signal on syntax name parseFailed
   p = .Rexx.Parser~new("event", lines, .array~of(.array~of("METHOD", 1)))
   self~walk(p~package~prolog~body~instructions, 0, "body")
+  return
+parseError:
+  e = condition("A")
+  error = "Error" e~code "line" e~line":" e~message
+  nodes = .array~new
   return
 parseFailed:
   c = condition("O")
@@ -66,22 +114,23 @@ parseFailed:
         if ins~elseInstruction \== .nil then self~walk(.array~of(ins~elseInstruction), id, "else")
       end
       when ins~isA(.Select.Instruction) then do
-        do wt over ins~whenThenInstructions
+        do wt over oodWhenSections(ins)
           wid = self~addClauseNode("when", wt[1], wt[2], wt[3], id, "when")
           self~walk(.array~of(wt[3]), wid, "then")
         end
         if ins~otherwiseClause \== .nil then do
+          body = oodOtherwiseBody(ins)
           last = ins~otherwiseClause
-          if ins~otherwiseSequence~items > 0 then last = ins~otherwiseSequence~lastItem
+          if body~items > 0 then last = body~lastItem
           oid = self~addClauseNode("otherwise", ins~otherwiseClause, ins~otherwiseClause, last, id, "otherwise")
-          self~walk(ins~otherwiseSequence, oid, "body")
+          self~walk(body, oid, "body")
         end
       end
       otherwise nop
     end
     -- CATCH and FINALLY clauses of a DO, LOOP or SELECT (ooRexx r13514+, RFE
     -- #31): one clause node each, in slot "catch", its instructions its body
-    if ins~isA(.Block.Instruction) then do section over ins~catchSections
+    if ins~isA(.Block.Instruction) then do section over oodSections(ins)
       kind = "catch"
       if section[1]~isA(.Finally.Clause) then kind = "finally"
       last = section[1]
@@ -528,6 +577,34 @@ parseFailed:
     end
   end
 
-::requires "rexx-parser/bin/Rexx.Parser.cls"   -- Josep Maria Blasco's Rexx Parser (Apache 2.0)
+-- The Rexx Parser's tree API changed at its version 1.0 (ooRexx trunk,
+-- 2026-11-26: "the cut of the tree API").  ooRexx/WASM 0.2.5 has the parser
+-- from before it; trunk has 1.0.  The graph reads both: these three
+-- routines ask the node which names it answers to (v0.25).
+-- SELECT's WHEN sections: arrays of (WHEN clause, THEN clause, instruction)
+::routine oodWhenSections
+  use strict arg ins
+  if ins~hasMethod("WHENSECTIONS") then return ins~whenSections      -- 1.0
+  return ins~whenThenInstructions                                    -- before 1.0
+
+-- SELECT's OTHERWISE instructions
+::routine oodOtherwiseBody
+  use strict arg ins
+  if ins~hasMethod("OTHERWISEINSTRUCTIONS") then return ins~otherwiseInstructions   -- 1.0
+  return ins~otherwiseSequence                                                     -- before 1.0
+
+-- a block's CATCH sections, then its FINALLY section: arrays of (clause,
+-- instructions).  Before 1.0, FINALLY was the last of catchSections; in
+-- 1.0 it is finallySection.
+::routine oodSections
+  use strict arg ins
+  out = .array~new
+  do section over ins~catchSections
+    out~append(section)
+  end
+  if ins~hasMethod("FINALLYSECTION") then if ins~finallySection \== .nil then out~append(ins~finallySection)
+  return out
+
+::requires "parser.cls"   -- the Rexx Parser (Josep Maria Blasco), part of ooRexx since trunk r13591
 ::requires "OodDesigner.cls"
 ::requires "OodUi.cls"

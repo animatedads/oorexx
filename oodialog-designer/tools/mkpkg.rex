@@ -1,3 +1,40 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* mkpkg.rex -- make the next Autobuild package of the ooDialog Designer
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    usage: rexx tools/mkpkg.rex PREVIOUS_PACKAGE_DIR NEW_VERSION [WORK_DIR]
@@ -10,7 +47,8 @@
         is taken from the work folder when it differs;
      3. a file of the work folder's src/, plugins/, tests/, tools/, data/ that
         the package does not have is added (v0.16 lost tools/pkgcheck.rex at
-        this step when it was done by hand);
+        this step when it was done by hand), and so are its licence files,
+        CPLv1.0.txt and NOTICE (v0.25);
      4. integration.json's package version and publish path are set;
      5. tools/pkgcheck.rex is run on it.
    Each step says what it did.  A screenshot is not taken from the work
@@ -70,6 +108,13 @@ do d over .array~of("src", "plugins", "tests", "tools", "data")
     say "mkpkg:    added" rel
     n += 1
   end
+end
+do f over .array~of("CPLv1.0.txt", "NOTICE")
+  if have~hasIndex(f) then iterate
+  if \SysFileExists(work || sep || f) then iterate
+  call copyFile work || sep || f, new || sep || f
+  say "mkpkg:    added" f
+  n += 1
 end
 say "mkpkg: 3. added" n "files"
 

@@ -1,13 +1,14 @@
-ooDialog Designer v0.21 -- dependencies
+ooDialog Designer v0.25 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
-- ooRexx 5.3.0 (native, or ooRexx/WASM 0.2.4 or 0.2.5 by Josep Maria Blasco)
-- vendor/rexx-parser: Josep Maria Blasco's Rexx Parser, beta 0.7 (refresh
-  20261115: CATCH and FINALLY), Apache License 2.0 (ANSI.ErrorText.cls: CPL
-  1.0, its LICENSE-CPL beside it), unchanged; its LICENSE, NOTICE and VERSION
-  are beside it.  OodGraph.cls requires "rexx-parser/bin/Rexx.Parser.cls", so
-  vendor/ goes on REXX_PATH.  Only the graph (OodGraph.cls, t02) needs it.
+- ooRexx 5.3.0, native or ooRexx/WASM (Josep Maria Blasco).
+- The graph (OodGraph.cls, t02): the Rexx Parser, part of ooRexx since trunk
+  r13591 (parser.cls, with its parser/ folder, in ooRexx's own library).
+  ooRexx/WASM 0.2.5 has it (the parser from before its 1.0); ooRexx trunk
+  from 2026-11-26 has 1.0.  OodGraph reads both.  On an ooRexx without it
+  (5.3.0 r13196, and every release so far) t02 is skipped, and says so; the
+  rest runs.  v0.25: vendor/rexx-parser (the Apache 2.0 release) is gone.
 
 The programs it writes:
 - ooDialog (upstream, Windows) or ooDialog/WASM v0.23.0 (Claude (Fable 5.2); resizable forms need v0.17+ of it;
@@ -16,9 +17,10 @@ The programs it writes:
 - nothing else: the language support (OodNls) is copied into each program
 
 The page (site/) and its browser tests (tools/dztest.py), not run by Autobuild:
-- ooRexx/WASM 0.2.5 web release (0.2.4 also qualified), ooDialog/WASM dist/, the Object Editor
-  (object-editor/ of animatedads/oorexx, branch oodialog-designer, v0.5.0+: the
-  Libraries panel), Python Playwright with Chromium; tools/build.rex
+- ooRexx/WASM 0.2.5 web release or later (0.2.4 no longer: the graph needs
+  the runtime's parser.cls), ooDialog/WASM dist/, the Object Editor
+  (object-editor/ of animatedads/oorexx, branch oodialog-designer, v0.6.0+:
+  it reads ooRexxDoc with the same parser.cls), Python Playwright with Chromium; tools/build.rex
   assembles site/.
 
 The plugins (plugins/, optional, none loaded until switched on):
@@ -48,5 +50,7 @@ needs jsdom 27 (npm install --no-save jsdom@27).
 
 tests/wincheck.rex needs Windows ooDialog; tests/catchcheck.rex needs an
 ooRexx r13514 or later for its CATCH checks.  Both are for CODEX-PC (testing
-only, with Tom Dyer's approval).  The parser itself uses CATCH (r13514+); on
-an older ooRexx it loads and parses, and only its error hints are lost.
+only, with Tom Dyer's approval).
+
+Licence: the designer's own files, the Common Public License v1.0
+(CPLv1.0.txt); NOTICE says which parts are others' and under what terms.

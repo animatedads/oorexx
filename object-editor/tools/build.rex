@@ -5,8 +5,9 @@
    Run in the object editor's directory.  Writes site/: the runtime, the
    page's model (ObjectEditor.cls), ood/ (ooDialog/WASM, so a ::requires
    "ooDialog.cls" loads), and examples/ (Person.cls, and the ooDialog
-   Designer's Calculator.rex), OxDocs.cls with the Rexx Parser (from the
-   designer's site), LibraryProviders.cls with OodDesigner.cls
+   Designer's Calculator.rex), OxDocs.cls (it reads ooRexxDoc with ooRexx's
+   own parser.cls, in the runtime's library since ooRexx/WASM 0.2.5),
+   LibraryProviders.cls with OodDesigner.cls
    (whose design-line reader it shares) and catalogue/alchemy.idx.                                              */
 parse arg runtime oodDist designerExamples
 if designerExamples == "" then do
@@ -21,24 +22,18 @@ call SysMkDir "site/ood"
 do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
   call copy oodDist"/"f, "site/ood/"f
 end
+-- oodWeb.cls carries KDE Breeze icons (GNU LGPL 3 or later): their licence
+-- text and origin go beside it, from ooDialog/WASM's src/kde/ (v0.6)
+do f over .array~of("COPYING-ICONS", "SOURCE.txt")
+  kde = oodDist"/../src/kde/"f
+  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: oodWeb.cls's icons need it beside them")
+  call copy kde, "site/ood/"f
+end
 call copy "src/ObjectEditor.cls", "site/ObjectEditor.cls"
 call copy "src/LibraryProviders.cls", "site/LibraryProviders.cls"
-call SysMkDir "site/rexx-parser"
 call copy designerExamples"/../../src/OodDesigner.cls", "site/OodDesigner.cls"
 call copy "src/OxUi.cls", "site/OxUi.cls"
 call copy "src/OxDocs.cls", "site/OxDocs.cls"
--- Josep Maria Blasco's Rexx Parser, as the designer's site has it (OxDocs reads ooRexxDoc with it)
-parserFrom = designerExamples"/../rexx-parser"
-call copy parserFrom"/manifest.txt", "site/rexx-parser/manifest.txt"
-call copy parserFrom"/LICENSE", "site/rexx-parser/LICENSE"
-call copy parserFrom"/NOTICE", "site/rexx-parser/NOTICE"
-if stream(parserFrom"/LICENSE-CPL", "c", "query exists") \= "" then call copy parserFrom"/LICENSE-CPL", "site/rexx-parser/LICENSE-CPL"
-do rel over .stream~new(parserFrom"/manifest.txt")~arrayIn
-  rel = rel~strip
-  if rel == "" then iterate
-  call makeDirs "site/rexx-parser/"rel~left(max(rel~lastPos("/") - 1, 0))
-  call copy parserFrom"/"rel, "site/rexx-parser/"rel
-end
 -- from the ooDialog Designer: its texts and the language support, shared
 call copy designerExamples"/../../src/OodNls.cls", "site/OodNls.cls"
 call copy designerExamples"/../../src/OodUi.cls", "site/OodUi.cls"

@@ -43,9 +43,7 @@
         const r = await fetch('ood/' + f); if (r.ok) files['/home/rexx/' + f] = await r.text();
       }
       for (const f of ['OodNls.cls', 'OxUi.cls', 'OodUi.cls', 'OodPlugins.cls', 'ObjectEditor.cls', 'OodDesigner.cls', 'LibraryProviders.cls', 'OxDocs.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
-      // Josep Maria Blasco's Rexx Parser, which OxDocs.cls reads ooRexxDoc with (loaded on first use)
-      for (const rel of (await (await fetch('rexx-parser/manifest.txt')).text()).split('\n').map((l) => l.trim()).filter(Boolean))
-        files['/home/rexx/rexx-parser/' + rel] = await (await fetch('rexx-parser/' + rel)).text();
+      // OxDocs.cls reads ooRexxDoc with ooRexx's own parser.cls, in the runtime's library (v0.6)
       const rexxPath = await OodPluginsPage.rexxPath();     // where plugins' estate files go, before it starts
       st.sess = await st.rexx.start({ js: { page: true, worker: true }, files, env: rexxPath ? { REXX_PATH: rexxPath } : {} });
       await st.sess.loadPackage('LibraryProviders.cls');   // requires ObjectEditor.cls and OodDesigner.cls

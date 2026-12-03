@@ -4,7 +4,8 @@
 /*                                                                            */
 /* Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                          */
 /*                                                                            */
-/* Read by Josep Maria Blasco's Rexx Parser (Apache 2.0) with the option      */
+/* Read by Josep Maria Blasco's Rexx Parser, part of ooRexx since trunk       */
+/* r13591 (parser.cls; until v0.5 a copy of its own release), with the option */
 /* DocComments All: a doc-comment is a block comment starting with slash-star-star  */
 /* or contiguous lines starting with three dashes, and the parser splits it   */
 /* into armature, summary (the first sentence), main description, tags, tag   */
@@ -57,6 +58,10 @@
   if src == .nil then src = p~source
   if src == .nil then return out
   if src~items = 0 then return out
+  -- a source the parser cannot read has no docs: since parser.cls it says
+  -- so with USER REXX.PARSER.ERROR (THROW), which SIGNAL ON SYNTAX in the
+  -- callers does not see (v0.6)
+  signal on user rexx.parser.error name unreadable
   parser = .Rexx.Parser~new(p~name, src, .array~of(.array~of("DOCCOMMENTS", "All")))
   doc = .nil
   cls = ""
@@ -76,6 +81,8 @@
     if out~lastItem \== .nil then cls = out~lastItem["CURRENT"]
     doc = .nil
   end
+  return out
+unreadable:
   return out
 
 -- a directive at e (its "::"): note its doc-comment, answer the element after
@@ -183,4 +190,4 @@
   end
   return out~makeString("L", "0b"x)
 
-::requires "rexx-parser/bin/Rexx.Parser.cls"   -- Josep Maria Blasco's Rexx Parser (Apache 2.0)
+::requires "parser.cls"   -- the Rexx Parser (Josep Maria Blasco), part of ooRexx since trunk r13591

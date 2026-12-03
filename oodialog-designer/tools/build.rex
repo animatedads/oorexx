@@ -1,12 +1,49 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* build.rex -- put the ooDialog Designer site together.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
-   usage: rexx tools/build.rex RUNTIME_DIR OODIALOG_DIST_DIR OBJECT_EDITOR_DIR REXX_PARSER_DIR ESTATE_PACKAGES_DIR
+   usage: rexx tools/build.rex RUNTIME_DIR OODIALOG_DIST_DIR OBJECT_EDITOR_DIR ESTATE_PACKAGES_DIR
      RUNTIME_DIR        Josep Maria Blasco's oorexxwasm-web release, unpacked
      OODIALOG_DIST_DIR  ooDialog/WASM's dist/ (ooDialog.cls, oodWeb.cls, ooShapes.cls)
      OBJECT_EDITOR_DIR  the Object Editor (its reflection, library providers, Libraries panel)
-     REXX_PARSER_DIR    Josep Maria Blasco's Rexx Parser (its bin/ is copied, with a
-                        manifest the page reads to put it in the session)
+     (v0.25: no REXX_PARSER_DIR.  The Rexx Parser is part of ooRexx since trunk
+     r13591; the runtime, ooRexx/WASM 0.2.5 or later, has parser.cls in its library.)
      ESTATE_PACKAGES_DIR  the Alchemy estate's packages/ (or a folder of links to
                         them): Boston Crab v0.26 (PitfallChecker.cls) for the Boston
                         Crab and assist plugins, and for the assist plugin the AI
@@ -16,9 +53,9 @@
    Run in the designer's directory.  Writes site/: the page, the runtime,
    OodDesigner.cls, ood/ (ooDialog/WASM) and examples/ (made by
    tests/calculator.rex, threads.rex, views.rex and gadgets.rex through OodDesign). */
-parse arg runtime oodDist objEd rexxParser estate
+parse arg runtime oodDist objEd estate
 if estate == "" then do
-  say "usage: rexx tools/build.rex RUNTIME_DIR OODIALOG_DIST_DIR OBJECT_EDITOR_DIR REXX_PARSER_DIR ESTATE_PACKAGES_DIR"
+  say "usage: rexx tools/build.rex RUNTIME_DIR OODIALOG_DIST_DIR OBJECT_EDITOR_DIR ESTATE_PACKAGES_DIR"
   return 1
 end
 sep = "/"
@@ -30,6 +67,13 @@ call log "build: ooDialog/WASM" oodDist
 call SysMkDir "site" || sep || "ood"
 do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
   call copy oodDist || sep || f, "site" || sep || "ood" || sep || f
+end
+-- oodWeb.cls carries KDE Breeze icons (GNU LGPL 3 or later): their licence
+-- text and origin go beside it, from ooDialog/WASM's src/kde/ (v0.25)
+do f over .array~of("COPYING-ICONS", "SOURCE.txt")
+  kde = oodDist"/../src/kde/"f
+  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: oodWeb.cls's icons need it beside them")
+  call copy kde, "site/ood/"f
 end
 call copy "src" || sep || "OodDesigner.cls", "site" || sep || "OodDesigner.cls"
 call copy "src/OodGraph.cls", "site/OodGraph.cls"
@@ -45,22 +89,6 @@ if rc \= 0 then raise syntax 93.900 array("build: tools/plugins.rex failed:" rc)
 address system 'rexx tools/database.rex "'estate~strip'" site/database-lab'
 if rc \= 0 then raise syntax 93.900 array("build: tools/database.rex failed:" rc)
 call copy "src/OodUi.cls", "site/OodUi.cls"
--- the Rexx Parser: bin/ and its notices, and a manifest of the files
-call SysFileTree rexxParser"/bin/*", "rp.", "FSO"
-manifest = .array~new
-do i = 1 to rp.0
-  rel = rp.i~substr(length(rexxParser) + 2)~changeStr("\", "/")
-  dir = "site/rexx-parser/" || rel~left(rel~lastPos("/") - 1)
-  call makeDirs dir
-  call copy rp.i, "site/rexx-parser/"rel
-  manifest~append(rel)
-end
-do f over .array~of("LICENSE", "NOTICE", "VERSION")
-  call copy rexxParser"/"f, "site/rexx-parser/"f
-end
--- since 20261115 its NOTICE names files under the CPL 1.0 (ANSI.ErrorText.cls): its LICENSE-CPL with them
-if stream(rexxParser"/LICENSE-CPL", "c", "query exists") \= "" then call copy rexxParser"/LICENSE-CPL", "site/rexx-parser/LICENSE-CPL"
-call write "site/rexx-parser/manifest.txt", manifest~makeString("L", "0a"x) || "0a"x
 -- the Libraries panel and what it runs on: the Object Editor's reflection
 -- and the library providers, with the Alchemy index
 call copy objEd"/src/ObjectEditor.cls", "site/ObjectEditor.cls"
