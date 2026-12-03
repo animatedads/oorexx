@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18
+- Port v0.30.0: pictures from image lists; the renderer contract's icon ops.
+- Written by Claude (Fable 5.2).
+
 ## 0.17
 - Port v0.29.0: licence (CPL v1.0, as ooDialog), upstream's tab owner example runs, getGridInfo, dimBitmap, two lessons.
 - Written by Claude (Fable 5.2).
