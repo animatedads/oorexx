@@ -41,7 +41,7 @@
    usage, from the designer's folder (the one with README.md):
      rexx tools/selftest.rex
 
-   It puts src, tests and vendor on REXX_PATH (with this system's path
+   It puts src and tests on REXX_PATH (with this system's path
    separator), then runs tests/run_all.rex (t01-t10) and
    tests/catchcheck.rex.  Needs ooRexx 5; Node.js 18 or later for the
    stand-in servers of t07-t09.  On 2026-11-22: 10 of 10 on ooRexx 5.3.0
@@ -54,7 +54,7 @@ parse source . . me
 dir = .File~new(me)~parentFile~parent        -- tools/ is under the designer's folder
 sep = .File~separator
 ps = .File~pathSeparator
-path = dir || sep || "src" || ps || dir || sep || "tests" || ps || dir || sep || "vendor"
+path = dir || sep || "src" || ps || dir || sep || "tests"      -- v0.25: no vendor/ (the parser is ooRexx's)
 old = value("REXX_PATH", , "ENVIRONMENT")
 if old \== "" then path = path || ps || old
 call value "REXX_PATH", path, "ENVIRONMENT"

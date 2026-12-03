@@ -46,7 +46,8 @@
    bump that changes one mark and not the others is what this catches.
    v0.25, the licence: CPLv1.0.txt and NOTICE are there, every file of the
    designer's own carries ooRexx's notice (tools/licence.rex check), and the
-   old copy of the Rexx Parser (vendor/rexx-parser) is gone.
+   old copy of the Rexx Parser (vendor/rexx-parser) is gone; every
+   ${PACKAGE_ROOT}/... entry of integration.json is a folder of the package.
    Exit 0 when all agree, 1 with one line per mark that does not. */
 parse arg dir
 dir = dir~strip
@@ -80,6 +81,13 @@ readme = readAll(dir || sep || "README.md")
 parse var readme "# ooDialog Designer " "— v" rver . "0a"x
 if rver \== ver || ".0" then bad = bad + report("README.md title says v" || rver", the folder says v" || ver || ".0")
 
+-- every REXX_PATH entry Autobuild is told to use must be a folder of the
+-- package: v0.25 was refused because integration.json still named vendor/
+rest = json
+do while rest~pos("${PACKAGE_ROOT}/") > 0
+  parse var rest "${PACKAGE_ROOT}/" entry '"' rest
+  if \SysIsFileDirectory(dir || sep || entry) then bad = bad + report("integration.json puts" entry "on REXX_PATH, and the package has no such folder")
+end
 do f over .array~of("CPLv1.0.txt", "NOTICE")
   if \SysFileExists(dir || sep || f) then bad = bad + report(f "is missing: the licence (v0.25) goes with the package")
 end
