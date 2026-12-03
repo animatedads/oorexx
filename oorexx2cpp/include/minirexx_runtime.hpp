@@ -500,6 +500,7 @@ struct ThreadState {
     void *currentSender = nullptr;
     void *currentState = nullptr;
     bool noResultPending = false;
+    bool pendingDirectMethod = false;   // compiled code calls a compiled method directly (ActivationScope::directCall)
     // Argument vectors of native method calls (native_package_template.cpp.in PooledArgs), kept empty for reuse.
     std::vector<std::vector<std::optional<Value>>> argPool;
 };
@@ -557,6 +558,10 @@ struct ActivationScope {
     }
     std::optional<int> returnStatus;   // .RS: 0 / 1 (ERROR) / -1 (FAILURE) after a command, none before
     std::string callType;           // a routine's: SUBROUTINE / FUNCTION, '' when the interpreter called it
+    // The caller is compiled code that called this method or routine directly: its activation is `saved` (a RAISE asks
+    // whether it traps the condition: rx::raiseBecomesError). Not so when the interpreter called it.
+    bool directCall = false;
+    bool programMain = false;       // a compiled program's main code (RX2CPP_MAIN): its launcher traps nothing
     std::unique_ptr<std::unordered_map<std::string, Value>> table;
     bool seeded = false;
     std::uint64_t seed = 0;
@@ -577,6 +582,7 @@ struct ActivationScope {
     ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope) {
         if (securityHook()) security = securityHook()();
         if (!t.pendingCallType.empty()) callType = std::exchange(t.pendingCallType, std::string());
+        directCall = !callType.empty() || std::exchange(t.pendingDirectMethod, false);
         t.scope = this;
         savedNovalue = std::exchange(t.novalueArmed, nullptr);
         savedLostDigits = std::exchange(t.lostDigitsArmed, nullptr);
@@ -1500,6 +1506,9 @@ struct RaiseToCaller {
     std::optional<Value> rc, description, additional, result;
     bool exitForm = false;    // RAISE without RETURN (EXIT): an internal routine's ends the method / routine (raiseExit)
     bool delivered = false;   // reached the caller, which traps it (raisedInCaller)
+    // an untrapped HALT / NOMETHOD that becomes its error (4.1, 97.1, 97.5) in the method, routine or program, once the
+    // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
+    bool becomesError = false;
 };
 // THROW of a condition other than SYNTAX (RFE #31, trunk r13547+), or one the interpreter threw: raised where it was
 // thrown, it goes from caller to caller until a CATCH clause or a SIGNAL ON trap takes it, as a SYNTAX error does

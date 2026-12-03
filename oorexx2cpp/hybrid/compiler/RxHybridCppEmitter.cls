@@ -130,6 +130,9 @@
     /* Per-activation built-in state (stream table, RANDOM seed): see rx::ActivationScope. */
     if unit~className \== 'RX2CPP_ROUTINE_IMPL' then lines~append('      rx::ActivationScope _rxActivation(rx::ActivationScope::Method);')
     else lines~append('      rx::ActivationScope _rxActivation(rx::ActivationScope::Routine);')
+    /* a compiled program's main code (compile_program.sh): its launcher traps nothing (rx::raiseBecomesError) */
+    if unit~className == 'RX2CPP_ROUTINE_IMPL' & method~hasMethod('SELECTOR') then if method~selector == 'RX2CPP_MAIN' then
+      lines~append('      _rxActivation.programMain = true;')
     /* The ARG()/PARSE ARG copy of the argument list costs a string copy per argument per call: build it only when the body reads it. */
     usesProgramArgs = .false
     do statement over method~instructions

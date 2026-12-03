@@ -832,16 +832,21 @@ std::optional<rx::Value> runNative(const std::shared_ptr<InstanceState> &st, Res
     NativeFrame frame(st, info.definingClass, args, ts);
     StateScope current(st.get(), ts);
     ts.noResultPending = false;
+    // (called directly by compiled code: the method's activation knows its caller, rx::raiseBecomesError; cleared after
+    // the call in case the method made no activation of its own)
+    ts.pendingDirectMethod = true;
 #ifdef RX2CPP_HOST_API
     try {
 #endif
         rx::Value result = obj->invokeValues(method.first, args);
+        ts.pendingDirectMethod = false;
         const bool noValue = std::exchange(ts.noResultPending, false);
         if (info.noResult || noValue) return std::nullopt;
         return result;
 #ifdef RX2CPP_HOST_API
     }
-    catch (const rx::RaiseToCaller &r) { ts.noResultPending = false; return rx::raisedInCaller(r); }
+    catch (const rx::RaiseToCaller &r) { ts.pendingDirectMethod = false; ts.noResultPending = false; return rx::raisedInCaller(r); }
+    catch (...) { ts.pendingDirectMethod = false; throw; }
 #endif
 }
 /* A class of this library changed at run time (DEFINE, DELETE, INHERIT, UNINHERIT sent by compiled code): instances

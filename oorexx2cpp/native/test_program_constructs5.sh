@@ -17,10 +17,20 @@ check() {   # name program-path
   (cd "$OUT" && LD_LIBRARY_PATH="$OUT/$name:$OO_ROOT/lib" "$REXX_BIN" "$OUT/$name/$(basename "$prog")") > "$OUT/$name.actual" 2>&1
   diff -u "$OUT/$name.expected" "$OUT/$name.actual" || { echo "FAIL $name differs from the interpreter"; exit 1; }
 }
+checkCases() {   # name program-path argument... : one build, a run per argument, each identical to the interpreter's
+  local name=$1 prog=$2; shift 2
+  "$ROOT/native/compile_program.sh" "$prog" "$OUT/$name" > "$OUT/$name.build" 2>&1 || { echo "FAIL build $name"; tail -20 "$OUT/$name.build"; exit 1; }
+  for c in "$@"; do
+    (cd "$OUT" && LD_LIBRARY_PATH="$OO_ROOT/lib" "$REXX_BIN" "$prog" "$c") > "$OUT/$name.$c.expected" 2>&1
+    (cd "$OUT" && LD_LIBRARY_PATH="$OUT/$name:$OO_ROOT/lib" "$REXX_BIN" "$OUT/$name/$(basename "$prog")" "$c") > "$OUT/$name.$c.actual" 2>&1
+    diff -u "$OUT/$name.$c.expected" "$OUT/$name.$c.actual" || { echo "FAIL $name $c differs from the interpreter"; exit 1; }
+  done
+}
 check options_syntax "$OUT/src/options_syntax.rex"   # ::OPTIONS ALL SYNTAX: 98.970-98.974 / 98.986 unless a running CATCH takes the condition (internal routines too); SIGNAL ON NOVALUE turns it off; methods
 check options_partial "$OUT/src/options_partial.rex"   # ::OPTIONS policies accumulate (ALL SYNTAX, then NOVALUE / NOSTRING / FAILURE CONDITION)
 check options_more "$OUT/src/options_more.rex"   # untrapped FAILURE as ERROR (98.970), SIGNAL OFF / CALL ON turn the option off for the activation only, NOVALUE ERROR, methods and routines without traps
 check options_interpret "$OUT/src/options_interpret.rex"   # INTERPRET has the ::OPTIONS policies in force; a CATCH around it wins, SIGNAL ON turns them off
 check raise_signed "$OUT/src/raise_signed.rex"   # RAISE / THROW ERROR | FAILURE with a signed number (FR #892, r13681): the code as written, CATCH ERROR -3 takes THROW ERROR -3
 check trunk_r13762 "$OUT/src/trunk_r13762.rex"   # r13554-r13762: DESCRIPTION as a string (#2199), THROW SYNTAX bad codes (#2180), STRING answers with no string value (#1743), message RESULT (#2200), FINALLY settles a failed send (#2198), 98.941 (#2179)
+checkCases raise_halt_error "$OUT/src/raise_halt_error.rex" A B C D F G H I J   # #2202 (r13762): an untrapped RAISE HALT / NOMETHOD is its error with the blocks active (RETURN / EXIT forms, internal routines, ::routine, method, a caller that traps HALT, FINALLY)
 echo "PASS program constructs (5): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

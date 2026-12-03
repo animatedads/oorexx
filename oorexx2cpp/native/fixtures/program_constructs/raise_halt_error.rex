@@ -1,6 +1,6 @@
 /* Bug #2202 (trunk r13762): an untrapped RAISE HALT / NOMETHOD becomes its error (4.1, 97.5) with the blocks still active,
    so CATCH SYNTAX takes it; cases A-J by argument (RETURN and EXIT forms, internal routines, ::routine, method, a
-   caller that traps HALT, FINALLY). Pending: not yet in a test script (HANDOFF 2026-12-03). Claude (Opus 5.5). */
+   caller that traps HALT, FINALLY). test_program_constructs5.sh runs each case. Claude (Opus 5.5), 2026-12-03. */
 parse arg case
 select
   when case = 'A' then do

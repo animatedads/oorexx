@@ -88,6 +88,8 @@
   if hasResult then code = code || '_rxRaise.result = ' || raiseResult || '; '
   /* without RETURN the raise is an EXIT: from an internal routine it ends the method or routine (raiseExit) */
   if \returnForm then code = code || '_rxRaise.exitForm = true; '
+  /* an untrapped HALT / NOMETHOD becomes its error here, with the blocks active (trunk r13762, bug #2202) */
+  if condition == 'HALT' | condition == 'NOMETHOD' then code = code || 'rx::raiseBecomesError(_rxRaise); '
   ctx~line(depth, code || 'throw _rxRaise; }')
 /* RAISE / THROW ERROR | FAILURE with a signed number (feature request #892, trunk r13681; LanguageParser::raiseNew, as
    catchNew): the sign must be right before a constant symbol that is a number (anything else is 35.1), and the code

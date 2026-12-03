@@ -137,7 +137,10 @@
      that ends it is raised here (rx::raisedInCaller), a RAISE without RETURN goes on to end this method too */
   call = '_rxBody(' || entry || ', _rxIa, ' || target || ', true)'
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then
-    call = '[&]() -> rx::Value { try { return ' || call || '; } catch (const rx::RaiseToCaller &_rxR) { if (_rxR.exitForm || _rxR.delivered) throw; ' || -
+    /* (RAISE HALT / NOMETHOD without RETURN that nobody traps: its error is raised here once the internal routines are
+       left, in the method, routine or program, with its blocks active: rx::raiseBecomesError, trunk r13762) */
+    call = '[&]() -> rx::Value { try { return ' || call || '; } catch (const rx::RaiseToCaller &_rxR) { ' || -
+           'if (_rxR.becomesError && !_rxTrap.internal) rx::untrappedRaiseError(_rxR); if (_rxR.exitForm || _rxR.delivered) throw; ' || -
            'rx::noResultPending() = false; auto _rxV = rx::raisedInCaller(_rxR); return _rxV ? *_rxV : rx::noResult(); } }()'
   /* (the caller's variable slots kept across the call: rx::SlotsKept) */
   /* (CALL: an EXIT in the routine comes back as _rxExitPending, StmtExit / StmtCall; a function call throws it) */

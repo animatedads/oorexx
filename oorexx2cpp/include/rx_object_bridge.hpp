@@ -2310,6 +2310,21 @@ inline void lostDigitsOption(const Value &operand) {
     if (a && a->traps && a->traps->lostDigitsOn) raiseLostDigits(operand);
 }
 inline const bool lostDigitsOptionInstalled = (lostDigitsHook() = &lostDigitsOption, true);
+// The error that an untrapped HALT / NOMETHOD becomes (RexxActivation::raise): 4.1; 97.1 for a NOMETHOD with the object
+// and message (ADDITIONAL, DESCRIPTION), else 97.5.
+[[noreturn]] inline void untrappedRaiseError(const RaiseToCaller &r) {
+    if (rx::eqLit(r.name, "HALT")) {
+        SyntaxCondition e("4.1", "Program interrupted with HALT condition", false);
+        e.substitutions.push_back(Value::string("HALT"));
+        throw e;
+    }
+    if (r.additional && r.description) {
+        SyntaxCondition e("97.1", "does not understand message", false);
+        e.substitutions = {*r.additional, *r.description};
+        throw e;
+    }
+    throw SyntaxCondition("97.5", "An unhandled NOMETHOD condition has been raised", false);
+}
 // A RAISE that ended a compiled callee reaches its compiled caller (RexxActivation::raise: the sender's trap). A caller
 // that traps the condition with SIGNAL ON (it or ANY) gets it now: it is rethrown, delivered, to the caller's
 // MethodTraps; with CALL ON it is queued for the caller's clause boundary. Otherwise HALT is error 4.1 and NOMETHOD
@@ -2331,20 +2346,39 @@ inline std::optional<Value> raisedInCaller(const RaiseToCaller &r) {
             return r.result;
         }
     }
-    if (rx::eqLit(r.name, "HALT")) {
-        SyntaxCondition e("4.1", "Program interrupted with HALT condition", false);
-        e.substitutions.push_back(Value::string("HALT"));
-        throw e;
-    }
-    if (rx::eqLit(r.name, "NOMETHOD")) {
-        if (r.additional && r.description) {
-            SyntaxCondition e("97.1", "does not understand message", false);
-            e.substitutions = {*r.additional, *r.description};
-            throw e;
-        }
-        throw SyntaxCondition("97.5", "An unhandled NOMETHOD condition has been raised", false);
-    }
+    if (rx::eqLit(r.name, "HALT") || rx::eqLit(r.name, "NOMETHOD")) untrappedRaiseError(r);
     return r.result;
+}
+// A trapped condition's activation that takes it (RexxActivation::willTrap): a running CATCH clause, or SIGNAL ON /
+// CALL ON (it or ANY).
+inline bool willTrap(MethodTraps &m, const RaiseToCaller &r) {
+    const int use = m.trapping(r.name, m.find(r.name));
+    if ((m.catches || m.catchAncestor) && m.catchWins(r.name, CatchKey::of(r.name, raisedConditionObject(r)), use)) return true;
+    return use >= 0;
+}
+// RAISE HALT / NOMETHOD (RexxActivation::raiseBecomesError, trunk r13762, bug #2202): when the activation it is raised in
+// (the sender) is not going to trap it, it becomes its error (4.1, 97.1, 97.5) where it is raised, with the blocks still
+// active: a CATCH SYNTAX around the RAISE takes it, the FINALLY clauses run as for any error. RAISE ... RETURN is
+// raised in this activation's caller: an internal routine's is its caller in the same method (MethodTraps::caller).
+// Without RETURN it ends the method, routine or program, internal routines included: the sender is its caller, and the
+// error is raised in it once the internal routines in between are left (becomesError: the internal call site).
+// The caller is known when it is compiled code that called directly (ActivationScope::directCall) or a compiled
+// program's launcher (programMain: it traps nothing). An interpreter caller's traps are not visible: the condition
+// goes to it as before (raiseToCaller), and it makes the error there when it does not trap it.
+inline void raiseBecomesError(RaiseToCaller &r) {
+    if (!rx::eqLit(r.name, "HALT") && !rx::eqLit(r.name, "NOMETHOD")) return;
+    ActivationScope *a = ActivationScope::current();
+    if (!a) return;
+    MethodTraps *here = a->traps;
+    const bool internal = here && here->internal;
+    MethodTraps *sender = nullptr;
+    if (internal && !r.exitForm) sender = here->caller;
+    else if (a->programMain) sender = nullptr;
+    else if (a->directCall) sender = a->saved ? a->saved->traps : nullptr;
+    else return;
+    if (sender && willTrap(*sender, r)) return;
+    if (internal && r.exitForm) { r.becomesError = true; return; }
+    untrappedRaiseError(r);
 }
 // NOSTRING (RexxObject::requestString used STRING): raised in the running activation when it traps it.
 inline void raiseNoString(const Value &text, const Value &object) {
