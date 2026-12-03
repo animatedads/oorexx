@@ -1,4 +1,4 @@
-AnimalGame.rex	native:RI_INIT
+AnimalGame.rex	error:Error 98.900 The ResourceImage object is null: it was released, or its file was not found.
 GUI_Template.rex	shows
 calculator.rex	shows
 controls/ComboBox/comboBoxTypes.rex	shows

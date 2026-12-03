@@ -45,6 +45,7 @@ const SAMPLES = [
   { name: 'Resizable dialog (upstream sample, ResizingAdmin; drag the corner)', prog: 'augmentedResize.rex', files: ['rc/basicResize.rc', 'rc/basicResize.h'] },
   { name: 'Up-down, track bar, date picker, font', prog: 'controls.rex' },
   { name: 'File dialog on the WASM file system', prog: 'filedialog.rex' },
+  { name: 'Pictures from a binary resource file: ResourceImage (v0.31)', prog: 'resimage.rex', files: ['WinResources.cls', 'res/images.dll'] },
   { name: 'Pictures from image lists in a list, tree, tabs, tool bar and status bar (v0.30)', prog: 'icons.rex', files: ['rc/propertySheetDemoListView.bmp', 'rc/propertySheetDemoTreeView.bmp', 'rc/propertySheetDemoTab.bmp'] },
   { name: 'File dialog with the program\'s own controls (v0.28)', prog: 'customize.rex' },
   { name: 'Tab owner dialog: tabs whose pages are dialogs (v0.27)', prog: 'tabowner.rex' },
@@ -64,7 +65,7 @@ $('run').onclick = async () => {
   $('out').textContent = ''; $('state').textContent = 'loading'; $('run').disabled = true;
   try {
     const files = {};
-    for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls']) files['/home/rexx/' + f] = await text(f);
+    for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodKdeIcons.txt']) files['/home/rexx/' + f] = await text(f);
     for (const f of [s.prog].concat(s.files || [])) files['/home/rexx/' + f] = await (BINARY.test(f) ? bytes : text)('samples/' + f);
     oodFiles.windowsNames(files);                               // "rc\\basicResize.rc", as Windows programs write it
     const rexx = await ooRexx.load();

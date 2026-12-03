@@ -50,10 +50,17 @@ License. Their licence text is `src/kde/COPYING-ICONS` and their origin is in
 `src/kde/SOURCE.txt`.
 
 `tools/oodbuild.rex` puts the same files, base64 encoded and otherwise
-unchanged, into the resource `kdeicons` at the end of `dist/oodWeb.cls`. That
-resource stays under the LGPL; the rest of `dist/oodWeb.cls` is under the CPL.
+unchanged, into `dist/oodKdeIcons.txt` (copied to `site/`). That file holds
+nothing else and is under the LGPL. No file under the CPL contains an icon:
+until v0.30.0 the icons were a resource inside `dist/oodWeb.cls`; since v0.31.0
+they are apart. A package carries the SVG files themselves in `kde/` and the
+licence texts in `licences/`.
 
 ## Test fixtures
+
+`tests/res/t36_resimage.files/` holds a second copy of `WinResources.cls`, and
+pictures and a binary of the port's own (`gen.py`, `images.rc`, `images.dll`
+and the four picture files; CPL, as the port).
 
 `app.dll` and `WinResources.cls` in `tests/res/t07_resdialog_binary.files/` are from the estate's
 package oorexx_win_resources (animatedads/alchemy), by Claude (Opus 5.5) under

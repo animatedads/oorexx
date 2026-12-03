@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -6058,6 +6058,7 @@ noPackage:
 ::method imageSize unguarded       -- width and height of an image known to the page, from the file's header; .nil if unknown
   use arg key
   if key == "" then return .nil
+  if key~left(4) == "res:" then return self~resImageSize(key)
   if \SysIsFile(key) then return .nil
   stream = .stream~new(key)
   if stream~open("READ") \== "READY:" then return .nil
@@ -9741,16 +9742,227 @@ noPackage:
   entry~prominent = .true
   return 0
 
+/*==== v0.31.0: ResourceImage, pictures from a binary resource file ======================*/
+/* The reader that is plugged in (.oodn~resourceProvider, see "ResDialog and BinaryMenuBar")
+ * answers a third message for this:
+ *   resourceData(library, type, id)  ->  .nil, or the bytes of that resource as in the file
+ * type is the number of the resource type: 1 cursor, 2 bitmap, 3 icon, 12 cursor group,
+ * 14 icon group.  id is numeric.  This layer makes a .bmp, .ico or .cur file of the bytes,
+ * which the page shows.  A ResourceImage of a dialog that is not a ResDialog stands for
+ * ooDialog.dll: its four icons (IDs 11 to 14) are the KDE application icon. */
+::method ri_init unguarded
+  expose riCount
+  use arg self_, msg, a
+  if \var("RICOUNT") then riCount = 0
+  riCount = riCount + 1
+  p = .directory~new
+  p["LIB"] = ""; p["VALID"] = .true; p["ERR"] = 0
+  p["HANDLE"] = "0x"d2x(268435456 + riCount * 65536)~right(16, "0")
+  self_~oodPeer = p
+  src = a[1]
+  if a~hasIndex(2) then do                 -- (the old form: file name, dialog)
+    if \a[2]~isA(self~classOf("PlainBaseDialog")) then raise syntax 93.948 array(2, "PlainBaseDialog")
+    if src~string~caselessEquals("oodialog.dll") then return 0
+    if \a[2]~isA(self~classOf("ResDialog")) then raise syntax 93.948 array(2, "ResDialog")
+    src = a[2]
+  end
+  if src~isA(self~classOf("ResDialog")) then p["LIB"] = self~path(src~library)
+  else if src~isA(self~classOf("PlainBaseDialog")) then nop
+  else do
+    file = self~path(src~string)
+    if SysIsFile(file) then p["LIB"] = file
+    else do
+      p["VALID"] = .false
+      p["ERR"] = 126                       -- (ERROR_MOD_NOT_FOUND)
+    end
+  end
+  return 0
+::method riPeer unguarded          -- the state of a ResourceImage; an error if it is null
+  use arg self_
+  p = self_~oodPeer
+  if \p["VALID"] then raise syntax 98.900 array("The ResourceImage object is null: it was released, or its file was not found")
+  return p
+::method ri_isNull unguarded
+  use arg self_
+  return \self_~oodPeer["VALID"]
+::method ri_systemErrorCode unguarded
+  use arg self_
+  return self_~oodPeer["ERR"]
+::method ri_handle unguarded
+  use arg self_
+  return self~riPeer(self_)["HANDLE"]
+::method ri_release unguarded
+  use arg self_
+  p = self_~oodPeer
+  p["VALID"] = .false
+  p["ERR"] = 0
+  return 0
+::method ri_getImage unguarded     -- getImage(id, type, size, flags): an Image, a null Image if the resource is not there
+  use arg self_, msg, a
+  p = self~riPeer(self_)
+  p["ERR"] = 0
+  key = self~riImage(p, self~resolveId(.nil, a[1]), self~imageType(a, 2, 0), self~riWidth(a))
+  if key == "" then p["ERR"] = 1814      -- (ERROR_RESOURCE_NAME_NOT_FOUND)
+  return self~classOf("Image")~new(key)
+::method ri_getImages unguarded    -- getImages(ids, type, size, flags): an array of Images
+  use arg self_, msg, a
+  if \a[1]~isA(.Array) then raise syntax 93.948 array(1, "Array")
+  p = self~riPeer(self_)
+  p["ERR"] = 0
+  type = self~imageType(a, 2, 0)
+  width = self~riWidth(a)
+  images = .array~new
+  do id over a[1]
+    key = self~riImage(p, self~resolveId(.nil, id), type, width)
+    if key == "" then p["ERR"] = 1814
+    images~append(self~classOf("Image")~new(key))
+  end
+  return images
+::method riWidth unguarded         -- the width of the size argument (argument 3); 0 if omitted
+  use arg a
+  if \a~hasIndex(3) then return 0
+  if a[3]~isA(self~classOf("Size")) then return a[3]~width
+  return 0
+::method riImage unguarded         -- the page's name of one picture of a resource file; "" if it is not there
+  expose resImages resSizes
+  use arg p, id, type, width
+  if \var("RESIMAGES") then do
+    resImages = .directory~new
+    resSizes = .directory~new
+  end
+  if \id~datatype("W") then return ""
+  if id < 1 then return ""
+  lib = p["LIB"]
+  if lib == "" then do                     -- ooDialog.dll
+    if type == 1 & id >= 11 & id <= 14 then return self~systemImage(32512, 1)
+    return ""
+  end
+  key = "res:"lib":"type":"id":"width
+  if resImages~hasIndex(key) then return resImages[key]
+  provider = self~needProvider("an image from a resource file")
+  if \provider~hasMethod("resourceData") then
+    raise syntax 98.900 array("ooDialog/WASM: the reader of binary Windows resources does not answer resourceData(library, type, id) (see oodWeb.cls)")
+  made = .nil
+  kind = "x-icon"
+  if type == 0 then do
+    kind = "bmp"
+    dib = provider~resourceData(lib, 2, id)
+    if dib \== .nil then made = self~bmpOfDib(dib)
+  end
+  else if type == 1 | type == 2 then made = self~icoOfGroup(provider, lib, id, type, width)
+  if made == .nil then do
+    resImages[key] = ""
+    return ""
+  end
+  self~web~image(key, "data:image/"kind";base64,"made[1]~encodeBase64)
+  resSizes[key] = .array~of(made[2], made[3])
+  resImages[key] = key
+  return key
+::method resImageSize unguarded    -- width and height of a picture made by riImage; .nil if the name is not one
+  expose resSizes
+  use arg key
+  if \var("RESSIZES") then return .nil
+  return resSizes[key]
+::method u16le unguarded
+  use arg n
+  return x2c(d2x(n, 4))~reverse
+::method u32le unguarded
+  use arg n
+  return x2c(d2x(n, 8))~reverse
+/* A bitmap resource is a .bmp file without its first 14 bytes.  Those say where the pixels
+   begin: after the header and the colour table. */
+::method bmpOfDib unguarded        -- (file bytes, width, height), .nil if the header is not one this knows
+  use arg dib
+  if dib~length < 12 then return .nil
+  size = self~le32(dib~substr(1, 4))
+  if size == 12 then do                    -- (the OS/2 header)
+    width = self~le32(dib~substr(5, 2))
+    height = self~le32(dib~substr(7, 2))
+    bits = self~le32(dib~substr(11, 2))
+    table = 0
+    if bits <= 8 then table = 2 ** bits * 3
+  end
+  else do
+    if size < 40 | dib~length < size then return .nil
+    width = self~le32(dib~substr(5, 4))
+    height = self~le32(dib~substr(9, 4))~abs
+    bits = self~le32(dib~substr(15, 2))
+    compression = self~le32(dib~substr(17, 4))
+    colors = self~le32(dib~substr(33, 4))
+    if colors == 0 & bits <= 8 then colors = 2 ** bits
+    table = colors * 4
+    if size == 40 & compression == 3 then table = table + 12      -- (three colour masks)
+    if size == 40 & compression == 6 then table = table + 16      -- (four colour masks)
+  end
+  file = "BM" || self~u32le(14 + dib~length) || self~u32le(0) || self~u32le(14 + size + table) || dib
+  return .array~of(file, width, height)
+/* An icon or cursor is a group resource, which lists the pictures of several sizes, and one
+   resource a picture.  The picture whose width is nearest the width asked for is taken (32
+   if none is asked for), and of those the one with most colours.  A .ico or .cur file with
+   that one picture is made. */
+::method icoOfGroup unguarded      -- (file bytes, width, height), .nil if the resource is not there
+  use arg provider, lib, id, type, width
+  isIcon = (type == 1)
+  if isIcon then group = provider~resourceData(lib, 14, id)
+  else group = provider~resourceData(lib, 12, id)
+  if group == .nil then return .nil
+  if group~length < 6 then return .nil
+  count = self~le32(group~substr(5, 2))
+  if width < 1 then width = 32
+  best = .nil
+  bestScore = 0
+  do i = 0 to count - 1
+    entry = group~substr(7 + i * 14, 14)
+    if entry~length < 14 then leave
+    if isIcon then do
+      w = entry~substr(1, 1)~c2d
+      h = entry~substr(2, 1)~c2d
+      if w == 0 then w = 256
+      if h == 0 then h = 256
+    end
+    else do
+      w = self~le32(entry~substr(1, 2))
+      h = self~le32(entry~substr(3, 2)) % 2      -- (the cursor's height counts the mask too)
+    end
+    bits = self~le32(entry~substr(7, 2))
+    score = bits - (w - width)~abs * 100
+    if best == .nil | score > bestScore then do
+      best = .array~of(entry, w, h)
+      bestScore = score
+    end
+  end
+  if best == .nil then return .nil
+  entry = best[1]
+  if isIcon then data = provider~resourceData(lib, 3, self~le32(entry~substr(13, 2)))
+  else data = provider~resourceData(lib, 1, self~le32(entry~substr(13, 2)))
+  if data == .nil then return .nil
+  w = best[2]; h = best[3]
+  wByte = x2c(d2x(w // 256, 2)); hByte = x2c(d2x(h // 256, 2))
+  if isIcon then
+    dirEntry = wByte || hByte || entry~substr(3, 1) || "00"x || entry~substr(5, 4)
+  else do
+    if data~length < 4 then return .nil
+    dirEntry = wByte || hByte || "0000"x || data~substr(1, 4)      -- (the hot spot is the picture's first four bytes)
+    data = data~substr(5)
+  end
+  file = "0000"x || self~u16le(type) || self~u16le(1) || dirEntry || self~u32le(data~length) || self~u32le(22) || data
+  return .array~of(file, w, h)
+
 /*==== The images of the system: KDE Breeze icons stand for those of Windows ============*/
-/* The table of the resource kdeicons: a directory "type id" and SYMBOL -> the page's image
-   name "kde:<file>".  Type 1 icon (IDI_, OIC_), 0 bitmap (OBM_).  Each icon is given to the
-   page the first time the table is asked for. */
+/* The KDE icons are not part of this file: they are under the GNU LGPL, this file is under
+   the CPL.  They are in oodKdeIcons.txt, which tools/oodbuild.rex makes from src/kde and
+   which is kept beside this file.  Each line: type id symbol name base64(SVG).  Without
+   the file there are no system images, and nothing else changes.
+   The table: a directory "type id" and SYMBOL -> the page's image name "kde:<file>".
+   Type 1 icon (IDI_, OIC_), 0 bitmap (OBM_).  Each icon is given to the page the first
+   time the table is asked for. */
 ::method kdeTable unguarded
   expose kdeTable
   if var("KDETABLE") then return kdeTable
   kdeTable = .directory~new
   sent = .set~new
-  do row over .resources~kdeicons
+  do row over self~kdeRows
+    if row~left(1) == "#" then iterate
     parse var row type id symbol name data
     if name == "" then iterate
     key = "kde:"name
@@ -9781,6 +9993,15 @@ noPackage:
   if v~pos("CURSOR") > 0 then return 2
   if v~pos("BITMAP") > 0 then return 0
   return default
+::method kdeRows unguarded         -- the lines of oodKdeIcons.txt, which is beside this file; none if it is not there
+  file = filespec("LOCATION", .context~package~name)"oodKdeIcons.txt"
+  if \SysIsFile(file) then file = "oodKdeIcons.txt"
+  if \SysIsFile(file) then return .array~new
+  stream = .stream~new(file)
+  if stream~open("READ") \== "READY:" then return .array~new
+  rows = stream~arrayIn
+  stream~close
+  return rows
 ::method systemImage unguarded     -- a system image by number or symbol and type: the page's image name; "" if there is none
   use arg id, type
   if \id~isA(.String) then return ""
@@ -9791,10 +10012,6 @@ noPackage:
   key = table[type id]
   if key == .nil then return ""
   return key
-
-::resource kdeicons
-@@KDEICONS@@
-::END
 
 ::resource oodjs
 @@OODJS@@

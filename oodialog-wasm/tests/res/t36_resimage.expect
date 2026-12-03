@@ -1,0 +1,11 @@
+module null 0 error 0
+missing file null 1 error 126
+images null 0 0 0 0 0 error 0
+no such id null 1 error 1814
+icon as bitmap null 1
+getImages 3 0 0 1
+same picture, same handle 1
+ooDialog.dll 0 0 0 1
+strip added at 0 count 2
+release 0 null 1
+after release: The ResourceImage object is null: it was released, or its file was not found.

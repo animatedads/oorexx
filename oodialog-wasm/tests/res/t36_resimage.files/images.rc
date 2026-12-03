@@ -1,0 +1,4 @@
+101 BITMAP "pic.bmp"
+102 BITMAP "strip8.bmp"
+201 ICON "app.ico"
+301 CURSOR "point.cur"

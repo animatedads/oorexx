@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -6058,6 +6058,7 @@ noPackage:
 ::method imageSize unguarded       -- width and height of an image known to the page, from the file's header; .nil if unknown
   use arg key
   if key == "" then return .nil
+  if key~left(4) == "res:" then return self~resImageSize(key)
   if \SysIsFile(key) then return .nil
   stream = .stream~new(key)
   if stream~open("READ") \== "READY:" then return .nil
@@ -9741,16 +9742,227 @@ noPackage:
   entry~prominent = .true
   return 0
 
+/*==== v0.31.0: ResourceImage, pictures from a binary resource file ======================*/
+/* The reader that is plugged in (.oodn~resourceProvider, see "ResDialog and BinaryMenuBar")
+ * answers a third message for this:
+ *   resourceData(library, type, id)  ->  .nil, or the bytes of that resource as in the file
+ * type is the number of the resource type: 1 cursor, 2 bitmap, 3 icon, 12 cursor group,
+ * 14 icon group.  id is numeric.  This layer makes a .bmp, .ico or .cur file of the bytes,
+ * which the page shows.  A ResourceImage of a dialog that is not a ResDialog stands for
+ * ooDialog.dll: its four icons (IDs 11 to 14) are the KDE application icon. */
+::method ri_init unguarded
+  expose riCount
+  use arg self_, msg, a
+  if \var("RICOUNT") then riCount = 0
+  riCount = riCount + 1
+  p = .directory~new
+  p["LIB"] = ""; p["VALID"] = .true; p["ERR"] = 0
+  p["HANDLE"] = "0x"d2x(268435456 + riCount * 65536)~right(16, "0")
+  self_~oodPeer = p
+  src = a[1]
+  if a~hasIndex(2) then do                 -- (the old form: file name, dialog)
+    if \a[2]~isA(self~classOf("PlainBaseDialog")) then raise syntax 93.948 array(2, "PlainBaseDialog")
+    if src~string~caselessEquals("oodialog.dll") then return 0
+    if \a[2]~isA(self~classOf("ResDialog")) then raise syntax 93.948 array(2, "ResDialog")
+    src = a[2]
+  end
+  if src~isA(self~classOf("ResDialog")) then p["LIB"] = self~path(src~library)
+  else if src~isA(self~classOf("PlainBaseDialog")) then nop
+  else do
+    file = self~path(src~string)
+    if SysIsFile(file) then p["LIB"] = file
+    else do
+      p["VALID"] = .false
+      p["ERR"] = 126                       -- (ERROR_MOD_NOT_FOUND)
+    end
+  end
+  return 0
+::method riPeer unguarded          -- the state of a ResourceImage; an error if it is null
+  use arg self_
+  p = self_~oodPeer
+  if \p["VALID"] then raise syntax 98.900 array("The ResourceImage object is null: it was released, or its file was not found")
+  return p
+::method ri_isNull unguarded
+  use arg self_
+  return \self_~oodPeer["VALID"]
+::method ri_systemErrorCode unguarded
+  use arg self_
+  return self_~oodPeer["ERR"]
+::method ri_handle unguarded
+  use arg self_
+  return self~riPeer(self_)["HANDLE"]
+::method ri_release unguarded
+  use arg self_
+  p = self_~oodPeer
+  p["VALID"] = .false
+  p["ERR"] = 0
+  return 0
+::method ri_getImage unguarded     -- getImage(id, type, size, flags): an Image, a null Image if the resource is not there
+  use arg self_, msg, a
+  p = self~riPeer(self_)
+  p["ERR"] = 0
+  key = self~riImage(p, self~resolveId(.nil, a[1]), self~imageType(a, 2, 0), self~riWidth(a))
+  if key == "" then p["ERR"] = 1814      -- (ERROR_RESOURCE_NAME_NOT_FOUND)
+  return self~classOf("Image")~new(key)
+::method ri_getImages unguarded    -- getImages(ids, type, size, flags): an array of Images
+  use arg self_, msg, a
+  if \a[1]~isA(.Array) then raise syntax 93.948 array(1, "Array")
+  p = self~riPeer(self_)
+  p["ERR"] = 0
+  type = self~imageType(a, 2, 0)
+  width = self~riWidth(a)
+  images = .array~new
+  do id over a[1]
+    key = self~riImage(p, self~resolveId(.nil, id), type, width)
+    if key == "" then p["ERR"] = 1814
+    images~append(self~classOf("Image")~new(key))
+  end
+  return images
+::method riWidth unguarded         -- the width of the size argument (argument 3); 0 if omitted
+  use arg a
+  if \a~hasIndex(3) then return 0
+  if a[3]~isA(self~classOf("Size")) then return a[3]~width
+  return 0
+::method riImage unguarded         -- the page's name of one picture of a resource file; "" if it is not there
+  expose resImages resSizes
+  use arg p, id, type, width
+  if \var("RESIMAGES") then do
+    resImages = .directory~new
+    resSizes = .directory~new
+  end
+  if \id~datatype("W") then return ""
+  if id < 1 then return ""
+  lib = p["LIB"]
+  if lib == "" then do                     -- ooDialog.dll
+    if type == 1 & id >= 11 & id <= 14 then return self~systemImage(32512, 1)
+    return ""
+  end
+  key = "res:"lib":"type":"id":"width
+  if resImages~hasIndex(key) then return resImages[key]
+  provider = self~needProvider("an image from a resource file")
+  if \provider~hasMethod("resourceData") then
+    raise syntax 98.900 array("ooDialog/WASM: the reader of binary Windows resources does not answer resourceData(library, type, id) (see oodWeb.cls)")
+  made = .nil
+  kind = "x-icon"
+  if type == 0 then do
+    kind = "bmp"
+    dib = provider~resourceData(lib, 2, id)
+    if dib \== .nil then made = self~bmpOfDib(dib)
+  end
+  else if type == 1 | type == 2 then made = self~icoOfGroup(provider, lib, id, type, width)
+  if made == .nil then do
+    resImages[key] = ""
+    return ""
+  end
+  self~web~image(key, "data:image/"kind";base64,"made[1]~encodeBase64)
+  resSizes[key] = .array~of(made[2], made[3])
+  resImages[key] = key
+  return key
+::method resImageSize unguarded    -- width and height of a picture made by riImage; .nil if the name is not one
+  expose resSizes
+  use arg key
+  if \var("RESSIZES") then return .nil
+  return resSizes[key]
+::method u16le unguarded
+  use arg n
+  return x2c(d2x(n, 4))~reverse
+::method u32le unguarded
+  use arg n
+  return x2c(d2x(n, 8))~reverse
+/* A bitmap resource is a .bmp file without its first 14 bytes.  Those say where the pixels
+   begin: after the header and the colour table. */
+::method bmpOfDib unguarded        -- (file bytes, width, height), .nil if the header is not one this knows
+  use arg dib
+  if dib~length < 12 then return .nil
+  size = self~le32(dib~substr(1, 4))
+  if size == 12 then do                    -- (the OS/2 header)
+    width = self~le32(dib~substr(5, 2))
+    height = self~le32(dib~substr(7, 2))
+    bits = self~le32(dib~substr(11, 2))
+    table = 0
+    if bits <= 8 then table = 2 ** bits * 3
+  end
+  else do
+    if size < 40 | dib~length < size then return .nil
+    width = self~le32(dib~substr(5, 4))
+    height = self~le32(dib~substr(9, 4))~abs
+    bits = self~le32(dib~substr(15, 2))
+    compression = self~le32(dib~substr(17, 4))
+    colors = self~le32(dib~substr(33, 4))
+    if colors == 0 & bits <= 8 then colors = 2 ** bits
+    table = colors * 4
+    if size == 40 & compression == 3 then table = table + 12      -- (three colour masks)
+    if size == 40 & compression == 6 then table = table + 16      -- (four colour masks)
+  end
+  file = "BM" || self~u32le(14 + dib~length) || self~u32le(0) || self~u32le(14 + size + table) || dib
+  return .array~of(file, width, height)
+/* An icon or cursor is a group resource, which lists the pictures of several sizes, and one
+   resource a picture.  The picture whose width is nearest the width asked for is taken (32
+   if none is asked for), and of those the one with most colours.  A .ico or .cur file with
+   that one picture is made. */
+::method icoOfGroup unguarded      -- (file bytes, width, height), .nil if the resource is not there
+  use arg provider, lib, id, type, width
+  isIcon = (type == 1)
+  if isIcon then group = provider~resourceData(lib, 14, id)
+  else group = provider~resourceData(lib, 12, id)
+  if group == .nil then return .nil
+  if group~length < 6 then return .nil
+  count = self~le32(group~substr(5, 2))
+  if width < 1 then width = 32
+  best = .nil
+  bestScore = 0
+  do i = 0 to count - 1
+    entry = group~substr(7 + i * 14, 14)
+    if entry~length < 14 then leave
+    if isIcon then do
+      w = entry~substr(1, 1)~c2d
+      h = entry~substr(2, 1)~c2d
+      if w == 0 then w = 256
+      if h == 0 then h = 256
+    end
+    else do
+      w = self~le32(entry~substr(1, 2))
+      h = self~le32(entry~substr(3, 2)) % 2      -- (the cursor's height counts the mask too)
+    end
+    bits = self~le32(entry~substr(7, 2))
+    score = bits - (w - width)~abs * 100
+    if best == .nil | score > bestScore then do
+      best = .array~of(entry, w, h)
+      bestScore = score
+    end
+  end
+  if best == .nil then return .nil
+  entry = best[1]
+  if isIcon then data = provider~resourceData(lib, 3, self~le32(entry~substr(13, 2)))
+  else data = provider~resourceData(lib, 1, self~le32(entry~substr(13, 2)))
+  if data == .nil then return .nil
+  w = best[2]; h = best[3]
+  wByte = x2c(d2x(w // 256, 2)); hByte = x2c(d2x(h // 256, 2))
+  if isIcon then
+    dirEntry = wByte || hByte || entry~substr(3, 1) || "00"x || entry~substr(5, 4)
+  else do
+    if data~length < 4 then return .nil
+    dirEntry = wByte || hByte || "0000"x || data~substr(1, 4)      -- (the hot spot is the picture's first four bytes)
+    data = data~substr(5)
+  end
+  file = "0000"x || self~u16le(type) || self~u16le(1) || dirEntry || self~u32le(data~length) || self~u32le(22) || data
+  return .array~of(file, w, h)
+
 /*==== The images of the system: KDE Breeze icons stand for those of Windows ============*/
-/* The table of the resource kdeicons: a directory "type id" and SYMBOL -> the page's image
-   name "kde:<file>".  Type 1 icon (IDI_, OIC_), 0 bitmap (OBM_).  Each icon is given to the
-   page the first time the table is asked for. */
+/* The KDE icons are not part of this file: they are under the GNU LGPL, this file is under
+   the CPL.  They are in oodKdeIcons.txt, which tools/oodbuild.rex makes from src/kde and
+   which is kept beside this file.  Each line: type id symbol name base64(SVG).  Without
+   the file there are no system images, and nothing else changes.
+   The table: a directory "type id" and SYMBOL -> the page's image name "kde:<file>".
+   Type 1 icon (IDI_, OIC_), 0 bitmap (OBM_).  Each icon is given to the page the first
+   time the table is asked for. */
 ::method kdeTable unguarded
   expose kdeTable
   if var("KDETABLE") then return kdeTable
   kdeTable = .directory~new
   sent = .set~new
-  do row over .resources~kdeicons
+  do row over self~kdeRows
+    if row~left(1) == "#" then iterate
     parse var row type id symbol name data
     if name == "" then iterate
     key = "kde:"name
@@ -9781,6 +9993,15 @@ noPackage:
   if v~pos("CURSOR") > 0 then return 2
   if v~pos("BITMAP") > 0 then return 0
   return default
+::method kdeRows unguarded         -- the lines of oodKdeIcons.txt, which is beside this file; none if it is not there
+  file = filespec("LOCATION", .context~package~name)"oodKdeIcons.txt"
+  if \SysIsFile(file) then file = "oodKdeIcons.txt"
+  if \SysIsFile(file) then return .array~new
+  stream = .stream~new(file)
+  if stream~open("READ") \== "READY:" then return .array~new
+  rows = stream~arrayIn
+  stream~close
+  return rows
 ::method systemImage unguarded     -- a system image by number or symbol and type: the page's image name; "" if there is none
   use arg id, type
   if \id~isA(.String) then return ""
@@ -9791,41 +10012,6 @@ noPackage:
   key = table[type id]
   if key == .nil then return ""
   return key
-
-::resource kdeicons
-1 32512 IDI_APPLICATION application-x-executable.svg PHN2ZyB3aWR0aD0iNjQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDY0IDY0IiBoZWlnaHQ9IjY0IiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiA8ZGVmcz4KICA8bGluZWFyR3JhZGllbnQgaWQ9ImEiIHkxPSIxNyIgeDE9IjQwIiB5Mj0iMzEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4Mj0iNTQiIGdyYWRpZW50VHJhbnNmb3JtPSJ0cmFuc2xhdGUoNjE2IDUzMi4zNikiPgogICA8c3RvcCBzdG9wLWNvbG9yPSIjMDYwNjA2Ii8+CiAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1vcGFjaXR5PSIwIi8+CiAgPC9saW5lYXJHcmFkaWVudD4KICA8bGluZWFyR3JhZGllbnQgaWQ9ImIiIHkxPSIzOTIuMzYiIHkyPSIzMzYuMzYiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4Mj0iMCIgZ3JhZGllbnRUcmFuc2Zvcm09InRyYW5zbGF0ZSg1NjggMjAwKSI+CiAgIDxzdG9wIHN0b3AtY29sb3I9IiNmZmZmZmYiIHN0b3Atb3BhY2l0eT0iMCIvPgogICA8c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNmZmZmZmYiIHN0b3Atb3BhY2l0eT0iLjIiLz4KICA8L2xpbmVhckdyYWRpZW50PgogIDxwYXRoIGlkPSJjIiBkPSJtNjI2IDU5My4zNnYtNThoMzBsMTQgMTR2NDRoLTE0eiIvPgogPC9kZWZzPgogPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTYxNi01MzIuMzYpIj4KICA8ZyBjb2xvci1yZW5kZXJpbmc9ImF1dG8iIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ibGluZWFyUkdCIiBzaGFwZS1yZW5kZXJpbmc9ImF1dG8iIGltYWdlLXJlbmRlcmluZz0iYXV0byIgdGV4dC1yZW5kZXJpbmc9ImF1dG8iIGNvbG9yLWludGVycG9sYXRpb249InNSR0IiIGNvbG9yPSIjMDAwMDAwIj4KICAgPHVzZSBmaWxsPSIjNTU1NTU1IiB4bGluazpocmVmPSIjYyIvPgogICA8ZyB0cmFuc2Zvcm09InNjYWxlKDEtMSkiPgogICAgPHJlY3Qgb3BhY2l0eT0iLjQiIHg9IjYyNiIgeT0iLTUzNi4zNiIgd2lkdGg9IjMwIiBmaWxsPSIjZmZmZmZmIiBoZWlnaHQ9IjEiLz4KICAgIDxyZWN0IG9wYWNpdHk9Ii4zNSIgeD0iNjI2IiB5PSItNTkzLjM2IiB3aWR0aD0iNDQiIGhlaWdodD0iMSIvPgogICA8L2c+CiAgIDxwYXRoIG9wYWNpdHk9Ii41IiBmaWxsPSIjZmZmZmZmIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIGQ9Im02NzAgNTQ5LjM2bC0xNC0xNHYxNHoiLz4KICA8L2c+CiAgPHBhdGggb3BhY2l0eT0iLjQiIGZpbGw9InVybCgjYSkiIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0ibTY1NiA1NDkuMzZsMTQgMTR2LTE0eiIvPgogIDxnIGNvbG9yLXJlbmRlcmluZz0iYXV0byIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJsaW5lYXJSR0IiIHNoYXBlLXJlbmRlcmluZz0iYXV0byIgaW1hZ2UtcmVuZGVyaW5nPSJhdXRvIiB0ZXh0LXJlbmRlcmluZz0iYXV0byIgY29sb3ItaW50ZXJwb2xhdGlvbj0ic1JHQiIgY29sb3I9IiMwMDAwMDAiPgogICA8cGF0aCBmaWxsPSIjMzQzNDM0IiBkPSJtNjM2IDU1Ni4zNnYyMmgyNnYtMjJ6bTE4IDFjLjU1MiAwIDEgLjQ0OCAxIDEgMCAuNTUyLS40NDggMS0xIDEtLjU1MiAwLTEtLjQ0OC0xLTEgMC0uNTUyLjQ0OC0xIDEtMW0zIDBjLjU1MiAwIDEgLjQ0OCAxIDEgMCAuNTUyLS40NDggMS0xIDEtLjU1MiAwLTEtLjQ0OC0xLTEgMC0uNTUyLjQ0OC0xIDEtMW0zIDBjLjU1MiAwIDEgLjQ0OCAxIDEgMCAuNTUyLS40NDggMS0xIDEtLjU1MiAwLTEtLjQ0OC0xLTEgMC0uNTUyLjQ0OC0xIDEtMW0tMjMgM2gyNHYxN2gtMjR6bTExIDJ2OWgydi05em0wIDExdjJoMnYtMnoiLz4KICAgPHBhdGggZmlsbD0iI2UwZTBlMCIgZD0ibTYzNSA1NTUuMzZ2MjJoMjZ2LTIyem0xOCAxYy41NTIgMCAxIC40NDggMSAxIDAgLjU1Mi0uNDQ4IDEtMSAxLS41NTIgMC0xLS40NDgtMS0xIDAtLjU1Mi40NDgtMSAxLTFtMyAwYy41NTIgMCAxIC40NDggMSAxIDAgLjU1Mi0uNDQ4IDEtMSAxLS41NTIgMC0xLS40NDgtMS0xIDAtLjU1Mi40NDgtMSAxLTFtMyAwYy41NTIgMCAxIC40NDggMSAxIDAgLjU1Mi0uNDQ4IDEtMSAxLS41NTIgMC0xLS40NDgtMS0xIDAtLjU1Mi40NDgtMSAxLTFtLTIzIDNoMjR2MTdoLTI0em0xMSAydjloMnYtOXptMCAxMXYyaDJ2LTJ6Ii8+CiAgPC9nPgogIDx1c2UgZmlsbD0idXJsKCNiKSIgeGxpbms6aHJlZj0iI2MiLz4KIDwvZz4KPC9zdmc+Cg==
-1 32513 IDI_HAND dialog-error.svg PHN2ZyBmaWxsPSJub25lIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA2NCA2NCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxwYXRoIGQ9Ik0yMi4wMzc3IDlMOCAyMi4xMzIxVjQzLjg2NzlMMjEuMTMyMSA1N0g0Mi44Njc5TDU2IDQyLjk2MjNWMjMuMDM3N0w0Mi44Njc5IDlIMjIuMDM3N1oiIGZpbGw9InVybCgjcGFpbnQwX2xpbmVhcl8xNzAwXzE5OTUwKSIvPgogICAgPHBhdGggZD0iTTIyLjAzNzcgOUw4IDIyLjEzMjFWNDMuODY3OUwyMS4xMzIxIDU3SDQyLjg2NzlMNTYgNDIuOTYyM1YyMy4wMzc3TDQyLjg2NzkgOUgyMi4wMzc3WiIgZmlsbD0iIzAwMCIgZmlsbC1vcGFjaXR5PSIuMiIvPgogICAgPHBhdGggZD0iTTIyLjAzNzcgOEw4IDIxLjEzMjFWNDIuODY3OUwyMS4xMzIxIDU2SDQyLjg2NzlMNTYgNDEuOTYyM1YyMi4wMzc3TDQyLjg2NzkgOEgyMi4wMzc3WiIgZmlsbD0idXJsKCNwYWludDFfbGluZWFyXzE3MDBfMTk5NTApIi8+CiAgICA8cGF0aCBkPSJNMjggNTZMMTcgNDVMNDYgMThMNTYgMjhWNDEuNzVMNDIuNyA1NkgyOFoiIGZpbGw9InVybCgjcGFpbnQyX2xpbmVhcl8xNzAwXzE5OTUwKSIgZmlsbC1vcGFjaXR5PSIuOCIvPgogICAgPHBhdGggZD0iTTI3Ljc1NzQgMzJMMTUuODc4NyA0My44Nzg3TDIwLjEyMTMgNDguMTIxM0wzMiAzNi4yNDI2TDQzLjg3ODcgNDguMTIxM0w0OC4xMjEzIDQzLjg3ODdMMzYuMjQyNiAzMkw0OC4xMjEzIDIwLjEyMTNMNDMuODc4NyAxNS44Nzg3TDMyIDI3Ljc1NzNMMjAuMTIxMyAxNS44Nzg3TDE1Ljg3ODcgMjAuMTIxM0wyNy43NTc0IDMyWiIgY2xpcC1ydWxlPSJldmVub2RkIiBmaWxsPSJ1cmwoI3BhaW50M19saW5lYXJfMTcwMF8xOTk1MCkiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPgogICAgPGRlZnM+CiAgICAgICAgPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzE3MDBfMTk5NTAiIHgxPSI2MS4wNzY5IiB4Mj0iMi40NjE1NCIgeTE9IjYyLjA3NjkiIHkyPSIzLjQ2MTU0IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNDNjE0MjMiIG9mZnNldD0iMCIvPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjREMyQjQxIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQxX2xpbmVhcl8xNzAwXzE5OTUwIiB4MT0iNjEuMDc2OSIgeDI9IjIuNDYxNTQiIHkxPSI2MS4wNzY5IiB5Mj0iMi40NjE1NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjQzYxNDIzIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI0RDMkI0MSIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTcwMF8xOTk1MCIgeDE9IjI5Ljg3NSIgeDI9IjQ4Ljg3NSIgeTE9IjI5Ljg3NSIgeTI9IjQ4Ljg3NSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLW9wYWNpdHk9Ii4zIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1vcGFjaXR5PSIwIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQzX2xpbmVhcl8xNzAwXzE5OTUwIiB4MT0iLTEwMDAuOTIiIHgyPSItMTAwMC45MiIgeTE9IjQ4LjEyMTMiIHkyPSIxNS44Nzg3IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNGRkYzRjQiIG9mZnNldD0iMCIvPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRkZGOUZBIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPC9kZWZzPgo8L3N2Zz4K
-1 32514 IDI_QUESTION dialog-question.svg PHN2ZyBmaWxsPSJub25lIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA2NCA2NCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxjaXJjbGUgY3g9IjMyIiBjeT0iMzMiIHI9IjI2IiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTcwMF8xOTk4NCkiLz4KICAgIDxjaXJjbGUgY3g9IjMyIiBjeT0iMzMiIHI9IjI2IiBmaWxsPSIjMDAwIiBmaWxsLW9wYWNpdHk9Ii4yIi8+CiAgICA8Y2lyY2xlIGN4PSIzMiIgY3k9IjMyIiByPSIyNiIgZmlsbD0idXJsKCNwYWludDFfbGluZWFyXzE3MDBfMTk5ODQpIi8+CiAgICA8cGF0aCBkPSJtMzUuNjA0MSA1Ny43NTIyLTYuNDkzLTYuNDkyOWg0LjgxNDh2LTQuODE0OGwtNC44MTQ4LTQuODE0OWgxLjkyNTl2LTUuNzc3N2wtMTEuNTE0OS0xMS41MTQ5IDEyLjQ3NzktMTEuNTk2MyAxMS4wNzQxIDUuMjk2MyAxNC4zMjcgMTkuNTM2OWMtMi4zMDA3IDEwLjUzMzItMTAuOTg2MyAxOC42NzkyLTIxLjc5NyAyMC4xNzgzeiIgY2xpcC1ydWxlPSJldmVub2RkIiBmaWxsPSJ1cmwoI3BhaW50Ml9saW5lYXJfMTcwMF8xOTk4NCkiIGZpbGwtcnVsZT0iZXZlbm9kZCIgb3BhY2l0eT0iLjIiLz4KICAgIDxwYXRoIGQ9Im0yNS4zNzA0IDI0LjI5NjNjMC0yLjI1MjUgMC43NjAzLTMuNTEwNiAxLjcwNjEtNC4yNzUgMS4wNDQyLTAuODQzOSAyLjcwNC0xLjM5MTcgNC45MjM1LTEuMzkxNyAyLjIxNzYgMCAzLjkzNCAwLjU0OCA1LjAxNTMgMS4zNTQ2IDAuOTc4NCAwLjcyOTkgMS42MTQzIDEuNzg1OSAxLjYxNDMgMy40NDU0IDAgMC45MTM3LTAuMzA0OSAxLjc1NjctMC45ODM0IDIuNzUyLTAuNjM1MiAwLjkzMTctMS40NTQ2IDEuODA2NC0yLjQ5NzYgMi45MTk4aC0xZS00Yy0wLjE3MDIgMC4xODE4LTAuMzQ2NSAwLjM2OTktMC41Mjg4IDAuNTY1Ni0yLjQ0NDcgMi42MjQ0LTUuNjE5NyA2LjIzNTQtNS42MTk3IDExLjk2MjZoNmMwLTMuMjI1NyAxLjYzOTgtNS4zMjg1IDQuMDA5OS03Ljg3MjkgMC4xNTE4LTAuMTYyOSAwLjMwOTQtMC4zMzA1IDAuNDcxMi0wLjUwMjYgMS4wMTg5LTEuMDgzOSAyLjIwMjEtMi4zNDI0IDMuMTIyNy0zLjY5MjggMS4xMjctMS42NTMyIDIuMDI1OC0zLjY1OTEgMi4wMjU4LTYuMTMxNyAwLTMuNTQwNC0xLjUxOTctNi4zODQ0LTQuMDI2Ni04LjI1NDYtMi40MDM5LTEuNzkzMy01LjUwMjMtMi41NDU0LTguNjAzLTIuNTQ1NC0zLjA5ODggMC02LjI1MzggMC43NTIzLTguNjk0OSAyLjcyNTEtMi41Mzk0IDIuMDUyMy0zLjkzNDcgNS4xMjc1LTMuOTM0NyA4Ljk0MTZoNnptMy42Mjk2IDIxLjE4NTJ2NS43Nzc4aDZ2LTUuNzc3OGgtNnoiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZmlsbD0idXJsKCNwYWludDNfbGluZWFyXzE3MDBfMTk5ODQpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiLz4KICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQwX2xpbmVhcl8xNzAwXzE5OTg0IiB4MT0iNjQiIHgyPSIyLjEzMjU1ZS02IiB5MT0iNjUiIHkyPSIuOTk5OTk4IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiM4RTQ0QUQiIG9mZnNldD0iMCIvPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjOUI1OUI2IiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQxX2xpbmVhcl8xNzAwXzE5OTg0IiB4MT0iNjQiIHgyPSIyLjEzMjU1ZS02IiB5MT0iNjQiIHkyPSItMi4xMzI1NWUtNiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjOEU0NEFEIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzlCNTlCNiIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTcwMF8xOTk4NCIgeDE9IjE2LjU5MTMiIHgyPSI0NC4zMzcxIiB5MT0iMjYuODgzOCIgeTI9IjU0LjY0MjEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgICAgICAgPHN0b3Agc3RvcC1vcGFjaXR5PSIuNiIgb2Zmc2V0PSIuNDk3NDk5Ii8+CiAgICAgICAgICAgIDxzdG9wIHN0b3Atb3BhY2l0eT0iMCIgb2Zmc2V0PSIuOTk0MDkyIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50M19saW5lYXJfMTcwMF8xOTk4NCIgeDE9Ii0yMy45MzEyIiB4Mj0iLTIzLjkzMTIiIHkxPSI2NS4yNjI1IiB5Mj0iMTIuNjI5NiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRTJEQkU2IiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI2ZmZiIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDwvZGVmcz4KPC9zdmc+Cg==
-1 32515 IDI_EXCLAMATION dialog-warning.svg PHN2ZyBmaWxsPSJub25lIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA2NCA2NCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxwYXRoIGQ9Ik02IDU3TDMyIDVMNTggNTdINloiIGZpbGw9InVybCgjcGFpbnQwX2xpbmVhcl8xNzAwXzIwMDE0KSIvPgogICAgPHBhdGggZD0iTTQzLjAzMTEgMjcuMDg3NEw1OCA1N0gzNEwyOSA1MkgzNVY0NkgzM0wyOSA0MlYxOUgzNUw0My4wMzExIDI3LjA4NzRaIiBjbGlwLXJ1bGU9ImV2ZW5vZGQiIGZpbGw9InVybCgjcGFpbnQxX2xpbmVhcl8xNzAwXzIwMDE0KSIgZmlsbC1ydWxlPSJldmVub2RkIiBvcGFjaXR5PSIuMiIvPgogICAgPHBhdGggZD0ibTI5IDUydi02aDZ2NmgtNnptMC0zM3YyM2g2di0yM2gtNnoiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZmlsbD0idXJsKCNwYWludDJfbGluZWFyXzE3MDBfMjAwMTQpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiLz4KICAgIDxyZWN0IHg9IjYiIHk9IjU3IiB3aWR0aD0iNTIiIGhlaWdodD0iMSIgZmlsbD0idXJsKCNwYWludDNfbGluZWFyXzE3MDBfMjAwMTQpIi8+CiAgICA8cmVjdCB4PSI2IiB5PSI1NyIgd2lkdGg9IjUyIiBoZWlnaHQ9IjEiIGZpbGw9IiMwMDAiIGZpbGwtb3BhY2l0eT0iLjIiLz4KICAgIDxkZWZzPgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQwX2xpbmVhcl8xNzAwXzIwMDE0IiB4Mj0iNjQiIHkyPSI2NCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRkY5MDJFIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI0YwNzQwNiIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50MV9saW5lYXJfMTcwMF8yMDAxNCIgeDE9IjMxLjUiIHgyPSI1MS4zOTk1IiB5MT0iMzIuMDM2NSIgeTI9IjU0LjAzMjEiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgICAgICAgPHN0b3Agc3RvcC1vcGFjaXR5PSIuNiIgb2Zmc2V0PSIwIi8+CiAgICAgICAgICAgIDxzdG9wIHN0b3Atb3BhY2l0eT0iMCIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50Ml9saW5lYXJfMTcwMF8yMDAxNCIgeDE9Ii02NCIgeDI9Ii02NCIgeTE9IjczLjUiIHkyPSIxOS41IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNGRkUzQjMiIG9mZnNldD0iMCIvPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRkZGRUZDIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQzX2xpbmVhcl8xNzAwXzIwMDE0IiB4Mj0iLjA0NzMxOTgiIHkxPSI1Ni45MDM4IiB5Mj0iNTkuMzY0NSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjRkY5MDJFIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iI0YwNzQwNiIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDwvZGVmcz4KPC9zdmc+Cg==
-1 32516 IDI_ASTERISK dialog-information.svg PHN2ZyBmaWxsPSJub25lIiB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCA2NCA2NCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxwYXRoIGQ9Im0zMiA1OWMxNC4zNTk0IDAgMjYtMTEuNjQwNiAyNi0yNnMtMTEuNjQwNi0yNi0yNi0yNi0yNiAxMS42NDA2LTI2IDI2IDExLjY0MDYgMjYgMjYgMjZ6IiBmaWxsPSJ1cmwoI3BhaW50MF9saW5lYXJfMTcwMF8yMDAzNykiLz4KICAgIDxwYXRoIGQ9Im0zMiA1OWMxNC4zNTk0IDAgMjYtMTEuNjQwNiAyNi0yNnMtMTEuNjQwNi0yNi0yNi0yNi0yNiAxMS42NDA2LTI2IDI2IDExLjY0MDYgMjYgMjYgMjZ6IiBmaWxsPSIjMDAwIiBmaWxsLW9wYWNpdHk9Ii4yIi8+CiAgICA8cGF0aCBkPSJtMzIgNThjMTQuMzU5NCAwIDI2LTExLjY0MDYgMjYtMjZzLTExLjY0MDYtMjYtMjYtMjYtMjYgMTEuNjQwNi0yNiAyNiAxMS42NDA2IDI2IDI2IDI2eiIgZmlsbD0idXJsKCNwYWludDFfbGluZWFyXzE3MDBfMjAwMzcpIi8+CiAgICA8cGF0aCBkPSJNMzcgNTcuOTk5N0wyOSA0OS45OTk2SDM0VjI2TDI5IDIxVjE1SDM1TDU3LjUgMzcuNDc2NkM1Ni41IDQzIDUxLjUgNTUgMzcgNTcuOTk5N1oiIGNsaXAtcnVsZT0iZXZlbm9kZCIgZmlsbD0idXJsKCNwYWludDJfbGluZWFyXzE3MDBfMjAwMzcpIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiIG9wYWNpdHk9Ii4yIi8+CiAgICA8cGF0aCBkPSJtMjkgMTV2Nmg2di02aC02em02IDM1di0yNWgtNnYyNWg2eiIgY2xpcC1ydWxlPSJldmVub2RkIiBmaWxsPSJ1cmwoI3BhaW50M19saW5lYXJfMTcwMF8yMDAzNykiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPgogICAgPGRlZnM+CiAgICAgICAgPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDBfbGluZWFyXzE3MDBfMjAwMzciIHgyPSI2NCIgeTE9IjEiIHkyPSI2NSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjMjBCQ0ZBIiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzE5N0NGMSIgb2Zmc2V0PSIxIi8+CiAgICAgICAgPC9saW5lYXJHcmFkaWVudD4KICAgICAgICA8bGluZWFyR3JhZGllbnQgaWQ9InBhaW50MV9saW5lYXJfMTcwMF8yMDAzNyIgeDI9IjY0IiB5Mj0iNjQiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIj4KICAgICAgICAgICAgPHN0b3Agc3RvcC1jb2xvcj0iIzIwQkNGQSIgb2Zmc2V0PSIwIi8+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiMxOTdDRjEiIG9mZnNldD0iMSIvPgogICAgICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgICAgICAgPGxpbmVhckdyYWRpZW50IGlkPSJwYWludDJfbGluZWFyXzE3MDBfMjAwMzciIHgxPSIzNCIgeDI9IjUzLjE5MjciIHkxPSIyOS4zMDczIiB5Mj0iNDguNSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICAgICAgICA8c3RvcCBzdG9wLW9wYWNpdHk9Ii42IiBvZmZzZXQ9IjAiLz4KICAgICAgICAgICAgPHN0b3Agc3RvcC1vcGFjaXR5PSIwIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgICAgIDxsaW5lYXJHcmFkaWVudCBpZD0icGFpbnQzX2xpbmVhcl8xNzAwXzIwMDM3IiB4MT0iMzIuNSIgeDI9IjMyLjUiIHkxPSI1MiIgeTI9IjEyIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgICAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiNFM0VDRjUiIG9mZnNldD0iMCIvPgogICAgICAgICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjZmZmIiBvZmZzZXQ9IjEiLz4KICAgICAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPC9kZWZzPgo8L3N2Zz4K
-1 32517 IDI_WINLOGO start-here-kde.svg PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGRlZnMgaWQ9ImRlZnMzMDUxIj4KICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMzYjNmNDI7CiAgICAgIH0KICAgIDwvc3R5bGU+CiAgPC9kZWZzPgogIDxwYXRoCiAgICAgc3R5bGU9ImZpbGw6Y3VycmVudENvbG9yOyBmaWxsLXJ1bGU6ZXZlbm9kZCIKICAgICBkPSJNIDQxIDUgTCAzNSAxMSBMIDQ2IDIyIEwgMzUgMzMgTCA0MSAzOSBMIDU4IDIyIEwgNDEgNSB6ICIKICAgICBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIKICAgICAvPgogIDxwYXRoCiAgICAgc3R5bGU9ImZpbGw6I2ZhODg2NSIKICAgICBkPSJNIDE4LjkgNiBDIDE3LjEgNiAxNS43NSA3LjQgMTUuNzUgOS4xMjUgQyAxNS43NSAxMC44IDE3LjEgMTIuMjUgMTguOSAxMi4yNSBDIDIwLjYgMTIuMjUgMjIgMTAuOCAyMiA5LjEyNSBDIDIyIDcuNCAyMC42IDYgMTguOSA2IHogIgogICAgIC8+CiAgPHBhdGgKICAgICBzdHlsZT0iZmlsbDojNjNjNjA1IgogICAgIGQ9Ik0gMTAuNSAyNS41IEMgOCAyNS41IDYgMjcuNSA2IDMwIEMgNiAzMi41IDggMzQuNSAxMC41IDM0LjUgQyAxMyAzNC41IDE1IDMyLjUgMTUgMzAgQyAxNSAyNy41IDEzIDI1LjUgMTAuNSAyNS41IHogIgogICAgIC8+CiAgPHBhdGgKICAgICBzdHlsZT0iZmlsbDojMWI4OWYzIgogICAgIGQ9Ik0gMjUuNSA0NSBDIDIxLjkgNDUgMTkgNDcuOSAxOSA1MS41IEMgMTkgNTUuMSAyMS45IDU4IDI1LjUgNTggQyAyOS4xIDU4IDMyIDU1LjEgMzIgNTEuNSBDIDMyIDQ3LjkgMjkuMSA0NSAyNS41IDQ1IHogIgogICAgIC8+Cjwvc3ZnPgo=
-0 32754 OBM_CLOSE window-close.svg PHN2ZyB2ZXJzaW9uPSIxLjEiIHZpZXdCb3g9IjAgMCAxNiAxNiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICAgIDxkZWZzPgogICAgICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICAgICAgfQogICAgICAgIDwvc3R5bGU+CiAgICA8L2RlZnM+CiAgICA8ZyBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgc3Ryb2tlLWxpbmVjYXA9InNxdWFyZSI+CiAgICAgICAgPHBhdGgKICAgICAgICAgICAgZD0ibTQgNCA4IDhtLTggMCA4LTgiCiAgICAgICAgICAgIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgICAgIDxwYXRoCiAgICAgICAgICAgIGQ9Ik0gNCwzLjE1MjM0MzggMy4xNTIzNDM4LDQgNy4xNTIzNDM3LDggMy4xNTIzNDM4LDEyIDQsMTIuODQ3NjU2IDgsOC44NDc2NTYzIDEyLDEyLjg0NzY1NiAxMi44NDc2NTYsMTIgOC44NDc2NTYzLDggMTIuODQ3NjU2LDQgMTIsMy4xNTIzNDM4IDgsNy4xNTIzNDM3IFoiCiAgICAgICAgICAgIGZpbGw9ImN1cnJlbnRDb2xvciIvPgogICAgPC9nPgo8L3N2Zz4K
-0 32753 OBM_UPARROW go-up.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggNC4yOTNsLTYgNiAuNzA3LjcwN0w4IDUuNzA3IDEzLjI5MyAxMWwuNzA3LS43MDctNi02eiIgY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgo8L3N2Zz4K
-0 32752 OBM_DNARROW go-down.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32751 OBM_RGARROW go-next.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTExLjcwNyA4bC02IDZMNSAxMy4yOTMgMTAuMjkzIDggNSAyLjcwNyA1LjcwNyAybDYgNnoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32750 OBM_LFARROW go-previous.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTQuMjkzIDhsNiA2IC43MDctLjcwN0w1LjcwNyA4IDExIDIuNzA3IDEwLjI5MyAybC02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32749 OBM_REDUCE window-minimize.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32748 OBM_ZOOM window-maximize.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggNC4yOTNsLTYgNiAuNzA3LjcwN0w4IDUuNzA3IDEzLjI5MyAxMWwuNzA3LS43MDctNi02eiIgY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgo8L3N2Zz4K
-0 32747 OBM_RESTORE window-restore.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMi4yOTNsLS4zNTQuMzUzTDIuMjkzIDggOCAxMy43MDcgMTMuNzA3IDh6bTAgMS40MTRMMTIuMjkzIDggOCAxMi4yOTMgMy43MDcgOHoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32746 OBM_REDUCED window-minimize.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32745 OBM_ZOOMD window-maximize.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggNC4yOTNsLTYgNiAuNzA3LjcwN0w4IDUuNzA3IDEzLjI5MyAxMWwuNzA3LS43MDctNi02eiIgY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgo8L3N2Zz4K
-0 32744 OBM_RESTORED window-restore.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMi4yOTNsLS4zNTQuMzUzTDIuMjkzIDggOCAxMy43MDcgMTMuNzA3IDh6bTAgMS40MTRMMTIuMjkzIDggOCAxMi4yOTMgMy43MDcgOHoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32743 OBM_UPARROWD go-up.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggNC4yOTNsLTYgNiAuNzA3LjcwN0w4IDUuNzA3IDEzLjI5MyAxMWwuNzA3LS43MDctNi02eiIgY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgo8L3N2Zz4K
-0 32742 OBM_DNARROWD go-down.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32741 OBM_RGARROWD go-next.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTExLjcwNyA4bC02IDZMNSAxMy4yOTMgMTAuMjkzIDggNSAyLjcwNyA1LjcwNyAybDYgNnoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32740 OBM_LFARROWD go-previous.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTQuMjkzIDhsNiA2IC43MDctLjcwN0w1LjcwNyA4IDExIDIuNzA3IDEwLjI5MyAybC02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32739 OBM_MNARROW arrow-right.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTExLjcwNyA4bC02IDZMNSAxMy4yOTMgMTAuMjkzIDggNSAyLjcwNyA1LjcwNyAybDYgNnoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32738 OBM_COMBO arrow-down.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32737 OBM_UPARROWI go-up.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggNC4yOTNsLTYgNiAuNzA3LjcwN0w4IDUuNzA3IDEzLjI5MyAxMWwuNzA3LS43MDctNi02eiIgY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGZpbGw9ImN1cnJlbnRDb2xvciIvPgo8L3N2Zz4K
-0 32736 OBM_DNARROWI go-down.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTggMTEuNzA3bC02LTZMMi43MDcgNSA4IDEwLjI5MyAxMy4yOTMgNWwuNzA3LjcwNy02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32735 OBM_RGARROWI go-next.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTExLjcwNyA4bC02IDZMNSAxMy4yOTMgMTAuMjkzIDggNSAyLjcwNyA1LjcwNyAybDYgNnoiIGNsYXNzPSJDb2xvclNjaGVtZS1UZXh0IiBmaWxsPSJjdXJyZW50Q29sb3IiLz4KPC9zdmc+Cg==
-0 32734 OBM_LFARROWI go-previous.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8c3R5bGUKICAgICAgICB0eXBlPSJ0ZXh0L2NzcyIKICAgICAgICBpZD0iY3VycmVudC1jb2xvci1zY2hlbWUiPgogICAgICAgIC5Db2xvclNjaGVtZS1UZXh0IHsKICAgICAgICAgICAgY29sb3I6IzIzMjYyOTsKICAgICAgICB9CiAgICA8L3N0eWxlPgogICAgPHBhdGggZD0iTTQuMjkzIDhsNiA2IC43MDctLjcwN0w1LjcwNyA4IDExIDIuNzA3IDEwLjI5MyAybC02IDZ6IiBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZmlsbD0iY3VycmVudENvbG9yIi8+Cjwvc3ZnPgo=
-0 32766 OBM_SIZE transform-scale.svg PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+CiAgPGRlZnMgaWQ9ImRlZnMzMDUxIj4KICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMyMzI2Mjk7CiAgICAgIH0KICAgICAgPC9zdHlsZT4KICA8L2RlZnM+CiA8cGF0aCBzdHlsZT0iZmlsbDpjdXJyZW50Q29sb3I7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmUiIAogICAgICAgZD0iTSAyIDIgTCAyIDUgTCA1IDUgTCA1IDIgTCAyIDIgeiBNIDExIDIgTCAxMSA1IEwgMTQgNSBMIDE0IDIgTCAxMSAyIHogTSAzIDMgTCA0IDMgTCA0IDQgTCAzIDQgTCAzIDMgeiBNIDEyIDMgTCAxMyAzIEwgMTMgNCBMIDEyIDQgTCAxMiAzIHogTSA2IDQgTCA2IDUgTCA3IDUgTCA3IDQgTCA2IDQgeiBNIDkgNCBMIDkgNSBMIDEwIDUgTCAxMCA0IEwgOSA0IHogTSA0IDYgTCA0IDcgTCA1IDcgTCA1IDYgTCA0IDYgeiBNIDExIDYgTCAxMSA3IEwgMTIgNyBMIDEyIDYgTCAxMSA2IHogTSA4IDggTCA4IDkgTCA4IDExIEwgOCAxMiBMIDkgMTIgTCAxMSAxMiBMIDEyIDEyIEwgMTIgMTEgTCAxMiA4IEwgOCA4IHogTSA0IDkgTCA0IDEwIEwgNSAxMCBMIDUgOSBMIDQgOSB6IE0gOSA5IEwgMTEgOSBMIDExIDExIEwgOSAxMSBMIDkgOSB6IE0gMTMgMTAgTCAxMyAxMyBMIDEwIDEzIEwgMTAgMTQgTCAxNCAxNCBMIDE0IDEzIEwgMTQgMTAgTCAxMyAxMCB6IE0gMiAxMSBMIDIgMTQgTCA1IDE0IEwgNSAxMSBMIDIgMTEgeiBNIDYgMTEgTCA2IDEyIEwgNyAxMiBMIDcgMTEgTCA2IDExIHogTSAzIDEyIEwgNCAxMiBMIDQgMTMgTCAzIDEzIEwgMyAxMiB6ICIKICAgICBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIKICAgICAvPgo8L3N2Zz4K
-0 32761 OBM_BTSIZE transform-scale.svg PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+CiAgPGRlZnMgaWQ9ImRlZnMzMDUxIj4KICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMyMzI2Mjk7CiAgICAgIH0KICAgICAgPC9zdHlsZT4KICA8L2RlZnM+CiA8cGF0aCBzdHlsZT0iZmlsbDpjdXJyZW50Q29sb3I7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmUiIAogICAgICAgZD0iTSAyIDIgTCAyIDUgTCA1IDUgTCA1IDIgTCAyIDIgeiBNIDExIDIgTCAxMSA1IEwgMTQgNSBMIDE0IDIgTCAxMSAyIHogTSAzIDMgTCA0IDMgTCA0IDQgTCAzIDQgTCAzIDMgeiBNIDEyIDMgTCAxMyAzIEwgMTMgNCBMIDEyIDQgTCAxMiAzIHogTSA2IDQgTCA2IDUgTCA3IDUgTCA3IDQgTCA2IDQgeiBNIDkgNCBMIDkgNSBMIDEwIDUgTCAxMCA0IEwgOSA0IHogTSA0IDYgTCA0IDcgTCA1IDcgTCA1IDYgTCA0IDYgeiBNIDExIDYgTCAxMSA3IEwgMTIgNyBMIDEyIDYgTCAxMSA2IHogTSA4IDggTCA4IDkgTCA4IDExIEwgOCAxMiBMIDkgMTIgTCAxMSAxMiBMIDEyIDEyIEwgMTIgMTEgTCAxMiA4IEwgOCA4IHogTSA0IDkgTCA0IDEwIEwgNSAxMCBMIDUgOSBMIDQgOSB6IE0gOSA5IEwgMTEgOSBMIDExIDExIEwgOSAxMSBMIDkgOSB6IE0gMTMgMTAgTCAxMyAxMyBMIDEwIDEzIEwgMTAgMTQgTCAxNCAxNCBMIDE0IDEzIEwgMTQgMTAgTCAxMyAxMCB6IE0gMiAxMSBMIDIgMTQgTCA1IDE0IEwgNSAxMSBMIDIgMTEgeiBNIDYgMTEgTCA2IDEyIEwgNyAxMiBMIDcgMTEgTCA2IDExIHogTSAzIDEyIEwgNCAxMiBMIDQgMTMgTCAzIDEzIEwgMyAxMiB6ICIKICAgICBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIKICAgICAvPgo8L3N2Zz4K
-0 32760 OBM_CHECK checkmark.svg PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+CiAgPGRlZnMgaWQ9ImRlZnMzMDUxIj4KICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMyMzI2Mjk7CiAgICAgIH0KICAgICAgPC9zdHlsZT4KICA8L2RlZnM+CiA8cGF0aCBzdHlsZT0iZmlsbDpjdXJyZW50Q29sb3I7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmUiIAogICAgIGQ9Ik0gMTMuMjczNDM4IDMuNSBMIDUuNjM2NzE4OCAxMS4wNjA1NDcgTCAyLjcyNjU2MjUgOC4xNzk2ODc1IEwgMiA4LjkwMDM5MDYgTCA0LjkwODIwMzEgMTEuNzc5Mjk3IEwgNS42MzY3MTg4IDEyLjUgTCA2LjcyNjU2MjUgMTEuNDE5OTIyIEwgMTQgNC4yMjA3MDMxIEwgMTMuMjczNDM4IDMuNSB6ICIKICAgICBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIKICAgICAvPgo8L3N2Zz4K
-0 32759 OBM_CHECKBOXES checkbox.svg PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+CiAgPGRlZnMgaWQ9ImRlZnMzMDUxIj4KICAgIDxzdHlsZSB0eXBlPSJ0ZXh0L2NzcyIgaWQ9ImN1cnJlbnQtY29sb3Itc2NoZW1lIj4KICAgICAgLkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMyMzI2Mjk7CiAgICAgIH0KICAgICAgPC9zdHlsZT4KICA8L2RlZnM+CiA8cGF0aCBzdHlsZT0iZmlsbDpjdXJyZW50Q29sb3I7ZmlsbC1vcGFjaXR5OjE7c3Ryb2tlOm5vbmUiIAogICAgIGQ9Ik0gMTMuMjczNDM4IDMuNSBMIDUuNjM2NzE4OCAxMS4wNjA1NDcgTCAyLjcyNjU2MjUgOC4xNzk2ODc1IEwgMiA4LjkwMDM5MDYgTCA0LjkwODIwMzEgMTEuNzc5Mjk3IEwgNS42MzY3MTg4IDEyLjUgTCA2LjcyNjU2MjUgMTEuNDE5OTIyIEwgMTQgNC4yMjA3MDMxIEwgMTMuMjczNDM4IDMuNSB6ICIKICAgICBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIKICAgICAvPgo8L3N2Zz4K
-0 32758 OBM_BTNCORNERS draw-circle.svg PHN2ZyB2aWV3Qm94PSIwIDAgMTYgMTYiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+CiAgICA8ZGVmcz4KICAgICAgICA8c3R5bGUgdHlwZT0idGV4dC9jc3MiIGlkPSJjdXJyZW50LWNvbG9yLXNjaGVtZSI+LkNvbG9yU2NoZW1lLVRleHQgewogICAgICAgIGNvbG9yOiMyMzI2Mjk7CiAgICAgIH08L3N0eWxlPgogICAgPC9kZWZzPgogICAgPHBhdGggY2xhc3M9IkNvbG9yU2NoZW1lLVRleHQiIGQ9Im04IDJhNiA2IDAgMCAwLTYgNiA2IDYgMCAwIDAgNiA2IDYgNiAwIDAgMCA2LTYgNiA2IDAgMCAwLTYtNm0wIDFhNSA1IDAgMCAxIDUgNSA1IDUgMCAwIDEtNSA1IDUgNSAwIDAgMS01LTUgNSA1IDAgMCAxIDUtNSIgZmlsbD0iY3VycmVudENvbG9yIi8+CiAgICA8cGF0aCBjbGFzcz0iQ29sb3JTY2hlbWUtVGV4dCIgZD0ibTEyLjk5OTk5MSA3Ljk5OTk3ODFhNSA1IDAgMCAxLTQuOTk5OTk5NiA0Ljk5OTk5OTkgNSA1IDAgMCAxLTUtNC45OTk5OTk5IDUgNSAwIDAgMSA1LTUgNSA1IDAgMCAxIDQuOTk5OTk5NiA1eiIgZmlsbD0iY3VycmVudENvbG9yIiBmaWxsLW9wYWNpdHk9Ii41Ii8+Cjwvc3ZnPgo=
-::END
 
 ::resource oodjs
 /* oodialog-web.js -- the page side of ooDialog for ooRexx/WASM.

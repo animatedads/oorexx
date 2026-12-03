@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.30.0
+# ooDialog for ooRexx/WASM — v0.31.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -79,13 +79,14 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-03 (v0.30.0)
+## State on 2026-12-03 (v0.31.0)
 
-- Natives ported: 1,159 of 1,182 (98.1%; 1,159 at v0.29.0). v0.30.0 added none: the
+- Natives ported: 1,166 of 1,182 (98.6%; 1,159 at v0.30.0). v0.31.0 added 7:
+  `ResourceImage` (see "ResourceImage", which also lists the 16 still missing).
+  v0.30.0 added none: the
   natives of image lists were there and answered, but nothing was drawn; this
   release draws the pictures (see "Pictures from image lists"). v0.29.0 added 2:
-  `MonthCalendar~getGridInfo` and `dimBitmap` (see "v0.29.0", which also lists the
-  23 still missing and why). v0.28.0 added 28: the
+  `MonthCalendar~getGridInfo` and `dimBitmap` (see "v0.29.0"). v0.28.0 added 28: the
   program's own controls in a file dialog (see "File dialog customizations"). v0.27.0 added 11: the
   tab owner dialog (see "Tab owner dialog"). v0.26.0 added none: it is
   the release that makes KDE Breeze icons stand for the system images of Windows
@@ -103,8 +104,9 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 68 of 68 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
-  output, the binary resource hand-off test `tests/res/t07_resdialog_binary`,
+- Tests: 69 of 69 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
+  output, the binary resource tests `tests/res/t07_resdialog_binary` and
+  `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
   `employee11tab.rex`, a four-page property sheet from an .rc file, in which
@@ -124,13 +126,14 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.30.0, on its final build): 84 show their dialog
+  `sweep.tsv`), each run from its own directory (last run at v0.31.0, on its final build): 83 show their dialog
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
-  the end, 8 show only a message box, 1 stops at a native not ported yet (`RI_INIT`), 9
-  stop on an error (`TabOwnerDemo.rex` shows its owner dialog and stops at its pages, which come from a
+  the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
+  `AnimalGame.rex` stopped at `RI_INIT`), 11
+  stop on an error (`AnimalGame.rex` now stops because its `res\AnimalGame.dll`, which upstream builds on Windows, is not in the source tree) (`TabOwnerDemo.rex` shows its owner dialog and stops at its pages, which come from a
   `TabOwnerDemo.dll` that is not in the source tree) (`BinaryMenuBar.rex` is counted as showing in some runs and as an error in others: it shows
-  its dialog and then reports the missing reader; 8 need a reader of binary resources, which is another
+  its dialog and then reports the missing reader, and was counted as an error in this run; 8 need a reader of binary resources, which is another
   task's work; `oovideo.rex` is broken upstream), 24 are components: parts of
   the user guide's Order Manager, which name their files from the program's
   directory and fail the same way on Windows when started alone, and 7 are
@@ -145,12 +148,12 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.30.0, on its final build). Of 91, 74 come through with no error, no unhandled Windows
+  at v0.31.0, on its final build). Of 91, 75 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
   v0.22.0 and ended in the run at v0.23.0; its own test passes). 12 more have no fault except connecting an event
-  this layer does not produce. 5 have a problem, each named in `poke.tsv`, and
+  this layer does not produce. 4 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
-  alone, `sample.rex` (ResourceImage) and `TabOwnerDemo.rex` need a reader of binary resources, and
+  alone, `TabOwnerDemo.rex` needs a reader of binary resources (`sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
   faults of this layer, all fixed in it: a ControlDialog did not take its
   owner from its init argument; calcDisplayRect did not adjust the rectangle
@@ -313,6 +316,64 @@ The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 
+## ResourceImage (v0.31.0)
+
+7 natives; 1,166 of 1,182 are ported. Test: `tests/res/t36_resimage`, over
+`images.dll`, a real binary made by llvm-rc and lld-link from `images.rc` (a
+24-bit bitmap, an 8-bit bitmap with a colour table, an icon of two sizes, a
+cursor). The test checks that the browser decodes each picture, its size, and
+the colours of the two bitmaps.
+
+`.ResourceImage~new(file)`, `~new(dialog)` and the old `~new(file, dialog)`;
+`getImage(id, type, size, flags)`, `getImages(ids, ...)`, `isNull`,
+`systemErrorCode`, `handle`, `release`.
+
+The port still does not read .dll or .res files itself. The reader that is
+plugged in (`.oodn~resourceProvider`, see "Binary resources") answers one more
+message:
+
+    resourceData(library, type, id)   ->   .nil, or the bytes of that resource
+
+`type` is the number of the resource type: 1 cursor, 2 bitmap, 3 icon, 12
+cursor group, 14 icon group. `id` is a number. The native layer makes a .bmp,
+.ico or .cur file of the bytes and gives it to the page. With
+oorexx_win_resources the message is four lines (see the class `Reader` in the
+test).
+
+- Bitmap: the resource is a .bmp file without its first 14 bytes; the layer
+  writes them.
+- Icon, cursor: of the sizes in the group, the one nearest the width asked for
+  is taken (32 if no size is given), and of those the one with most colours.
+- A ResourceImage of a dialog that is not a ResDialog stands for ooDialog.dll.
+  Its four icons (IDs 11 to 14) are the KDE application icon; it has no other
+  picture.
+- A file that is not there: `isNull` is true and `systemErrorCode` is 126. A
+  resource that is not there: a null Image, and `systemErrorCode` is 1814.
+- Without a reader, `getImage` raises an error that says a reader is needed.
+- Not done: the flags argument is ignored; a resource named by a string, not a
+  number; a size for a bitmap (it keeps its own size).
+- Upstream's examples that use ResourceImage name .dll files that upstream
+  builds on Windows (`res.mak`); those binaries are not in the examples tree,
+  so the examples still stop there.
+
+Still missing (16), and why:
+- `catdlg_*` (4): CategoryDialog. Not planned (reasons under "v0.29.0").
+- The `*_test` debugging hooks, `routineTest` and `lv_zTest` (12): they have
+  no defined behaviour.
+
+## The KDE icons are a file of their own (v0.31.0)
+
+Until v0.30.0 the build put the KDE icons into `dist/oodWeb.cls`. They are
+under the LGPL and that file is under the CPL, so they are now apart:
+`dist/oodKdeIcons.txt`, data only, with its own licence lines at the top.
+`oodWeb.cls` reads it from its own directory the first time a system image is
+asked for.
+
+**A host that loads the port must now load five files, not four:**
+`ooDialog.cls`, `oodWeb.cls`, `ooShapes.cls`, `oodPrint.cls`,
+`oodKdeIcons.txt`, all in one directory. Without `oodKdeIcons.txt` nothing
+fails: there are no system images, and a message box has no icon.
+
 ## Pictures from image lists (v0.30.0)
 
 Test: `tests/up11/icons`; also `tests/up11` (upstream's tab owner example).
@@ -366,7 +427,7 @@ it. Now:
   begins with ooDialog's own licence header, word for word; until v0.28.2 the
   generator replaced it by three lines of its own, which was a fault.
 
-Still missing (23), and why:
+Still missing at v0.29.0 (23; 16 since v0.31.0, which ported `ri_*`), and why:
 - `ri_*` (7): ResourceImage, needs the reader of binary resources.
 - `catdlg_*` (4): CategoryDialog. Not planned. One Rexx object owns several
   dialog templates there, which the native layer's one-template-per-dialog
@@ -781,9 +842,9 @@ WASM file system as bytes.
 
 connectActivate,
 connectHelp, connectPosChanged and connectResizing (accepted, not produced);
-drawing the icons of image lists; wizard header and
+wizard header and
 watermark images; the remaining list-view and tree-view events; the
-23 natives listed under "v0.29.0".
+16 natives listed under "ResourceImage".
 
 ## Known
 

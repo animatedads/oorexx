@@ -53,7 +53,7 @@ resizableDialogs/ResizingAdmin/PropertySheetDemo.rex	10	event-not-produced
 resizableDialogs/ResizingAdmin/augmentedResize.rex	7	
 resizableDialogs/ResizingAdmin/basicResize.rex	5	
 resizableDialogs/ResizingAdmin/gbStationary.rex	7	
-sample.rex	11	native:RI_INIT
+sample.rex	11	
 simple/ChangeFont.rex	3	
 simple/SimpleMonthCalendar.rex	1	
 simple/SimpleUpDown.rex	2	
