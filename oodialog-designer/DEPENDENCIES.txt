@@ -1,4 +1,4 @@
-ooDialog Designer v0.25 -- dependencies
+ooDialog Designer v0.26 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -8,7 +8,8 @@ Model, generator, graph and language support (src/, the Autobuild tests):
   ooRexx/WASM 0.2.5 has it (the parser from before its 1.0); ooRexx trunk
   from 2026-11-26 has 1.0.  OodGraph reads both.  On an ooRexx without it
   (5.3.0 r13196, and every release so far) t02 is skipped, and says so; the
-  rest runs.  v0.25: vendor/rexx-parser (the Apache 2.0 release) is gone.
+  rest runs.  Autobuild runs ooRexx 5.3.0 beta r13762 since 2026-12-03, which
+  has it.  v0.25: vendor/rexx-parser (the Apache 2.0 release) is gone.
 
 The programs it writes:
 - ooDialog (upstream, Windows) or ooDialog/WASM v0.23.0 (Claude (Fable 5.2); resizable forms need v0.17+ of it;

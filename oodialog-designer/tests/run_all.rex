@@ -119,7 +119,10 @@ skipped = .array~new
 failed = .array~new
 -- t02 (the graph) needs ooRexx's parser.cls, which uses THROW: an older
 -- ooRexx has neither, so loading it fails
-hasParser = parserLoads()
+parserVersion = parserLoads()
+hasParser = parserVersion \== ""
+-- which parser: its version, and so which tree API OodGraph reads (v0.26)
+if hasParser then say "run_all: Rexx Parser" parserVersion "(ooRexx's parser.cls)"
 if \hasParser then say "run_all: this ooRexx has no parser.cls (the Rexx Parser, part of ooRexx since trunk r13591; ooRexx/WASM 0.2.5): t02 is skipped"
 -- t07 to t09 start their stand-in servers with a POSIX shell (node in the
 -- background, kill): on Windows they are skipped, and say so
@@ -181,13 +184,17 @@ return failed~items
 
 -- a plugin's paths = entries in plugins/index.txt, as REXX_PATH entries
 -- under the laid-out plugins
--- does this ooRexx have the Rexx Parser (parser.cls) and run it?
+-- does this ooRexx have the Rexx Parser (parser.cls) and run it?  Its
+-- version ("1.0 20261126"), or "" when it has none
 parserLoads: procedure
   signal on syntax name noParser
-  .context~package~loadPackage("parser.cls")
-  return .true
+  p = .context~package~loadPackage("parser.cls")
+  c = p~findClass("Rexx.Parser")
+  if c == .nil then return "(version unknown)"
+  if \c~hasMethod("VERSION") then return "(version unknown)"
+  return c~version
 noParser:
-  return .false
+  return ""
 
 pluginPaths: procedure
   use arg ppRoot, ppPlugins, ppId

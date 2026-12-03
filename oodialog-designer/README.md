@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.25.0
+# ooDialog Designer — v0.26.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,16 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-03, v0.25.0)
+## State (2026-12-03, v0.26.0)
+
+v0.26: Autobuild's ooRexx is now 5.3.0 beta r13762 (Tom Dyer, 2026-12-03;
+its systemd override sources the workstation's rexxenv.sh, so Autobuild and
+the workstation tests share one runtime configuration). That ooRexx has
+parser.cls, so t02 runs there again instead of being skipped. run_all now
+logs which Rexx Parser it found ("1.0 20261126" on trunk; "0.7 20261122" in
+ooRexx/WASM 0.2.5), and so which tree API OodGraph reads. Note: ooRexx also
+finds parser.cls through PATH, not only REXX_PATH.
+
 
 v0.25 (Tom Dyer's decisions of 2026-12-03):
 - Licence: the Common Public License v1.0, as ooRexx; copyright Tom Dyer.
