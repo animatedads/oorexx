@@ -33,5 +33,6 @@ check options_interpret "$OUT/src/options_interpret.rex"   # INTERPRET has the :
 check raise_signed "$OUT/src/raise_signed.rex"   # RAISE / THROW ERROR | FAILURE with a signed number (FR #892, r13681): the code as written, CATCH ERROR -3 takes THROW ERROR -3
 check trunk_r13762 "$OUT/src/trunk_r13762.rex"   # r13554-r13762: DESCRIPTION as a string (#2199), THROW SYNTAX bad codes (#2180), STRING answers with no string value (#1743), message RESULT (#2200), FINALLY settles a failed send (#2198), 98.941 (#2179)
 check interpret_traps "$OUT/src/interpret_traps.rex"   # SIGNAL ON / OFF in an INTERPRET string change the activation's traps (internal routine, USER, default and quoted labels, after THEN)
+check finally_interpret_return "$OUT/src/finally_interpret_return.rex"   # a RETURN in an INTERPRET run by a FINALLY clause: 98.953, taken by a CATCH, the internal routine's own value (not 44.1)
 checkCases raise_halt_error "$OUT/src/raise_halt_error.rex" A B C D F G H I J   # #2202 (r13762): an untrapped RAISE HALT / NOMETHOD is its error with the blocks active (RETURN / EXIT forms, internal routines, ::routine, method, a caller that traps HALT, FINALLY)
 echo "PASS program constructs (5): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"
