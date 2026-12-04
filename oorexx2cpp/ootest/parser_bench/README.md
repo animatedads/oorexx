@@ -74,5 +74,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-11-21, 95d566d, **Release interpreter** trunk r13550 | Claude | 3 passes 52.1 s | 3 passes 24.8 s (2.10x) | merge gate; Release interpreter for both columns |
 | 2026-12-04, db29905 (wip; **reference now trunk r13762**, Debug build; INTERPRET traps, #2202, FR #892, #1743) | Claude | dump pass 32.6 s; 3 passes 101.9 s | dump pass 8.3 s; 3 passes 24.8 s (4.11x) | dumps identical over 162,260 elements; new baseline: r13640 changed the interpreter's memory allocator, so these rows are not comparable with the r13550 rows |
 | 2026-12-04, db29905, **Release interpreter** trunk r13762 | Claude | 3 passes 33.9 s | 3 passes 23.1 s (1.47x) | Release interpreter for both columns; the interpreted lane moved ~52-61 s (r13550) -> 33.9 s with the r13640 allocator, the compiled lane 24.8 -> 23.1 s |
+| 2026-12-04, 43e0018 (main, merge of db29905; oorexx2cpp/ identical to db29905, same library) | Claude | dump pass 32.3 s; 3 passes 102.2 s | dump pass 7.9 s; 3 passes 25.2 s (4.05x) | merge gate; Debug r13762; dumps identical over 162,260 elements |
+| 2026-12-04, 43e0018, **Release interpreter** trunk r13762 | Claude | 3 passes 33.9 s | 3 passes 23.0 s (1.48x) | merge gate; Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
