@@ -1597,12 +1597,15 @@ inline std::vector<const void *> thrownLevels(const MethodTraps *origin);
     throw ThrownCondition{raisedName.isObject() ? name : raisedName.bytes.str(), object, thrownLevels(origin)};
 }
 // A thrown condition leaves compiled code for its interpreter caller: thrown on from there (a thrown condition the
-// native activation keeps goes on, NativeActivation::checkConditions; r13550's RaiseConditionObject keeps THROWN).
+// native activation keeps goes on, NativeActivation::checkConditions). 105 (r13554 and later): ThrowObject throws it,
+// RaiseConditionObject would raise it (THROWN .false). 104 (r13329 to r13553): RaiseConditionObject kept THROWN.
 inline void throwToCaller(const std::shared_ptr<ObjectDispatch> &object) {
     RexxThreadContext *t = rxobj::need();
     auto *env = object ? envOf(object.get()) : nullptr;
     if (!env || !env->handle) { t->RaiseException1(Rexx_Error_Execution_user_defined, t->String("a thrown condition has no condition object")); return; }
-#if THREAD_INTERFACE_VERSION >= 104
+#if THREAD_INTERFACE_VERSION >= 105
+    t->ThrowObject((RexxDirectoryObject)env->handle);
+#elif THREAD_INTERFACE_VERSION >= 104
     t->RaiseConditionObject((RexxDirectoryObject)env->handle);
 #else
     RexxObjectPtr name = t->DirectoryAt((RexxDirectoryObject)env->handle, "CONDITION");
@@ -2307,6 +2310,21 @@ inline void lostDigitsOption(const Value &operand) {
     if (a && a->traps && a->traps->lostDigitsOn) raiseLostDigits(operand);
 }
 inline const bool lostDigitsOptionInstalled = (lostDigitsHook() = &lostDigitsOption, true);
+// The error that an untrapped HALT / NOMETHOD becomes (RexxActivation::raise): 4.1; 97.1 for a NOMETHOD with the object
+// and message (ADDITIONAL, DESCRIPTION), else 97.5.
+[[noreturn]] inline void untrappedRaiseError(const RaiseToCaller &r) {
+    if (rx::eqLit(r.name, "HALT")) {
+        SyntaxCondition e("4.1", "Program interrupted with HALT condition", false);
+        e.substitutions.push_back(Value::string("HALT"));
+        throw e;
+    }
+    if (r.additional && r.description) {
+        SyntaxCondition e("97.1", "does not understand message", false);
+        e.substitutions = {*r.additional, *r.description};
+        throw e;
+    }
+    throw SyntaxCondition("97.5", "An unhandled NOMETHOD condition has been raised", false);
+}
 // A RAISE that ended a compiled callee reaches its compiled caller (RexxActivation::raise: the sender's trap). A caller
 // that traps the condition with SIGNAL ON (it or ANY) gets it now: it is rethrown, delivered, to the caller's
 // MethodTraps; with CALL ON it is queued for the caller's clause boundary. Otherwise HALT is error 4.1 and NOMETHOD
@@ -2328,20 +2346,39 @@ inline std::optional<Value> raisedInCaller(const RaiseToCaller &r) {
             return r.result;
         }
     }
-    if (rx::eqLit(r.name, "HALT")) {
-        SyntaxCondition e("4.1", "Program interrupted with HALT condition", false);
-        e.substitutions.push_back(Value::string("HALT"));
-        throw e;
-    }
-    if (rx::eqLit(r.name, "NOMETHOD")) {
-        if (r.additional && r.description) {
-            SyntaxCondition e("97.1", "does not understand message", false);
-            e.substitutions = {*r.additional, *r.description};
-            throw e;
-        }
-        throw SyntaxCondition("97.5", "An unhandled NOMETHOD condition has been raised", false);
-    }
+    if (rx::eqLit(r.name, "HALT") || rx::eqLit(r.name, "NOMETHOD")) untrappedRaiseError(r);
     return r.result;
+}
+// A trapped condition's activation that takes it (RexxActivation::willTrap): a running CATCH clause, or SIGNAL ON /
+// CALL ON (it or ANY).
+inline bool willTrap(MethodTraps &m, const RaiseToCaller &r) {
+    const int use = m.trapping(r.name, m.find(r.name));
+    if ((m.catches || m.catchAncestor) && m.catchWins(r.name, CatchKey::of(r.name, raisedConditionObject(r)), use)) return true;
+    return use >= 0;
+}
+// RAISE HALT / NOMETHOD (RexxActivation::raiseBecomesError, trunk r13762, bug #2202): when the activation it is raised in
+// (the sender) is not going to trap it, it becomes its error (4.1, 97.1, 97.5) where it is raised, with the blocks still
+// active: a CATCH SYNTAX around the RAISE takes it, the FINALLY clauses run as for any error. RAISE ... RETURN is
+// raised in this activation's caller: an internal routine's is its caller in the same method (MethodTraps::caller).
+// Without RETURN it ends the method, routine or program, internal routines included: the sender is its caller, and the
+// error is raised in it once the internal routines in between are left (becomesError: the internal call site).
+// The caller is known when it is compiled code that called directly (ActivationScope::directCall) or a compiled
+// program's launcher (programMain: it traps nothing). An interpreter caller's traps are not visible: the condition
+// goes to it as before (raiseToCaller), and it makes the error there when it does not trap it.
+inline void raiseBecomesError(RaiseToCaller &r) {
+    if (!rx::eqLit(r.name, "HALT") && !rx::eqLit(r.name, "NOMETHOD")) return;
+    ActivationScope *a = ActivationScope::current();
+    if (!a) return;
+    MethodTraps *here = a->traps;
+    const bool internal = here && here->internal;
+    MethodTraps *sender = nullptr;
+    if (internal && !r.exitForm) sender = here->caller;
+    else if (a->programMain) sender = nullptr;
+    else if (a->directCall) sender = a->saved ? a->saved->traps : nullptr;
+    else return;
+    if (sender && willTrap(*sender, r)) return;
+    if (internal && r.exitForm) { r.becomesError = true; return; }
+    untrappedRaiseError(r);
 }
 // NOSTRING (RexxObject::requestString used STRING): raised in the running activation when it traps it.
 inline void raiseNoString(const Value &text, const Value &object) {
@@ -3090,6 +3127,25 @@ struct NativeArrayClass final : NativeRefBase {
 };
 // .STEM in compiled library code: NEW gives a native StemObject (it becomes an interpreter stem when it crosses, or on a
 // message it does not answer itself); any other message, and the class as an argument, is the interpreter's Stem class.
+// An object answered by STRING (rx::stringAnswerOrDefault, trunk r13624: stringAnswerOrNil) that converts as it is:
+// an Array or a MutableBuffer (their primitiveMakeString: ArrayClass::toString, the buffer's data), the compiled ones
+// and the interpreter's.
+inline std::optional<Value> primitiveStringAnswer(const Value &answer) {
+    const char *selector = nullptr;
+    if (dynamic_cast<NativeArray *>(answer.object.get())) selector = "TOSTRING";
+    else if (dynamic_cast<NativeMutableBuffer *>(answer.object.get())) selector = "STRING";
+    else if (EnvObject *env = answer.object->asEnv()) {
+        if (!env->handle) return std::nullopt;
+        RexxThreadContext *t = rxobj::need();
+        if (t->IsArray((RexxObjectPtr)env->handle)) selector = "TOSTRING";
+        else if (t->IsMutableBuffer((RexxObjectPtr)env->handle)) selector = "STRING";
+    }
+    if (!selector) return std::nullopt;
+    MessageResult m = answer.object->sendMessage(selector, {});
+    if (m && !m->isObject()) return *m;
+    return std::nullopt;
+}
+inline const bool primitiveStringAnswerInstalled = (primitiveStringAnswerHook() = &primitiveStringAnswer, true);
 struct NativeStemClass final : NativeRefBase {
     static Value interpreterClass() { return envClass("STEM"); }
     void *materialize() override { return static_cast<EnvObject *>(interpreterClass().object.get())->handle; }
@@ -4403,8 +4459,97 @@ inline bool interpreterHasFinally(RexxThreadContext *t) {
     if (t->CheckCondition()) t->ClearCondition();
     return known == 1;
 }
+// SIGNAL ON / OFF and CALL OFF clauses of an INTERPRET string, in order: they change the trap settings of the
+// activation the string runs in (RexxActivation::trapOn / trapOff: INTERPRET runs in the activation itself). The
+// string runs in a helper here, so they are read from its clauses and applied when it has run (applyInterpretTraps).
+// A clause is found at its start (after ';', a line end that does not continue, THEN, ELSE, OTHERWISE or a label;
+// a THEN, ELSE or OTHERWISE that is a variable's name is taken as the keyword: a SIGNAL clause after it is still found).
+// CALL ON is not taken: its handler must be an internal routine the method calls (MethodTraps::setCall's target).
+struct InterpretTrapClause { bool signal, on; std::string condition, label; };
+inline std::vector<InterpretTrapClause> interpretTrapClauses(std::string_view src) {
+    std::vector<InterpretTrapClause> out;
+    std::vector<std::string> clause;   // upper-cased symbols; a literal string as itself, marked by a leading '\''
+    bool continued = false;
+    auto finish = [&] {
+        std::size_t k = 0;
+        while (k + 1 < clause.size() && clause[k + 1] == ":") k += 2;   // labels
+        if (clause.size() >= k + 3 && (clause[k] == "SIGNAL" || clause[k] == "CALL") && (clause[k + 1] == "ON" || clause[k + 1] == "OFF")) {
+            InterpretTrapClause c{clause[k] == "SIGNAL", clause[k + 1] == "ON", clause[k + 2], std::string()};
+            std::size_t at = k + 3;
+            if (c.condition == "USER" && at < clause.size()) { c.condition += " " + clause[at]; c.label = clause[at]; ++at; }
+            else c.label = c.condition;
+            if (at + 1 < clause.size() && clause[at] == "NAME") {
+                const std::string &l = clause[at + 1];
+                c.label = !l.empty() && l[0] == '\'' ? l.substr(1) : l;
+            }
+            static const std::unordered_set<std::string> known{"ANY", "ERROR", "FAILURE", "HALT", "LOSTDIGITS", "NOMETHOD",
+                                                               "NOSTRING", "NOTREADY", "NOVALUE", "SYNTAX"};
+            if (known.count(c.condition) || c.condition.rfind("USER ", 0) == 0) out.push_back(std::move(c));
+        }
+        clause.clear();
+    };
+    auto symbolChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '!' || c == '?'; };
+    std::size_t i = 0;
+    const std::size_t n = src.size();
+    while (i < n) {
+        const char c = src[i];
+        if (c == ' ' || c == '\t' || c == '\r') { ++i; continue; }
+        if (c == '\n') { if (!continued) finish(); continued = false; ++i; continue; }
+        if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+            int depth = 0;
+            while (i < n) {
+                if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') { ++depth; i += 2; }
+                else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') { i += 2; if (--depth == 0) break; }
+                else ++i;
+            }
+            continue;
+        }
+        if (c == '-' && i + 1 < n && src[i + 1] == '-') { while (i < n && src[i] != '\n') ++i; continue; }
+        continued = false;
+        if (c == ';') { finish(); ++i; continue; }
+        if (c == ',') { continued = true; clause.push_back(","); ++i; continue; }
+        if (c == '\'' || c == '"') {
+            std::string text("\'");
+            ++i;
+            while (i < n) {
+                if (src[i] == c) { if (i + 1 < n && src[i + 1] == c) { text += c; i += 2; continue; } ++i; break; }
+                text += src[i++];
+            }
+            clause.push_back(std::move(text));
+            continue;
+        }
+        if (symbolChar(c)) {
+            std::string word;
+            while (i < n && symbolChar(src[i])) word += static_cast<char>(std::toupper(static_cast<unsigned char>(src[i++])));
+            // THEN, ELSE and OTHERWISE end the clause before them (IF ... THEN SIGNAL ON ...): the next one starts after
+            if (word == "THEN" || word == "ELSE" || word == "OTHERWISE") { finish(); continue; }
+            clause.push_back(std::move(word));
+            continue;
+        }
+        clause.push_back(std::string(1, c));
+        ++i;
+    }
+    finish();
+    return out;
+}
+// The labels of the method or routine an INTERPRET is in (its trap-loop indexes), for the SIGNAL ON of the string.
+using InterpretLabels = std::vector<std::pair<std::string, int>>;
+inline void applyInterpretTraps(std::string_view src, const InterpretLabels *labels) {
+    ActivationScope *a = ActivationScope::current();
+    MethodTraps *m = a ? a->traps : nullptr;
+    if (!m) return;
+    for (const InterpretTrapClause &c : interpretTrapClauses(src)) {
+        if (!c.on) { m->clear(c.condition.c_str(), c.signal); continue; }
+        if (!c.signal) continue;
+        int target = -1;
+        if (labels) for (const auto &l : *labels) if (l.first == c.label) { target = l.second; break; }
+        if (target >= 0) m->set(c.condition.c_str(), target);
+        else m->setMissing(c.condition.c_str(), c.label);
+    }
+}
 inline std::optional<Value> interpretInActivation(Variables &vars, const Value &code,
-                                                 const std::vector<std::optional<Value>> &arguments) {
+                                                 const std::vector<std::optional<Value>> &arguments,
+                                                 const InterpretLabels *labels = nullptr) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     RexxThreadContext *t = rxobj::need();
@@ -4609,6 +4754,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     if (stash) { t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(stashKey.c_str()))); if (t->CheckCondition()) t->ClearCondition(); }
     applyState(result);
     deliverQueued();
+    applyInterpretTraps(code.bytes.view(), labels);
     if (t->ArraySize(result) >= 6) {   // a condition the activation traps: raised here
         RexxObjectPtr cond = t->ArrayAt(result, 6);
         RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");

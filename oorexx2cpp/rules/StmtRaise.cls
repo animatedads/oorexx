@@ -35,7 +35,8 @@
   rc = ''
   if wordpos(condition, 'SYNTAX ERROR FAILURE') > 0 then do
     t = s~peek
-    if t~kind == 'NUMBER' | t~kind == 'INT' then do; s~next; rc = 'rx::Value::number(' || .RxQuote~cpp(t~text) || ')'; end
+    if condition \== 'SYNTAX' & t~kind == 'OP' & wordpos(t~text, '+ -') > 0 then rc = .RxStmtRaise~signedCode(s)
+    else if t~kind == 'NUMBER' | t~kind == 'INT' then do; s~next; rc = 'rx::Value::number(' || .RxQuote~cpp(t~text) || ')'; end
     else rc = ctx~logicalExpr~parse(ctx)
   end
   if condition == 'USER' then do
@@ -87,5 +88,19 @@
   if hasResult then code = code || '_rxRaise.result = ' || raiseResult || '; '
   /* without RETURN the raise is an EXIT: from an internal routine it ends the method or routine (raiseExit) */
   if \returnForm then code = code || '_rxRaise.exitForm = true; '
+  /* an untrapped HALT / NOMETHOD becomes its error here, with the blocks active (trunk r13762, bug #2202) */
+  if condition == 'HALT' | condition == 'NOMETHOD' then code = code || 'rx::raiseBecomesError(_rxRaise); '
   ctx~line(depth, code || 'throw _rxRaise; }')
+/* RAISE / THROW ERROR | FAILURE with a signed number (feature request #892, trunk r13681; LanguageParser::raiseNew, as
+   catchNew): the sign must be right before a constant symbol that is a number (anything else is 35.1), and the code
+   is the sign and the number as written ("-03" stays "-03"; a plus sign is dropped), so that THROW ERROR -3 is caught
+   by CATCH ERROR -3. Returns the C++ value of the code. */
+::method signedCode class
+  use arg s
+  sign = s~next~text
+  if sign == '+' then sign = ''
+  n = s~peek
+  if n~kind \== 'NUMBER' & n~kind \== 'INT' then s~fail('Error 35.1: Incorrect expression detected at "' || n~text || '"')
+  s~next
+  return 'rx::Value::string(' || .RxQuote~cpp(sign || n~text) || ')'
 ::requires 'core/RxQuote.cls'

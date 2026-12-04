@@ -32,7 +32,8 @@
     if wordpos(condition, conditions) = 0 then s~fail('Error 25.940: THROW must be followed by one of the keywords' conditions 'PROPAGATE; found "'condition'"')
     if wordpos(condition, 'SYNTAX ERROR FAILURE') > 0 then do
       t = s~peek
-      if t~kind == 'NUMBER' | t~kind == 'INT' then do; s~next; rc = 'rx::Value::number(' || .RxQuote~cpp(t~text) || ')'; end
+      if condition \== 'SYNTAX' & t~kind == 'OP' & wordpos(t~text, '+ -') > 0 then rc = .RxStmtRaise~signedCode(s)
+      else if t~kind == 'NUMBER' | t~kind == 'INT' then do; s~next; rc = 'rx::Value::number(' || .RxQuote~cpp(t~text) || ')'; end
       else rc = ctx~logicalExpr~parse(ctx)
     end
     if condition == 'USER' then do
@@ -73,3 +74,4 @@
   ctx~line(depth, 'rx::throwCondition(' || .RxQuote~cpp(condition) || ', ' || r || ', ' || d || ', ' || a || ', &_rxTrap, _rxLine);')
 ::requires 'core/RxQuote.cls'
 ::requires 'rules/CompoundAssignmentOps.cls'
+::requires 'rules/StmtRaise.cls'

@@ -381,6 +381,9 @@ struct ObjectDispatch {
     // True for an object of a class that is not built in (RexxInternalObject::isBaseClass false): its string value is
     // asked for with REQUEST('STRING'), which the class may override, then STRING (RexxInternalObject::requestString).
     virtual bool requestsString() const { return false; }
+    // RexxInternalObject::isBaseClass false: an object of a class that is not built in. Compiled class instances, which
+    // answer MAKESTRING directly, say so here (requestString's STRING answer check, r13624).
+    virtual bool notBaseClass() const { return requestsString(); }
     virtual bool isNilObject() const { return false; }
     // The compiled stem object behind this (rx_compound_symbols.hpp), without a dynamic_cast.
     virtual StemObject *asStem() { return nullptr; }
@@ -497,6 +500,7 @@ struct ThreadState {
     void *currentSender = nullptr;
     void *currentState = nullptr;
     bool noResultPending = false;
+    bool pendingDirectMethod = false;   // compiled code calls a compiled method directly (ActivationScope::directCall)
     // Argument vectors of native method calls (native_package_template.cpp.in PooledArgs), kept empty for reuse.
     std::vector<std::vector<std::optional<Value>>> argPool;
 };
@@ -554,6 +558,10 @@ struct ActivationScope {
     }
     std::optional<int> returnStatus;   // .RS: 0 / 1 (ERROR) / -1 (FAILURE) after a command, none before
     std::string callType;           // a routine's: SUBROUTINE / FUNCTION, '' when the interpreter called it
+    // The caller is compiled code that called this method or routine directly: its activation is `saved` (a RAISE asks
+    // whether it traps the condition: rx::raiseBecomesError). Not so when the interpreter called it.
+    bool directCall = false;
+    bool programMain = false;       // a compiled program's main code (RX2CPP_MAIN): its launcher traps nothing
     std::unique_ptr<std::unordered_map<std::string, Value>> table;
     bool seeded = false;
     std::uint64_t seed = 0;
@@ -574,6 +582,7 @@ struct ActivationScope {
     ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope) {
         if (securityHook()) security = securityHook()();
         if (!t.pendingCallType.empty()) callType = std::exchange(t.pendingCallType, std::string());
+        directCall = !callType.empty() || std::exchange(t.pendingDirectMethod, false);
         t.scope = this;
         savedNovalue = std::exchange(t.novalueArmed, nullptr);
         savedLostDigits = std::exchange(t.lostDigitsArmed, nullptr);
@@ -963,6 +972,7 @@ struct NativeInstance final : ObjectDispatch {
     std::shared_ptr<NativeClass> definingClass;
     Variables fields;
     explicit NativeInstance(std::shared_ptr<NativeClass> cls) : definingClass(std::move(cls)) {}
+    bool notBaseClass() const override { return true; }
     MessageResult sendMessage(const std::string &selector,
                               const std::vector<Value> &args) override;
 };
@@ -1496,6 +1506,9 @@ struct RaiseToCaller {
     std::optional<Value> rc, description, additional, result;
     bool exitForm = false;    // RAISE without RETURN (EXIT): an internal routine's ends the method / routine (raiseExit)
     bool delivered = false;   // reached the caller, which traps it (raisedInCaller)
+    // an untrapped HALT / NOMETHOD that becomes its error (4.1, 97.1, 97.5) in the method, routine or program, once the
+    // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
+    bool becomesError = false;
 };
 // THROW of a condition other than SYNTAX (RFE #31, trunk r13547+), or one the interpreter threw: raised where it was
 // thrown, it goes from caller to caller until a CATCH clause or a SIGNAL ON trap takes it, as a SYNTAX error does
@@ -1974,21 +1987,45 @@ inline Value logicalOr(const Value &lhs, const Value &rhs) {
 // RexxObject::requestString: MAKESTRING when the object has it; otherwise STRING, and the NOSTRING condition is raised
 // in the running activation (trapped there, or ignored: noStringHook).
 inline void (*&noStringHook())(const Value &text, const Value &object) { static void (*hook)(const Value &, const Value &) = nullptr; return hook; }
+// An answer of STRING that is an Array or a MutableBuffer converts as it is (primitiveMakeString): the native library
+// lane installs the test (rx::primitiveStringAnswer).
+inline std::optional<Value> (*&primitiveStringAnswerHook())(const Value &answer) { static std::optional<Value> (*hook)(const Value &) = nullptr; return hook; }
+// RexxInternalObject::requestString (trunk r13624, bug #1743): STRING's answer must have a string value; when it has
+// none (no answer, .nil, a Directory, the object itself), the default STRING is used, which is OBJECTNAME's answer,
+// and the default name when that has none either. The conversion always ends in a string and raises no error.
+inline Value stringAnswerOrDefault(const MessageResult &answer, const Value &receiver) {
+    if (answer && !answer->isObject()) return *answer;
+    if (answer && !answer->object->isNilObject()) {
+        if (primitiveStringAnswerHook())
+            if (std::optional<Value> s = primitiveStringAnswerHook()(*answer)) return *s;
+        // an object of a class that is not built in converts when REQUEST('STRING') does (one level: makeString)
+        if (answer->object->notBaseClass()) {
+            MessageResult m = answer->object->sendMessage("REQUEST", {Value::string("STRING")});
+            if (m && !m->isObject()) return *m;
+        }
+    }
+    MessageResult name = receiver.object->sendMessage("OBJECTNAME", {});
+    if (name && !name->isObject()) return *name;
+    MessageResult fallback = receiver.object->sendMessage("DEFAULTNAME", {});
+    if (fallback && !fallback->isObject()) return *fallback;
+    throw std::runtime_error("object has no string value");
+}
 inline Value requestString(const Value &v) {
     if (!v.isObject()) return v;
     MessageResult r;
     bool viaString = v.object->noMakeString();
+    // REQUEST and MAKESTRING can be redefined: no answer, or an answer with no string value, did not convert (r13624)
     if (v.object->requestsString()) {
         r = v.object->sendMessage("REQUEST", {Value::string("STRING")});
-        if (!r || (r->isObject() && r->object->isNilObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
+        if (!r || r->isObject()) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
     else if (viaString) r = v.object->sendMessage("STRING", {});
     else {
         try { r = v.object->sendMessage("MAKESTRING", {}); }
         catch (const NoMethod &) { r = v.object->sendMessage("STRING", {}); viaString = true; }
+        if (!viaString && (!r || r->isObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
-    if (!r) throw std::runtime_error("object has no string value");
-    Value text = r->isObject() ? Value::string(r->object->display()) : *r;
+    Value text = viaString ? stringAnswerOrDefault(r, v) : *r;
     if (viaString && noStringHook()) noStringHook()(text, v);
     return text;
 }

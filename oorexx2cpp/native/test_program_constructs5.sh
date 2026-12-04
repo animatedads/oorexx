@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Whole programs, one file each (fifth part of test_program_constructs.sh: each run stays well under the regression's
-# 60-minute limit): ::OPTIONS condition SYNTAX (NOVALUE / ERROR / FAILURE / LOSTDIGITS / NOSTRING / NOTREADY / ALL).
-# Output identical to the interpreter (trunk r13550). Claude (Opus 5.5), 2026-11-21.
+# 60-minute limit): ::OPTIONS condition SYNTAX (NOVALUE / ERROR / FAILURE / LOSTDIGITS / NOSTRING / NOTREADY / ALL);
+# the interpreter changes of trunk r13554 to r13762 (needs an interpreter of r13762 or later).
+# Output identical to the interpreter (trunk r13550; r13762 from 2026-12-03). Claude (Opus 5.5), 2026-11-21.
 set -euo pipefail
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 OO_ROOT=${OO_ROOT:-${OO_REXX_ROOT:-/usr/local}}
@@ -16,8 +17,22 @@ check() {   # name program-path
   (cd "$OUT" && LD_LIBRARY_PATH="$OUT/$name:$OO_ROOT/lib" "$REXX_BIN" "$OUT/$name/$(basename "$prog")") > "$OUT/$name.actual" 2>&1
   diff -u "$OUT/$name.expected" "$OUT/$name.actual" || { echo "FAIL $name differs from the interpreter"; exit 1; }
 }
+checkCases() {   # name program-path argument... : one build, a run per argument, each identical to the interpreter's
+  local name=$1 prog=$2; shift 2
+  "$ROOT/native/compile_program.sh" "$prog" "$OUT/$name" > "$OUT/$name.build" 2>&1 || { echo "FAIL build $name"; tail -20 "$OUT/$name.build"; exit 1; }
+  for c in "$@"; do
+    (cd "$OUT" && LD_LIBRARY_PATH="$OO_ROOT/lib" "$REXX_BIN" "$prog" "$c") > "$OUT/$name.$c.expected" 2>&1
+    (cd "$OUT" && LD_LIBRARY_PATH="$OUT/$name:$OO_ROOT/lib" "$REXX_BIN" "$OUT/$name/$(basename "$prog")" "$c") > "$OUT/$name.$c.actual" 2>&1
+    diff -u "$OUT/$name.$c.expected" "$OUT/$name.$c.actual" || { echo "FAIL $name $c differs from the interpreter"; exit 1; }
+  done
+}
 check options_syntax "$OUT/src/options_syntax.rex"   # ::OPTIONS ALL SYNTAX: 98.970-98.974 / 98.986 unless a running CATCH takes the condition (internal routines too); SIGNAL ON NOVALUE turns it off; methods
 check options_partial "$OUT/src/options_partial.rex"   # ::OPTIONS policies accumulate (ALL SYNTAX, then NOVALUE / NOSTRING / FAILURE CONDITION)
 check options_more "$OUT/src/options_more.rex"   # untrapped FAILURE as ERROR (98.970), SIGNAL OFF / CALL ON turn the option off for the activation only, NOVALUE ERROR, methods and routines without traps
 check options_interpret "$OUT/src/options_interpret.rex"   # INTERPRET has the ::OPTIONS policies in force; a CATCH around it wins, SIGNAL ON turns them off
+check raise_signed "$OUT/src/raise_signed.rex"   # RAISE / THROW ERROR | FAILURE with a signed number (FR #892, r13681): the code as written, CATCH ERROR -3 takes THROW ERROR -3
+check trunk_r13762 "$OUT/src/trunk_r13762.rex"   # r13554-r13762: DESCRIPTION as a string (#2199), THROW SYNTAX bad codes (#2180), STRING answers with no string value (#1743), message RESULT (#2200), FINALLY settles a failed send (#2198), 98.941 (#2179)
+check interpret_traps "$OUT/src/interpret_traps.rex"   # SIGNAL ON / OFF in an INTERPRET string change the activation's traps (internal routine, USER, default and quoted labels, after THEN)
+check finally_interpret_return "$OUT/src/finally_interpret_return.rex"   # a RETURN in an INTERPRET run by a FINALLY clause: 98.953, taken by a CATCH, the internal routine's own value (not 44.1)
+checkCases raise_halt_error "$OUT/src/raise_halt_error.rex" A B C D F G H I J   # #2202 (r13762): an untrapped RAISE HALT / NOMETHOD is its error with the blocks active (RETURN / EXIT forms, internal routines, ::routine, method, a caller that traps HALT, FINALLY)
 echo "PASS program constructs (5): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"
