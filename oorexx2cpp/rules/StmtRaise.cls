@@ -90,7 +90,7 @@
   /* without RETURN the raise is an EXIT: from an internal routine it ends the method or routine (raiseExit) */
   if \returnForm then code = code || '_rxRaise.exitForm = true; '
   /* (RAISE ... EXIT written: an internal routine's must not leave a FINALLY clause of its caller, 98.953 RAISE) */
-  if exitKeyword then code = code || '_rxRaise.exitKeyword = true; '
+  if exitKeyword then code = code || '_rxRaise.exitKeyword = true; rx::finallyBodyCheck("RAISE"); '
   /* an untrapped HALT / NOMETHOD becomes its error here, with the blocks active (trunk r13762, bug #2202) */
   if condition == 'HALT' | condition == 'NOMETHOD' then code = code || 'rx::raiseBecomesError(_rxRaise); '
   ctx~line(depth, code || 'throw _rxRaise; }')

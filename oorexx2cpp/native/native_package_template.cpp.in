@@ -111,6 +111,35 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
     }
     t->RaiseException(number, subs);
 }
+// A condition the running compiled activation traps (a CATCH clause or SIGNAL ON of the method, rx::NotReadyCondition)
+// leaving through RX2CPP_ICALL, the native routine an INTERPRET string calls the method's labels by: raised again in the
+// string's code, which hands it back to the method (rx::interpretInActivation). A SYNTAX error as itself
+// (raiseSyntaxIn); another condition by its object. Was 98.900 with the condition's name. (Only the native library
+// lane has RX2CPP_ICALL: elsewhere the routine would be unused, an error under -Werror.)
+#ifdef RX2CPP_HOST_API
+static void raiseCarriedIn(RexxThreadContext *t, const rx::NotReadyCondition &n) {
+    auto *env = n.conditionObject ? rx::envOf(n.conditionObject.get()) : nullptr;
+    if (env && env->handle && t->IsDirectory((RexxObjectPtr)env->handle)) {
+        RexxDirectoryObject d = (RexxDirectoryObject)env->handle;
+        RexxObjectPtr code = t->DirectoryAt(d, "CODE");
+        if (n.name == "SYNTAX" && code != NULLOBJECT && t->IsString(code)) {
+            rx::SyntaxCondition e(t->ObjectToStringValue(code), n.what(), false);
+            e.conditionObject = n.conditionObject;
+            raiseSyntaxIn(t, e);
+            return;
+        }
+#if THREAD_INTERFACE_VERSION >= 104
+        t->RaiseConditionObject(d);
+#else
+        RexxObjectPtr description = t->DirectoryAt(d, "DESCRIPTION");
+        t->RaiseCondition(n.name.c_str(), description != NULLOBJECT && t->IsString(description) ? (RexxStringObject)description : NULLOBJECT,
+                          t->DirectoryAt(d, "ADDITIONAL"), NULLOBJECT);
+#endif
+        return;
+    }
+    t->RaiseException1(Rexx_Error_Execution_user_defined, t->String(n.what()));
+}
+#endif
 // The interpreter's "does not understand" (97.1) passing through compiled code: raised again as itself.
 static bool raiseNoMethodIn(RexxThreadContext *t, const rx::NoMethod &e) {
     if (!e.conditionObject) return false;
@@ -1936,6 +1965,9 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
     try {
         return rx::interpretCallback(context, key, label);
     } catch (const rx2cpp::PendingCondition &) {
+        return NULLOBJECT;
+    } catch (const rx::NotReadyCondition &n) {
+        rx2cpp::raiseCarriedIn(context->threadContext, n);
         return NULLOBJECT;
     } catch (const rx::SyntaxCondition &e) {
         rx2cpp::raiseSyntaxIn(context->threadContext, e);

@@ -40,6 +40,8 @@ select case case
   when 'I' then do                         /* the string interprets again, which calls */
     interpret 'interpret "call add 1, 1"; say "I" result'
   end
+  when 'J' then say 'J' .c~new~caught('x = 1 + "a"')        /* an error the method's CATCH takes, raised by a string
+                                                                the routine interprets: back as itself (was 98.900) */
   otherwise say 'case?' case
 end
 exit
@@ -60,3 +62,12 @@ digitsNow: return digits()
   interpret 'call sq k; r = result'
   return r sq(k + 1)
   sq: return arg(1) ** 2
+::method caught
+  use arg code
+  do
+    interpret 'call inner code'
+  catch syntax
+    return 'caught' condition('O')~condition condition('O')~code condition('O')~message
+  end
+  return 'not caught'
+  inner: interpret arg(1); return
