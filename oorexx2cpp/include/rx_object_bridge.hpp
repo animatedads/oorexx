@@ -2003,7 +2003,9 @@ struct MethodTraps {
     // RAISE PROPAGATE: the trapped condition again, to the caller. Any condition but SYNTAX is raised there, as RAISE
     // raises it (one level; a thrown one too, raised now: RexxActivation::raiseExit).
     [[noreturn]] void propagate() const {
-        if (!has) throw SyntaxCondition("93.900", "RAISE PROPAGATE outside a condition trap", false);
+        // no active condition: 98.918 "No active condition available for PROPAGATE." (RaiseInstruction::execute,
+        // Error_Execution_propagate; was 93.900 with no substitution, shown as "&1.")
+        if (!has) throw SyntaxCondition("98.918", "No active condition available for PROPAGATE.", false);
         if (name != "SYNTAX") {
             RaiseToCaller r;
             r.name = name;
