@@ -549,6 +549,10 @@ struct ActivationScope {
     enum SyntaxOption : unsigned char { ERROR_SYNTAX = 1, FAILURE_SYNTAX = 2, LOSTDIGITS_SYNTAX = 4, NOSTRING_SYNTAX = 8,
                                         NOTREADY_SYNTAX = 16, NOVALUE_SYNTAX = 32 };
     unsigned char conditionSyntax = 0;
+    // the line of the innermost FINALLY clause running in this activation or an internal routine of it (0: none). An EXIT
+    // or RAISE ... EXIT of an internal routine called there is 98.953 where it runs (RexxActivation::findFinallyExit,
+    // FINALLY_SCOPE_BODY: up to the top-level call, which a new ActivationScope is). Set by FinallyClause::run.
+    std::size_t finallyRunning = 0;
     static const bool &alwaysArmed() { static const bool on = true; return on; }
     // (NOVALUE and LOSTDIGITS are detected only while armed: the option arms them, MethodTraps::syncNovalue keeps them so)
     void packageSyntax(unsigned char bits) {

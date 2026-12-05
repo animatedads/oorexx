@@ -2171,6 +2171,13 @@ inline SyntaxCondition finallyExitError(const char *keyword, std::size_t line) {
     e.substitutions = {Value::string(keyword), Value::string(std::to_string(line))};
     return e;
 }
+// An EXIT or RAISE ... EXIT of an internal routine while a FINALLY clause of its caller (up to the top-level call) runs:
+// 98.953 here, in the routine, where its traps see it (RexxActivation::exitFrom / RaiseInstruction: checkFinallyExit with
+// FINALLY_SCOPE_BODY). The routine's own clause cannot contain one (99.951 at translation).
+inline void finallyBodyCheck(const char *keyword) {
+    const ActivationScope *a = ActivationScope::current();
+    if (a && a->finallyRunning) throw finallyExitError(keyword, a->finallyRunning);
+}
 template <class Code> struct FinallyClause {
     Code &code;
     std::size_t line;
@@ -2187,6 +2194,12 @@ template <class Code> struct FinallyClause {
     void run() {
         done = true;
         std::optional<Value> left;
+        ActivationScope *scope = ActivationScope::current();
+        struct Running {   // (the clause is running: for finallyBodyCheck; given back however it ends)
+            ActivationScope *a; std::size_t saved;
+            Running(ActivationScope *s, std::size_t l) : a(s), saved(s ? s->finallyRunning : 0) { if (a) a->finallyRunning = l; }
+            ~Running() { if (a) a->finallyRunning = saved; }
+        } running(scope, line);
         try { left = code(); }
         catch (const MethodExit &) { throw finallyExitError("EXIT", line); }
         // a SIGNAL out of the clause (from the code of an INTERPRET: RexxActivation::signalTo, not for a trap), and a

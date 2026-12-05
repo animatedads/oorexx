@@ -23,9 +23,9 @@
       /* (in a routine a CALL instruction called: the value goes back through _rxExitPending, no exception; see
          RxHybridCompiler, where _rxBody is made) */
       if \hasValue | ctx~current~selector == 'INIT' then
-        ctx~current~addRaw('{ if (!_rxInternal) return rx::noResult(); if (_rxExitByReturn) { _rxExitPending.emplace(std::nullopt); return rx::Value::string(std::string()); } throw rx::MethodExit{std::nullopt}; }')
+        ctx~current~addRaw('{ if (!_rxInternal) return rx::noResult(); rx::finallyBodyCheck("EXIT"); if (_rxExitByReturn) { _rxExitPending.emplace(std::nullopt); return rx::Value::string(std::string()); } throw rx::MethodExit{std::nullopt}; }')
       else
-        ctx~current~addRaw('{ rx::Value _rxExitValue = ' || code || '; if (!_rxInternal) return _rxExitValue; if (_rxExitByReturn) { _rxExitPending.emplace(std::move(_rxExitValue)); return rx::Value::string(std::string()); } throw rx::MethodExit{std::optional<rx::Value>(std::move(_rxExitValue))}; }')
+        ctx~current~addRaw('{ rx::Value _rxExitValue = ' || code || '; if (!_rxInternal) return _rxExitValue; rx::finallyBodyCheck("EXIT"); if (_rxExitByReturn) { _rxExitPending.emplace(std::move(_rxExitValue)); return rx::Value::string(std::string()); } throw rx::MethodExit{std::optional<rx::Value>(std::move(_rxExitValue))}; }')
       s~separator
       return
     end

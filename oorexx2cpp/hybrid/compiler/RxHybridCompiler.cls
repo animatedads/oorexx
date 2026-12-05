@@ -574,6 +574,9 @@
     if callOnSlot > 0 then current~instructions[callOnSlot] = self~callOnExternalCode(current)
     if current~selector \= 'INIT' & \current~hasReturn & \current~isAbstract & \current~trapped then current~returnValue('rx::noResult()')
     if current~trapped then do
+      /* (running off the end in an internal routine is an EXIT: 98.953 when a FINALLY clause of its caller runs, raised
+         here, inside the trap loop, so that the routine's traps see it as the interpreter's exitFrom does) */
+      if current~hasInternalCalls then current~addRaw('if (_rxInternal) rx::finallyBodyCheck("EXIT");')
       current~addRaw('} } break; }')
       current~addRaw('catch (const rx::SignalJump &_rxJump) { _rxAt = _rxJump.target; rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxJump.line))); }')
       current~addRaw('catch (const rx::MethodExit &) { throw; }')   /* EXIT from an internal routine is not a condition */
