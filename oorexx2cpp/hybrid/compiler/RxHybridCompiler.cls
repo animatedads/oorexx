@@ -578,6 +578,10 @@
       current~addRaw('catch (const rx::SignalJump &_rxJump) { _rxAt = _rxJump.target; rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxJump.line))); }')
       current~addRaw('catch (const rx::MethodExit &) { throw; }')   /* EXIT from an internal routine is not a condition */
       current~addRaw('catch (...) { _rxAt = _rxTrap.fire(vars, _rxLine, std::current_exception()); if (_rxAt < 0) throw; } }')
+      /* an internal routine that runs off the end of the code ends the method or program, as EXIT does (RexxActivation:
+         the end of the code is exitFrom(OREF_NULL)): through the CALL instructions (_rxExitPending) or MethodExit */
+      if current~hasInternalCalls then
+        current~addRaw('if (_rxInternal) { if (_rxExitByReturn) { _rxExitPending.emplace(std::nullopt); return rx::Value::string(std::string()); } throw rx::MethodExit{std::nullopt}; }')
       if current~selector \= 'INIT' then current~addRaw('return rx::noResult();')
     end
     if current~hasInternalCalls then do

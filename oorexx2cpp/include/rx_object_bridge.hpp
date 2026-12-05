@@ -2189,6 +2189,10 @@ template <class Code> struct FinallyClause {
         std::optional<Value> left;
         try { left = code(); }
         catch (const MethodExit &) { throw finallyExitError("EXIT", line); }
+        // a SIGNAL out of the clause (from the code of an INTERPRET: RexxActivation::signalTo, not for a trap), and a
+        // RAISE ... EXIT of an internal routine called there (RaiseInstruction: checkFinallyExit("RAISE", BODY))
+        catch (const SignalJump &) { throw finallyExitError("SIGNAL", line); }
+        catch (const RaiseToCaller &r) { if (r.exitForm) throw finallyExitError("RAISE", line); throw; }
         if (left) throw finallyExitError("EXIT", line);   // (an internal routine's EXIT that returns through its caller)
     }
     // A C++ exception left the block: kept, and the SIGNAL ON trap that will take it, if any, turned off now.
@@ -4565,6 +4569,7 @@ struct InterpretFrame {
     const InterpretCall *call;
     RexxObjectPtr self;
     std::optional<std::optional<Value>> exit;   // an EXIT in a routine the string called
+    std::exception_ptr pending;                 // a RAISE ... EXIT there (RaiseToCaller): it ends the string, then goes on
     static std::vector<InterpretFrame *> &stack() { static thread_local std::vector<InterpretFrame *> s; return s; }
     InterpretFrame(std::string k, Variables *v, const InterpretLabels *l, const InterpretCall *c, RexxObjectPtr s)
         : key(std::move(k)), vars(v), labels(l), call(c), self(s) { stack().push_back(this); }
@@ -4655,6 +4660,7 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     std::string answer;
     try { result = (*frame->call)(entry, args); answer = result ? "1" : "0"; }
     catch (const MethodExit &e) { frame->exit.emplace(e.value); answer = "E"; }
+    catch (const RaiseToCaller &) { frame->pending = std::current_exception(); answer = "E"; }
     // the routine's changes to the variables, back in the string's pool
     const std::vector<std::string> now = interpretVisibleNames(vars);
     std::unordered_set<std::string> kept(now.begin(), now.end());
@@ -4873,10 +4879,11 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         RexxObjectPtr r = interpreterHelper(t, temps, helper, "rx2cpp_interpret", body,
             {self, codeObject, EnvObject::adopt((void *)rxobj::pinRef(t, (RexxObjectPtr)argArray))});
         RexxArrayObject out = (RexxArrayObject)r;
-        if (callFrame && callFrame->exit) {   // an EXIT in an internal routine the string called: it leaves the method
+        if (callFrame && (callFrame->exit || callFrame->pending)) {   // an EXIT (or RAISE ... EXIT) in an internal routine the string called: it leaves the method
             t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
             if (t->CheckCondition()) t->ClearCondition();
             applyStash(); deliverQueued();
+            if (callFrame->pending) std::rethrow_exception(callFrame->pending);
             throw MethodExit{*callFrame->exit};
         }
         if (t->ArraySize(out) < 2) { applyStash(); deliverQueued(); return Value(noResult()); }   // RETURN / EXIT without a value
