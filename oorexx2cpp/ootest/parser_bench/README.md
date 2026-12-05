@@ -76,5 +76,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-04, db29905, **Release interpreter** trunk r13762 | Claude | 3 passes 33.9 s | 3 passes 23.1 s (1.47x) | Release interpreter for both columns; the interpreted lane moved ~52-61 s (r13550) -> 33.9 s with the r13640 allocator, the compiled lane 24.8 -> 23.1 s |
 | 2026-12-04, 43e0018 (main, merge of db29905; oorexx2cpp/ identical to db29905, same library) | Claude | dump pass 32.3 s; 3 passes 102.2 s | dump pass 7.9 s; 3 passes 25.2 s (4.05x) | merge gate; Debug r13762; dumps identical over 162,260 elements |
 | 2026-12-04, 43e0018, **Release interpreter** trunk r13762 | Claude | 3 passes 33.9 s | 3 passes 23.0 s (1.48x) | merge gate; Release interpreter for both columns |
+| 2026-12-05, 0286bf6 (wip; **reference now trunk r13811**, Debug build; INTERPRET labels, implicit EXIT, 98.918) | Claude | dump pass 30.0 s; 3 passes 94.6 s | dump pass 7.4 s; 3 passes 22.2 s (4.25x) | dumps identical over 162,260 elements |
+| 2026-12-05, 0286bf6, **Release interpreter** trunk r13811 | Claude | 3 passes 32.8 s | 3 passes 21.1 s (1.56x) | Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
