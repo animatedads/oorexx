@@ -4549,9 +4549,137 @@ inline void applyInterpretTraps(std::string_view src, const InterpretLabels *lab
         else m->setMissing(c.condition.c_str(), c.label);
     }
 }
+// CALL label / label(...) / SIGNAL label in an INTERPRET string, to a label of the method or routine the INTERPRET is in
+// (RexxActivation::interpret: the string's code is the activation's, its labels the activation's). The string runs in a
+// helper here, so every label of the method becomes a stub label of the helper's code that calls RX2CPP_ICALL:
+//   reached by CALL or as a function (its frame is an INTERNALCALL): the compiled internal routine runs through
+//     InterpretCall, with the helper's variables, NUMERIC settings and the call's arguments, in this C++ call: inside a
+//     FINALLY clause, the clause's rules apply to it as to a CALL written there (98.953 for an EXIT);
+//   reached by SIGNAL (the helper's own frame): the helper ends, and the method goes on at the label (SignalJump).
+// The callback returns the routine's value, std::nullopt for none, or throws MethodExit for an EXIT.
+using InterpretCall = std::function<std::optional<Value>(int, const std::vector<std::optional<Value>> &)>;
+struct InterpretFrame {
+    std::string key;
+    Variables *vars;
+    const InterpretLabels *labels;
+    const InterpretCall *call;
+    RexxObjectPtr self;
+    std::optional<std::optional<Value>> exit;   // an EXIT in a routine the string called
+    static std::vector<InterpretFrame *> &stack() { static thread_local std::vector<InterpretFrame *> s; return s; }
+    InterpretFrame(std::string k, Variables *v, const InterpretLabels *l, const InterpretCall *c, RexxObjectPtr s)
+        : key(std::move(k)), vars(v), labels(l), call(c), self(s) { stack().push_back(this); }
+    ~InterpretFrame() { stack().pop_back(); }
+    InterpretFrame(const InterpretFrame &) = delete;
+    InterpretFrame &operator=(const InterpretFrame &) = delete;
+};
+// The variables an INTERPRET string sees (this pool's and the exposed ones, a stem by its stem object).
+inline std::vector<std::string> interpretVisibleNames(Variables &vars) {
+    std::vector<std::string> names;
+    std::unordered_set<std::string> stems;
+    forEachVariable(vars, [&](const std::string &name, const Value &) {
+        const std::size_t dot = name.find('.');
+        if (dot == std::string::npos) names.push_back(name);
+        else stems.insert(name.substr(0, dot + 1));
+    });
+    vars.exposed.any([&](const char *e, std::size_t len) {
+        const std::string n(e, len);
+        if (!n.empty() && n.back() == '.') stems.insert(n);
+        else if (lookup(vars, n)) names.push_back(n);
+        return false;
+    });
+    for (const std::string &st : stems) { (void)stemArg(vars, st); names.push_back(st); }
+    return names;
+}
+// The interpreter's variables (a ~VARIABLES directory) into the pool: each one set, the visible ones it lacks dropped.
+inline std::vector<std::string> interpretImportVariables(RexxThreadContext *t, rxobj::LocalRefs &temps, Variables &vars,
+                                                         RexxObjectPtr after, const std::vector<std::string> &before) {
+    std::unordered_set<std::string> seen;
+    RexxObjectPtr indexes = temps(t->SendMessage0(after, "ALLINDEXES"));
+    const std::size_t count = t->ArrayItems((RexxArrayObject)indexes);
+    for (std::size_t i = 1; i <= count; ++i) {
+        RexxObjectPtr nameObj = t->ArrayAt((RexxArrayObject)indexes, i);
+        const std::string name = t->ObjectToStringValue(nameObj);
+        RexxObjectPtr item = temps(t->SendMessage1(after, "AT", nameObj));
+        // (the bytes, not a C string: a value may hold '00'x)
+        Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
+                                                        return Value::string(std::string(t->StringData(so), t->StringLength(so))); }()
+                                                 : EnvObject::adopt((void *)rxobj::pinRef(t, item));
+        seen.insert(name);
+        if (!name.empty() && name.back() == '.') assignStem(vars, name, std::move(v));
+        else set(vars, name, std::move(v));
+    }
+    for (const std::string &n : before) if (!seen.count(n)) drop(vars, n);
+    return std::vector<std::string>(seen.begin(), seen.end());
+}
+// RX2CPP_ICALL(key, label): a stub label of an INTERPRET string reached. Answers '1' (a result, left in .local[key.R]),
+// '0' (no result), 'E' (an EXIT: the string ends, InterpretFrame::exit), or 'S' (reached by SIGNAL).
+inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key, const char *label) {
+    InterpretFrame *frame = nullptr;
+    for (auto it = InterpretFrame::stack().rbegin(); it != InterpretFrame::stack().rend(); ++it)
+        if ((*it)->key == key) { frame = *it; break; }
+    if (!frame || !frame->call || !frame->labels) throw std::runtime_error("RX2CPP_ICALL outside its INTERPRET");
+    RexxThreadContext *t = context->threadContext;
+    rxobj::Scope scope(t, frame->self);
+    rxobj::LocalRefs temps(t);
+    RexxObjectPtr caller = (RexxObjectPtr)context->GetCallerContext();
+    // (the first frame is RX2CPP_ICALL's own; the second is the stub's: INTERNALCALL when a CALL reached it)
+    RexxObjectPtr frames = temps(t->SendMessage0(caller, "STACKFRAMES"));
+    RexxObjectPtr all = frames != NULLOBJECT ? temps(t->SendMessage0(frames, "ALLITEMS")) : NULLOBJECT;
+    RexxObjectPtr top = all != NULLOBJECT && t->ArrayItems((RexxArrayObject)all) >= 2 ? t->ArrayAt((RexxArrayObject)all, 2) : NULLOBJECT;
+    RexxObjectPtr type = top != NULLOBJECT ? temps(t->SendMessage0(top, "TYPE")) : NULLOBJECT;
+    if (t->CheckCondition()) { t->ClearCondition(); return (RexxObjectPtr)context->String("S"); }
+    if (type == NULLOBJECT || std::string(t->ObjectToStringValue(type)) != "INTERNALCALL") return (RexxObjectPtr)context->String("S");
+    int entry = -1;
+    for (const auto &l : *frame->labels) if (l.first == label) { entry = l.second; break; }
+    if (entry < 0) throw std::runtime_error(std::string("RX2CPP_ICALL: no label ") + label);
+    Variables &vars = *frame->vars;
+    // the string's variables and NUMERIC settings so far are the routine's (an internal routine shares them)
+    const std::vector<std::string> before = interpretVisibleNames(vars);
+    const std::vector<std::string> imported = interpretImportVariables(t, temps, vars, temps(t->SendMessage0(caller, "VARIABLES")), before);
+    vars.numeric.digits = std::stoul(t->ObjectToStringValue(temps(t->SendMessage0(caller, "DIGITS"))));
+    vars.numeric.fuzz = std::stoul(t->ObjectToStringValue(temps(t->SendMessage0(caller, "FUZZ"))));
+    vars.numeric.engineering = std::string(t->ObjectToStringValue(temps(t->SendMessage0(caller, "FORM")))) == "ENGINEERING";
+    std::vector<std::optional<Value>> args;
+    RexxArrayObject given = (RexxArrayObject)temps(t->SendMessage0(caller, "ARGS"));
+    const std::size_t n = given != NULLOBJECT ? t->ArraySize(given) : 0;
+    for (std::size_t i = 1; i <= n; ++i) {
+        RexxObjectPtr item = t->ArrayAt(given, i);
+        if (item == NULLOBJECT) args.emplace_back(std::nullopt);
+        else if (rxobj::isPlainString(t, item)) {
+            RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
+            args.emplace_back(Value::string(std::string(t->StringData(so), t->StringLength(so))));
+        }
+        else args.emplace_back(EnvObject::adopt((void *)rxobj::pinRef(t, item)));
+    }
+    std::optional<Value> result;
+    std::string answer;
+    try { result = (*frame->call)(entry, args); answer = result ? "1" : "0"; }
+    catch (const MethodExit &e) { frame->exit.emplace(e.value); answer = "E"; }
+    // the routine's changes to the variables, back in the string's pool
+    const std::vector<std::string> now = interpretVisibleNames(vars);
+    std::unordered_set<std::string> kept(now.begin(), now.end());
+    std::vector<rxobj::Arg> conv;
+    for (const std::string &name : now) {
+        std::optional<Value> stem;
+        if (name.back() == '.') stem.emplace(stemArg(vars, name));
+        const Value *v = stem ? &*stem : lookup(vars, name);
+        if (!v) continue;
+        conv.clear(); EnvObject::convert({*v}, conv);
+        RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
+        context->SetContextVariable(name.c_str(), o);
+    }
+    for (const std::string &name : imported) if (!kept.count(name)) context->DropContextVariable(name.c_str());
+    if (answer == "1") {
+        conv.clear(); EnvObject::convert({*result}, conv);
+        RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
+        t->DirectoryPut((RexxDirectoryObject)temps((RexxObjectPtr)t->GetLocalEnvironment()), o, (frame->key + ".R").c_str());
+    }
+    return (RexxObjectPtr)context->String(answer.c_str());
+}
 inline std::optional<Value> interpretInActivation(Variables &vars, const Value &code,
                                                  const std::vector<std::optional<Value>> &arguments,
-                                                 const InterpretLabels *labels = nullptr) {
+                                                 const InterpretLabels *labels = nullptr,
+                                                 const InterpretCall *calls = nullptr, std::size_t line = 0) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     RexxThreadContext *t = rxobj::need();
@@ -4621,6 +4749,18 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     if (signalArmed)
         source += "rx2cppTrapped: return .array~of('" + key + "', RX2CPP_CALLER_CONTEXT()~variables, digits(), fuzz(), form(), condition('O'))\n";
     if (callArmed) source += "rx2cppQueued: if RX2CPP_TAKE('" + queueKey + "', 'K')~append(condition('O')) > 0 then nop\nreturn\n";
+    // the method's labels, for CALL / SIGNAL in the string (InterpretCall; a literal label, so any name will do)
+    std::optional<InterpretFrame> callFrame;
+    if (calls && labels && !labels->empty()) {
+        callFrame.emplace(key, &vars, labels, calls, rxobj::currentSelf);
+        for (const auto &l : *labels) {
+            std::string quoted;
+            for (char ch : l.first) { quoted += ch; if (ch == '\'') quoted += ch; }
+            source += "'" + quoted + "': select case RX2CPP_ICALL('" + key + "', '" + quoted + "')\n"
+                      "when '1' then return RX2CPP_TAKE('" + key + ".R')\nwhen '0' then return\nwhen 'E' then exit\n"
+                      "otherwise return .array~of('" + key + "', RX2CPP_CALLER_CONTEXT()~variables, digits(), fuzz(), form(), .nil, '" + quoted + "')\nend\n";
+        }
+    }
     // ::OPTIONS condition SYNTAX in force here applies to the string too (an INTERPRET shares the activation's package
     // settings); the running CATCH clauses wrap it (interpretCatchConditions), so they still win there
     {
@@ -4733,6 +4873,12 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         RexxObjectPtr r = interpreterHelper(t, temps, helper, "rx2cpp_interpret", body,
             {self, codeObject, EnvObject::adopt((void *)rxobj::pinRef(t, (RexxObjectPtr)argArray))});
         RexxArrayObject out = (RexxArrayObject)r;
+        if (callFrame && callFrame->exit) {   // an EXIT in an internal routine the string called: it leaves the method
+            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            if (t->CheckCondition()) t->ClearCondition();
+            applyStash(); deliverQueued();
+            throw MethodExit{*callFrame->exit};
+        }
         if (t->ArraySize(out) < 2) { applyStash(); deliverQueued(); return Value(noResult()); }   // RETURN / EXIT without a value
         outcome = EnvObject::wrap([&] {
             rxobj::Result res; RexxObjectPtr item = t->ArrayAt(out, 2);
@@ -4757,7 +4903,12 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     applyState(result);
     deliverQueued();
     applyInterpretTraps(code.bytes.view(), labels);
-    if (t->ArraySize(result) >= 6) {   // a condition the activation traps: raised here
+    if (t->ArraySize(result) >= 7 && labels) {   // SIGNAL to a label of the method: it goes on there
+        RexxObjectPtr target = t->ArrayAt(result, 7);
+        const std::string name = target != NULLOBJECT ? t->ObjectToStringValue(target) : std::string();
+        for (const auto &l : *labels) if (l.first == name) throw SignalJump{l.second, line};
+    }
+    if (t->ArraySize(result) >= 6 && t->ArrayAt(result, 6) != NULLOBJECT && t->ArrayAt(result, 6) != t->Nil()) {   // a condition the activation traps: raised here
         RexxObjectPtr cond = t->ArrayAt(result, 6);
         RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
         const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("SYNTAX");

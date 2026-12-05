@@ -92,6 +92,12 @@
       do lbl over labels
         calls[lbl] = 'PENDING'
       end
+    /* INTERPRET: its string may CALL any label of the method (rx::InterpretCall); not INTERPRET = / ~ / : */
+    if atClause & self~lookAheadKind(n) == 'IDENT' & self~lookAheadText(n) == 'INTERPRET' & -
+       wordpos(self~lookAheadText(n + 1), '= ~ :') == 0 then
+      do lbl over labels
+        calls[lbl] = 'PENDING'
+      end
     n = n + 1
   end
   /* PROCEDURE [EXPOSE names] right after each called label */

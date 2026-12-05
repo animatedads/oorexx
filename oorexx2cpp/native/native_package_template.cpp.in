@@ -1929,6 +1929,39 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_take, CSTRING, key, OPTIONAL_CSTRING, keep) {
     if (v != NULLOBJECT && keep == nullptr) context->DirectoryRemove(local, key);
     return v != NULLOBJECT ? v : context->Nil();
 }
+// RX2CPP_ICALL(key, label): a label of the method reached from the code of its INTERPRET (rx::interpretCallback); the
+// compiled internal routine's conditions are raised in the caller, as a compiled routine's are.
+RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
+#ifdef RX2CPP_HOST_API
+    try {
+        return rx::interpretCallback(context, key, label);
+    } catch (const rx2cpp::PendingCondition &) {
+        return NULLOBJECT;
+    } catch (const rx::SyntaxCondition &e) {
+        rx2cpp::raiseSyntaxIn(context->threadContext, e);
+        return NULLOBJECT;
+    } catch (const rx::NoMethod &e) {
+        if (!rx2cpp::raiseNoMethodIn(context->threadContext, e))
+            context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    } catch (const rx::RaiseToCaller &r) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::raiseToCaller(r);
+        return NULLOBJECT;
+    } catch (const rx::ThrownCondition &c) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::throwToCaller(c.object);
+        return NULLOBJECT;
+    } catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)key; (void)label;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_ICALL needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
 static RexxRoutineEntry nativeRoutines[] = {
 %ROUTINE_ENTRIES%    REXX_LAST_ROUTINE()
 };

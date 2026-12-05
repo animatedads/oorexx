@@ -22,9 +22,11 @@
   /* (a RETURN or EXIT without a value comes back as rx::noResult(), which marks the thread's noResultPending: the value
      is dropped here, so the mark is too, or the internal call whose CATCH takes the error reports 44.1 for its result) */
   if finallyLine \= 0 then leave = '{ rx::noResultPending() = false; throw rx::finallyExitError("RETURN", ' || finallyLine || '); }'
-  /* the method's labels, for a SIGNAL ON in the string (rx::applyInterpretTraps); only with trap settings to change */
+  /* the method's labels, for a SIGNAL ON in the string (rx::applyInterpretTraps) and for CALL / SIGNAL to them
+     (rx::InterpretCall); only with trap settings to change */
   table = ''
   labelArg = ''
+  callCode = ''
   method = ctx~current
   if method~hasMethod('LABELS') & method~hasMethod('TRAPPED') then if method~trapped then do
     do name over method~labels~allIndexes
@@ -33,7 +35,48 @@
     end
     table = 'static const rx::InterpretLabels _rxIL{' || table || '}; '
     labelArg = ', &_rxIL'
+    /* every label is an internal routine here (RxStream~methodBodyCalls): the string's CALL runs it as a CALL written
+       in the method would (HybridFunctionCall~internalCall): SIGL the INTERPRET's line, NUMERIC given back, the
+       activation's traps inherited, a PROCEDURE pool; an EXIT comes back as rx::MethodExit */
+    if method~hasMethod('HASINTERNALCALLS') then if method~hasInternalCalls then do
+      callCode = self~callback(method)
+      labelArg = ', &_rxIL, &_rxIC, _rxLine'
+    end
   end
-  ctx~current~addInstruction('{ ' || table || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || '); if (_rxInterpreted)' leave '}')
+  ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || '); if (_rxInterpreted)' leave '}')
   s~separator
+/* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */
+::method callback
+  use arg method
+  run = '[&](rx::Variables &_rxTv) -> rx::Value { rx::FlagScope _rxFs(_rxExitByReturn, true); '
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then
+    run = run || 'try { return _rxBody(_rxE, _rxIa, _rxTv, true); } catch (const rx::RaiseToCaller &_rxR) { ' || -
+          'if (_rxR.becomesError && !_rxTrap.internal) rx::untrappedRaiseError(_rxR); if (_rxR.exitForm || _rxR.delivered) throw; ' || -
+          'rx::noResultPending() = false; auto _rxV = rx::raisedInCaller(_rxR); return _rxV ? *_rxV : rx::noResult(); } }'
+  else run = run || 'return _rxBody(_rxE, _rxIa, _rxTv, true); }'
+  code = 'const rx::InterpretCall _rxIC = [&](int _rxE, const std::vector<std::optional<rx::Value>> &_rxIa) -> std::optional<rx::Value> { '
+  code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
+  code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::noResultPending() = false; rx::InternalCallClock _rxClock; '
+  code = code || 'const auto _rxKept = rx::keepSlots(_rxL); (void)_rxKept; rx::MethodTraps::inheritNext() = &_rxTrap; '
+  code = code || 'auto _rxRun = ' || run || '; rx::Value _rxIr = rx::Value::string(std::string()); switch (_rxE) { '
+  calls = method~internalCalls
+  do name over calls~allIndexes
+    info = calls[name]
+    if \info~isA(.directory) then iterate
+    if \info~procedure then iterate
+    names = ''
+    do n over info~expose
+      if names \== '' then names = names || ', '
+      names = names || .RxQuote~cpp(n)
+    end
+    code = code || 'case ' || method~labels[name] || ': { static const rx::ExposeTable _rxProcExposed{' || names || '}; '
+    code = code || 'rx::Variables _rxProcVars(vars, _rxProcExposed); rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+    code = code || '_rxIr = _rxRun(_rxProcVars); break; } '
+  end
+  code = code || 'default: _rxIr = _rxRun(vars); } '
+  code = code || 'if (_rxExitPending) { std::optional<rx::Value> _rxX = *_rxExitPending; _rxExitPending.reset(); rx::noResultPending() = false; '
+  code = code || 'vars.numeric = _rxSavedNumeric; throw rx::MethodExit{_rxX}; } '
+  code = code || 'const bool _rxNone = std::exchange(rx::noResultPending(), false); vars.numeric = _rxSavedNumeric; '
+  code = code || 'if (_rxNone) return std::nullopt; return _rxIr; }; '
+  return code
 ::requires 'core/RxQuote.cls'
