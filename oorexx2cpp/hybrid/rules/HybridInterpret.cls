@@ -14,8 +14,10 @@
   s~expect('INTERPRET')
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then s~fail('INTERPRET requires an expression')
   expr = ctx~logicalExpr~parse(ctx)
-  /* in a FINALLY clause (RFE #31) a RETURN or EXIT of the code would leave the clause: 98.953 (RexxActivation::
-     checkFinallyExit; the two are not told apart here: RETURN) */
+  /* in a FINALLY clause (RFE #31) a RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL of the code would leave the clause:
+     98.953 (RexxActivation::checkFinallyExit). The string runs in a FINALLY clause of the helper, so the interpreter
+     names the instruction when it runs (rx::interpretInActivation, finallyLine); `leave` is for an interpreter without
+     FINALLY, where the code's RETURN or EXIT comes back as a value: RETURN */
   leave = 'return *_rxInterpreted;'
   finallyLine = 0
   if ctx~hasMethod('FINALLYLINE') then finallyLine = ctx~finallyLine
@@ -42,6 +44,11 @@
       callCode = self~callback(method)
       labelArg = ', &_rxIL, &_rxIC, _rxLine'
     end
+  end
+  if finallyLine \= 0 then select
+    when labelArg == '' then labelArg = ', nullptr, nullptr, 0, ' || finallyLine
+    when labelArg == ', &_rxIL' then labelArg = ', &_rxIL, nullptr, 0, ' || finallyLine
+    otherwise labelArg = labelArg || ', ' || finallyLine
   end
   ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || '); if (_rxInterpreted)' leave '}')
   s~separator
