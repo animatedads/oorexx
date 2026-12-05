@@ -43,7 +43,7 @@
     if s~peek~kind \= 'IDENT' then s~fail('RAISE USER needs a condition name')
     condition = 'USER' s~next~text
   end
-  description = ''; additional = ''; items = ''; isArray = .false; raiseResult = ''; hasResult = .false; returnForm = .false
+  description = ''; additional = ''; items = ''; isArray = .false; raiseResult = ''; hasResult = .false; returnForm = .false; exitKeyword = .false
   do while s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF'
     option = s~next~text
     select
@@ -62,6 +62,7 @@
       when option == 'RETURN' | option == 'EXIT' then do
         if ctx~hasMethod('CHECKFINALLYEXIT') then ctx~checkFinallyExit('RAISE')
         returnForm = option == 'RETURN'
+        exitKeyword = option == 'EXIT'
         if s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF' then do
           hasResult = .true
           raiseResult = ctx~logicalExpr~parse(ctx)
@@ -88,6 +89,8 @@
   if hasResult then code = code || '_rxRaise.result = ' || raiseResult || '; '
   /* without RETURN the raise is an EXIT: from an internal routine it ends the method or routine (raiseExit) */
   if \returnForm then code = code || '_rxRaise.exitForm = true; '
+  /* (RAISE ... EXIT written: an internal routine's must not leave a FINALLY clause of its caller, 98.953 RAISE) */
+  if exitKeyword then code = code || '_rxRaise.exitKeyword = true; '
   /* an untrapped HALT / NOMETHOD becomes its error here, with the blocks active (trunk r13762, bug #2202) */
   if condition == 'HALT' | condition == 'NOMETHOD' then code = code || 'rx::raiseBecomesError(_rxRaise); '
   ctx~line(depth, code || 'throw _rxRaise; }')

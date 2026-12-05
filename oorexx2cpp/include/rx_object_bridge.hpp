@@ -2192,7 +2192,7 @@ template <class Code> struct FinallyClause {
         // a SIGNAL out of the clause (from the code of an INTERPRET: RexxActivation::signalTo, not for a trap), and a
         // RAISE ... EXIT of an internal routine called there (RaiseInstruction: checkFinallyExit("RAISE", BODY))
         catch (const SignalJump &) { throw finallyExitError("SIGNAL", line); }
-        catch (const RaiseToCaller &r) { if (r.exitForm) throw finallyExitError("RAISE", line); throw; }
+        catch (const RaiseToCaller &r) { if (r.exitKeyword) throw finallyExitError("RAISE", line); throw; }
         if (left) throw finallyExitError("EXIT", line);   // (an internal routine's EXIT that returns through its caller)
     }
     // A C++ exception left the block: kept, and the SIGNAL ON trap that will take it, if any, turned off now.

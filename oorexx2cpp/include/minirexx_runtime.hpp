@@ -1505,6 +1505,7 @@ struct RaiseToCaller {
     std::string name;
     std::optional<Value> rc, description, additional, result;
     bool exitForm = false;    // RAISE without RETURN (EXIT): an internal routine's ends the method / routine (raiseExit)
+    bool exitKeyword = false; // RAISE ... EXIT written (RaiseInstruction raise_exit): checked against a FINALLY clause
     bool delivered = false;   // reached the caller, which traps it (raisedInCaller)
     // an untrapped HALT / NOMETHOD that becomes its error (4.1, 97.1, 97.5) in the method, routine or program, once the
     // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
