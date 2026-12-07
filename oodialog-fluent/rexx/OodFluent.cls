@@ -63,6 +63,26 @@
   use strict arg resourceId, label = '', authoredUid = ''
   return self~newControl(resourceId, 'AppBarToggleButton', label, authoredUid)
 
+::method newDropDownButton
+  use strict arg resourceId, caption = '', authoredUid = ''
+  return self~newControl(resourceId, 'DropDownButton', caption, authoredUid)
+
+::method newSplitButton
+  use strict arg resourceId, caption = '', authoredUid = ''
+  return self~newControl(resourceId, 'SplitButton', caption, authoredUid)
+
+::method newRatingControl
+  use strict arg resourceId, caption = '', authoredUid = ''
+  return self~newControl(resourceId, 'RatingControl', caption, authoredUid)
+
+::method newPipsPager
+  use strict arg resourceId, caption = '', authoredUid = ''
+  return self~newControl(resourceId, 'PipsPager', caption, authoredUid)
+
+::method newProgressRing
+  use strict arg resourceId, caption = '', authoredUid = ''
+  return self~newControl(resourceId, 'ProgressRing', caption, authoredUid)
+
 ::method newSlider
   use strict arg resourceId, caption = '', authoredUid = ''
   return self~newControl(resourceId, 'Slider', caption, authoredUid)
@@ -181,6 +201,37 @@
 ::method setValue
   use strict arg value
   return self~setProperty('value', value)
+
+::method setMaxRating
+  use strict arg rating
+  return self~setProperty('maxRating', rating)
+
+::method setReadOnly
+  use strict arg enabled
+  if enabled then return self~setProperty('isReadOnly', 'true')
+  return self~setProperty('isReadOnly', 'false')
+
+::method setNumberOfPages
+  use strict arg count
+  return self~setProperty('numberOfPages', count)
+
+::method setSelectedPageIndex
+  use strict arg index
+  return self~setProperty('selectedPageIndex', index)
+
+::method setMaximum
+  use strict arg maximum
+  return self~setProperty('maximum', maximum)
+
+::method setIndeterminate
+  use strict arg enabled
+  if enabled then return self~setProperty('isIndeterminate', 'true')
+  return self~setProperty('isIndeterminate', 'false')
+
+::method setActive
+  use strict arg enabled
+  if enabled then return self~setProperty('isActive', 'true')
+  return self~setProperty('isActive', 'false')
 
 ::method setOn
   use strict arg on

@@ -305,6 +305,9 @@ static HRESULT oodf_win_add_impl(OodfWinHost *host, int64_t resourceId,
             type != "RadioButton" && type != "RepeatButton" &&
             type != "HyperlinkButton" && type != "AppBarButton" &&
             type != "AppBarToggleButton" && type != "Slider" &&
+            type != "DropDownButton" && type != "SplitButton" &&
+            type != "RatingControl" && type != "PipsPager" &&
+            type != "ProgressRing" &&
             type != "TextBox" && type != "ProgressBar" &&
             type != "InfoBar" && type != "NumberBox") winrt::throw_hresult(E_NOTIMPL);
         // Several templated controls trigger a Windows App SDK 2.6.5
@@ -333,6 +336,41 @@ static HRESULT oodf_win_add_impl(OodfWinHost *host, int64_t resourceId,
                 });
                 element = button;
                 winrt::check_hresult(status(oodf_set(host->model, id, "text", winrt::to_string(label).c_str())));
+            } else if (type == "DropDownButton") {
+                controls::DropDownButton drop{};
+                drop.Content(winrt::box_value(label));
+                drop.Click([model = host->model, id](auto const &, auto const &) {
+                    event(model, id, "click", "");
+                });
+                element = drop;
+                winrt::check_hresult(status(oodf_set(host->model, id, "text", winrt::to_string(label).c_str())));
+            } else if (type == "SplitButton") {
+                controls::SplitButton split{};
+                split.Content(winrt::box_value(label));
+                split.Click([model = host->model, id](auto const &, auto const &) {
+                    event(model, id, "click", "");
+                });
+                element = split;
+                winrt::check_hresult(status(oodf_set(host->model, id, "text", winrt::to_string(label).c_str())));
+            } else if (type == "RatingControl") {
+                controls::RatingControl rating{};
+                rating.ValueChanged([model = host->model, id](auto const &sender, auto const &) {
+                    event(model, id, "valueChanged",
+                          std::to_string(sender.template as<controls::RatingControl>().Value()));
+                });
+                element = rating;
+            } else if (type == "PipsPager") {
+                controls::PipsPager pager{};
+                pager.NumberOfPages(5);
+                pager.SelectedIndexChanged([model = host->model, id](auto const &sender, auto const &) {
+                    event(model, id, "selectedIndexChanged",
+                          std::to_string(sender.template as<controls::PipsPager>().SelectedPageIndex()));
+                });
+                element = pager;
+            } else if (type == "ProgressRing") {
+                controls::ProgressRing ring{};
+                ring.IsActive(true);
+                element = ring;
             } else if (type == "ToggleSwitch") {
                 controls::ToggleSwitch toggle{};
                 toggle.Header(winrt::box_value(label));
@@ -488,12 +526,17 @@ HRESULT __stdcall oodf_win_set(OodfWinHost *host, uint64_t uid,
         // AppBarButton subclasses Button; RadioButton/AppBarToggleButton both
         // subclass ToggleButton. Classify the most-derived types first so
         // their distinct property contracts do not leak through base classes.
+        const bool isDrop = control.try_as<controls::DropDownButton>() != nullptr;
+        const bool isSplit = control.try_as<controls::SplitButton>() != nullptr;
+        const bool isRating = control.try_as<controls::RatingControl>() != nullptr;
+        const bool isPips = control.try_as<controls::PipsPager>() != nullptr;
+        const bool isRing = control.try_as<controls::ProgressRing>() != nullptr;
         const bool isAppBar = control.try_as<controls::AppBarButton>() != nullptr;
         const bool isAppBarToggle = control.try_as<controls::AppBarToggleButton>() != nullptr;
         const bool isRadio = control.try_as<controls::RadioButton>() != nullptr;
         const bool isRepeat = control.try_as<primitives::RepeatButton>() != nullptr;
         const bool isLink = control.try_as<controls::HyperlinkButton>() != nullptr;
-        const bool isButton = !isAppBar && control.try_as<controls::Button>() != nullptr;
+        const bool isButton = !isAppBar && !isDrop && control.try_as<controls::Button>() != nullptr;
         const bool isToggle = control.try_as<controls::ToggleSwitch>() != nullptr;
         const bool isCheck = control.try_as<controls::CheckBox>() != nullptr;
         const bool isToggleButton = !isRadio && !isAppBarToggle && !isCheck &&
@@ -504,6 +547,11 @@ HRESULT __stdcall oodf_win_set(OodfWinHost *host, uint64_t uid,
         const bool isInfo = control.try_as<controls::InfoBar>() != nullptr;
         const bool isNumber = control.try_as<controls::NumberBox>() != nullptr;
         if (!((isButton && name == "text") || (isToggle && (name == "text" || name == "isOn")) ||
+              (isDrop && name == "text") || (isSplit && name == "text") ||
+              (isRating && (name == "value" || name == "maxRating" || name == "isReadOnly")) ||
+              (isPips && (name == "numberOfPages" || name == "selectedPageIndex")) ||
+              (isRing && (name == "value" || name == "maximum" ||
+                          name == "isIndeterminate" || name == "isActive")) ||
               (isCheck && (name == "text" || name == "isChecked" || name == "isThreeState")) ||
               (isToggleButton && (name == "text" || name == "isChecked")) ||
               (isRadio && (name == "text" || name == "isChecked" || name == "groupName")) ||
@@ -518,6 +566,40 @@ HRESULT __stdcall oodf_win_set(OodfWinHost *host, uint64_t uid,
             winrt::throw_hresult(E_NOTIMPL);
         EventDeferScope deferred(host->model);
         if (isButton) control.as<controls::Button>().Content(winrt::box_value(winrt::hstring(value)));
+        if (isDrop && name == "text")
+            control.as<controls::DropDownButton>().Content(winrt::box_value(winrt::hstring(value)));
+        if (isSplit && name == "text")
+            control.as<controls::SplitButton>().Content(winrt::box_value(winrt::hstring(value)));
+        if (isRating) {
+            auto rating = control.as<controls::RatingControl>();
+            if (name == "value") rating.Value(parseNumber(utf8));
+            if (name == "maxRating") {
+                const auto limit = parseMilliseconds(utf8);
+                if (limit == 0 || limit > 100) winrt::throw_hresult(E_INVALIDARG);
+                rating.MaxRating(limit);
+            }
+            if (name == "isReadOnly") rating.IsReadOnly(parseBoolean(utf8));
+        }
+        if (isPips) {
+            auto pager = control.as<controls::PipsPager>();
+            if (name == "numberOfPages") {
+                const auto count = parseMilliseconds(utf8);
+                if (count == 0) winrt::throw_hresult(E_INVALIDARG);
+                pager.NumberOfPages(count);
+            }
+            if (name == "selectedPageIndex") pager.SelectedPageIndex(parseMilliseconds(utf8));
+        }
+        if (isRing) {
+            auto ring = control.as<controls::ProgressRing>();
+            if (name == "value") ring.Value(parseNumber(utf8));
+            if (name == "maximum") {
+                const auto maximum = parseNumber(utf8);
+                if (maximum <= 0) winrt::throw_hresult(E_INVALIDARG);
+                ring.Maximum(maximum);
+            }
+            if (name == "isIndeterminate") ring.IsIndeterminate(parseBoolean(utf8));
+            if (name == "isActive") ring.IsActive(parseBoolean(utf8));
+        }
         if (isToggle && name == "text") control.as<controls::ToggleSwitch>().Header(winrt::box_value(winrt::hstring(value)));
         if (isToggle && name == "isOn") control.as<controls::ToggleSwitch>().IsOn(parseBoolean(utf8));
         if (isCheck) {

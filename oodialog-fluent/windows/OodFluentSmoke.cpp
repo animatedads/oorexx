@@ -79,6 +79,11 @@ int wmain(int argc, wchar_t **argv) {
     const bool hyperlinkOnly = wcscmp(mode, L"hyperlink") == 0;
     const bool appbarOnly = wcscmp(mode, L"appbar") == 0;
     const bool appbarToggleOnly = wcscmp(mode, L"appbartoggle") == 0;
+    const bool dropOnly = wcscmp(mode, L"dropdown") == 0;
+    const bool splitOnly = wcscmp(mode, L"split") == 0;
+    const bool ratingOnly = wcscmp(mode, L"rating") == 0;
+    const bool pipsOnly = wcscmp(mode, L"pips") == 0;
+    const bool ringOnly = wcscmp(mode, L"ring") == 0;
     const bool sliderOnly = wcscmp(mode, L"slider") == 0;
     const bool textBoxOnly = wcscmp(mode, L"textbox") == 0;
     const bool progressOnly = wcscmp(mode, L"progress") == 0;
@@ -90,7 +95,8 @@ int wmain(int argc, wchar_t **argv) {
     const bool guard = wcscmp(mode, L"guard") == 0;
     if (!(all || empty || buttonOnly || toggleOnly || checkOnly || toggleButtonOnly ||
           radioOnly || repeatOnly || hyperlinkOnly || appbarOnly || appbarToggleOnly ||
-          sliderOnly || textBoxOnly || progressOnly || expanded || qualified ||
+          sliderOnly || dropOnly || splitOnly || ratingOnly || pipsOnly ||
+          ringOnly || textBoxOnly || progressOnly || expanded || qualified ||
           infoOnly || numberOnly || noNumber || guard)) return 2;
     fprintf(stderr, "STAGE MODE_%s\n", all ? "all" : empty ? "empty" :
             buttonOnly ? "button" : toggleOnly ? "toggle" : checkOnly ? "check" :
@@ -98,6 +104,8 @@ int wmain(int argc, wchar_t **argv) {
             radioOnly ? "radio" : repeatOnly ? "repeat" :
             hyperlinkOnly ? "hyperlink" : appbarOnly ? "appbar" :
             appbarToggleOnly ? "appbartoggle" :
+            dropOnly ? "dropdown" : splitOnly ? "split" :
+            ratingOnly ? "rating" : pipsOnly ? "pips" : ringOnly ? "ring" :
             textBoxOnly ? "textbox" : progressOnly ? "progress" :
             expanded ? "expanded" : qualified ? "qualified" : infoOnly ? "info" :
             numberOnly ? "number" : noNumber ? "no-number" : "guard");
@@ -112,6 +120,11 @@ int wmain(int argc, wchar_t **argv) {
     const bool wantAppBar = all || appbarOnly || expanded || qualified;
     const bool wantAppBarToggle = all || appbarToggleOnly || expanded || qualified;
     const bool wantSlider = all || sliderOnly || expanded || qualified;
+    const bool wantDrop = all || dropOnly || expanded || qualified;
+    const bool wantSplit = all || splitOnly || expanded || qualified;
+    const bool wantRating = all || ratingOnly || expanded || qualified;
+    const bool wantPips = all || pipsOnly || expanded || qualified;
+    const bool wantRing = all || ringOnly || expanded || qualified;
     const bool wantTextBox = all || textBoxOnly || expanded;
     const bool wantProgress = all || progressOnly || expanded;
     const bool wantInfo = all || infoOnly || noNumber;
@@ -158,6 +171,7 @@ int wmain(int argc, wchar_t **argv) {
     uint64_t button = 0, toggle = 0, check = 0, toggleButton = 0, lowAuthored = 0;
     uint64_t slider = 0, textBox = 0, progress = 0, info = 0, number = 0;
     uint64_t radio = 0, repeat = 0, hyperlink = 0, appbar = 0, appbarToggle = 0;
+    uint64_t drop = 0, split = 0, rating = 0, pips = 0, ring = 0;
     wchar_t preUnload[32]{};
     (void)GetEnvironmentVariableW(L"OODF_PREUNLOAD", preUnload, 32);
     const bool unload = wcscmp(preUnload, L"unload") == 0 ||
@@ -198,6 +212,11 @@ int wmain(int argc, wchar_t **argv) {
     if (wantHyperlink && FAILED(result = oodf_win_add(host, 4122, L"HyperlinkButton", L"Documentation", &hyperlink))) goto cleanup;
     if (wantAppBar && FAILED(result = oodf_win_add(host, 4123, L"AppBarButton", L"Save", &appbar))) goto cleanup;
     if (wantAppBarToggle && FAILED(result = oodf_win_add(host, 4124, L"AppBarToggleButton", L"Favourite", &appbarToggle))) goto cleanup;
+    if (wantDrop && FAILED(result = oodf_win_add(host, 4130, L"DropDownButton", L"Options", &drop))) goto cleanup;
+    if (wantSplit && FAILED(result = oodf_win_add(host, 4131, L"SplitButton", L"Apply", &split))) goto cleanup;
+    if (wantRating && FAILED(result = oodf_win_add(host, 4132, L"RatingControl", L"Rating", &rating))) goto cleanup;
+    if (wantPips && FAILED(result = oodf_win_add(host, 4133, L"PipsPager", L"Pages", &pips))) goto cleanup;
+    if (wantRing && FAILED(result = oodf_win_add(host, 4134, L"ProgressRing", L"Working", &ring))) goto cleanup;
     if (wantSlider && FAILED(result = oodf_win_add(host, 4112, L"Slider", L"Zoom", &slider))) goto cleanup;
     if (wantTextBox && FAILED(result = oodf_win_add(host, 4113, L"TextBox", L"Search", &textBox))) goto cleanup;
     if (wantProgress && FAILED(result = oodf_win_add(host, 4114, L"ProgressBar", L"Progress", &progress))) goto cleanup;
@@ -247,6 +266,20 @@ int wmain(int argc, wchar_t **argv) {
         result = E_UNEXPECTED;
         goto cleanup;
     }
+    if (wantDrop && FAILED(result = oodf_win_set(host, drop, L"text", L"Choose an option"))) goto cleanup;
+    if (wantSplit && FAILED(result = oodf_win_set(host, split, L"text", L"Run now"))) goto cleanup;
+    if (wantRating && FAILED(result = oodf_win_set(host, rating, L"maxRating", L"5"))) goto cleanup;
+    if (wantRating && FAILED(result = oodf_win_set(host, rating, L"value", L"3.5"))) goto cleanup;
+    if (wantRating && FAILED(result = oodf_win_set(host, rating, L"isReadOnly", L"false"))) goto cleanup;
+    if (wantRating && oodf_win_set(host, rating, L"maxRating", L"0") != E_INVALIDARG) { result = E_UNEXPECTED; goto cleanup; }
+    if (wantPips && FAILED(result = oodf_win_set(host, pips, L"numberOfPages", L"7"))) goto cleanup;
+    if (wantPips && FAILED(result = oodf_win_set(host, pips, L"selectedPageIndex", L"2"))) goto cleanup;
+    if (wantPips && oodf_win_set(host, pips, L"numberOfPages", L"-2") != E_INVALIDARG) { result = E_UNEXPECTED; goto cleanup; }
+    if (wantRing && FAILED(result = oodf_win_set(host, ring, L"maximum", L"100"))) goto cleanup;
+    if (wantRing && FAILED(result = oodf_win_set(host, ring, L"value", L"25"))) goto cleanup;
+    if (wantRing && FAILED(result = oodf_win_set(host, ring, L"isIndeterminate", L"false"))) goto cleanup;
+    if (wantRing && FAILED(result = oodf_win_set(host, ring, L"isActive", L"true"))) goto cleanup;
+    if (wantRing && oodf_win_set(host, ring, L"value", L"NaN") != E_INVALIDARG) { result = E_UNEXPECTED; goto cleanup; }
     if (wantSlider && FAILED(result = oodf_win_set(host, slider, L"value", L"42.5"))) goto cleanup;
     if (wantSlider && (oodf_win_set(host, slider, L"value", L"not-a-number") != E_INVALIDARG ||
                        oodf_win_set(host, slider, L"value", L"NaN") != E_INVALIDARG)) {
@@ -305,6 +338,11 @@ int wmain(int argc, wchar_t **argv) {
     if (wantHyperlink && FAILED(result = oodf_win_remove(host, hyperlink))) goto cleanup;
     if (wantAppBar && FAILED(result = oodf_win_remove(host, appbar))) goto cleanup;
     if (wantAppBarToggle && FAILED(result = oodf_win_remove(host, appbarToggle))) goto cleanup;
+    if (wantDrop && FAILED(result = oodf_win_remove(host, drop))) goto cleanup;
+    if (wantSplit && FAILED(result = oodf_win_remove(host, split))) goto cleanup;
+    if (wantRating && FAILED(result = oodf_win_remove(host, rating))) goto cleanup;
+    if (wantPips && FAILED(result = oodf_win_remove(host, pips))) goto cleanup;
+    if (wantRing && FAILED(result = oodf_win_remove(host, ring))) goto cleanup;
     if (wantSlider && FAILED(result = oodf_win_remove(host, slider))) goto cleanup;
     if (wantTextBox && FAILED(result = oodf_win_remove(host, textBox))) goto cleanup;
     if (wantProgress && FAILED(result = oodf_win_remove(host, progress))) goto cleanup;
