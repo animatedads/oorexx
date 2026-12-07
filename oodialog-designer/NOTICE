@@ -32,8 +32,9 @@ Parts made by others, under their own terms:
   origin are copied beside it (site/ood/COPYING-ICONS, site/ood/SOURCE.txt).
 - The Object Editor's files the build copies into site/ (ObjectEditor.cls,
   LibraryProviders.cls, OxUi.cls, OxDocs.cls, libraries.js, libraries.css):
-  code by Claude (Opus 5.5), architecture Tom Dyer; their terms are stated
-  by the Object Editor.
+  code by Claude (Opus 5.5), architecture Tom Dyer; under the Common Public
+  License v1.0 too, copyright Tom Dyer, since the Object Editor's v0.8.0
+  (see its NOTICE).
 - The plugins' estate files (Boston Crab's PitfallChecker.cls and the AI,
   secret broker, crypto and objects packages they require): under the terms
   of their own packages.

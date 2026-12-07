@@ -1,4 +1,4 @@
-# ooRexx Object Editor — v0.7.0
+# ooRexx Object Editor — v0.8.0
 
 The shared **Database Lab…** panel is also available here (described under
 the ooDialog Designer's Database Lab section). It runs the canonical Alchemy
@@ -162,6 +162,22 @@ Then open `http://localhost:8080/objed.html`.
     REXX_PATH=../src:DESIGNER/src:PARSER_PARENT rexx ../tests/t01_object.rex Person.cls
     cd ..
     python3 tools/oxtest.py
+
+## State (2026-12-07, v0.8.0)
+
+v0.8: licence (Tom Dyer's decision, 2026-12-07): the Object Editor is under
+ooRexx's licence, the Common Public License v1.0, copyright Tom Dyer, as
+the ooDialog Designer is. `CPLv1.0.txt` (ooRexx's, byte for byte), `NOTICE`
+(which parts are others' and under what terms), and ooRexx's notice at the
+top of each of its 16 own files, named in `licence.lst` and put there by
+`tools/licence.rex` (the Designer's tool, which now reads such a list):
+
+    rexx tools/licence.rex . check
+
+t01 asserted that examples/Person.cls begins with its own comment; the
+licence box now comes first, so the check asserts both (the box first, the
+file's comment kept). t01 73/73 (ooRexx/WASM 0.2.5 and native trunk), t02
+29/29, oxtest 13/13.
 
 ## State (2026-12-07, v0.7.0)
 

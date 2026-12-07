@@ -1,3 +1,40 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* t01_object.rex -- the Object Editor's model without a browser.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    usage: rexx t01_object.rex PATH/Person.cls      (ObjectEditor.cls on REXX_PATH) */
@@ -112,12 +149,12 @@ call check "  a blank line above it, the member's code kept", dw~text~pos("  ret
 call check "setDoc: a --- doc replaced by a /** */", dw~setDoc("Person", "name", "INSTANCE", "/** The name. */") == "" & dw~getDoc("Person", "name", "INSTANCE") == "/** The name. */" & dw~text~pos("--- The person's") = 0
 call check "setDoc: the class's, after the ordinary comment", dw~setDoc("Employee", "", "INSTANCE", "--- Someone paid.") == "" & dw~getDoc("Employee") == "--- Someone paid." & dw~text~pos("--- Someone paid." || "0a"x || "::class Employee") > 0
 call check "setDoc: an empty text removes it", dw~setDoc("Person", "age", "INSTANCE", "") == "" & dw~getDoc("Person", "age", "INSTANCE") == "" & dw~text~pos("Age in whole years") = 0
-call check "setDoc: an ordinary /* */ before a member is not taken for a doc", dw~getDoc("Printable") == "" & dw~text~left(17) == "/* Person.cls -- "
+call check "setDoc: an ordinary /* */ before a member is not taken for a doc", dw~getDoc("Printable") == "" & dw~text~left(3) == "/*-" & dw~text~pos("/* Person.cls -- ") > 0   -- v0.8: the licence box comes first, the file's own comment after it
 
 call refuses "setDoc: a /* */ comment is not ooRexxDoc", "w~setDoc('Person', 'init', 'INSTANCE', '/* not a doc */')"
 call refuses "setDoc: two comments in one", "w~setDoc('Person', 'init', 'INSTANCE', '/** one */' || '0a'x || '/** two */')"
 call refuses "setDoc: a member that is not there", "w~setDoc('Person', 'nosuch', 'INSTANCE', '/** x */')"
-call check "module_version", .OxWorkspace~module_version == "0.7.0" & w~module_version == "0.6.0"
+call check "module_version", .OxWorkspace~module_version == "0.8.0" & w~module_version == "0.6.0"
 say "t01_object:" checks - fails "of" checks "checks passed"
 if fails > 0 then return 1
 return 0

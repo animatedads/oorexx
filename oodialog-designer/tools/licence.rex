@@ -35,16 +35,23 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* licence.rex -- put ooRexx's licence notice at the top of each of the
-   ooDialog Designer's own files, or check that it is there.
+/* licence.rex -- put ooRexx's licence notice at the top of each of a
+   package's own files, or check that it is there.  Written for the ooDialog
+   Designer; the ooRexx Object Editor uses the same file (v0.27+).
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
-   usage: rexx tools/licence.rex DESIGNER_ROOT [check]
+   usage: rexx tools/licence.rex ROOT [check]
      Without "check": adds the notice to every file of the list below that
      does not have it yet, in that file's comment syntax, after a "#!" line
      or "<!doctype ...>" if there is one.  Run again, it changes nothing.
      With "check": changes nothing; says which files lack it.
    Exit: 0, or (check) the number of files without the notice.
+
+   Which files: ROOT/licence.lst when there is one, else the designer's own
+   list below.  licence.lst: one entry a line; "#" starts a comment.
+     PATTERN            a SysFileTree pattern under ROOT, e.g. src's .cls files
+     PATTERN recurse    the same, in the folders under it too
+     - PATH             leave this file out (relative to ROOT)
 
    The licence is ooRexx's: the Common Public License v1.0 (CPLv1.0.txt,
    beside this package's README), with the text ooRexx's own files carry and
@@ -61,11 +68,18 @@ else parse arg root mode .
 root = root~strip
 mode = mode~strip
 if root == "" then do
-  say "usage: rexx tools/licence.rex DESIGNER_ROOT [check]"
+  say "usage: rexx tools/licence.rex ROOT [check]"
   return 1
 end
 checkOnly = mode~caselessEquals("check")
 files = .array~new
+listFile = root"/licence.lst"
+if SysIsFile(listFile) then do
+  files = fromList(root, listFile)
+  notOurs = files~notOurs
+  files = files~files
+  signal haveFiles
+end
 do pattern over .array~of("src/*.cls", "plugins/*.cls", "data/*.cls", "tests/*.rex", "tests/fixtures/*.mjs", -
                           "tools/*.rex", "tools/*.py", "tools/*.sh")
   opts = "FO"
@@ -82,6 +96,7 @@ do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", 
   files~append(root"/site/"f)
 end
 notOurs = "site/database-lab.css site/database-lab.js tools/database.rex"
+haveFiles:
 missing = 0
 added = 0
 do file over files
@@ -102,11 +117,34 @@ do file over files
   added += 1
 end
 if checkOnly then do
-  if missing = 0 then say "licence: PASS every file of the designer's own has the notice"
+  if missing = 0 then say "licence: PASS every file of the package's own has the notice"
   return missing
 end
 say "licence:" added "file(s) given the notice"
 return 0
+
+-- the files licence.lst names: .directory with files (an array) and notOurs
+fromList: procedure
+  use strict arg root, listFile
+  out = .directory~new
+  out~files = .array~new
+  out~notOurs = ""
+  do line over .stream~new(listFile)~arrayIn
+    line = line~strip
+    if line == "" | line~left(1) == "#" then iterate
+    if line~left(1) == "-" then do
+      out~notOurs = out~notOurs line~substr(2)~strip
+      iterate
+    end
+    parse var line pattern how .
+    opts = "FO"
+    if how~caselessEquals("recurse") then opts = "FOS"
+    call SysFileTree root"/"pattern, "f.", opts
+    do i = 1 to f.0
+      out~files~append(f.i)
+    end
+  end
+  return out
 
 -- the text with the notice at its top, in the file's comment syntax
 withNotice: procedure

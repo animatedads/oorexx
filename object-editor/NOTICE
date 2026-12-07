@@ -1,0 +1,31 @@
+ooRexx Object Editor
+Copyright (c) 2026 Tom Dyer. All rights reserved.
+
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5), Anthropic.
+
+The Object Editor's own files are made available under the terms of the
+Common Public License v1.0 (CPLv1.0.txt, beside this file), the licence of
+ooRexx (Tom Dyer's decision, 2026-12-07).  Each of them carries the notice at
+its top; licence.lst names them, and tools/licence.rex puts the notice there
+("rexx tools/licence.rex . check" says which files lack it).
+
+Parts made by others, or by other packages, under their own terms:
+
+- The ooRexx/WASM runtime the page is built with (site/: ooRexx.js,
+  ooRexx-worker.js, rexx.js, rexx.wasm, rexx.data, js-realm.js,
+  polygon-clipping.umd.min.js, serve.mjs): Josep Maria Blasco's port of
+  ooRexx.  ooRexx is under the Common Public License v1.0; the port's other
+  parts are under the Apache License 2.0 (its CPLv1.0.txt and
+  LICENSE-Apache-2.0.txt are copied beside them).  OxDocs reads ooRexxDoc
+  with the Rexx Parser, part of ooRexx (parser.cls) since trunk r13591.
+- ooDialog/WASM (site/ood/): code by Claude (Fable 5.2), architecture Tom
+  Dyer; under the Common Public License v1.0 since its v0.29.0.  Its KDE
+  Breeze icons are in site/ood/oodKdeIcons.txt, under the GNU LGPL version 3
+  or later, with their licence text and origin beside them
+  (site/ood/COPYING-ICONS, site/ood/SOURCE.txt).
+- The ooDialog Designer's classes and texts the build copies into site/
+  (OodDesigner.cls, OodNls.cls, OodUi.cls, OodPlugins.cls and the
+  examples): under the Designer's terms, also the Common Public License
+  v1.0, copyright Tom Dyer (see the Designer's NOTICE).
+- catalogue/alchemy.idx: an index of the Alchemy estate's packages, each under
+  its own terms.

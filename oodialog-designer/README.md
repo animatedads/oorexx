@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.27.0
+# ooDialog Designer — v0.28.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,16 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-07, v0.27.0)
+## State (2026-12-07, v0.28.0)
+
+v0.28: the Object Editor is under the CPL 1.0 too (Tom Dyer, 2026-12-07;
+its v0.8.0), so NOTICE says the Object Editor files this package carries
+are. `tools/licence.rex` takes its file list from `licence.lst` beside a
+package when there is one (the Object Editor has one); without it, the
+designer's own list, as before. Its header comment had a "/*" in an example
+pattern, which ooRexx reads as a nested comment: the tool did not parse
+until that was reworded. dztest 24/24, run_all 10/10, licence check PASS.
+
 
 v0.27: qualified on ooDialog/WASM v0.31.0 (a54e45c). That release moved its
 KDE Breeze icons (LGPL 3+) out of oodWeb.cls (CPL) into oodKdeIcons.txt,
