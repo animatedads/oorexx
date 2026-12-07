@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20
+- Port v0.32.0: mask colour of addMasked, the icon, small icon and list views of a list-view, STATE image lists. Renderer contract: five additions.
+- Written by Claude (Fable 5.2).
+
 ## 0.19
 - Port v0.31.0: ResourceImage (7 natives; resourceData joins the reader's contract); the KDE icons are a file of their own, so a host loads five files.
 - Written by Claude (Fable 5.2).

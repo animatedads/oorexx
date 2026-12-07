@@ -1,9 +1,9 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.state",
-  "version": "0.19",
+  "version": "0.20",
   "sphere": "oodialog-wasm",
-  "title": "State at v0.31.0 and where the current state is recorded",
+  "title": "State at v0.32.0 and where the current state is recorded",
   "summary": "This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results.",
   "authority": "implementation-record",
   "section": "reference",
@@ -13,9 +13,9 @@
     "not-done"
   ],
   "snapshot": [
-    "Version 0.31.0, 3 December 2026.",
-    "Natives ported: 1,166 of 1,182 (1,159 at v0.30.0; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing.",
-    "Tests: 69 of 69 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged.",
+    "Version 0.32.0, 7 December 2026.",
+    "Natives ported: 1,166 of 1,182 (1,166 at v0.31.0; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing.",
+    "Tests: 70 of 70 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged.",
     "Sweep of the 140 upstream examples at v0.31.0: 83 show their dialog (two of them then report the missing reader of binary resources), 7 run to the end, 8 show only a message box, none stops at a native not ported, 11 stop on an error (9 of them wait for a reader of binary resources, 1 for a .dll that upstream builds on Windows, 1 is broken upstream), 24 are components, 7 are outside ooDialog. Probe at v0.31.0, 91 examples: 75 clean, 12 connect an event that is not produced, 4 with a problem outside the port.",
     "Probe at v0.19.0, 88 examples: 73 clean, 11 connect an event that is not produced, 4 with a problem, none of them in the port's own code. This run found four faults of the port in examples the sweep called shows; all four are fixed in v0.19.0.",
     "\"shows\" in the sweep means a dialog appeared. It does not mean every feature of the example works. Only an example that is a test (with steps and assertions) is known to work."
@@ -40,6 +40,7 @@
     "v0.28.2: the port on ooRexx/WASM 0.2.5. No code of the port changed. To move a copy from 0.2.4 to 0.2.5, replace seven files with those of oorexxwasm-web-0.2.5.zip: ooRexx.js, ooRexx-worker.js, rexx.js, rexx.wasm, rexx.data, js-realm.js, polygon-clipping.umd.min.js. rexx.data grows from 1.8 MB to 5.6 MB: it now carries the Rexx Parser (parser.cls). The 65 tests, the demo check of 17 samples and the sweep of 140 examples give the same results on both runtimes.",
     "v0.29.0. Licence: the port is under the Common Public License v1.0, the licence of ooDialog itself (file LICENSE; NOTICE.md says which licence each part is under). The KDE icons in src/kde are the one part under another licence, LGPL 3 or later. dist/ooDialog.cls begins with ooDialog's own licence header, word for word. Upstream's TabOwnerDemo.rex runs with its pages read from rc/TabOwnerDemo.rc (tests/up11). A dialog made inside a dialog that was scaled down to the window takes its units in the dialog's own pixels. Probe at v0.29.0, 91 examples: 74 clean, 12 connect an event that is not produced, 5 with a problem outside the port's own code.",
     "To run every test with one command, from oodialog-wasm: sh tools/oodsuite.sh PDF_KIT_DIR . It prints one line a group and the total. PDF_KIT_DIR is the directory made by tools/oodpdfkit.rex; leave it out and the print test is left out. To run every sample of the demo page: python3 tools/ooddemo.py",
+    "v0.32.0: the rest of image lists. addMasked(image, cRef) makes the colour transparent. A list-view lays out its ICON, SMALLICON and LIST views. The STATE image list is drawn: in a list-view with CHECKBOXES as the check box, in a tree-view by setStateImage. No native added. Test: tests/t35_imagelists.",
     "v0.31.0, a change every host must make: load five files, not four. The KDE icons left oodWeb.cls (they are under the LGPL, oodWeb.cls is under the CPL). They are in oodKdeIcons.txt. Put it in the same directory as oodWeb.cls: ooDialog.cls, oodWeb.cls, ooShapes.cls, oodPrint.cls, oodKdeIcons.txt. Without it nothing fails, but there are no system images and a message box has no icon.",
     "v0.31.0: ResourceImage (7 natives). new(file), new(dialog), getImage(id, type, size, flags), getImages, isNull, systemErrorCode, handle, release. The port does not read the binary. The reader set in .oodn~resourceProvider answers one more message: resourceData(library, type, id), which returns .nil or the bytes of that resource. type is a number: 1 cursor, 2 bitmap, 3 icon, 12 cursor group, 14 icon group. The native layer makes a .bmp, .ico or .cur file of the bytes. Test: tests/res/t36_resimage, over a binary made by llvm-rc and lld-link. Not done: the flags argument, resources named by a string, a size for a bitmap. Still missing: 16 natives (CategoryDialog 4, debug hooks 12).",
     "v0.30.0: pictures from image lists are drawn in a list-view, tree-view, tab control, tool bar and status bar. An image added to a list may be one bitmap of several pictures; getCount answers the pictures, as Windows. Not done: the mask colour of addMasked, STATE lists, the icon views of a list-view, a picture changed after the item was made.",
@@ -47,7 +48,8 @@
   ],
   "not_done": [
     "16 natives: CategoryDialog (4, not planned: deprecated upstream, no example uses it, and one Rexx object owns several templates there); upstream's debugging hooks and lv_zTest (12, no defined behaviour).",
-    "Tracking tool tips. The mask colour of an image list, STATE image lists, pictures in the icon views of a list-view. Dragging a re-bar band.",
+    "Tracking tool tips. Dragging a re-bar band.",
+    "Image lists: a list that changes after it was given to a control (give it again with setImageList); add(image, mask) with a mask bitmap; overlay images; the disabled and hot lists of a tool bar; arranging the tiles of an icon view.",
     "connectActivate, connectHelp, connectPosChanged, connectResizing (accepted, not produced).",
     "ResourceImage: the flags argument, resources named by a string, a size for a bitmap. The port has no reader of binary resources of its own; one is plugged in.",
     "Wizard header and watermark images.",
@@ -60,22 +62,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-a54e45c.zip",
-      "sha256": "c3355db187687a7b1ccb919a377f3a248bbdbc9dce5335ff1794574b8c8763d6",
+      "artifact": "oodialog-wasm-e61dfb9.zip",
+      "sha256": "3bd374fa6262b252a597183f01d5ece397a000cdb3899c8d0c933bc35bb1ce20",
       "member": "oodialog-wasm/README.md",
-      "line_start": 667,
-      "line_end": 686,
+      "line_start": 703,
+      "line_end": 722,
       "claim": "What printing is here and what it needs.",
-      "note": "git archive of animatedads/oorexx commit a54e45c (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit e61dfb9 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a54e45c.zip",
-      "sha256": "c3355db187687a7b1ccb919a377f3a248bbdbc9dce5335ff1794574b8c8763d6",
+      "artifact": "oodialog-wasm-e61dfb9.zip",
+      "sha256": "3bd374fa6262b252a597183f01d5ece397a000cdb3899c8d0c933bc35bb1ce20",
       "member": "oodialog-wasm/README.md",
       "line_start": 82,
       "line_end": 131,
       "claim": "The state section with counts.",
-      "note": "git archive of animatedads/oorexx commit a54e45c (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit e61dfb9 (branch oodialog-wasm)"
     }
   ]
 }

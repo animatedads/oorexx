@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.19",
+  "version": "0.20",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -337,6 +337,12 @@
       "article": "ref.oodialog-wasm.renderer-contract",
       "field": "op_families",
       "rule": "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead."
+    },
+    {
+      "topic": "renderer-contract",
+      "article": "ref.oodialog-wasm.renderer-contract",
+      "field": "op_families",
+      "rule": "New in v0.32.0, for a renderer. (1) A row of the icons op may have a sixth field: [image name, x, y, width, height, mask]. mask is the empty string, or r,g,b: draw every pixel of that colour transparent. (2) Op icons with which = STATE gives the state image list. A LISTVIEW with the CHECKBOXES style draws picture 0 of it for a row that is not checked and picture 1 for a checked row, in place of the check box; a click on it checks the row and sends the CHECK event. (3) Op lv.simg(row, n) sets the state image index of a row, 0 for none; n shows picture n - 1; an empty n asks for the index. (4) Op tv.state(handle, n) sets the state image index of a tree item, 0 for none; n shows picture n, before the item's own picture. (5) Op lv.view(ICON | SMALLICON | LIST | REPORT) must now lay the rows out: ICON is tiles from left to right with the picture of the NORMAL list above the label; SMALLICON is the small picture beside the label, from left to right; LIST is a column from top to bottom, then the next column. The reference is lvRender, iconEl and maskUrl in src/oodialog-web.js."
     },
     {
       "topic": "renderer-contract",
@@ -775,25 +781,25 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.31.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.32.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.31.0, 3 December 2026."
+      "rule": "Version 0.32.0, 7 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,159 at v0.30.0; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.31.0; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 69 of 69 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 70 of 70 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -931,6 +937,12 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "done",
+      "rule": "v0.32.0: the rest of image lists. addMasked(image, cRef) makes the colour transparent. A list-view lays out its ICON, SMALLICON and LIST views. The STATE image list is drawn: in a list-view with CHECKBOXES as the check box, in a tree-view by setStateImage. No native added. Test: tests/t35_imagelists."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
       "rule": "v0.31.0, a change every host must make: load five files, not four. The KDE icons left oodWeb.cls (they are under the LGPL, oodWeb.cls is under the CPL). They are in oodKdeIcons.txt. Put it in the same directory as oodWeb.cls: ooDialog.cls, oodWeb.cls, ooShapes.cls, oodPrint.cls, oodKdeIcons.txt. Without it nothing fails, but there are no system images and a message box has no icon."
     },
     {
@@ -961,7 +973,13 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
-      "rule": "Tracking tool tips. The mask colour of an image list, STATE image lists, pictures in the icon views of a list-view. Dragging a re-bar band."
+      "rule": "Tracking tool tips. Dragging a re-bar band."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "not_done",
+      "rule": "Image lists: a list that changes after it was given to a control (give it again with setImageList); add(image, mask) with a mask bitmap; overlay images; the disabled and hot lists of a tool bar; arranging the tiles of an icon view."
     },
     {
       "topic": "state",
