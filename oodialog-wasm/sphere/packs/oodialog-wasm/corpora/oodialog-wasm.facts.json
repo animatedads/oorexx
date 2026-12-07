@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.20",
+  "version": "0.21",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -14,7 +14,7 @@
       "topic": "start",
       "article": "ops.oodialog-wasm.start",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: oorexxwasm 0.2.5 (ooRexx 5.3.0 trunk r13591, with CATCH, FINALLY and THROW) and its js.cls, by Josep Maria Blasco. The port also runs unchanged on 0.2.4."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0; Claude (Opus 5.5) from v0.33.0. Runtime: oorexxwasm 0.2.5 (ooRexx 5.3.0 trunk r13591, with CATCH, FINALLY and THROW) and its js.cls, by Josep Maria Blasco. The port also runs unchanged on 0.2.4."
     },
     {
       "topic": "start",
@@ -337,6 +337,12 @@
       "article": "ref.oodialog-wasm.renderer-contract",
       "field": "op_families",
       "rule": "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead."
+    },
+    {
+      "topic": "renderer-contract",
+      "article": "ref.oodialog-wasm.renderer-contract",
+      "field": "op_families",
+      "rule": "New in v0.33.0, for a renderer. (1) Label editing of a LISTVIEW or TREEVIEW with the EDIT style: F2, a click on the label of the item already selected, or window message LVM_EDITLABEL (0x1017, 0x1076; wParam row, -1 ends) or TVM_EDITLABEL (0x110E, 0x1141; lParam item) starts it. Send BEGINEDIT (item) and show a field over the label. Op editCancel removes the field and sends nothing. Enter or losing the focus: send ENDEDIT (item SEP 1 SEP text); Escape: ENDEDIT (item SEP 0 SEP empty). Do not change the label: the program sets it. TVM_ENDEDITLABELNOW (0x1116, wParam true cancels) ends it. (2) Drag: after the pointer moves 4 pixels with a button down on an item, send BEGINDRAG (left) or BEGINRDRAG (right): item SEP x y, the point where the button went down, in the control's client area. (3) A LISTVIEW sends GETINFOTIP (row) like a tree-view, when op tip.tree names it. (4) A TREEVIEW sends KEYDOWN (key code). (5) Tree ops: tv.drop(item) draws the item as a drop target, 0 for none; tv.top(item) scrolls the item to the top; tv.special FIRSTVISIBLE is the first item in view, DROPHIGHLIGHTED the drop target; tv.info adds the word INDROP. The reference is labelEdit, dragWatch and tipTree in src/oodialog-web.js."
     },
     {
       "topic": "renderer-contract",
@@ -781,31 +787,31 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.32.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.33.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.32.0, 7 December 2026."
+      "rule": "Version 0.33.0, 7 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.31.0; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.32.0; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 70 of 70 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 72 of 72 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Sweep of the 140 upstream examples at v0.31.0: 83 show their dialog (two of them then report the missing reader of binary resources), 7 run to the end, 8 show only a message box, none stops at a native not ported, 11 stop on an error (9 of them wait for a reader of binary resources, 1 for a .dll that upstream builds on Windows, 1 is broken upstream), 24 are components, 7 are outside ooDialog. Probe at v0.31.0, 91 examples: 75 clean, 12 connect an event that is not produced, 4 with a problem outside the port."
+      "rule": "Sweep of the 140 upstream examples at v0.33.0: 82 show their dialog (BinaryMenuBar.rex and TabOwnerDemo.rex flip by timing between shows and error), 7 run to the end, 8 show only a message box, none stops at a native not ported, 12 stop on an error (most wait for a reader of binary resources), 24 are components, 7 are outside ooDialog. Probe at v0.33.0, 90 examples: 82 clean, 5 connect an event that is not produced (12 at v0.32.0), 3 with a problem outside the port."
     },
     {
       "topic": "state",
@@ -932,6 +938,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "To run every test with one command, from oodialog-wasm: sh tools/oodsuite.sh PDF_KIT_DIR . It prints one line a group and the total. PDF_KIT_DIR is the directory made by tools/oodpdfkit.rex; leave it out and the print test is left out. To run every sample of the demo page: python3 tools/ooddemo.py"
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.33.0: list-view and tree-view events. List-view: BEGINSCROLL, ENDSCROLL, BEGINDRAG, BEGINRDRAG, BEGINEDIT, ENDEDIT, DEFAULTEDIT, GETINFOTIP. Tree-view: KEYDOWN, BEGINDRAG, BEGINRDRAG, BEGINEDIT, ENDEDIT, DEFAULTEDIT. The arguments are those of upstream's DLL (README table). Upstream's defTreeDragHandler runs unchanged and moves items; it ends with Error 98.936 after every drop because it does reply 0 then return 0 (an upstream fault, on Windows too). The probe (tools/oodtest.py --poke) now names each event that is connected and not produced. Still not produced: the date-time picker's FORMAT, FORMATQUERY, KEYDOWN, DROPDOWN, KILLFOCUS, SETFOCUS, USERSTRING; the dialog's HELP, ACTIVATE, RESIZING."
     },
     {
       "topic": "state",
