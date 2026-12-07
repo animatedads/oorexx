@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+wait .ood-dlg >> text=Tool
+expect document.querySelectorAll('.ood-dlg').length ==> 2
+focus .ood-dlg >> text=Tool
+press Escape
+sleep 400
+expect document.querySelectorAll('.ood-dlg').length ==> 2
+click .ood-dlg button.ood-def

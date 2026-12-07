@@ -1,0 +1,26 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up11/tabOwnerDemoRc.steps (v0.30.0).
+wait .ood-dlg >> text=List View
+expect tabsCur ==> List View* Tree View Progress Bar Track Bar Tab Blank 1* Blank 2 Blank 3 Blank 4 Blank 5
+expect childLvRows ==> 26
+expect childLvIcons ==> 26 true true
+shot tabownerdemo
+click .ood-tabbtn >> text=Tree View
+sleep 900
+expect childVisible ==> 2 true false
+expect childTvIcons ==> True
+shot tabownerdemo_tree
+click .ood-tabbtn >> text=Progress Bar
+sleep 900
+expect childKinds PROGRESS ==> 5
+click .ood-tabbtn >> text=Track Bar
+sleep 900
+expect childKinds TRACKBAR ==> 6
+click .ood-tabbtn >> text=Blank 3
+sleep 900
+expect tabsCur ==> List View Tree View Progress Bar Track Bar* Tab Blank 1 Blank 2 Blank 3* Blank 4 Blank 5
+shot tabownerdemo2
+expect childGeom ==> 2 1
+click .ood-dlg >> button:text-is("Ok")

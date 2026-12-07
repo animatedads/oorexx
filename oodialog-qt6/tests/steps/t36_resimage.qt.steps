@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/res/t36_resimage.steps (v0.31.0).
+# dlgImages: each picture of the dialog, in control order, its type and whole size (the page: every
+# img or data background in document order, decoded); bmpPixels: two pixels of each bitmap.
+wait .ood-dlg >> text=set
+sleep 300
+expect dlgImages ==> bmp 40x20 | x-icon 32x32 | x-icon 16x16 | x-icon 32x32 | svg+xml 64x64 | bmp 32x16 | bmp 32x16
+expect bmpPixels ==> 255,0,0 0,0,255 | 0,160,0 255,255,0
+shot resimage
+click .ood-dlg >> text=Close

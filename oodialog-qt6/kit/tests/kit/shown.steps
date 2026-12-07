@@ -1,0 +1,5 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+wait .ood-dlg
+sleep 600

@@ -1,0 +1,32 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t35_imagelists.steps (v0.32.0).
+# lvMask: the first picture's image with its mask colour made transparent, its size and two pixels;
+# lvLayout: the page's checks of where the rows are, on the view that shows them;
+# lvChecks N: the Nth list-view's state pictures, state and place; tvStates: the tree's.
+wait .ood-dlg >> text=set
+sleep 500
+expect lvMask ==> masked 96x32 corner 0,0,0,0 middle 200,0,0,255
+expect lvLayout ==> ICON beside true icon 32 above text true wraps true pos -32px 0px
+shot imagelists_icon
+click .ood-dlg >> text=Small
+wait .ood-dlg >> text=SMALLICON
+sleep 200
+expect lvLayout ==> SMALLICON beside true icon 16 wraps true
+click .ood-dlg >> text="List"
+wait .ood-dlg >> text="LIST"
+sleep 200
+expect lvLayout ==> LIST below true second column true
+shot imagelists_list
+click .ood-dlg >> text=Report
+wait .ood-dlg >> text=REPORT
+sleep 200
+expect lvLayout ==> REPORT below true header 1 one column true
+expect lvChecks 1 ==> 1 0px 0px | 2 -16px 0px
+click .ood-lv >> nth=1 >> .ood-lvchk >> nth=0
+sleep 300
+expect lvChecks 1 ==> 2 -16px 0px | 2 -16px 0px
+expect tvStates ==> Root 2 -32px 0px | Child 1 -16px 0px
+shot imagelists
+click .ood-dlg >> text=Close
