@@ -47,19 +47,26 @@
       exits = .true
     end
   end
-  if finallyLine \= 0 then select
-    when labelArg == '' then labelArg = ', nullptr, nullptr, 0, ' || finallyLine
-    when labelArg == ', &_rxIL' then labelArg = ', &_rxIL, nullptr, 0, ' || finallyLine
-    otherwise labelArg = labelArg || ', ' || finallyLine
-  end
+  /* the arguments after the string's: labels, calls, line, the FINALLY clause's line, the exit door, the clause
+     boundary */
+  labelPart = 'nullptr'; callPart = 'nullptr'; linePart = '0'; exitPart = 'nullptr'; boundaryPart = 'nullptr'
+  if labelArg \== '' then labelPart = '&_rxIL'
+  if exits then do; callPart = '&_rxIC'; linePart = '_rxLine'; end
   /* An EXIT in the string, in a method with internal routines: this may be one of them, and EXIT leaves the whole method
      (rx::InterpretExit; the same code as an EXIT written here, StmtExit). Elsewhere EXIT and RETURN are one. */
   exitCode = ''
   if exits & finallyLine = 0 then do
-    labelArg = labelArg || ', 0, &_rxIX'
+    exitPart = '&_rxIX'
     table = table || 'rx::InterpretExit _rxIX; '
     exitCode = ' if (_rxIX.exited) { if (!_rxInternal) { if (_rxIX.value) return *_rxIX.value; return rx::noResult(); } rx::finallyBodyCheck("EXIT"); if (_rxExitByReturn) { _rxExitPending.emplace(std::move(_rxIX.value)); return rx::Value::string(std::string()); } throw rx::MethodExit{std::move(_rxIX.value)}; }'
   end
+  /* CALL ON in force here: a condition its trap takes in the string calls the handler at the string's own clause
+     boundary (RexxActivation::processTraps), not after the string: _rxCallOn, run from the helper (rx::interpretCallback) */
+  if method~hasMethod('CALLON') then if method~callOn then do
+    table = table || 'const std::function<void()> _rxIB = [&] { _rxCallOn(); }; '
+    boundaryPart = '&_rxIB'
+  end
+  labelArg = ', ' || labelPart || ', ' || callPart || ', ' || linePart || ', ' || finallyLine || ', ' || exitPart || ', ' || boundaryPart
   ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || ');' || exitCode || ' if (_rxInterpreted)' leave '}')
   s~separator
 /* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */

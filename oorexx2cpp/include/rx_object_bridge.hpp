@@ -4583,6 +4583,7 @@ struct InterpretFrame {
     RexxObjectPtr self;
     std::optional<std::optional<Value>> exit;   // an EXIT in a routine the string called
     std::exception_ptr pending;                 // a RAISE ... EXIT there (RaiseToCaller): it ends the string, then goes on
+    const std::function<void()> *boundary = nullptr;   // the compiled level's clause boundary: its CALL ON handlers run
     static std::vector<InterpretFrame *> &stack() { static thread_local std::vector<InterpretFrame *> s; return s; }
     InterpretFrame(std::string k, Variables *v, const InterpretLabels *l, const InterpretCall *c, RexxObjectPtr s)
         : key(std::move(k)), vars(v), labels(l), call(c), self(s) { stack().push_back(this); }
@@ -4635,7 +4636,10 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     InterpretFrame *frame = nullptr;
     for (auto it = InterpretFrame::stack().rbegin(); it != InterpretFrame::stack().rend(); ++it)
         if ((*it)->key == key) { frame = *it; break; }
-    if (!frame || !frame->call || !frame->labels) throw std::runtime_error("RX2CPP_ICALL outside its INTERPRET");
+    // label '01'x: a CALL ON trap of the compiled level took a condition raised in the string; its handler runs now, at
+    // the string's clause boundary, as RexxActivation::processTraps calls it (it ran after the whole string)
+    const bool boundaryCall = label[0] == '\x01' && label[1] == 0;
+    if (!frame || (boundaryCall ? !frame->boundary : (!frame->call || !frame->labels))) throw std::runtime_error("RX2CPP_ICALL outside its INTERPRET");
     RexxThreadContext *t = context->threadContext;
     rxobj::Scope scope(t, frame->self);
     rxobj::LocalRefs temps(t);
@@ -4653,8 +4657,10 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
         else if (frameName != NULLOBJECT && std::string(t->ObjectToStringValue(frameName)) == "RX2CPP_BODY") return (RexxObjectPtr)context->String("S");
     }
     int entry = -1;
-    for (const auto &l : *frame->labels) if (l.first == label) { entry = l.second; break; }
-    if (entry < 0) throw std::runtime_error(std::string("RX2CPP_ICALL: no label ") + label);
+    if (!boundaryCall) {
+        for (const auto &l : *frame->labels) if (l.first == label) { entry = l.second; break; }
+        if (entry < 0) throw std::runtime_error(std::string("RX2CPP_ICALL: no label ") + label);
+    }
     Variables &vars = *frame->vars;
     // the string's variables and NUMERIC settings so far are the routine's (an internal routine shares them)
     const std::vector<std::string> before = interpretVisibleNames(vars);
@@ -4676,7 +4682,25 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     }
     std::optional<Value> result;
     std::string answer;
-    try { result = (*frame->call)(entry, args); answer = result ? "1" : "0"; }
+    try {
+        if (boundaryCall) {
+            RexxObjectPtr cond = temps(t->SendMessage0(caller, "CONDITION"));
+            if (t->CheckCondition()) t->ClearCondition();
+            else if (cond != NULLOBJECT && cond != t->Nil()) {
+                RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+                const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("NOTREADY");
+                MethodTraps::deliver(conditionName, std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
+                (*frame->boundary)();
+            }
+            answer = "0";
+        }
+        else {
+            result = (*frame->call)(entry, args); answer = result ? "1" : "0";
+            // (a condition the routine raised to this level, RAISE ... RETURN, waits for the clause boundary: the
+            // string's CALL has ended, so it is here)
+            if (frame->boundary) (*frame->boundary)();
+        }
+    }
     catch (const MethodExit &e) { frame->exit.emplace(e.value); answer = "E"; }
     catch (const RaiseToCaller &) { frame->pending = std::current_exception(); answer = "E"; }
     // the routine's changes to the variables, back in the string's pool
@@ -4722,7 +4746,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                                                  const std::vector<std::optional<Value>> &arguments,
                                                  const InterpretLabels *labels = nullptr,
                                                  const InterpretCall *calls = nullptr, std::size_t line = 0,
-                                                 std::size_t finallyLine = 0, InterpretExit *exited = nullptr) {
+                                                 std::size_t finallyLine = 0, InterpretExit *exited = nullptr,
+                                                 const std::function<void()> *boundary = nullptr) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     RexxThreadContext *t = rxobj::need();
@@ -4828,11 +4853,17 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     source += "\nreturn .array~of('" + key + "', RX2CPP_CALLER_CONTEXT()~variables, digits(), fuzz(), form())\n";
     if (signalArmed)
         source += "rx2cppTrapped: return .array~of('" + key + "', RX2CPP_CALLER_CONTEXT()~variables, digits(), fuzz(), form(), condition('O'))\n";
-    if (callArmed) source += "rx2cppQueued: if RX2CPP_TAKE('" + queueKey + "', 'K')~append(condition('O')) > 0 then nop\nreturn\n";
+    const bool immediate = boundary && callArmed && stash;
+    if (immediate) source += "rx2cppQueued: if RX2CPP_ICALL('" + key + "', '01'x) == 'E' then exit\nreturn\n";
+    else if (callArmed) source += "rx2cppQueued: if RX2CPP_TAKE('" + queueKey + "', 'K')~append(condition('O')) > 0 then nop\nreturn\n";
     // the method's labels, for CALL / SIGNAL in the string (InterpretCall; a literal label, so any name will do)
     std::optional<InterpretFrame> callFrame;
-    if (calls && labels && !labels->empty()) {
+    const bool callable = calls && labels && !labels->empty();
+    if (callable || immediate) {
         callFrame.emplace(key, &vars, labels, calls, rxobj::currentSelf);
+        if (immediate) callFrame->boundary = boundary;
+    }
+    if (callable) {
         for (const auto &l : *labels) {
             std::string quoted;
             for (char ch : l.first) { quoted += ch; if (ch == '\'') quoted += ch; }
