@@ -6,7 +6,6 @@ ooDialog/WASM: HELP is connected but is not produced yet
 Enter NewControlsDialog::initDialog()
 Leave NewControlsDialog::initDialog()
 In ControlDialog::tabPageKillActive dlg: a ListViewDlg owner: a NewControlsDialog tab: a Tab
-ooDialog/WASM: the event BEGINDRAG of control 1001 is connected but is not produced yet
 In ControlDialog::tabPageKillActive dlg: a TreeViewDlg owner: a NewControlsDialog tab: a Tab
 ProgressBarDlg::initDialog() ENTER
 ProgressBarDlg::initDialog() LEAVE

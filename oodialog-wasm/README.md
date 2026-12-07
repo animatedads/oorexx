@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/WASM — v0.32.0
+# ooDialog for ooRexx/WASM — v0.33.0
 
-Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: Josep Maria Blasco's
+Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0; Claude (Opus 5.5) from v0.33.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513 (CPL 1.0).
@@ -79,9 +79,11 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-07 (v0.32.0)
+## State on 2026-12-07 (v0.33.0)
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.31.0). v0.32.0 added none: the
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.32.0). v0.33.0 added none: it
+  produces list-view and tree-view events that were connected and never sent
+  (see "List-view and tree-view events"). v0.32.0 added none: the
   16 that are missing are not planned or have no defined behaviour (see
   "ResourceImage"). It made `addMasked`, `setView`, `setStateImage` and the STATE
   image list, which answered and drew nothing, draw (see "The rest of image
@@ -108,7 +110,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 70 of 70 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` with expected
+- Tests: 72 of 72 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37` with expected
   output, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
@@ -130,7 +132,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.32.0, on its final build): 83 show their dialog
+  `sweep.tsv`), each run from its own directory (last run at v0.33.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
@@ -152,12 +154,12 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.32.0, on its final build). Of 91, 75 come through with no error, no unhandled Windows
+  at v0.33.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 82 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
-  v0.22.0 and ended in the run at v0.23.0; its own test passes). 12 more have no fault except connecting an event
-  this layer does not produce. 4 have a problem, each named in `poke.tsv`, and
+  v0.22.0 and ended in the run at v0.23.0; its own test passes). 5 more have no fault except connecting an event
+  this layer does not produce (12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
-  alone, `TabOwnerDemo.rex` or `BinaryMenuBar.rex` (one of the two in a run, by timing) needs a reader of binary resources (`sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
+  alone (`TabOwnerDemo.rex` or `BinaryMenuBar.rex`, one of the two in a run, by timing, needs a reader of binary resources; `sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
   faults of this layer, all fixed in it: a ControlDialog did not take its
   owner from its init argument; calcDisplayRect did not adjust the rectangle
@@ -319,6 +321,54 @@ bitmap and chevron; the bar's image list, colour scheme and extended style.
 The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
+
+## List-view and tree-view events (v0.33.0)
+
+The probe of upstream's examples now names each event that a program connects
+and the port does not produce (`poke.tsv`). At v0.32.0 there were 22 such
+connections in 12 examples. v0.33.0 produces these:
+
+| Control | Event | Arguments (as upstream's DLL) |
+|---|---|---|
+| list-view | BEGINSCROLL, ENDSCROLL | id, dx, dy, listView, isBegin |
+| list-view | BEGINDRAG, BEGINRDRAG | id, item, "x y", isLeftButton, listView |
+| list-view | BEGINEDIT | id, item, editControl, listView; with willReply, `.false` stops the edit |
+| list-view | ENDEDIT | id, item, text (`.nil` when cancelled), listView; the text is kept only when the handler (willReply) answers `.true` |
+| list-view | DEFAULTEDIT | none called; the edited text is kept |
+| list-view | GETINFOTIP | id, item, text, maxLen, listView; the answer is the tip |
+| tree-view | KEYDOWN | id, virtual key, treeView |
+| tree-view | BEGINDRAG, BEGINRDRAG | id, item, "x y", treeView; with willReply: id, item, Point, treeView, userData |
+| tree-view | BEGINEDIT | id, item, treeView; with willReply: id, item, editControl, treeView, userData, and `.false` stops the edit |
+| tree-view | ENDEDIT | id, item, text (or id, item when cancelled); the text is kept. With willReply: id, item, text or `.nil`, treeView, userData, and the text is kept on `.true` |
+| tree-view | DEFAULTEDIT | none called; the edited text is kept |
+
+- **Label editing** needs the `EDIT` style (`LVS_EDITLABELS`, `TVS_EDITLABELS`).
+  F2, a click on the label of the item that was already selected, or
+  `edit(item)` starts it; Enter or leaving the field ends it, Escape cancels.
+  `endEdit` ends it from the program.
+- **Drag** starts after the pointer moves 4 pixels with a button down.
+  Upstream's own `defTreeDragHandler` runs unchanged: it polls the mouse, draws
+  the drop target (`dropHighlight`), opens a folder after a second and moves
+  the item. Test: `tests/up12/PropertySheetDemo` (upstream's example).
+- **Tree-view**: `dropHighlight`, `dropHighlighted`, `makeFirstVisible`, the
+  `INDROP` state of `itemInfo`, and `firstVisible` (the first item in view;
+  before it answered the first root).
+- Tests: `tests/t37_lvtvevents` (every row of the table), `tests/up9/oodListViews`
+  (upstream's example, now with label edit and info tips),
+  `tests/up12/PropertySheetDemo`.
+
+Found in upstream, not changed: `defTreeDragHandler` in `ooDialog.cls` does
+`reply 0` and ends with `return 0`. ooRexx raises Error 98.936 ("RETURN cannot
+return a value after a REPLY") after every drop, on Windows too. The drop is
+done before the error.
+
+Not done:
+- The edit control passed to BEGINEDIT is `.nil`; the field is the page's own.
+- `defListDragHandler` moves icons with `setItemPos`; the page's icon view
+  lays itself out, so the item does not move.
+- Still connected and not produced (10 connections in 6 examples): the
+  date-time picker's FORMAT, FORMATQUERY, KEYDOWN, DROPDOWN, KILLFOCUS,
+  SETFOCUS and USERSTRING; the dialog's HELP, ACTIVATE and RESIZING.
 
 ## The rest of image lists (v0.32.0)
 

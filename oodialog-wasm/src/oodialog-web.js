@@ -98,6 +98,7 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-lv tr.ood-sel td,.ood-tv .ood-tvrow.ood-sel{background:#cce8ff}
 .ood-lv:focus tr.ood-sel td,.ood-tv:focus .ood-tvrow.ood-sel{background:#0078d7;color:#fff}
 .ood-lvchk{margin:0 .4em 0 0;vertical-align:middle}
+.ood-tvrow.ood-drop{background:#cce4ff;outline:1px dotted #0060c0}
 .ood-lv table[data-view="ICON"],.ood-lv table[data-view="SMALLICON"],.ood-lv table[data-view="LIST"]{display:block;table-layout:auto}
 .ood-lv table[data-view="ICON"] tbody,.ood-lv table[data-view="SMALLICON"] tbody{display:flex;flex-wrap:wrap;align-content:flex-start}
 .ood-lv table[data-view="LIST"] tbody{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start}
@@ -508,14 +509,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         break;
       case 'LISTVIEW':
         el = main = D.createElement('div'); el.className = 'ood-lv'; el.tabIndex = 0;
-        c.cols = []; c.rows = []; c.uid = 0; c.focusIdx = -1; c.ex = new Set(); c.single = has(o, 'SINGLESEL');
+        c.cols = []; c.rows = []; c.uid = 0; c.focusIdx = -1; c.ex = new Set(); c.single = has(o, 'SINGLESEL'); c.editLabels = has(o, 'EDIT');
         c.view = has(o, 'REPORT') ? 'REPORT' : has(o, 'SMALLICON') ? 'SMALLICON' : has(o, 'LIST') ? 'LIST' : 'ICON';
         c.table = D.createElement('table'); c.thead = D.createElement('thead'); c.tbody = D.createElement('tbody');
         c.table.append(c.thead, c.tbody); el.appendChild(c.table); c.el = el; lvWire(dlg, c);
         break;
       case 'TREEVIEW':
         el = main = D.createElement('div'); el.className = 'ood-tv'; el.tabIndex = 0;
-        c.nodes = new Map(); c.roots = []; c.nextH = 0; c.selH = 0; c.body = D.createElement('div'); el.appendChild(c.body); c.el = el; tvWire(dlg, c);
+        c.nodes = new Map(); c.roots = []; c.nextH = 0; c.selH = 0; c.dropH = 0; c.editLabels = has(o, 'EDIT');
+        c.body = D.createElement('div'); el.appendChild(c.body); c.el = el; tvWire(dlg, c);
         break;
       case 'TAB':
         el = main = D.createElement('div'); el.className = 'ood-tab'; c.tabs = []; c.cur = -1;
@@ -776,8 +778,72 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     lvFocus(dlg, c, i);
   }
   const keysOf = (e) => [e.shiftKey ? 'SHIFT' : '', e.ctrlKey ? 'CONTROL' : '', e.altKey ? 'ALT' : ''].filter(Boolean).join(' ') || 'NONE';
+  /* ---- Label editing, for a list-view or tree-view with the EDIT style (LVS_EDITLABELS,
+     TVS_EDITLABELS) ----
+     F2, a click on the label of the item that was already selected, or the edit message
+     (LVM_EDITLABEL, TVM_EDITLABEL) starts it.  The page sends BEGINEDIT (item) and puts an
+     input over the label.  The program may answer op editCancel (its BEGINEDIT handler said
+     no): the input goes, and no ENDEDIT is sent.  Enter, or the input losing the focus, ends
+     it: ENDEDIT (item SEP 1 SEP text).  Escape: ENDEDIT (item SEP 0 SEP '').  The page does not
+     change the label: the program sets it when it accepts the text.  item: a list-view's row
+     index, a tree-view's item. */
+  function labelEdit(dlg, c, item) {
+    labelEditEnd(dlg, c, true);
+    let host, text;
+    if (c.kind === 'LISTVIEW') { const tr = c.tbody.children[item]; if (!tr || !c.rows[item]) return false; host = tr.cells[0]; const v = c.rows[item].cells[0]; text = v == null ? '' : String(v); }
+    else { const nd = c.nodes.get(item), row = [...c.body.children].find((r) => Number(r.dataset.h) === item); if (!nd || !row) return false; host = row.lastElementChild; text = nd.text; }
+    if (!host) return false;
+    host.scrollIntoView({ block: 'nearest' });
+    const k = shrink(c.el), o = c.el.getBoundingClientRect(), r = host.getBoundingClientRect();
+    const ic = host.querySelector && host.querySelector('.ood-icon'), left = ic ? ic.getBoundingClientRect().right : r.left;
+    const input = D.createElement('input'); input.className = 'ood-labeledit'; input.value = text;
+    input.style.cssText = 'position:absolute;z-index:5;font:inherit;box-sizing:border-box;padding:0 2px;border:1px solid #000;background:#fff';
+    input.style.left = ((left - o.left) / k + c.el.scrollLeft) + 'px'; input.style.top = ((r.top - o.top) / k + c.el.scrollTop) + 'px';
+    input.style.width = Math.max(60, (r.right - left) / k) + 'px'; input.style.height = Math.max(18, r.height / k) + 'px';
+    if (getComputedStyle(c.el).position === 'static') c.el.style.position = 'relative';
+    c.editing = { item, input, done: false };
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); labelEditEnd(dlg, c, true); }
+      else if (e.key === 'Escape') { e.preventDefault(); labelEditEnd(dlg, c, false); }
+    });
+    input.addEventListener('blur', () => labelEditEnd(dlg, c, true));
+    for (const ev of ['click', 'dblclick', 'pointerdown']) input.addEventListener(ev, (e) => e.stopPropagation());
+    c.el.appendChild(input);
+    note(dlg, c, 'BEGINEDIT', String(item));
+    if (c.editing && c.editing.input === input) { input.focus(); input.select(); }
+    return true;
+  }
+  function labelEditEnd(dlg, c, ok, silent) {
+    const ed = c.editing; if (!ed || ed.done) return;
+    ed.done = true; c.editing = null;
+    const text = ed.input.value; ed.input.remove();
+    if (!silent) note(dlg, c, 'ENDEDIT', ed.item + SEP + (ok ? '1' : '0') + SEP + (ok ? text : ''));
+    if (ood.dialogs.has(dlg.key)) c.el.focus({ preventScroll: true });
+  }
+  /* A drag that starts on an item: once the pointer has moved 4 pixels with a button down
+     (as Windows' SM_CXDRAG), BEGINDRAG (left button) or BEGINRDRAG (right button) is sent,
+     with the item and the point where the button went down: "item SEP x y", in the control's
+     client area. */
+  function dragWatch(dlg, c, itemAt) {
+    let start = null;
+    c.el.addEventListener('pointerdown', (e) => {
+      if (c.editing) return;
+      const it = itemAt(e); start = it == null ? null : { it, x: e.clientX, y: e.clientY, b: e.button, sent: false };
+    });
+    c.el.addEventListener('pointermove', (e) => {
+      if (!start || start.sent || !e.buttons) return;
+      if (Math.abs(e.clientX - start.x) < 4 && Math.abs(e.clientY - start.y) < 4) return;
+      start.sent = true;
+      const r = c.el.getBoundingClientRect(), k = shrink(c.el);
+      note(dlg, c, start.b === 2 ? 'BEGINRDRAG' : 'BEGINDRAG', start.it + SEP + Math.round((start.x - r.left) / k) + ' ' + Math.round((start.y - r.top) / k));
+    });
+    const stop = () => { start = null; };
+    c.el.addEventListener('pointerup', stop); c.el.addEventListener('pointercancel', stop);
+  }
   function lvWire(dlg, c) {
-    let scrolling = 0, lastX = 0, lastY = 0;                   // LVN_BEGINSCROLL when the view starts to move, LVN_ENDSCROLL when it rests
+    let scrolling = 0, lastX = 0, lastY = 0, editTimer = 0;
+    dragWatch(dlg, c, (e) => { const tr = e.target.closest('tbody tr'); return tr ? tr.sectionRowIndex : null; });                   // LVN_BEGINSCROLL when the view starts to move, LVN_ENDSCROLL when it rests
     c.el.addEventListener('scroll', () => {
       const dx = c.el.scrollLeft - lastX, dy = c.el.scrollTop - lastY; lastX = c.el.scrollLeft; lastY = c.el.scrollTop;
       if (!scrolling) note(dlg, c, 'BEGINSCROLL', dx + SEP + dy);
@@ -798,10 +864,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (e.target.tagName !== 'INPUT') later(c, lvRender); else if (c.cdDlg) cdAsk(c);
         return;   // (Windows draws the item again)
       }
+      const was = i >= 0 && c.rows[i] && c.rows[i].sel && c.focusIdx === i;
       lvPick(dlg, c, i, e);
       note(dlg, c, 'CLICK', i + SEP + sub + SEP + keysOf(e));
+      clearTimeout(editTimer); editTimer = 0;
+      if (c.editLabels && was && sub === 0 && !e.shiftKey && !e.ctrlKey)   // a click on the label of the item that was selected: edit it, unless a double click follows
+        editTimer = setTimeout(() => { editTimer = 0; if (ood.dialogs.has(dlg.key)) labelEdit(dlg, c, i); }, 500);
     });
     c.el.addEventListener('dblclick', (e) => {
+      clearTimeout(editTimer); editTimer = 0;
       const [i, sub] = hit(e); if (e.target.closest('th')) return;
       note(dlg, c, 'DBLCLK', i + SEP + sub + SEP + keysOf(e));
       if (i >= 0) note(dlg, c, 'ACTIVATE', i);
@@ -811,6 +882,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (e.key === 'ArrowDown' && n) { e.preventDefault(); lvPick(dlg, c, Math.min(n - 1, i + 1), e); }
       else if (e.key === 'ArrowUp' && n) { e.preventDefault(); lvPick(dlg, c, Math.max(0, i - 1), e); }
       else if (e.key === 'Enter' && i >= 0) { e.stopPropagation(); note(dlg, c, 'ACTIVATE', i); }
+      else if (e.key === 'F2' && c.editLabels && i >= 0) { e.preventDefault(); labelEdit(dlg, c, i); }
       note(dlg, c, 'KEYDOWN', e.keyCode);
     });
   }
@@ -869,6 +941,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const nd = c.nodes.get(h), row = D.createElement('div'); row.className = 'ood-tvrow'; row.dataset.h = h;
       row.style.paddingLeft = (depth * 1.3 + 0.2) + 'em';
       if (h === c.selH) row.classList.add('ood-sel');
+      if (h === c.dropH) row.classList.add('ood-drop');                // TVM_SELECTITEM TVGN_DROPHILITE
       const tw = D.createElement('span'); tw.className = 'ood-tvtw';
       tw.textContent = nd.kids.length ? (nd.open ? '▾' : '▸') : '';
       const tx = D.createElement('span'); tx.textContent = nd.text; if (nd.bold) tx.style.fontWeight = 'bold';
@@ -895,18 +968,31 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     note(dlg, c, 'EXPANDED', h + SEP + (open ? 'EXPANDED' : 'COLLAPSED'));
     return true;
   }
+  function tvFirstVisible(c) {                                // the first item whose row is in view
+    const top = c.el.getBoundingClientRect().top;
+    for (const r of c.body.children) if (r.getBoundingClientRect().bottom > top + 1) return Number(r.dataset.h);
+    return c.roots[0] || 0;
+  }
   function tvVisible(c) { const out = []; const walk = (l) => l.forEach((h) => { out.push(h); const nd = c.nodes.get(h); if (nd.open) walk(nd.kids); }); walk(c.roots); return out; }
   function tvDrop(c, h) { const nd = c.nodes.get(h); if (!nd) return; nd.kids.slice().forEach((k) => tvDrop(c, k)); c.nodes.delete(h); if (c.selH === h) c.selH = 0; }
   function tvWire(dlg, c) {
+    let editTimer = 0;
+    dragWatch(dlg, c, (e) => { const row = e.target.closest('.ood-tvrow'); return row && !e.target.classList.contains('ood-tvtw') ? Number(row.dataset.h) : null; });
     c.el.addEventListener('click', (e) => {
       const row = e.target.closest('.ood-tvrow'); if (!row) return;
-      const h = Number(row.dataset.h);
-      if (e.target.classList.contains('ood-tvtw')) tvOpen(dlg, c, h, 'TOGGLE'); else tvSelect(dlg, c, h, 'MOUSE');
+      const h = Number(row.dataset.h), onTwist = e.target.classList.contains('ood-tvtw'), was = h === c.selH;
+      if (onTwist) tvOpen(dlg, c, h, 'TOGGLE'); else tvSelect(dlg, c, h, 'MOUSE');
+      clearTimeout(editTimer); editTimer = 0;
+      if (c.editLabels && was && !onTwist && e.target === row.lastElementChild)   // a click on the label of the selected item
+        editTimer = setTimeout(() => { editTimer = 0; if (ood.dialogs.has(dlg.key)) labelEdit(dlg, c, h); }, 500);
     });
     c.el.addEventListener('dblclick', (e) => {
+      clearTimeout(editTimer); editTimer = 0;
       const row = e.target.closest('.ood-tvrow'); if (row && !e.target.classList.contains('ood-tvtw')) tvOpen(dlg, c, Number(row.dataset.h), 'TOGGLE');
     });
     c.el.addEventListener('keydown', (e) => {
+      note(dlg, c, 'KEYDOWN', e.keyCode);
+      if (e.key === 'F2' && c.editLabels && c.selH) { e.preventDefault(); labelEdit(dlg, c, c.selH); return; }
       const vis = tvVisible(c), i = vis.indexOf(c.selH), nd = c.nodes.get(c.selH);
       if (e.key === 'ArrowDown' && i < vis.length - 1) { e.preventDefault(); tvSelect(dlg, c, vis[i + 1], 'KEYBOARD'); }
       else if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); tvSelect(dlg, c, vis[i - 1], 'KEYBOARD'); }
@@ -1206,10 +1292,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x101D: return String(c.cols[w] ? Math.max(0, c.cols[w].w) : 0);            // LVM_GETCOLUMNWIDTH
       case 0x1013: { const tr = c.tbody.children[w]; if (tr) tr.scrollIntoView({ block: 'nearest' }); return '1'; } // LVM_ENSUREVISIBLE
       case 0x102F: case 0x1027: case 0x102A: case 0x1015: return '0';
+      case 0x1017: case 0x1076:                                                         // LVM_EDITLABEL: row w; -1 ends the edit
+        if (w === -1 || w === 0xFFFFFFFF) { labelEditEnd(dlg, c, true); return '0'; }
+        return labelEdit(dlg, c, w) ? '1' : '0';
     }
     if (c.kind === 'TREEVIEW') switch (msg) {
       case 0x1105: return String(c.nodes.size);                                        // TVM_GETCOUNT
       case 0x1114: return '1';                                                         // TVM_ENSUREVISIBLE
+      case 0x110E: case 0x1141: return labelEdit(dlg, c, l) ? '1' : '0';               // TVM_EDITLABEL: item l
+      case 0x1116: { const was = !!c.editing; labelEditEnd(dlg, c, !w); return was ? '1' : '0'; }   // TVM_ENDEDITLABELNOW: w true cancels
     }
     if (c.kind === 'TRACKBAR') switch (msg) {
       case 0x400: return String(m.value);                                              // TBM_GETPOS
@@ -1485,15 +1576,17 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     host.addEventListener('pointerleave', leave);
     host.addEventListener('pointerdown', () => { clearTimeout(timer); timer = 0; if (current && tipBox.tool === current) tipHide(); });
   }
-  function tipTree(dlg, c) {                                   // a tree-view's own tips: the text of an item is asked with GETINFOTIP
+  function tipTree(dlg, c) {                                   // a tree-view's or list-view's own tips: the text of an item is asked with GETINFOTIP
     if (c.infoTips) return;
     c.infoTips = true;
     const tt = tipSet(dlg, 60000 + c.id);
     let current = '', timer = 0;
-    const tool = { key: 'tv' + c.id, host: c.id, rect: null, text: null };
+    const tool = { key: (c.kind === 'LISTVIEW' ? 'lv' : 'tv') + c.id, host: c.id, rect: null, text: null };
     const leave = () => { clearTimeout(timer); timer = 0; if (tipBox.tool === tool) tipHide(); current = ''; };
     c.el.addEventListener('pointermove', (e) => {
-      const row = e.target.closest ? e.target.closest('.ood-tvrow') : null, h = row ? row.dataset.h : '';
+      let h = '';
+      if (c.kind === 'LISTVIEW') { const tr = e.target.closest ? e.target.closest('tbody tr') : null; h = tr ? String(tr.sectionRowIndex) : ''; }   // a row index
+      else { const row = e.target.closest ? e.target.closest('.ood-tvrow') : null; h = row ? row.dataset.h : ''; }
       tipBox.x = e.clientX; tipBox.y = e.clientY;
       if (h === current) return;
       leave(); current = h;
@@ -1748,6 +1841,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (name === 'ra.limits') { if (!dlg.ra) return '0'; raLimits(dlg, JSON.parse(String(a)), JSON.parse(String(b))); return '1'; }
     if (name === 'mouseSub') return mouseSub(dlg, c, el, String(a));
     if (name === 'mouse') return mouseOp(dlg, c, el, String(a), b);
+    if (name === 'editCancel') { if (c.editing) labelEditEnd(dlg, c, false, true); return '1'; }   // the BEGINEDIT handler said no: the input goes, no ENDEDIT
     if (c && name === 'bitmapPos') { c.bmpPos = [Number(a) || 0, Number(b) || 0]; paintButton(c); return '1'; }
     if (c && name === 'image') {                              // a static's image
       const url = ood.images.get(String(a));
@@ -2043,8 +2137,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'kids': return (nd ? nd.kids : c.roots).join(' ');                 // the children of an item; of item 0: the root items
       case 'order': { const list = nd ? nd.kids : c.roots, want = String(b).split(' ').map(Number).filter((x) => list.includes(x));
         const rest = list.filter((x) => !want.includes(x)); list.length = 0; list.push(...want, ...rest); later(c, tvRender); return '1'; }
-      case 'special': return String(a === 'ROOT' ? (c.roots[0] || 0) : a === 'SELECTED' ? c.selH : a === 'FIRSTVISIBLE' ? (c.roots[0] || 0) : 0);
-      case 'info': return nd ? nd.text + SEP + nd.kids.length + SEP + [(nd.open ? 'EXPANDED' : ''), (nd.bold ? 'BOLD' : ''), (h === c.selH ? 'SELECTED' : '')].filter(Boolean).join(' ') : '';
+      case 'special': return String(a === 'ROOT' ? (c.roots[0] || 0) : a === 'SELECTED' ? c.selH : a === 'FIRSTVISIBLE' ? tvFirstVisible(c) : a === 'DROPHIGHLIGHTED' ? c.dropH : 0);
+      case 'drop': if (h !== 0 && !nd) return '0'; if (c.dropH !== h) { c.dropH = h; later(c, tvRender); } return '1';   // the item drawn as a drop target, 0 for none
+      case 'top': { if (!nd) return '0'; let p = nd.parent; while (p) { c.nodes.get(p).open = true; p = c.nodes.get(p).parent; } tvRender(c);   // makeFirstVisible
+        const row = [...c.body.children].find((r) => Number(r.dataset.h) === h); if (row) c.el.scrollTop = row.offsetTop - c.body.offsetTop; return '1'; }
+      case 'info': return nd ? nd.text + SEP + nd.kids.length + SEP + [(nd.open ? 'EXPANDED' : ''), (nd.bold ? 'BOLD' : ''), (h === c.selH ? 'SELECTED' : ''), (h === c.dropH ? 'INDROP' : '')].filter(Boolean).join(' ') : '';
       case 'text': return nd ? nd.text : '';
       case 'modify': {
         if (!nd) return '0'; const [flag, text, opts] = String(b).split(SEP);

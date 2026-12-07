@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.32.0"
+  return "0.33.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.32.0"
+  return "0.33.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.32.0"
+  return "0.33.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.32.0"
+  return "0.33.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -3552,10 +3552,10 @@ noPackage:
 ::method sep unguarded             -- the separator of the values in one answer of the page
   return x2c("1F")
 
-::method addNotify unguarded       -- a connection of a notification: (id, page event, method, keyword)
-  use arg dlg, id, event, method, keyword
+::method addNotify unguarded       -- a connection of a notification: (id, page event, method, keyword, willReply)
+  use arg dlg, id, event, method, keyword, willReply = .false
   d = dlg~oodPeer
-  d~notifyTable~append(.array~of(id, event, method~upper, keyword))
+  d~notifyTable~append(.array~of(id, event, method~upper, keyword, willReply))
   d~cmdTable~append(.array~of(id, event, ""))      -- so the page is told when the dialog starts
   if d~live then self~web~sub(d~key, id, event)
   return 0
@@ -3572,19 +3572,26 @@ noPackage:
   end
   method = self~opt(a, 3)
   if method == "" then method = "on" || keyword
+  if keyword == "DEFAULTEDIT" then method = "@DEFEDIT"      -- (the label is edited and kept; nothing of the program's is called)
+  willReply = .false
+  if a~hasIndex(4) then willReply = (a[4] == .true)
   do event over map~word(p + 1)~makeArray("+")
-    self~addNotify(self_, id, event, method, keyword)
+    self~addNotify(self_, id, event, method, keyword, willReply)
   end
+  if keyword == "GETINFOTIP" then self~ctlOpWhenLive(self_~oodPeer, 60000 + id, "tip.tree", id)   -- (the page asks the tip of the item under the pointer)
   return 0
 
 ::method en_connectListViewEvent unguarded
   use arg self_, msg, a
   map = "CLICK CLICK DBLCLK DBLCLK COLUMNCLICK COLUMNCLICK ACTIVATE ACTIVATE KEYDOWN KEYDOWN" -
-        "SELECTCHANGED SEL CHANGED SEL FOCUSCHANGED FOC SELECTFOCUSCHANGED SEL+FOC CHECKBOXCHANGED CHECK"
+        "SELECTCHANGED SEL CHANGED SEL FOCUSCHANGED FOC SELECTFOCUSCHANGED SEL+FOC CHECKBOXCHANGED CHECK" -
+        "BEGINSCROLL BEGINSCROLL ENDSCROLL ENDSCROLL BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG" -
+        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP"
   return self~connectNotify(self_, a, map)
 ::method en_connectTreeViewEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "SELCHANGED SELCHANGED EXPANDED EXPANDED EXPANDING EXPANDING GETINFOTIP GETINFOTIP")
+  return self~connectNotify(self_, a, "SELCHANGED SELCHANGED EXPANDED EXPANDED EXPANDING EXPANDING GETINFOTIP GETINFOTIP" -
+    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT")
 ::method en_connectTabEvent unguarded
   use arg self_, msg, a
   return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING")
@@ -3628,6 +3635,33 @@ noPackage:
           when event == "CLICK" | event == "DBLCLK" then args = .array~of(id, parts[1], parts[2], parts[3], (event == "CLICK"), ctl)
           when event == "COLUMNCLICK" | event == "ACTIVATE" | event == "KEYDOWN" then args = .array~of(id, extra, ctl)
           when event == "BEGINSCROLL" | event == "ENDSCROLL" then args = .array~of(id, parts[1], parts[2], ctl, (event == "BEGINSCROLL"))
+          when event == "BEGINDRAG" | event == "BEGINRDRAG" then args = .array~of(id, parts[1], parts[2], (event == "BEGINDRAG"), ctl)
+          when event == "GETINFOTIP" then do       -- (id, item, text, maxLen, listView): the answer is the tip's text
+            text = self~invokeResult(dlg, entry[3], .array~of(id, parts[1], "", 1023, ctl))
+            if text == .nil then text = ""
+            if \text~isA(.String) then text = text~string
+            self~ctlOp(d, 60000 + id, "tip.show", text~left(min(text~length, 1023)))
+            iterate
+          end
+          when event == "BEGINEDIT" then do        -- (id, item, editControl, listView); with willReply, .false stops the edit
+            if entry[3] == "@DEFEDIT" then iterate
+            args = .array~of(id, parts[1], .nil, ctl)
+            if entry[5] == .true then do
+              if self~invokeResult(dlg, entry[3], args) \== .true then self~ctlOp(d, id, "editCancel")
+              iterate
+            end
+          end
+          when event == "ENDEDIT" then do          -- (id, item, text or .nil, listView); the text is kept on .true (willReply) or with DEFAULTEDIT
+            ok = (parts[2] == 1)
+            text = .nil
+            if ok then text = self~opt(parts, 3)
+            keep = .false
+            if entry[3] == "@DEFEDIT" then keep = ok
+            else if entry[5] == .true then keep = ok & (self~invokeResult(dlg, entry[3], .array~of(id, parts[1], text, ctl)) == .true)
+            else self~invoke(dlg, entry[3], .array~of(id, parts[1], text, ctl))
+            if keep then self~ctlOp(d, id, "lv.setCell", parts[1], 0, text)
+            iterate
+          end
           otherwise args = .array~of(id, parts[1], parts[2], ctl)
         end
       end
@@ -3643,6 +3677,39 @@ noPackage:
           if text == .nil then text = ""
           if \text~isA(.String) then text = text~string
           self~ctlOp(d, 60000 + id, "tip.show", text~left(min(text~length, 1023)))
+          iterate
+        end
+        else if event == "KEYDOWN" then args = .array~of(id, extra, ctl)         -- (id, virtual key, treeView)
+        else if event == "BEGINDRAG" | event == "BEGINRDRAG" then do
+          if entry[5] == .true & entry[3] \== "DEFTREEDRAGHANDLER" then do     -- (id, item, point, treeView, userData)
+            parse value parts[2] with x y
+            args = .array~of(id, self~tvHandle(parts[1]), self~classOf("Point")~new(x, y), ctl, self~itemData(d, id, parts[1]))
+          end
+          else args = .array~of(id, self~tvHandle(parts[1]), parts[2], ctl)     -- (id, item, "x y", treeView)
+        end
+        else if event == "BEGINEDIT" then do
+          if entry[3] == "@DEFEDIT" then iterate
+          if entry[5] == .true then do       -- (id, item, editControl, treeView, userData): .false stops the edit
+            r = self~invokeResult(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), .nil, ctl, self~itemData(d, id, parts[1])))
+            if r \== .true then self~ctlOp(d, id, "editCancel")
+            iterate
+          end
+          args = .array~of(id, self~tvHandle(parts[1]), ctl)                    -- (id, item, treeView)
+        end
+        else if event == "ENDEDIT" then do   -- without willReply the text is kept, as Windows' ooDialog does
+          ok = (parts[2] == 1)
+          text = .nil
+          if ok then text = self~opt(parts, 3)
+          keep = ok
+          if entry[5] == .true then do
+            r = self~invokeResult(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), text, ctl, self~itemData(d, id, parts[1])))
+            keep = ok & (r == .true)
+          end
+          else if entry[3] \== "@DEFEDIT" then do
+            if ok then self~invoke(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), text))
+            else self~invoke(dlg, entry[3], .array~of(id, self~tvHandle(parts[1])))
+          end
+          if keep then self~ctlOp(d, id, "tv.modify", parts[1], "T" || self~sep || text || self~sep)
           iterate
         end
         else args = .array~of(id, self~tvHandle(parts[1]), parts[2], "", ctl, event)
@@ -7367,8 +7434,12 @@ noPackage:
   return -1
 ::method tv_selectItem unguarded   -- select, makeFirstVisible, dropHighlight
   use arg self_, msg, a
-  if msg \== "SELECT" then return 0
-  if self~op(self_, "tv.select", self~tvItem(a, 1)) == 1 then return 0
+  select
+    when msg == "DROPHIGHLIGHT" then answer = self~op(self_, "tv.drop", self~tvItem(a, 1))
+    when msg == "MAKEFIRSTVISIBLE" then answer = self~op(self_, "tv.top", self~tvItem(a, 1))
+    otherwise answer = self~op(self_, "tv.select", self~tvItem(a, 1))
+  end
+  if answer == 1 then return 0
   return 1
 ::method tv_getItemData unguarded
   use arg self_, msg, a

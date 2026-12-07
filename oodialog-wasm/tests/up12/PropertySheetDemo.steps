@@ -1,0 +1,23 @@
+wait .ood-dlg
+sleep 1500
+click .ood-tabbtn >> text=Tree View Control
+wait .ood-tv >> text=Hardware
+sleep 300
+expect [...document.querySelectorAll('.ood-tv .ood-tvrow')].map(r => r.textContent.replace(/[▾▸]/g, '')).join('|') ==> Toys|Office Articles|Hardware|Furniture
+# drag Hardware onto Office Articles with the left button: upstream's defTreeDragHandler moves it there
+mouse down .ood-tv >> text=Hardware @ 30 6
+mouse move .ood-tv >> text=Furniture @ 30 6
+mouse move .ood-tv >> text=Office Articles @ 30 6
+sleep 400
+expect document.querySelector('.ood-tv .ood-drop') ? document.querySelector('.ood-tv .ood-drop').textContent.replace(/[▾▸]/g, '') : 'none' ==> Office Articles
+mouse up .ood-tv >> text=Office Articles @ 30 6
+sleep 800
+expect [...document.querySelectorAll('.ood-tv .ood-tvrow')].map(r => (parseFloat(r.style.paddingLeft) > 1 ? '  ' : '') + r.textContent.replace(/[▾▸]/g, '')).join('|') ==> Toys|Office Articles|  Tools|  Books|  Hardware|Furniture
+click .ood-tv >> text=Hardware
+sleep 300
+expect [...document.querySelectorAll('.ood-tv .ood-tvrow')].map(r => (parseFloat(r.style.paddingLeft) > 1 ? '  ' : '') + r.textContent.replace(/[▾▸]/g, '')).join('|').includes('  Hardware|') ==> True
+expect document.querySelectorAll('.ood-tv .ood-drop').length ==> 0
+# upstream's defTreeDragHandler does REPLY 0 and later RETURN 0: ooRexx raises 98.936 on every platform; that is the only error
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*)/g) || []).join(' / ') ==> Error 98.936:  RETURN cannot return a value after a REPLY.
+shot propertysheetdemo_drag
+click .ood-dlg >> text=OK

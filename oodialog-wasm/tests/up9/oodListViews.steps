@@ -17,5 +17,17 @@ sleep 400
 click .ood-lv >> text=Thaxton, Sue
 sleep 500
 expect [...document.querySelectorAll('.ood-dlg button')].find(b => b.textContent === 'Edit Record').disabled ==> False
+# v0.33.0: label editing (BEGINEDIT and ENDEDIT, both with willReply) and info tips (GETINFOTIP)
+press F2
+wait .ood-labeledit
+press Control+A
+type Thaxton, Susan
+press Enter
+sleep 600
+expect [...document.querySelectorAll('.ood-lv tbody tr')].map(r => r.cells[0].textContent).join('|') ==> Miller, Mike|Thaxton, Susan|Hewitt, Dave
+mouse move .ood-lv >> text=Hewitt, Dave @ 10 4
+wait .ood-tip >> text=/Dave Hewitt/
+expect document.querySelector('.ood-tip').textContent.split(/\s+/).slice(0, 2).join(' ') ==> Dave Hewitt
+mouse move .ood-dlg >> text=Report @ 2 2
 expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*)/g) || []).length ==> 0
 click .ood-dlg >> text=Cancel

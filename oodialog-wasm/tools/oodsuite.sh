@@ -25,7 +25,7 @@ group() {   # group NAME TREE TESTS...
 group "own tests and upstream samples" $E tests/t*.rex tests/up/*.rex tests/designer/*.rex
 group "tutorial" $E/tutorial tests/up2/*.rex
 group "binary resources, demo" "" tests/res/t07_resdialog_binary.rex tests/res/t36_resimage.rex tests/demo/calckeys.rex
-group "property sheets and tabs" $E/propertySheet.tabControls tests/up3/ticketWizard.rex tests/up9/oodListViews.rex tests/up11/*.rex
+group "property sheets and tabs" $E/propertySheet.tabControls tests/up3/ticketWizard.rex tests/up9/oodListViews.rex tests/up11/*.rex tests/up12/*.rex
 group "mouse" $E/mouse tests/up4/*.rex
 group "list-view editing" $E/controls/ListView/subitem.editing tests/up5/*.rex
 group "month calendar 1" $E/simple tests/up6/SimpleMonthCalendar.rex

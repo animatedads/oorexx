@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21
+- Port v0.33.0: list-view and tree-view events (label editing, drag, scroll, info tips, tree key down); drop highlight. Renderer contract: five additions.
+- Written by Claude (Opus 5.5). Port v0.33.0 coded by Claude (Opus 5.5).
+
 ## 0.20
 - Port v0.32.0: mask colour of addMasked, the icon, small icon and list views of a list-view, STATE image lists. Renderer contract: five additions.
 - Written by Claude (Fable 5.2).

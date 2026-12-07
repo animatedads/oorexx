@@ -1,0 +1,20 @@
+lv beginEdit 10 0 Object ListView
+lv endEdit 0 text first
+lv beginEdit 10 1 Object ListView
+lv beginEdit 10 2 Object ListView
+lv endEdit 2 text bad
+lv beginEdit 10 2 Object ListView
+lv endEdit 2 cancelled
+lv beginScroll 10
+lv endScroll 10 dy>0 1
+lv drag 10 4 left 1 point words 2 ListView
+lv drag 10 6 left 0 point words 2 ListView
+lv tip 5 1023
+tv keyDown 12 down
+tv beginEdit Root
+tv endEdit Renamed
+tv drag 12 Other point words 2
+dropHighlight 0 1 INDROP
+after edits first | row 2 | row 3 | kept | Renamed | Gamma
+endEdit when none 0
+dropHighlighted after clear 0

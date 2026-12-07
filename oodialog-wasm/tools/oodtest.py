@@ -183,7 +183,7 @@ def poke(tree, lo, hi):
                 unknown = pg.evaluate("window.__ood ? [...new Set(window.__ood.log)].join(' | ') : ''")
                 probs = []
                 for m in re.finditer(r'native function (\w+)', out): probs.append('native:' + m.group(1))
-                for m in re.finditer(r'is connected but is not produced yet', out): probs.append('event-not-produced')
+                for m in re.finditer(r'ooDialog/WASM: ([^\n]*?) is connected but is not produced yet', out): probs.append('event-not-produced: ' + m.group(1))   # (names the event, so the list says what to port)
                 for m in re.finditer(r'Error (\d+\.\d+): +([^\n]{0,70})', out):
                     if 'native function' not in m.group(2): probs.append('error ' + m.group(1) + ' ' + m.group(2).strip())
                 for u in unknown.split(' | '):
