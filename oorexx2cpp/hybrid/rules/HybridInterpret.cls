@@ -28,6 +28,7 @@
      (rx::InterpretCall); only with trap settings to change */
   table = ''
   labelArg = ''
+  exits = .false
   callCode = ''
   method = ctx~current
   if method~hasMethod('LABELS') & method~hasMethod('TRAPPED') then if method~trapped then do
@@ -43,6 +44,7 @@
     if method~hasMethod('HASINTERNALCALLS') then if method~hasInternalCalls then do
       callCode = self~callback(method)
       labelArg = ', &_rxIL, &_rxIC, _rxLine'
+      exits = .true
     end
   end
   if finallyLine \= 0 then select
@@ -50,7 +52,15 @@
     when labelArg == ', &_rxIL' then labelArg = ', &_rxIL, nullptr, 0, ' || finallyLine
     otherwise labelArg = labelArg || ', ' || finallyLine
   end
-  ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || '); if (_rxInterpreted)' leave '}')
+  /* An EXIT in the string, in a method with internal routines: this may be one of them, and EXIT leaves the whole method
+     (rx::InterpretExit; the same code as an EXIT written here, StmtExit). Elsewhere EXIT and RETURN are one. */
+  exitCode = ''
+  if exits & finallyLine = 0 then do
+    labelArg = labelArg || ', 0, &_rxIX'
+    table = table || 'rx::InterpretExit _rxIX; '
+    exitCode = ' if (_rxIX.exited) { if (!_rxInternal) { if (_rxIX.value) return *_rxIX.value; return rx::noResult(); } rx::finallyBodyCheck("EXIT"); if (_rxExitByReturn) { _rxExitPending.emplace(std::move(_rxIX.value)); return rx::Value::string(std::string()); } throw rx::MethodExit{std::move(_rxIX.value)}; }'
+  end
+  ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || ');' || exitCode || ' if (_rxInterpreted)' leave '}')
   s~separator
 /* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */
 ::method callback

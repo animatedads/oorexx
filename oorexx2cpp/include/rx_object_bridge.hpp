@@ -4647,6 +4647,11 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     RexxObjectPtr type = top != NULLOBJECT ? temps(t->SendMessage0(top, "TYPE")) : NULLOBJECT;
     if (t->CheckCondition()) { t->ClearCondition(); return (RexxObjectPtr)context->String("S"); }
     if (type == NULLOBJECT || std::string(t->ObjectToStringValue(type)) != "INTERNALCALL") return (RexxObjectPtr)context->String("S");
+    {   // (the trampoline's own level, RX2CPP_BODY, is an INTERNALCALL too: a stub running in it was reached by SIGNAL)
+        RexxObjectPtr frameName = temps(t->SendMessage0(top, "NAME"));
+        if (t->CheckCondition()) t->ClearCondition();
+        else if (frameName != NULLOBJECT && std::string(t->ObjectToStringValue(frameName)) == "RX2CPP_BODY") return (RexxObjectPtr)context->String("S");
+    }
     int entry = -1;
     for (const auto &l : *frame->labels) if (l.first == label) { entry = l.second; break; }
     if (entry < 0) throw std::runtime_error(std::string("RX2CPP_ICALL: no label ") + label);
@@ -4695,11 +4700,29 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     }
     return (RexxObjectPtr)context->String(answer.c_str());
 }
+// How an INTERPRET string ended, when it was an EXIT: the caller, which may be an internal routine, leaves the method,
+// routine or program by it (a RETURN in the string comes back as interpretInActivation's value).
+struct InterpretExit {
+    bool exited = false;
+    std::optional<Value> value;
+};
+// INTERPRET. With an interpreter that has FINALLY the helper is a trampoline that gives the string the activations it
+// has in the interpreter, so that the interpreter's own rules say which door it left by; nothing in it is rewritten:
+//   main level:  CALL RX2CPP_BODY with the arguments, then a marked array with BODY's result ("the level returned")
+//   RX2CPP_BODY: the variables (RESULT and SIGL as they were), NUMERIC settings and traps of the compiled level,
+//                then INTERPRET of the string inside DO ... FINALLY; the clause keeps the variables at the door
+// The doors: the string ends (BODY's own marked array comes back); RETURN (BODY returns, the main level marks the
+// value); EXIT (the helper ends with no mark: RexxActivation::exitFrom unwinds BODY); RAISE without RETURN (raiseExit:
+// the helper ends and the condition is raised in its caller, the rx2cpp_interpret routine, which keeps it); RAISE ...
+// RETURN (raised in the level itself, BODY, whose traps are the compiled level's: RexxActivation::raise's sender of
+// an INTERPRET is the code that interprets); SIGNAL to a label (a stub, run in BODY). A FINALLY clause running in the
+// caller of the level (ActivationScope::finallyRunning) is one around the CALL: findFinallyExit then finds it for an
+// EXIT or RAISE ... EXIT of the string (98.953) and not for its RETURN, as in the interpreter.
 inline std::optional<Value> interpretInActivation(Variables &vars, const Value &code,
                                                  const std::vector<std::optional<Value>> &arguments,
                                                  const InterpretLabels *labels = nullptr,
                                                  const InterpretCall *calls = nullptr, std::size_t line = 0,
-                                                 std::size_t finallyLine = 0) {
+                                                 std::size_t finallyLine = 0, InterpretExit *exited = nullptr) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     RexxThreadContext *t = rxobj::need();
@@ -4736,6 +4759,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     // RX2CPP_CALLER_CONTEXT are routines of the declaration package, the code's package's parent)
     std::string source = "rx2cppIn = RX2CPP_TAKE('" + key + "')\n"
         "do rx2cppName over rx2cppIn~allIndexes; call value rx2cppName, rx2cppIn~at(rx2cppName); end\n"
+        "if rx2cppIn~hasIndex('RESULT') then result = rx2cppIn~at('RESULT')\nelse drop result\n"
+        "if rx2cppIn~hasIndex('SIGL') then sigl = rx2cppIn~at('SIGL')\nelse drop sigl\n"
         "drop rx2cppIn rx2cppName\n"
         "numeric digits " + std::to_string(num.digits) + "; numeric fuzz " + std::to_string(num.fuzz) +
         "; numeric form " + (num.engineering ? "engineering" : "scientific") + "\n";
@@ -4754,7 +4779,22 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     // and NUMERIC settings in .local[key.S] whichever way it ends (RETURN, EXIT, a condition), as INTERPRET shares them
     const bool stash = interpreterHasFinally(t);
     const std::string stashKey = key + ".S";
+    // the FINALLY clause the string must not leave: the one the INTERPRET is written in (finallyLine: RETURN counts
+    // too), or one running in a caller of this level (EXIT and RAISE ... EXIT only)
+    std::size_t outerLine = 0;
+    if (stash && !finallyLine) if (const ActivationScope *a = ActivationScope::current()) outerLine = a->finallyRunning;
+    const std::string returnedMark = key + ".R";
     if (stash) {
+        std::string call = "call RX2CPP_BODY";
+        std::size_t last = arguments.size();
+        while (last > 0 && !arguments[last - 1]) --last;
+        for (std::size_t i = 0; i < last; ++i) {
+            call += i ? "," : " ";
+            if (arguments[i]) call += "arg(" + std::to_string(i + 1) + ")";
+        }
+        source = (outerLine ? "do\nnop\nfinally\n" + call + "\nend\n" : call + "\n") +
+                 "if symbol('RESULT') == 'VAR' then return .array~of('" + returnedMark + "', result)\n"
+                 "return .array~of('" + returnedMark + "')\nRX2CPP_BODY:\n" + source;
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), stashKey.c_str());
         source += "do\n";
     }
@@ -4764,14 +4804,20 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     // RETURN / EXIT or SIGNAL that would leave it, when it runs; the 98.953 is caught at once (before the string's traps)
     // and its keyword kept in .local[key.F], to be raised here with the compiled clause's line.
     const std::string finallyKey = key + ".F";
-    const bool finallyRule = finallyLine && stash;
-    if (finallyRule) {
+    const std::size_t ruleLine = finallyLine ? finallyLine : outerLine;
+    const bool finallyRule = ruleLine && stash;
+    if (stash) {   // the string is data: interpreted, never pasted (its DO and END cannot meet the helper's)
         const std::string codeKey = key + ".C";
-        t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), finallyKey.c_str());
         const std::string text = code.bytes.str();
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewString(text.data(), text.size())), codeKey.c_str());
-        source += "do\nnop\nfinally\ndo\ninterpret RX2CPP_TAKE('" + codeKey + "')\ncatch syntax 98.953\n"
-                  "if RX2CPP_TAKE('" + finallyKey + "', 'K')~append(condition('O')~additional[1]) > 0 then nop\nend\nend";
+        const std::string run = "interpret RX2CPP_TAKE('" + codeKey + "')";
+        if (finallyRule) {
+            t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), finallyKey.c_str());
+            source += std::string(finallyLine ? "do\nnop\nfinally\n" : "") + "do\n" + run + "\ncatch syntax 98.953\n"
+                      "if RX2CPP_TAKE('" + finallyKey + "', 'K')~append(condition('O')~additional[1]) > 0 then nop\nend" +
+                      (finallyLine ? "\nend" : "");
+        }
+        else source += run;
     }
     else source += code.bytes.str();
     if (!caught.empty())
@@ -4840,9 +4886,17 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         "use arg rx2cppSelf, rx2cppCode, rx2cppArgs\n"
         "if rx2cppSelf \\== .nil then rx2cppMsg = .Message~new(rx2cppSelf, 'RX2CPP_INTERPRET', 'I', rx2cppCode, rx2cppArgs)\n"
         "else rx2cppMsg = .Message~new(rx2cppCode, 'CALLWITH', 'I', rx2cppArgs)\n"
+        "rx2cppRaised = .nil\n"
+        "call on any name rx2cppRaised\n"
+        "signal on novalue name rx2cppRaisedNow; signal on nostring name rx2cppRaisedNow\n"
+        "signal on nomethod name rx2cppRaisedNow; signal on lostdigits name rx2cppRaisedNow\n"
         "rx2cppMsg~send\n"
-        "if rx2cppMsg~hasResult then return .array~of(1, rx2cppMsg~result)\n"
-        "return .array~of(0)\n";
+        "if rx2cppMsg~hasResult then return .array~of(1, rx2cppMsg~result, rx2cppRaised)\n"
+        "return .array~of(0, .nil, rx2cppRaised)\n"
+        "rx2cppRaised: rx2cppRaised = condition('O'); return\n"
+        "rx2cppRaisedNow: rx2cppRaised = condition('O')\n"
+        "if rx2cppRaised~result == .nil then return .array~of(0, .nil, rx2cppRaised)\n"
+        "return .array~of(1, rx2cppRaised~result, rx2cppRaised)\n";
     Value codeObject = nil();
     {
         const bool asMethod = !self.isObject() || !self.object->isNilObject();
@@ -4904,9 +4958,12 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     };
     // the keyword of a 98.953 the string's code met in the helper's FINALLY clause ("" when none); .local[key.F] removed
     auto finallyLeft = [&]() -> std::string {
+        if (stash) {   // (the string, if the helper never took it)
+            t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + ".C").c_str())));
+            if (t->CheckCondition()) t->ClearCondition();
+        }
         if (!finallyRule) return std::string();
         RexxObjectPtr q = temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(finallyKey.c_str()))));
-        t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + ".C").c_str())));
         if (t->CheckCondition()) { t->ClearCondition(); return std::string(); }
         if (q == NULLOBJECT || !t->IsArray(q) || t->ArrayItems((RexxArrayObject)q) == 0) return std::string();
         return t->ObjectToStringValue(t->ArrayAt((RexxArrayObject)q, 1));
@@ -4923,13 +4980,56 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             if (callFrame->pending) std::rethrow_exception(callFrame->pending);
             throw MethodExit{*callFrame->exit};
         }
-        if (t->ArraySize(out) < 2) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN / EXIT without a value
-        outcome = EnvObject::wrap([&] {
-            rxobj::Result res; RexxObjectPtr item = t->ArrayAt(out, 2);
-            if (rxobj::isPlainString(t, item)) { res.kind = 1; RexxStringObject str = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item)); res.bytes.assign(t->StringData(str), t->StringLength(str)); }
-            else { res.kind = 2; res.obj = (void *)rxobj::pinRef(t, item); }
-            return res;
-        }());
+        auto toValue = [&](RexxObjectPtr item) {
+            return EnvObject::wrap([&] {
+                rxobj::Result res;
+                if (rxobj::isPlainString(t, item)) { res.kind = 1; RexxStringObject str = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item)); res.bytes.assign(t->StringData(str), t->StringLength(str)); }
+                else { res.kind = 2; res.obj = (void *)rxobj::pinRef(t, item); }
+                return res;
+            }());
+        };
+        RexxObjectPtr item = t->ArraySize(out) >= 2 ? t->ArrayAt(out, 2) : NULLOBJECT;
+        const bool hasValue = item != NULLOBJECT && std::string(t->ObjectToStringValue(t->ArrayAt(out, 1))) == "1";
+        // a RAISE without RETURN in the string (raiseExit): the method, routine or program ends and the condition is
+        // raised in its caller, with the EXIT value if there is one
+        RexxObjectPtr raised = t->ArraySize(out) >= 3 ? t->ArrayAt(out, 3) : NULLOBJECT;
+        if (stash && raised != NULLOBJECT && raised != t->Nil() && t->IsDirectory(raised)) {
+            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            if (t->CheckCondition()) t->ClearCondition();
+            applyStash(); deliverQueued(); (void)finallyLeft();
+            RaiseToCaller r;
+            auto entry = [&](const char *name) -> std::optional<Value> {
+                RexxObjectPtr o = t->DirectoryAt((RexxDirectoryObject)raised, name);
+                if (o == NULLOBJECT || o == t->Nil()) return std::nullopt;
+                return toValue(o);
+            };
+            RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)raised, "CONDITION");
+            r.name = nameObj != NULLOBJECT ? t->ObjectToStringValue(nameObj) : "USER";
+            r.exitForm = true;
+            r.rc = entry("RC"); r.description = entry("DESCRIPTION"); r.additional = entry("ADDITIONAL");
+            if (r.description && !r.description->isObject() && r.description->bytes.empty()) r.description.reset();
+            if (hasValue) r.result = toValue(item);
+            throw r;
+        }
+        bool exitDoor = false;
+        if (stash) {   // the trampoline: the main level's mark says the level returned; no mark is an EXIT
+            RexxObjectPtr first = hasValue && t->IsArray(item) && t->ArraySize((RexxArrayObject)item) >= 1 ? t->ArrayAt((RexxArrayObject)item, 1) : NULLOBJECT;
+            if (first != NULLOBJECT && t->IsString(first) && returnedMark == t->ObjectToStringValue(first)) {
+                if (t->ArraySize((RexxArrayObject)item) < 2) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN without a value
+                item = t->ArrayAt((RexxArrayObject)item, 2);   // RETURN's value, or BODY's own marked array (read below)
+            }
+            else exitDoor = true;
+        }
+        if (exitDoor && exited) {
+            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            if (t->CheckCondition()) t->ClearCondition();
+            applyStash(); deliverQueued(); (void)finallyLeft();
+            exited->exited = true;
+            if (hasValue) exited->value = toValue(item);
+            return std::nullopt;
+        }
+        if (!hasValue) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN / EXIT without a value
+        outcome = toValue(item);
     } catch (...) {
         t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
         if (callArmed) t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str()));
@@ -4949,7 +5049,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     applyInterpretTraps(code.bytes.view(), labels);
     {   // the string's code would have left the FINALLY clause: 98.953 with the clause's line, after its variables
         const std::string left = finallyLeft();
-        if (!left.empty()) throw finallyExitError(left.c_str(), finallyLine);
+        if (!left.empty()) throw finallyExitError(left.c_str(), ruleLine);
     }
     if (t->ArraySize(result) >= 7 && labels) {   // SIGNAL to a label of the method: it goes on there
         RexxObjectPtr target = t->ArrayAt(result, 7);
