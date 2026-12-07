@@ -41,7 +41,7 @@ exit 0
   self~createPushButton(1, 224, 162, 58, 15, 'DEFAULT', '&Close')
 
 ::method initDialog
-  expose fluent button toggle check toggleButton slider auto radio repeat hyperlink appbar appbarToggle drop split rating pips ring
+  expose fluent button toggle check toggleButton slider auto radio repeat hyperlink appbar appbarToggle
   say 'REXX_SMOKE_STAGE=INIT_DIALOG'
   fluent = .OodFluentHost~attach(self, self~catalogue)
   fluent~move(16, 42, 390, 150)
@@ -61,11 +61,6 @@ exit 0
   hyperlink = fluent~newHyperlinkButton(210, 'ooRexx', '800000008')
   appbar = fluent~newAppBarButton(211, 'Save', '800000009')
   appbarToggle = fluent~newAppBarToggleButton(212, 'Favourite', '800000010')
-  drop = fluent~newDropDownButton(213, 'Options', '800000011')
-  split = fluent~newSplitButton(214, 'Apply', '800000012')
-  rating = fluent~newRatingControl(215, 'Rating', '800000013')
-  pips = fluent~newPipsPager(216, 'Pages', '800000014')
-  ring = fluent~newProgressRing(217, 'Working', '800000015')
   button~setText('WinUI button through Rexx')
   button~connectEvent('click', 'onFluentButton')
   toggle~connectEvent('toggled', 'onFluentToggle')
@@ -74,8 +69,6 @@ exit 0
   slider~connectEvent('valueChanged', 'onFluentSlider')
   radio~connectEvent('checked', 'onFluentRadio')
   appbarToggle~connectEvent('checked', 'onFluentAppBarToggle')
-  rating~connectEvent('valueChanged', 'onFluentRating')
-  pips~connectEvent('selectedIndexChanged', 'onFluentPips')
   /* A property-driven native event tests the GUI queue -> Rexx boundary. */
   toggle~setOn(.true)
   check~setChecked(.true)
@@ -88,17 +81,6 @@ exit 0
   hyperlink~setNavigateUri('https://www.oorexx.org/')
   appbar~setLabel('Save changes')
   appbarToggle~setChecked(.true)
-  drop~setText('Choose')
-  split~setText('Apply now')
-  rating~setMaxRating(5)
-  rating~setValue(3.5)
-  rating~setReadOnly(.false)
-  pips~setNumberOfPages(7)
-  pips~setSelectedPageIndex(2)
-  ring~setMaximum(100)
-  ring~setValue(25)
-  ring~setIndeterminate(.false)
-  ring~setActive(.true)
   say 'REXX_SMOKE_STAGE=CONTROLS_READY'
 
 ::method onFluentButton
@@ -128,14 +110,6 @@ exit 0
 ::method onFluentAppBarToggle
   use strict arg resourceId, uid, value, revision
   say 'REXX_SMOKE_EVENT=appBarToggle' resourceId uid value revision
-
-::method onFluentRating
-  use strict arg resourceId, uid, value, revision
-  say 'REXX_SMOKE_EVENT=rating' resourceId uid value revision
-
-::method onFluentPips
-  use strict arg resourceId, uid, value, revision
-  say 'REXX_SMOKE_EVENT=pips' resourceId uid value revision
 
 ::method ok
   expose fluent

@@ -120,11 +120,11 @@ int wmain(int argc, wchar_t **argv) {
     const bool wantAppBar = all || appbarOnly || expanded || qualified;
     const bool wantAppBarToggle = all || appbarToggleOnly || expanded || qualified;
     const bool wantSlider = all || sliderOnly || expanded || qualified;
-    const bool wantDrop = all || dropOnly || expanded || qualified;
-    const bool wantSplit = all || splitOnly || expanded || qualified;
-    const bool wantRating = all || ratingOnly || expanded || qualified;
-    const bool wantPips = all || pipsOnly || expanded || qualified;
-    const bool wantRing = all || ringOnly || expanded || qualified;
+    const bool wantDrop = all || dropOnly || expanded;
+    const bool wantSplit = all || splitOnly || expanded;
+    const bool wantRating = all || ratingOnly || expanded;
+    const bool wantPips = all || pipsOnly || expanded;
+    const bool wantRing = all || ringOnly || expanded;
     const bool wantTextBox = all || textBoxOnly || expanded;
     const bool wantProgress = all || progressOnly || expanded;
     const bool wantInfo = all || infoOnly || noNumber;
@@ -184,8 +184,16 @@ int wmain(int argc, wchar_t **argv) {
         const HRESULT numberDenied = oodf_win_add(host, 4104, L"NumberBox", L"Blocked", &denied);
         const HRESULT textDenied = oodf_win_add(host, 4113, L"TextBox", L"Blocked", &denied);
         const HRESULT progressDenied = oodf_win_add(host, 4114, L"ProgressBar", L"Blocked", &denied);
+        const HRESULT dropDenied = oodf_win_add(host, 4130, L"DropDownButton", L"Blocked", &denied);
+        const HRESULT splitDenied = oodf_win_add(host, 4131, L"SplitButton", L"Blocked", &denied);
+        const HRESULT ratingDenied = oodf_win_add(host, 4132, L"RatingControl", L"Blocked", &denied);
+        const HRESULT pipsDenied = oodf_win_add(host, 4133, L"PipsPager", L"Blocked", &denied);
+        const HRESULT ringDenied = oodf_win_add(host, 4134, L"ProgressRing", L"Blocked", &denied);
         if (infoDenied != E_NOTIMPL || numberDenied != E_NOTIMPL ||
-            textDenied != E_NOTIMPL || progressDenied != E_NOTIMPL || denied != 0) {
+            textDenied != E_NOTIMPL || progressDenied != E_NOTIMPL ||
+            dropDenied != E_NOTIMPL || splitDenied != E_NOTIMPL ||
+            ratingDenied != E_NOTIMPL || pipsDenied != E_NOTIMPL ||
+            ringDenied != E_NOTIMPL || denied != 0) {
             result = E_UNEXPECTED;
             goto cleanup;
         }

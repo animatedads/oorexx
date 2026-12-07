@@ -157,6 +157,7 @@ struct OodfWinHost {
         (void)GetEnvironmentVariableA("OODF_CLOSE_EXPERIMENT", cleanup, sizeof(cleanup));
         const bool retain = strcmp(cleanup, "retain") == 0;
         const bool quiesce = strcmp(cleanup, "quiesce") == 0;
+        const bool detachRoot = strcmp(cleanup, "detach-root") == 0;
         if (quiesce) {
             lifecycleTrace("QUIESCE_BEGIN");
             const HWND focused = GetFocus();
@@ -174,6 +175,14 @@ struct OodfWinHost {
             if (root) root.Children().Clear();
         }
         lifecycleTrace("CLEAR_CHILDREN_DONE");
+        if (detachRoot && island) {
+            // Diagnostic teardown hypothesis: removing the island root before
+            // Close may release ContentIsland descendants owned by templates.
+            // Not the default or production contract until proved by CI.
+            lifecycleTrace("DETACH_ROOT_BEGIN");
+            island.Content(nullptr);
+            lifecycleTrace("DETACH_ROOT_DONE");
+        }
         lifecycleTrace("CLOSE_ISLAND_BEGIN");
         if (island) island.Close();
         lifecycleTrace("CLOSE_ISLAND_INVOKED");
@@ -315,7 +324,12 @@ static HRESULT oodf_win_add_impl(OodfWinHost *host, int64_t resourceId,
         // explicit child removal: InfoBar/NumberBox (run 43725003804),
         // TextBox/ProgressBar (run 43761232423). Never expose these through
         // the default API until runtime teardown is qualified.
-        if (type == "InfoBar" || type == "NumberBox" ||
+        // New 2026-12-07 templated control families also fault on
+        // DesktopWindowXamlSource.Close (CI 47874768417); probe them only.
+        if (type == "DropDownButton" || type == "SplitButton" ||
+            type == "RatingControl" || type == "PipsPager" ||
+            type == "ProgressRing" ||
+            type == "InfoBar" || type == "NumberBox" ||
             type == "TextBox" || type == "ProgressBar") {
             char optIn[2]{};
             if (GetEnvironmentVariableA("OODF_ALLOW_UNQUALIFIED_NATIVE", optIn,
