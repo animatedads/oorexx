@@ -31,8 +31,10 @@
 ::attribute classMethods get
 ::attribute constants get
 ::method init
-  expose stream atomExpr builtinExpr localRoutines messageExpr unaryExpr mulExpr addExpr compareExpr logicalExpr rules current className methods classMethods constants parentName externalParent allowInheritance isMixin mixinNames controlDepth scopes
+  expose stream atomExpr builtinExpr localRoutines messageExpr unaryExpr mulExpr addExpr compareExpr logicalExpr rules current className methods classMethods constants parentName externalParent allowInheritance isMixin mixinNames controlDepth scopes sourceLines traceDepth
   use arg source, allowInheritance, localRoutines = .nil
+  sourceLines = source~makeArray   /* (for the text of a traced clause) */
+  traceDepth = 0
   if localRoutines == .nil then localRoutines = .array~new
   /* native registers (rules/RxNative.cls): this lane's bodies have slot tables */
   if .RxCompoundSymbols~slots then .local['RX2CPP.NATIVE'] = 1
@@ -174,6 +176,38 @@
 ::method controlDepth
   expose controlDepth
   return controlDepth
+/* The trace indentation of the clause being compiled, relative to its routine's (RexxActivation's traceIndent: a DO,
+   LOOP or SELECT block 1, the instruction of THEN / ELSE 2 more, OTHERWISE 1; CATCH and FINALLY clauses as the block). */
+::attribute traceDepth get
+::method traceBy
+  expose traceDepth
+  use arg n
+  traceDepth += n
+/* A command clause as TRACE shows it (rx::CommandTrace): first is its first token, the stream is at its separator. The
+   text is the source from the first token to the clause's end as ProgramSource::extract gives it: through the ';' that
+   ends it, or to the end of the line (a comment there included); the lines of a continued clause joined as they are. */
+::method commandTrace
+  expose sourceLines traceDepth lineOffset
+  use arg first
+  s = self~stream
+  sep = s~peek
+  last = s~previous
+  l1 = first~line; c1 = first~col
+  semicolon = .false
+  if sep~kind == 'SEP' then if sep~line <= sourceLines~items then semicolon = sourceLines[sep~line]~subchar(sep~col) == ';'
+  if semicolon then do; l2 = sep~line; c2 = sep~col; end
+  else do; l2 = last~endLine; c2 = sourceLines[l2]~length; end
+  if l1 >= l2 then text = sourceLines[l1]~substr(c1, max(c2 - c1 + 1, 0))
+  else do
+    text = sourceLines[l1]~substr(c1)
+    do l = l1 + 1 to l2 - 1
+      text = text || sourceLines[l]
+    end
+    text = text || sourceLines[l2]~left(c2)
+  end
+  offset = 0
+  if var('LINEOFFSET') then offset = lineOffset
+  return 'rx::CommandTrace{' || (l1 + offset) || ', ' || .RxQuote~cpp(text) || ', ' || traceDepth || '}'
 ::method enterControl
   expose controlDepth
   controlDepth += 1
@@ -187,11 +221,11 @@
   use arg method, calls
   method~addRaw('/* RX2CPP CALL ON routine handlers */')
   slot = method~instructions~items
-  code = 'auto _rxCallOn = [&]() { while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
+  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
   code = code || 'struct _rxUndelay { rx::MethodTraps &m; int slot; ~_rxUndelay() { m.undelay(slot); } } _rxU{_rxTrap, _rxQ.slot}; '
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
   code = code || 'std::vector<std::optional<rx::Value>> _rxQa{std::optional<rx::Value>(rx::Value::fromObject(_rxQ.object))}; '
-  code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::InternalCallClock _rxClock; rx::noResultPending() = false; '
+  code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::InternalCallClock _rxClock(_rxDepth); rx::noResultPending() = false; '
   code = code || 'switch (_rxTrap.label[_rxQ.slot]) { '
   do name over calls~allIndexes
     info = calls[name]
@@ -252,7 +286,7 @@
   .local['RX2CPP.CLAUSEWORDS'] = saved
   /* the clause boundary: pending CALL ON conditions call their handlers now */
   if self~current~hasMethod('CALLON') then if self~current~callOn then
-    self~current~addRaw('if (!_rxTrap.queue.empty()) { _rxCallOn();' .RxNative~invalidateAll '}')
+    self~current~addRaw('if (!_rxTrap.queue.empty()) { _rxCallOn(' || self~traceDepth || ');' .RxNative~invalidateAll '}')
   /* A clause that calls TIME or DATE starts with a fresh clause time stamp (rx::ActivationScope::clauseBoundary). */
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then do
     code = self~current~instructions
@@ -310,6 +344,7 @@
   s = self~stream
   s~skipSeparators
   self~enterControl
+  self~traceBy(1)
   do while s~peek~kind \= 'EOF' & \s~atEnd & \s~is('::')
     if s~is('ELSE') & s~lookAheadText(1) \== '=' then s~fail('ELSE without matching IF')
     if s~atBlockClause then do
@@ -320,6 +355,7 @@
     self~emitStatement(depth)
     s~skipSeparators
   end
+  self~traceBy(-1)
   self~leaveControl
   if stopAtCatch & s~atBlockClause then return 'CATCH'   /* the clauses and END are the block rule's (RxCatchClauses) */
   s~expect('END')
@@ -578,9 +614,9 @@
          here, inside the trap loop, so that the routine's traps see it as the interpreter's exitFrom does) */
       if current~hasInternalCalls then current~addRaw('if (_rxInternal) rx::finallyBodyCheck("EXIT");')
       current~addRaw('} } break; }')
-      current~addRaw('catch (const rx::SignalJump &_rxJump) { _rxAt = _rxJump.target; rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxJump.line))); }')
+      current~addRaw('catch (const rx::SignalJump &_rxJump) { _rxAt = _rxJump.target; rx::traceIndentReset(); rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxJump.line))); }')
       current~addRaw('catch (const rx::MethodExit &) { throw; }')   /* EXIT from an internal routine is not a condition */
-      current~addRaw('catch (...) { _rxAt = _rxTrap.fire(vars, _rxLine, std::current_exception()); if (_rxAt < 0) throw; } }')
+      current~addRaw('catch (...) { _rxAt = _rxTrap.fire(vars, _rxLine, std::current_exception()); if (_rxAt < 0) throw; rx::traceIndentReset(); } }')
       /* an internal routine that runs off the end of the code ends the method or program, as EXIT does (RexxActivation:
          the end of the code is exitFrom(OREF_NULL)): through the CALL instructions (_rxExitPending) or MethodExit */
       if current~hasInternalCalls then

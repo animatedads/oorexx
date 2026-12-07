@@ -14,12 +14,16 @@
   s~expect('THEN')
   s~skipSeparators   /* THEN may be followed by a line break before its instruction */
   ctx~line(depth, 'if (' || cond || ') {')
+  if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
   self~branch(ctx, depth + 1, 'THEN')
+  if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
   ctx~line(depth, '}')
   if s~accept('ELSE') then do
     s~skipSeparators
     ctx~line(depth, 'else {')
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
     self~branch(ctx, depth + 1, 'ELSE')
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
     ctx~line(depth, '}')
   end
 ::method branch private

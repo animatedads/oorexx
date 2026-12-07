@@ -57,7 +57,7 @@
    would not compile, never miscompile. */
 ::method jump private
   use arg target, line
-  return '{ _rxAt = ' || target || '; rx::set(vars, "SIGL", rx::Value::string("' || line || '")); goto _rxSignal; }'
+  return '{ _rxAt = ' || target || '; rx::traceIndentReset(); rx::set(vars, "SIGL", rx::Value::string("' || line || '")); goto _rxSignal; }'
 ::method condition private
   use arg s, how
   if s~peek~kind \= 'IDENT' then s~fail('SIGNAL ' || how || ' needs a condition name')
