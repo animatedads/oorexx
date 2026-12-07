@@ -7,7 +7,7 @@ select case case
   when 'B' then do; call lvl 'x = 1'; say 'B back' result; end                          /* the string ends */
   when 'C' then do; call lvl 'return 5'; say 'C back' result; end                       /* RETURN: the routine returns */
   when 'D' then do; call lvl 'return'; say 'D back' symbol('RESULT'); end
-  when 'E' then do; call lvl 'exit 7'; say 'E not here'; end                            /* EXIT: the program ends */
+  when 'E' then do; call lvl 'say "E exits"; exit 0'; say 'E not here'; end             /* EXIT: the program ends (0: the test script stops at any other exit code) */
   when 'F' then do; x = fn('call h; return 9'); say 'F' x result sigl; end              /* RESULT, SIGL of the string */
   when 'G' then say 'G' .t~new~m('exit 3')                                              /* EXIT in a method's routine */
   when 'H' then say 'H' .t~new~m('return 4')

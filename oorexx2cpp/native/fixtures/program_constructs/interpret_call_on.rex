@@ -21,7 +21,7 @@ main:
   return
 onError:
   flag = 'handled' condition('C') 'rc' rc
-  if how == 'exit' then exit 4
+  if how == 'exit' then do; say 'the handler exits'; exit 0; end   /* (0: the test script stops at any other exit code) */
   return
 fails: raise error 9 return
 
