@@ -39,7 +39,8 @@
     try {
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls']) {
+      // the five files of ooDialog/WASM v0.31.0+, in one folder (oodKdeIcons.txt: the KDE icons)
+      for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt']) {
         const r = await fetch('ood/' + f); if (r.ok) files['/home/rexx/' + f] = await r.text();
       }
       for (const f of ['OodNls.cls', 'OxUi.cls', 'OodUi.cls', 'OodPlugins.cls', 'ObjectEditor.cls', 'OodDesigner.cls', 'LibraryProviders.cls', 'OxDocs.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();

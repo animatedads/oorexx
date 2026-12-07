@@ -40,7 +40,8 @@
 
    usage: rexx tools/build.rex RUNTIME_DIR OODIALOG_DIST_DIR OBJECT_EDITOR_DIR ESTATE_PACKAGES_DIR
      RUNTIME_DIR        Josep Maria Blasco's oorexxwasm-web release, unpacked
-     OODIALOG_DIST_DIR  ooDialog/WASM's dist/ (ooDialog.cls, oodWeb.cls, ooShapes.cls)
+     OODIALOG_DIST_DIR  ooDialog/WASM's dist/, v0.31.0 or later (ooDialog.cls, oodWeb.cls,
+                        ooShapes.cls, oodPrint.cls, oodKdeIcons.txt)
      OBJECT_EDITOR_DIR  the Object Editor (its reflection, library providers, Libraries panel)
      (v0.25: no REXX_PARSER_DIR.  The Rexx Parser is part of ooRexx since trunk
      r13591; the runtime, ooRexx/WASM 0.2.5 or later, has parser.cls in its library.)
@@ -65,14 +66,17 @@ do f over .array~of("ooRexx.js", "ooRexx-worker.js", "rexx.js", "rexx.wasm", "re
 end
 call log "build: ooDialog/WASM" oodDist
 call SysMkDir "site" || sep || "ood"
-do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
+-- the five files a host loads, all in one folder (ooDialog/WASM v0.31.0+:
+-- its KDE icons are oodKdeIcons.txt, no longer inside oodWeb.cls)
+do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls", "oodPrint.cls", "oodKdeIcons.txt")
+  if stream(oodDist"/"f, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's dist/"f "is missing: ooDialog/WASM v0.31.0 or later is needed")
   call copy oodDist || sep || f, "site" || sep || "ood" || sep || f
 end
--- oodWeb.cls carries KDE Breeze icons (GNU LGPL 3 or later): their licence
+-- oodKdeIcons.txt holds KDE Breeze icons (GNU LGPL 3 or later): their licence
 -- text and origin go beside it, from ooDialog/WASM's src/kde/ (v0.25)
 do f over .array~of("COPYING-ICONS", "SOURCE.txt")
   kde = oodDist"/../src/kde/"f
-  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: oodWeb.cls's icons need it beside them")
+  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: the KDE icons need it beside them")
   call copy kde, "site/ood/"f
 end
 call copy "src" || sep || "OodDesigner.cls", "site" || sep || "OodDesigner.cls"

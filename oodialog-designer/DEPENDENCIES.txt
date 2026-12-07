@@ -1,4 +1,4 @@
-ooDialog Designer v0.26 -- dependencies
+ooDialog Designer v0.27 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -19,7 +19,8 @@ The programs it writes:
 
 The page (site/) and its browser tests (tools/dztest.py), not run by Autobuild:
 - ooRexx/WASM 0.2.5 web release or later (0.2.4 no longer: the graph needs
-  the runtime's parser.cls), ooDialog/WASM dist/, the Object Editor
+  the runtime's parser.cls), ooDialog/WASM dist/ v0.31.0 or later (five files:
+  ooDialog.cls, oodWeb.cls, ooShapes.cls, oodPrint.cls, oodKdeIcons.txt), the Object Editor
   (object-editor/ of animatedads/oorexx, branch oodialog-designer, v0.6.0+:
   it reads ooRexxDoc with the same parser.cls), Python Playwright with Chromium; tools/build.rex
   assembles site/.

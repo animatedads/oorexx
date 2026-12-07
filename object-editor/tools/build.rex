@@ -19,14 +19,17 @@ do f over .array~of("ooRexx.js", "ooRexx-worker.js", "rexx.js", "rexx.wasm", "re
   call copy runtime"/"f, "site/"f
 end
 call SysMkDir "site/ood"
-do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
+-- the five files a host loads, all in one folder (ooDialog/WASM v0.31.0+:
+-- its KDE icons are oodKdeIcons.txt, no longer inside oodWeb.cls)
+do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls", "oodPrint.cls", "oodKdeIcons.txt")
+  if stream(oodDist"/"f, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's dist/"f "is missing: ooDialog/WASM v0.31.0 or later is needed")
   call copy oodDist"/"f, "site/ood/"f
 end
--- oodWeb.cls carries KDE Breeze icons (GNU LGPL 3 or later): their licence
+-- oodKdeIcons.txt holds KDE Breeze icons (GNU LGPL 3 or later): their licence
 -- text and origin go beside it, from ooDialog/WASM's src/kde/ (v0.6)
 do f over .array~of("COPYING-ICONS", "SOURCE.txt")
   kde = oodDist"/../src/kde/"f
-  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: oodWeb.cls's icons need it beside them")
+  if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: the KDE icons need it beside them")
   call copy kde, "site/ood/"f
 end
 call copy "src/ObjectEditor.cls", "site/ObjectEditor.cls"

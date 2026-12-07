@@ -1,9 +1,9 @@
-# ooDialog Designer — v0.26.0
+# ooDialog Designer — v0.27.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
 designer v0.16, v0.7.0 up to v0.15; designer v0.19 also qualified on
-v0.27.0, designer v0.24 on v0.28.2) and on Josep Maria
+v0.27.0, designer v0.24 on v0.28.2, designer v0.27 on v0.31.0) and on Josep Maria
 Blasco's ooRexx/WASM runtime: 0.2.5 (trunk r13591, with CATCH, FINALLY and
 THROW) since designer v0.23, and only 0.2.5 or later since v0.25. The graph
 view parses event code with Josep Maria Blasco's Rexx Parser, which is part
@@ -511,7 +511,22 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-03, v0.26.0)
+## State (2026-12-07, v0.27.0)
+
+v0.27: qualified on ooDialog/WASM v0.31.0 (a54e45c). That release moved its
+KDE Breeze icons (LGPL 3+) out of oodWeb.cls (CPL) into oodKdeIcons.txt,
+and a host now loads five files from one folder: ooDialog.cls, oodWeb.cls,
+ooShapes.cls, oodPrint.cls, oodKdeIcons.txt. The build copies the five (and
+stops, naming the file, if one is missing: v0.31.0 or later is needed), with
+COPYING-ICONS and SOURCE.txt beside them; the page loads the five. Without
+oodKdeIcons.txt nothing fails: a message box shows an emoji instead of its
+icon, so no test noticed. New scenario msgicon: the C button calls
+infoDialog, and the message box must show the KDE information icon; it
+fails with the file removed. ooDialog/WASM is under the CPL 1.0 since its
+v0.29.0 (NOTICE updated). Results: dztest 24/24, run_all 10/10, licence
+check PASS; Object Editor v0.7.0 (the same five files) t01 73/73, t02 29/29,
+oxtest 13/13.
+
 
 v0.26: Autobuild's ooRexx is now 5.3.0 beta r13762 (Tom Dyer, 2026-12-03;
 its systemd override sources the workstation's rexxenv.sh, so Autobuild and

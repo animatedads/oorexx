@@ -925,7 +925,24 @@ def sc_libmulti(pg):
     expect_in('  in the program', '::requires "lib/alchemy/LoggingControl.cls"', src)
     expect_in('  both', '::requires "lib/alchemy/LoggingCore.cls"', src)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti}
+def sc_msgicon(pg):
+    """ooDialog/WASM v0.31.0 keeps its KDE icons in oodKdeIcons.txt, beside
+    oodWeb.cls, and a host loads five files.  Without that file nothing fails:
+    a message box shows an emoji instead of the icon.  So: set the C button to
+    call infoDialog, run, press C, and look for the KDE icon (v0.27)."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pick_event(pg, 'bClear', 'CLICKED'); type_code(pg, 'call infoDialog "Cleared"')
+    run(pg); press(pg, 'C')
+    pg.wait_for_selector('.ood-msgbox', timeout=30000); settle(pg, 400)
+    expect_in('the message box says it', 'Cleared', pg.inner_text('.ood-msgbox .ood-msgtext'))
+    expect('with the KDE icon, not an emoji', pg.locator('.ood-msgbox img.ood-msgicon').count(), 1)
+    expect('  the information icon', pg.get_attribute('.ood-msgbox img.ood-msgicon', 'alt'), 'information')
+    pg.screenshot(path=str(SHOTS / 'msgicon.png'))
+    pg.click('.ood-msgbox button.ood-def'); settle(pg, 500)
+    expect('the message box is gone', pg.locator('.ood-msgbox').count(), 0)
+    press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

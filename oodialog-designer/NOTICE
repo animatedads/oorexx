@@ -24,11 +24,12 @@ Parts made by others, under their own terms:
   and the Object Editor use is part of ooRexx (parser.cls) since trunk
   r13591, in that runtime's library.
 - ooDialog/WASM (site/ood/): code by Claude (Fable 5.2), architecture Tom
-  Dyer; its terms are stated by its own README.  Its oodWeb.cls carries 20
-  icons from KDE's Breeze icon set (https://github.com/KDE/breeze-icons,
-  commit 7e5fae79), base64 encoded, under the GNU LGPL version 3 or later:
-  their licence text and origin are copied beside it (site/ood/COPYING-ICONS,
-  site/ood/SOURCE.txt).
+  Dyer; under the Common Public License v1.0 since its v0.29.0, as ooDialog
+  (its NOTICE.md says which file is under what).  Its 20 icons from KDE's
+  Breeze icon set (https://github.com/KDE/breeze-icons), base64 encoded, are
+  in site/ood/oodKdeIcons.txt (a file of their own since ooDialog/WASM
+  v0.31.0), under the GNU LGPL version 3 or later: their licence text and
+  origin are copied beside it (site/ood/COPYING-ICONS, site/ood/SOURCE.txt).
 - The Object Editor's files the build copies into site/ (ObjectEditor.cls,
   LibraryProviders.cls, OxUi.cls, OxDocs.cls, libraries.js, libraries.css):
   code by Claude (Opus 5.5), architecture Tom Dyer; their terms are stated

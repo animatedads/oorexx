@@ -1,4 +1,4 @@
-# ooRexx Object Editor — v0.6.0
+# ooRexx Object Editor — v0.7.0
 
 The shared **Database Lab…** panel is also available here (described under
 the ooDialog Designer's Database Lab section). It runs the canonical Alchemy
@@ -162,6 +162,15 @@ Then open `http://localhost:8080/objed.html`.
     REXX_PATH=../src:DESIGNER/src:PARSER_PARENT rexx ../tests/t01_object.rex Person.cls
     cd ..
     python3 tools/oxtest.py
+
+## State (2026-12-07, v0.7.0)
+
+v0.7: built and qualified on ooDialog/WASM v0.31.0, whose KDE icons are now
+oodKdeIcons.txt, beside oodWeb.cls. The build copies, and the page loads,
+the five files a host needs (ooDialog.cls, oodWeb.cls, ooShapes.cls,
+oodPrint.cls, oodKdeIcons.txt), with the icons' COPYING-ICONS and SOURCE.txt
+beside them; the build stops if one is missing. t01 73/73, t02 29/29,
+oxtest 13/13.
 
 ## State (2026-12-03, v0.6.0)
 

@@ -23,7 +23,7 @@
 
 ::class OxModule public mixinclass Object
 ::method module_version class
-  return "0.6.0"
+  return "0.7.0"
 ::method module_lastChanged class
   return "2026-11-17"
 ::method module_version
