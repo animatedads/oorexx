@@ -98,6 +98,14 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-lv tr.ood-sel td,.ood-tv .ood-tvrow.ood-sel{background:#cce8ff}
 .ood-lv:focus tr.ood-sel td,.ood-tv:focus .ood-tvrow.ood-sel{background:#0078d7;color:#fff}
 .ood-lvchk{margin:0 .4em 0 0;vertical-align:middle}
+.ood-lv table[data-view="ICON"],.ood-lv table[data-view="SMALLICON"],.ood-lv table[data-view="LIST"]{display:block;table-layout:auto}
+.ood-lv table[data-view="ICON"] tbody,.ood-lv table[data-view="SMALLICON"] tbody{display:flex;flex-wrap:wrap;align-content:flex-start}
+.ood-lv table[data-view="LIST"] tbody{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start}
+.ood-lv table[data-view="ICON"] tr,.ood-lv table[data-view="SMALLICON"] tr,.ood-lv table[data-view="LIST"] tr{display:block}
+.ood-lv table[data-view="ICON"] tr{width:76px;margin:4px 2px}
+.ood-lv table[data-view="ICON"] td,.ood-lv table[data-view="SMALLICON"] td,.ood-lv table[data-view="LIST"] td{display:block}
+.ood-lv table[data-view="ICON"] td{text-align:center;white-space:normal;overflow-wrap:anywhere;padding:1px 2px}
+.ood-lv table[data-view="SMALLICON"] tr{margin-right:12px}
 .ood-tvrow{white-space:nowrap;padding:1px 4px}
 .ood-tvtw{display:inline-block;width:1.1em;text-align:center;color:#555}
 .ood-menubar{display:flex;background:#fff;border-bottom:1px solid #e5e5e5;padding:0 2px}
@@ -704,6 +712,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const report = c.view === 'REPORT';
     c.thead.textContent = ''; c.tbody.textContent = '';
     c.table.classList.toggle('ood-grid', c.ex.has('GRIDLINES'));
+    c.table.dataset.view = c.view;                              // ICON SMALLICON LIST REPORT: the style sheet lays the rows out
+    c.tbody.style.height = c.view === 'LIST' ? Math.max(20, c.el.clientHeight - 4) + 'px' : '';   // LIST fills a column, then the next
+    const large = c.view === 'ICON', stateList = c.icons && c.icons.STATE;
     if (report) {
       const tr = D.createElement('tr');
       c.cols.forEach((col) => {
@@ -719,10 +730,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const n = report ? Math.max(1, c.cols.length) : 1;
       for (let k = 0; k < n; k++) {
         const td = D.createElement('td');
-        if (k === 0 && c.ex.has('CHECKBOXES')) {
-          const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb);
+        if (k === 0 && c.ex.has('CHECKBOXES')) {               // a STATE image list gives the pictures of the check box: 0 not checked, 1 checked
+          const pic = stateList ? iconEl(c, row.chk ? 1 : 0, 'STATE') : null;
+          if (pic) { pic.classList.add('ood-lvchk'); pic.dataset.state = row.chk ? '2' : '1'; td.appendChild(pic); }
+          else { const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb); }
         }
-        if (k === 0) { const ic = iconEl(c, row.icon, 'SMALL'); if (ic) td.appendChild(ic); }
+        else if (k === 0 && stateList && row.simg > 0) {         // a state image index n shows picture n - 1 of the STATE list
+          const pic = iconEl(c, row.simg - 1, 'STATE'); if (pic) { pic.dataset.state = String(row.simg); td.appendChild(pic); }
+        }
+        if (k === 0) {
+          const ic = iconEl(c, row.icon, large ? 'NORMAL' : 'SMALL');
+          if (ic) { if (large) { ic.style.display = 'block'; ic.style.margin = '0 auto 2px'; } td.appendChild(ic); }
+        }
         td.append(row.cells[k] == null ? '' : row.cells[k]);
         if (report && c.cols[k]) td.style.textAlign = c.cols[k].fmt;
         tr.appendChild(td);
@@ -731,7 +750,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     });
     if (c.cdDlg) { cdPaintLv(c); cdAsk(c); }
   }
-  const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order']);   // these do not read the drawing
+  const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order', 'lv.simg']);   // these do not read the drawing
   function lvSel(dlg, c, i, on) {
     const row = c.rows[i]; if (!row || !!row.sel === on) return;
     row.sel = on; later(c, lvRender);
@@ -774,7 +793,10 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (th) { note(dlg, c, 'COLUMNCLICK', th.cellIndex); return; }
       const [i, sub] = hit(e);
       if (e.target.classList.contains('ood-lvchk')) {
-        c.rows[i].chk = e.target.checked; note(dlg, c, 'CHECK', i + SEP + (e.target.checked ? 'CHECKED' : 'UNCHECKED')); if (c.cdDlg) cdAsk(c); return;   // (Windows draws the item again)
+        const on = e.target.tagName === 'INPUT' ? e.target.checked : !c.rows[i].chk;   // (a picture of a STATE image list is not an input)
+        c.rows[i].chk = on; note(dlg, c, 'CHECK', i + SEP + (on ? 'CHECKED' : 'UNCHECKED'));
+        if (e.target.tagName !== 'INPUT') later(c, lvRender); else if (c.cdDlg) cdAsk(c);
+        return;   // (Windows draws the item again)
       }
       lvPick(dlg, c, i, e);
       note(dlg, c, 'CLICK', i + SEP + sub + SEP + keysOf(e));
@@ -802,14 +824,40 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return -1;
   }
 
+  /* maskUrl(name, url, rgb): the image with every pixel of the colour rgb ("r,g,b") made
+     transparent, as ImageList~addMasked asks.  The browser decodes the image, so the result
+     comes later: until then the answer has no url, and the elements marked data-mask=key are
+     given the new image when it is made.  One result is kept for an image and a colour. */
+  const maskedImages = new Map();
+  function maskUrl(name, url, rgb) {
+    const key = name + '|' + rgb, had = maskedImages.get(key);
+    if (had && had.src === url) return { key, url: had.out };
+    const entry = { src: url, out: null }; maskedImages.set(key, entry);
+    const im = new Image();
+    im.onload = () => {
+      if (maskedImages.get(key) !== entry) return;
+      try {
+        const cv = D.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+        const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
+        const px = g.getImageData(0, 0, cv.width, cv.height), d = px.data, want = rgb.split(',').map(Number);
+        for (let i = 0; i < d.length; i += 4) if (d[i] === want[0] && d[i + 1] === want[1] && d[i + 2] === want[2]) d[i + 3] = 0;
+        g.putImageData(px, 0, 0); entry.out = cv.toDataURL('image/png');
+      } catch (x) { entry.out = url; }
+      for (const e of D.querySelectorAll('[data-mask]')) if (e.dataset.mask === key) { e.style.backgroundImage = 'url("' + entry.out + '")'; delete e.dataset.mask; }
+    };
+    im.onerror = () => { entry.out = url; };
+    im.src = url;
+    return { key, url: null };
+  }
   /* iconEl(c, index, which): the image at a place of one of the control's image lists, as an
      element; null if there is none.  A list is rows of [image name, x, y, width, height]: the
      image and the part of it to show (an image list is often one bitmap of many pictures). */
   function iconEl(c, index, which) {
     const lists = c.icons; if (!lists || index == null || index < 0) return null;
-    const list = lists[which] || lists.SMALL || lists.NORMAL, cell = list && list[index]; if (!cell) return null;
-    const url = ood.images.get(cell[0]); if (!url) return null;
+    const list = lists[which] || (which === 'STATE' ? null : lists.SMALL || lists.NORMAL), cell = list && list[index]; if (!cell) return null;
+    let url = ood.images.get(cell[0]); if (!url) return null;
     const e = D.createElement('span'); e.className = 'ood-icon'; e.dataset.icon = String(index);
+    if (cell[5]) { const m = maskUrl(cell[0], url, cell[5]); if (m.url) url = m.url; else e.dataset.mask = m.key; }
     e.style.cssText = 'display:inline-block;flex:none;vertical-align:middle;margin-right:4px;background-repeat:no-repeat';
     e.style.width = cell[3] + 'px'; e.style.height = cell[4] + 'px';
     e.style.backgroundImage = 'url("' + url + '")'; e.style.backgroundPosition = (-cell[1]) + 'px ' + (-cell[2]) + 'px';
@@ -825,7 +873,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       tw.textContent = nd.kids.length ? (nd.open ? '▾' : '▸') : '';
       const tx = D.createElement('span'); tx.textContent = nd.text; if (nd.bold) tx.style.fontWeight = 'bold';
       const ic = iconEl(c, h === c.selH && nd.simg >= 0 ? nd.simg : nd.img, 'NORMAL');
-      row.append(tw); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
+      const st = nd.state > 0 ? iconEl(c, nd.state, 'STATE') : null;     // a tree-view's state image index n shows picture n of the STATE list
+      if (st) st.dataset.state = String(nd.state);
+      row.append(tw); if (st) row.append(st); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
       if (nd.open) walk(nd.kids, depth + 1);
     });
     walk(c.roots, 0);
@@ -1905,6 +1955,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
       case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
       case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
+      case 'simg': if (!c.rows[i]) return '0'; if (b === '' || b == null) return String(c.rows[i].simg || 0); c.rows[i].simg = Number(b); later(c, lvRender); return '1';   // the item's state image index, 0 for none; b '' asks
       case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
       case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
       case 'next': return String(lvNext(c, i, String(b)));
@@ -1948,6 +1999,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const h = Number(a), nd = c.nodes.get(h);
     const sibs = (x) => (x.parent ? c.nodes.get(x.parent).kids : c.roots);
     switch (name) {
+      case 'state': if (!nd) return '0'; nd.state = Number(b); later(c, tvRender); return '1';   // the item's state image index, 0 for none
       case 'icon': { if (!nd) return '0'; const q = String(b).split(' ').map(Number); nd.img = q[0]; nd.simg = q.length > 1 ? q[1] : q[0]; later(c, tvRender); return '1'; }   // the item's picture, and its picture when selected
       case 'hit': {                                            // what is at a point of the client area: "handle LOCATION"
         const o = c.el.getBoundingClientRect(), t = D.elementFromPoint(o.left + c.el.clientLeft + Number(a), o.top + c.el.clientTop + Number(b));

@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.31.0
+# ooDialog for ooRexx/WASM — v0.32.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2). Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -79,9 +79,13 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-03 (v0.31.0)
+## State on 2026-12-07 (v0.32.0)
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,159 at v0.30.0). v0.31.0 added 7:
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.31.0). v0.32.0 added none: the
+  16 that are missing are not planned or have no defined behaviour (see
+  "ResourceImage"). It made `addMasked`, `setView`, `setStateImage` and the STATE
+  image list, which answered and drew nothing, draw (see "The rest of image
+  lists"). v0.31.0 added 7:
   `ResourceImage` (see "ResourceImage", which also lists the 16 still missing).
   v0.30.0 added none: the
   natives of image lists were there and answered, but nothing was drawn; this
@@ -104,7 +108,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 69 of 69 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t34` with expected
+- Tests: 70 of 70 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` with expected
   output, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
@@ -126,7 +130,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.31.0, on its final build): 83 show their dialog
+  `sweep.tsv`), each run from its own directory (last run at v0.32.0, on its final build): 83 show their dialog
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
@@ -148,12 +152,12 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.31.0, on its final build). Of 91, 75 come through with no error, no unhandled Windows
+  at v0.32.0, on its final build). Of 91, 75 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
   v0.22.0 and ended in the run at v0.23.0; its own test passes). 12 more have no fault except connecting an event
   this layer does not produce. 4 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
-  alone, `TabOwnerDemo.rex` needs a reader of binary resources (`sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
+  alone, `TabOwnerDemo.rex` or `BinaryMenuBar.rex` (one of the two in a run, by timing) needs a reader of binary resources (`sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
   faults of this layer, all fixed in it: a ControlDialog did not take its
   owner from its init argument; calcDisplayRect did not adjust the rectangle
@@ -316,6 +320,38 @@ The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 
+## The rest of image lists (v0.32.0)
+
+No native added. Test: `tests/t35_imagelists` (pictures made by
+`tests/t35_imagelists.files/gen.py`).
+
+- **Mask colour.** `imageList~addMasked(image, cRef)`: the pixels of the colour
+  `cRef` are transparent. The colour goes to the page with the picture; the
+  page makes a copy of the image without those pixels (a canvas), once for an
+  image and a colour. The test reads the pixels back: the corner is
+  transparent, the middle is not.
+- **Views of a list-view.** `ICON`: tiles from left to right, the picture of
+  the NORMAL image list above the label. `SMALLICON`: the small picture beside
+  the label, from left to right. `LIST`: a column from top to bottom, then the
+  next column. `REPORT` as before. The test measures where the rows are in
+  each view.
+- **STATE image list of a list-view.** With the `CHECKBOXES` style its
+  pictures are the check box: picture 0 not checked, picture 1 checked; a click
+  on the picture checks and sends the event. Without the style, an `LvItem`'s
+  `stateImageIndex` n shows picture n - 1.
+- **STATE image list of a tree-view.** `setStateImage(item, n)` shows picture n
+  before the item's own picture (as Windows: picture 0 is not used).
+
+Not done:
+- An image list that changes after it was given to a control (`add`,
+  `remove`): the control keeps the pictures it was given. Give the list again
+  with `setImageList`.
+- `add(image, mask)` with a mask bitmap; overlay images.
+- The disabled and hot image lists of a tool bar.
+- `getItem` does not answer the state image index of a row.
+- Arranging and dragging the tiles of an icon view; `LIST` does not scroll
+  sideways by whole columns.
+
 ## ResourceImage (v0.31.0)
 
 7 natives; 1,166 of 1,182 are ported. Test: `tests/res/t36_resimage`, over
@@ -393,7 +429,7 @@ it. Now:
   by side, as Windows allows: a 64 x 16 bitmap added to a 16 x 16 list is four
   pictures. `getCount` now answers the pictures, as Windows does; before it
   answered the images added. A null image is not added and answers -1.
-- Not done: the mask colour of `addMasked` (the picture is drawn with its
+- Not done at v0.30.0 (v0.32.0 did the first three; see "The rest of image lists"): the mask colour of `addMasked` (the picture is drawn with its
   background), the STATE list of a list-view or tree-view, pictures in the
   icon views of a list-view, a picture changed after the item was made
   (`setItemImage`, `modify`), the disabled and hot lists of a tool bar.

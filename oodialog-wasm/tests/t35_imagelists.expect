@@ -1,0 +1,11 @@
+addMasked 0 0 count 3 3
+view ICON
+state pictures 0 3
+checked 0 1
+tree state 1 1 2 1
+remove 1 2 copy 3
+check 1 CHECKED 1
+view SMALLICON
+view LIST
+view REPORT
+check 0 CHECKED 1

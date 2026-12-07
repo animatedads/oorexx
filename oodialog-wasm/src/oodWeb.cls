@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -4056,12 +4056,14 @@ noPackage:
    that holds several pictures side by side; each gets its own place.  state~images holds
    the Image object of each place and state~cells "x" its place in that image, in pixels. */
 ::method ilAppend unguarded        -- add one Image: the index of its first picture, -1 if it is a null image
-  use arg self_, image
+  use arg self_, image, mask = ""
   state = self_~oodPeer
   if state~cells == .nil then do
     state~cells = .array~new
+    state~masks = .array~new
     do i = 1 to state~images~items
       state~cells~append(0)
+      state~masks~append("")
     end
   end
   if \image~hasMethod("oodPeer") then return -1
@@ -4075,6 +4077,7 @@ noPackage:
   do i = 0 to count - 1
     state~images~append(image)
     state~cells~append(i * width)
+    state~masks~append(mask)
   end
   return first
 ::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
@@ -4086,7 +4089,7 @@ noPackage:
   json = ""
   do i = 1 to state~images~items
     key = state~images[i]~oodPeer~changeStr("\", "\\")~changeStr('"', '\"')
-    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height']'
+    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height',"'state~masks[i]'"]'
   end
   return "["json~substr(2)"]"
 ::method ilPush unguarded          -- give a control one of its image lists to draw from
@@ -4097,8 +4100,15 @@ noPackage:
 ::method il_add unguarded
   use arg self_, msg, a
   return self~ilAppend(self_, a[1])
+/* addMasked(image, cRef): the pixels of the colour cRef are not drawn.  The colour goes to
+   the page with the picture ("r,g,b") and the page makes them transparent.  A COLORREF is
+   red + 256 * green + 65536 * blue. */
 ::method il_addMasked unguarded
-  forward message "il_add"
+  use arg self_, msg, a
+  mask = ""
+  if a~hasIndex(2) then if a[2]~datatype("W") then if a[2] >= 0 then
+    mask = (a[2] // 256) || "," || (a[2] % 256 // 256) || "," || (a[2] % 65536 // 256)
+  return self~ilAppend(self_, a[1], mask)
 ::method il_addIcon unguarded
   forward message "il_add"
 ::method il_addImages unguarded
@@ -4125,18 +4135,27 @@ noPackage:
   images = self_~oodPeer~images
   if a[1] < 0 | a[1] >= images~items then return .false
   images~delete(a[1] + 1)
-  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~delete(a[1] + 1)
+  if self_~oodPeer~cells \== .nil then do
+    self_~oodPeer~cells~delete(a[1] + 1)
+    self_~oodPeer~masks~delete(a[1] + 1)
+  end
   return .true
 ::method il_removeAll unguarded
   use arg self_
   self_~oodPeer~images~empty
-  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~empty
+  if self_~oodPeer~cells \== .nil then do
+    self_~oodPeer~cells~empty
+    self_~oodPeer~masks~empty
+  end
   return .true
 ::method il_duplicate unguarded
   use arg self_
   state = .directory~new
   state~images = self_~oodPeer~images~copy
-  if self_~oodPeer~cells \== .nil then state~cells = self_~oodPeer~cells~copy
+  if self_~oodPeer~cells \== .nil then do
+    state~cells = self_~oodPeer~cells~copy
+    state~masks = self_~oodPeer~masks~copy
+  end
   state~size = self_~oodPeer~size
   return self_~class~new(state)
 ::method image_fromFiles_cls unguarded
@@ -7044,6 +7063,7 @@ noPackage:
   if withText & info~text \== .nil & mask~wordPos("TEXT") > 0 then self~op(self_, "lv.setCell", index, 0, info~text)
   extra = self~lvExtra(self_, uid)
   if info~imageIndex \== .nil & mask~wordPos("IMAGE") > 0 then extra~images[0] = info~imageIndex
+  if info~stateImageIndex~datatype("W") then if info~stateImageIndex > 0 then self~op(self_, "lv.simg", index, info~stateImageIndex)
   if info~indent \== .nil then extra~indent = info~indent
   if info~groupID \== .nil then extra~groupID = info~groupID
   if info~columns \== .nil then extra~columns = info~columns
@@ -8819,6 +8839,7 @@ noPackage:
   h = self~tvItem(a, 1)
   if self~op(self_, "tv.info", h) == "" then return .false
   p~dlg~store[p~id "tvstate" h] = a[2]
+  if a[2]~datatype("W") then self~op(self_, "tv.state", h, a[2])      -- (the page draws picture a[2] of the STATE image list)
   return .true
 ::method tv_getStateImage unguarded    -- -1 if there is no such item
   use arg self_, msg, a

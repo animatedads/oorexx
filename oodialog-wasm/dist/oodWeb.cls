@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.31.0"
+  return "0.32.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -4056,12 +4056,14 @@ noPackage:
    that holds several pictures side by side; each gets its own place.  state~images holds
    the Image object of each place and state~cells "x" its place in that image, in pixels. */
 ::method ilAppend unguarded        -- add one Image: the index of its first picture, -1 if it is a null image
-  use arg self_, image
+  use arg self_, image, mask = ""
   state = self_~oodPeer
   if state~cells == .nil then do
     state~cells = .array~new
+    state~masks = .array~new
     do i = 1 to state~images~items
       state~cells~append(0)
+      state~masks~append("")
     end
   end
   if \image~hasMethod("oodPeer") then return -1
@@ -4075,6 +4077,7 @@ noPackage:
   do i = 0 to count - 1
     state~images~append(image)
     state~cells~append(i * width)
+    state~masks~append(mask)
   end
   return first
 ::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
@@ -4086,7 +4089,7 @@ noPackage:
   json = ""
   do i = 1 to state~images~items
     key = state~images[i]~oodPeer~changeStr("\", "\\")~changeStr('"', '\"')
-    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height']'
+    json = json || ',["'key'",'state~cells[i]',0,'state~size~width','state~size~height',"'state~masks[i]'"]'
   end
   return "["json~substr(2)"]"
 ::method ilPush unguarded          -- give a control one of its image lists to draw from
@@ -4097,8 +4100,15 @@ noPackage:
 ::method il_add unguarded
   use arg self_, msg, a
   return self~ilAppend(self_, a[1])
+/* addMasked(image, cRef): the pixels of the colour cRef are not drawn.  The colour goes to
+   the page with the picture ("r,g,b") and the page makes them transparent.  A COLORREF is
+   red + 256 * green + 65536 * blue. */
 ::method il_addMasked unguarded
-  forward message "il_add"
+  use arg self_, msg, a
+  mask = ""
+  if a~hasIndex(2) then if a[2]~datatype("W") then if a[2] >= 0 then
+    mask = (a[2] // 256) || "," || (a[2] % 256 // 256) || "," || (a[2] % 65536 // 256)
+  return self~ilAppend(self_, a[1], mask)
 ::method il_addIcon unguarded
   forward message "il_add"
 ::method il_addImages unguarded
@@ -4125,18 +4135,27 @@ noPackage:
   images = self_~oodPeer~images
   if a[1] < 0 | a[1] >= images~items then return .false
   images~delete(a[1] + 1)
-  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~delete(a[1] + 1)
+  if self_~oodPeer~cells \== .nil then do
+    self_~oodPeer~cells~delete(a[1] + 1)
+    self_~oodPeer~masks~delete(a[1] + 1)
+  end
   return .true
 ::method il_removeAll unguarded
   use arg self_
   self_~oodPeer~images~empty
-  if self_~oodPeer~cells \== .nil then self_~oodPeer~cells~empty
+  if self_~oodPeer~cells \== .nil then do
+    self_~oodPeer~cells~empty
+    self_~oodPeer~masks~empty
+  end
   return .true
 ::method il_duplicate unguarded
   use arg self_
   state = .directory~new
   state~images = self_~oodPeer~images~copy
-  if self_~oodPeer~cells \== .nil then state~cells = self_~oodPeer~cells~copy
+  if self_~oodPeer~cells \== .nil then do
+    state~cells = self_~oodPeer~cells~copy
+    state~masks = self_~oodPeer~masks~copy
+  end
   state~size = self_~oodPeer~size
   return self_~class~new(state)
 ::method image_fromFiles_cls unguarded
@@ -7044,6 +7063,7 @@ noPackage:
   if withText & info~text \== .nil & mask~wordPos("TEXT") > 0 then self~op(self_, "lv.setCell", index, 0, info~text)
   extra = self~lvExtra(self_, uid)
   if info~imageIndex \== .nil & mask~wordPos("IMAGE") > 0 then extra~images[0] = info~imageIndex
+  if info~stateImageIndex~datatype("W") then if info~stateImageIndex > 0 then self~op(self_, "lv.simg", index, info~stateImageIndex)
   if info~indent \== .nil then extra~indent = info~indent
   if info~groupID \== .nil then extra~groupID = info~groupID
   if info~columns \== .nil then extra~columns = info~columns
@@ -8819,6 +8839,7 @@ noPackage:
   h = self~tvItem(a, 1)
   if self~op(self_, "tv.info", h) == "" then return .false
   p~dlg~store[p~id "tvstate" h] = a[2]
+  if a[2]~datatype("W") then self~op(self_, "tv.state", h, a[2])      -- (the page draws picture a[2] of the STATE image list)
   return .true
 ::method tv_getStateImage unguarded    -- -1 if there is no such item
   use arg self_, msg, a
@@ -10114,6 +10135,14 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-lv tr.ood-sel td,.ood-tv .ood-tvrow.ood-sel{background:#cce8ff}
 .ood-lv:focus tr.ood-sel td,.ood-tv:focus .ood-tvrow.ood-sel{background:#0078d7;color:#fff}
 .ood-lvchk{margin:0 .4em 0 0;vertical-align:middle}
+.ood-lv table[data-view="ICON"],.ood-lv table[data-view="SMALLICON"],.ood-lv table[data-view="LIST"]{display:block;table-layout:auto}
+.ood-lv table[data-view="ICON"] tbody,.ood-lv table[data-view="SMALLICON"] tbody{display:flex;flex-wrap:wrap;align-content:flex-start}
+.ood-lv table[data-view="LIST"] tbody{display:flex;flex-direction:column;flex-wrap:wrap;align-content:flex-start}
+.ood-lv table[data-view="ICON"] tr,.ood-lv table[data-view="SMALLICON"] tr,.ood-lv table[data-view="LIST"] tr{display:block}
+.ood-lv table[data-view="ICON"] tr{width:76px;margin:4px 2px}
+.ood-lv table[data-view="ICON"] td,.ood-lv table[data-view="SMALLICON"] td,.ood-lv table[data-view="LIST"] td{display:block}
+.ood-lv table[data-view="ICON"] td{text-align:center;white-space:normal;overflow-wrap:anywhere;padding:1px 2px}
+.ood-lv table[data-view="SMALLICON"] tr{margin-right:12px}
 .ood-tvrow{white-space:nowrap;padding:1px 4px}
 .ood-tvtw{display:inline-block;width:1.1em;text-align:center;color:#555}
 .ood-menubar{display:flex;background:#fff;border-bottom:1px solid #e5e5e5;padding:0 2px}
@@ -10720,6 +10749,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const report = c.view === 'REPORT';
     c.thead.textContent = ''; c.tbody.textContent = '';
     c.table.classList.toggle('ood-grid', c.ex.has('GRIDLINES'));
+    c.table.dataset.view = c.view;                              // ICON SMALLICON LIST REPORT: the style sheet lays the rows out
+    c.tbody.style.height = c.view === 'LIST' ? Math.max(20, c.el.clientHeight - 4) + 'px' : '';   // LIST fills a column, then the next
+    const large = c.view === 'ICON', stateList = c.icons && c.icons.STATE;
     if (report) {
       const tr = D.createElement('tr');
       c.cols.forEach((col) => {
@@ -10735,10 +10767,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const n = report ? Math.max(1, c.cols.length) : 1;
       for (let k = 0; k < n; k++) {
         const td = D.createElement('td');
-        if (k === 0 && c.ex.has('CHECKBOXES')) {
-          const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb);
+        if (k === 0 && c.ex.has('CHECKBOXES')) {               // a STATE image list gives the pictures of the check box: 0 not checked, 1 checked
+          const pic = stateList ? iconEl(c, row.chk ? 1 : 0, 'STATE') : null;
+          if (pic) { pic.classList.add('ood-lvchk'); pic.dataset.state = row.chk ? '2' : '1'; td.appendChild(pic); }
+          else { const cb = D.createElement('input'); cb.type = 'checkbox'; cb.checked = !!row.chk; cb.tabIndex = -1; cb.className = 'ood-lvchk'; td.appendChild(cb); }
         }
-        if (k === 0) { const ic = iconEl(c, row.icon, 'SMALL'); if (ic) td.appendChild(ic); }
+        else if (k === 0 && stateList && row.simg > 0) {         // a state image index n shows picture n - 1 of the STATE list
+          const pic = iconEl(c, row.simg - 1, 'STATE'); if (pic) { pic.dataset.state = String(row.simg); td.appendChild(pic); }
+        }
+        if (k === 0) {
+          const ic = iconEl(c, row.icon, large ? 'NORMAL' : 'SMALL');
+          if (ic) { if (large) { ic.style.display = 'block'; ic.style.margin = '0 auto 2px'; } td.appendChild(ic); }
+        }
         td.append(row.cells[k] == null ? '' : row.cells[k]);
         if (report && c.cols[k]) td.style.textAlign = c.cols[k].fmt;
         tr.appendChild(td);
@@ -10747,7 +10787,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     });
     if (c.cdDlg) { cdPaintLv(c); cdAsk(c); }
   }
-  const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order']);   // these do not read the drawing
+  const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order', 'lv.simg']);   // these do not read the drawing
   function lvSel(dlg, c, i, on) {
     const row = c.rows[i]; if (!row || !!row.sel === on) return;
     row.sel = on; later(c, lvRender);
@@ -10790,7 +10830,10 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (th) { note(dlg, c, 'COLUMNCLICK', th.cellIndex); return; }
       const [i, sub] = hit(e);
       if (e.target.classList.contains('ood-lvchk')) {
-        c.rows[i].chk = e.target.checked; note(dlg, c, 'CHECK', i + SEP + (e.target.checked ? 'CHECKED' : 'UNCHECKED')); if (c.cdDlg) cdAsk(c); return;   // (Windows draws the item again)
+        const on = e.target.tagName === 'INPUT' ? e.target.checked : !c.rows[i].chk;   // (a picture of a STATE image list is not an input)
+        c.rows[i].chk = on; note(dlg, c, 'CHECK', i + SEP + (on ? 'CHECKED' : 'UNCHECKED'));
+        if (e.target.tagName !== 'INPUT') later(c, lvRender); else if (c.cdDlg) cdAsk(c);
+        return;   // (Windows draws the item again)
       }
       lvPick(dlg, c, i, e);
       note(dlg, c, 'CLICK', i + SEP + sub + SEP + keysOf(e));
@@ -10818,14 +10861,40 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return -1;
   }
 
+  /* maskUrl(name, url, rgb): the image with every pixel of the colour rgb ("r,g,b") made
+     transparent, as ImageList~addMasked asks.  The browser decodes the image, so the result
+     comes later: until then the answer has no url, and the elements marked data-mask=key are
+     given the new image when it is made.  One result is kept for an image and a colour. */
+  const maskedImages = new Map();
+  function maskUrl(name, url, rgb) {
+    const key = name + '|' + rgb, had = maskedImages.get(key);
+    if (had && had.src === url) return { key, url: had.out };
+    const entry = { src: url, out: null }; maskedImages.set(key, entry);
+    const im = new Image();
+    im.onload = () => {
+      if (maskedImages.get(key) !== entry) return;
+      try {
+        const cv = D.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+        const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
+        const px = g.getImageData(0, 0, cv.width, cv.height), d = px.data, want = rgb.split(',').map(Number);
+        for (let i = 0; i < d.length; i += 4) if (d[i] === want[0] && d[i + 1] === want[1] && d[i + 2] === want[2]) d[i + 3] = 0;
+        g.putImageData(px, 0, 0); entry.out = cv.toDataURL('image/png');
+      } catch (x) { entry.out = url; }
+      for (const e of D.querySelectorAll('[data-mask]')) if (e.dataset.mask === key) { e.style.backgroundImage = 'url("' + entry.out + '")'; delete e.dataset.mask; }
+    };
+    im.onerror = () => { entry.out = url; };
+    im.src = url;
+    return { key, url: null };
+  }
   /* iconEl(c, index, which): the image at a place of one of the control's image lists, as an
      element; null if there is none.  A list is rows of [image name, x, y, width, height]: the
      image and the part of it to show (an image list is often one bitmap of many pictures). */
   function iconEl(c, index, which) {
     const lists = c.icons; if (!lists || index == null || index < 0) return null;
-    const list = lists[which] || lists.SMALL || lists.NORMAL, cell = list && list[index]; if (!cell) return null;
-    const url = ood.images.get(cell[0]); if (!url) return null;
+    const list = lists[which] || (which === 'STATE' ? null : lists.SMALL || lists.NORMAL), cell = list && list[index]; if (!cell) return null;
+    let url = ood.images.get(cell[0]); if (!url) return null;
     const e = D.createElement('span'); e.className = 'ood-icon'; e.dataset.icon = String(index);
+    if (cell[5]) { const m = maskUrl(cell[0], url, cell[5]); if (m.url) url = m.url; else e.dataset.mask = m.key; }
     e.style.cssText = 'display:inline-block;flex:none;vertical-align:middle;margin-right:4px;background-repeat:no-repeat';
     e.style.width = cell[3] + 'px'; e.style.height = cell[4] + 'px';
     e.style.backgroundImage = 'url("' + url + '")'; e.style.backgroundPosition = (-cell[1]) + 'px ' + (-cell[2]) + 'px';
@@ -10841,7 +10910,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       tw.textContent = nd.kids.length ? (nd.open ? '▾' : '▸') : '';
       const tx = D.createElement('span'); tx.textContent = nd.text; if (nd.bold) tx.style.fontWeight = 'bold';
       const ic = iconEl(c, h === c.selH && nd.simg >= 0 ? nd.simg : nd.img, 'NORMAL');
-      row.append(tw); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
+      const st = nd.state > 0 ? iconEl(c, nd.state, 'STATE') : null;     // a tree-view's state image index n shows picture n of the STATE list
+      if (st) st.dataset.state = String(nd.state);
+      row.append(tw); if (st) row.append(st); if (ic) row.append(ic); row.append(tx); c.body.appendChild(row);
       if (nd.open) walk(nd.kids, depth + 1);
     });
     walk(c.roots, 0);
@@ -11921,6 +11992,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
       case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
       case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
+      case 'simg': if (!c.rows[i]) return '0'; if (b === '' || b == null) return String(c.rows[i].simg || 0); c.rows[i].simg = Number(b); later(c, lvRender); return '1';   // the item's state image index, 0 for none; b '' asks
       case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
       case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
       case 'next': return String(lvNext(c, i, String(b)));
@@ -11964,6 +12036,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const h = Number(a), nd = c.nodes.get(h);
     const sibs = (x) => (x.parent ? c.nodes.get(x.parent).kids : c.roots);
     switch (name) {
+      case 'state': if (!nd) return '0'; nd.state = Number(b); later(c, tvRender); return '1';   // the item's state image index, 0 for none
       case 'icon': { if (!nd) return '0'; const q = String(b).split(' ').map(Number); nd.img = q[0]; nd.simg = q.length > 1 ? q[1] : q[0]; later(c, tvRender); return '1'; }   // the item's picture, and its picture when selected
       case 'hit': {                                            // what is at a point of the client area: "handle LOCATION"
         const o = c.el.getBoundingClientRect(), t = D.elementFromPoint(o.left + c.el.clientLeft + Number(a), o.top + c.el.clientTop + Number(b));
