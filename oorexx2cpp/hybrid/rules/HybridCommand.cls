@@ -29,7 +29,9 @@
 ::method emit
   use arg ctx
   s = ctx~stream
+  first = s~peek
   command = ctx~logicalExpr~parse(ctx)
-  ctx~current~addRaw('rx::interpreterCommand(vars, rx::Value::string(rx::addressEnvironment()), ' || command || ');')
+  /* (the clause as TRACE shows it when the command fails: rx::CommandTrace) */
+  ctx~current~addRaw('{ static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; rx::interpreterCommand(vars, rx::Value::string(rx::addressEnvironment()), ' || command || ', nullptr, &_rxCT); }')
   s~separator
 ::requires 'rules/CompoundAssignmentOps.cls'

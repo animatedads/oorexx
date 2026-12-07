@@ -489,6 +489,10 @@ struct ActivationScope;
 struct ThreadState {
     std::string pendingCallType;
     std::string trace = "N", address = "sh", alternate = "sh";
+    // The trace indentation the running level began with (RexxActivation's settings.traceIndent): 0 in a method,
+    // routine or program; an internal routine starts one deeper than the clause that called it; SIGNAL sets it to 0.
+    // A clause's own depth in its blocks is known at translation; the two give the indentation of a traced command.
+    int traceIndent = 0;
     ActivationScope *scope = nullptr;
     // SIGNAL ON NOVALUE (or ANY) of the running activation: reading an unset variable raises NOVALUE while *novalueArmed.
     const bool *novalueArmed = nullptr;
@@ -574,6 +578,7 @@ struct ActivationScope {
     void *security = nullptr;
     static void *(*&securityHook())() { static void *(*hook)() = nullptr; return hook; }
     ActivationScope *saved;
+    int savedTraceIndent = 0;   // the caller's trace indentation, given back
     static ActivationScope *&current() { return threadState().scope; }
     explicit ActivationScope(Kind k = Method) : ActivationScope(k, threadState()) {}
     // TRACE N and ADDRESS sh / sh, the settings a new activation starts with. Most callers run with them, so they are
@@ -583,7 +588,7 @@ struct ActivationScope {
                t.address[1] == 'h' && t.alternate.size() == 2 && t.alternate[0] == 's' && t.alternate[1] == 'h';
     }
     static void startSettings(ThreadState &t) { t.trace.assign(1, 'N'); t.address.assign("sh", 2); t.alternate.assign("sh", 2); }
-    ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope) {
+    ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope), savedTraceIndent(std::exchange(t.traceIndent, 0)) {
         if (securityHook()) security = securityHook()();
         if (!t.pendingCallType.empty()) callType = std::exchange(t.pendingCallType, std::string());
         directCall = !callType.empty() || std::exchange(t.pendingDirectMethod, false);
@@ -609,6 +614,7 @@ struct ActivationScope {
     ~ActivationScope() {
         ThreadState &t = ts;
         t.scope = saved; t.novalueArmed = savedNovalue; t.lostDigitsArmed = savedLostDigits;
+        t.traceIndent = savedTraceIndent;
         if (savedSettings) { t.trace = std::move(savedSettings->trace); t.address = std::move(savedSettings->address); t.alternate = std::move(savedSettings->alternate); }
         else if (!defaultSettings(t)) startSettings(t);
     }
@@ -654,11 +660,17 @@ using StreamScope = ActivationScope;
 struct InternalCallClock {
     ClauseClock saved;
     std::string savedTrace, savedAddress, savedAlternate;
-    InternalCallClock() : InternalCallClock(threadState()) {}
-    explicit InternalCallClock(ThreadState &t) : saved(ActivationScope::clock()), savedTrace(t.trace), savedAddress(t.address),
-                                                 savedAlternate(t.alternate) { ActivationScope::clock().valid = false; }
+    int savedIndent;
+    // site: the block depth of the calling clause (the routine's trace indentation is the caller's at that clause + 1)
+    explicit InternalCallClock(int site = 0) : InternalCallClock(threadState(), site) {}
+    InternalCallClock(ThreadState &t, int site) : saved(ActivationScope::clock()), savedTrace(t.trace), savedAddress(t.address),
+                                                 savedAlternate(t.alternate), savedIndent(t.traceIndent) {
+        ActivationScope::clock().valid = false;
+        t.traceIndent += site + 1;
+    }
     ~InternalCallClock() {
         ThreadState &t = threadState();
+        t.traceIndent = savedIndent;
         ActivationScope::clock() = saved;
         t.trace = std::move(savedTrace); t.address = std::move(savedAddress); t.alternate = std::move(savedAlternate);
     }
@@ -1110,6 +1122,16 @@ template <typename F> void forEachVariable(const Variables &vars, F &&each) {
 // TRACE / ADDRESS state (per thread). A compiled program has no trace output: settings that stay quiet are accepted,
 // settings that would print trace lines are refused loudly instead of silently ignored.
 inline std::string &traceSetting() { return threadState().trace; }
+// SIGNAL (the instruction or a trap) ends every block of the level and sets its trace indentation to 0
+// (RexxActivation::signalTo).
+inline void traceIndentReset() { threadState().traceIndent = 0; }
+// A command clause as TRACE shows it when the command fails: its line, its text as written (ProgramSource::extract) and
+// its depth in the blocks of its code. Made at translation (HybridCommand, StmtAddress).
+struct CommandTrace {
+    std::size_t line;
+    const char *text;
+    int depth;
+};
 inline std::string &addressEnvironment() { return threadState().address; }
 [[noreturn]] inline void raiseTraceDebug();
 inline std::string traceSet(const Value &v) {

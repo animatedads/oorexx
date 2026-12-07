@@ -140,10 +140,12 @@
     if variable \== '' then
       ctx~line(depth + 1, .RxCompoundSymbols~store(variable, 'rx::CatchBlock::copyOf(_rxCatchObj' || id || ')') .RxNative~invalidate(variable))
     s~skipSeparators
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)   /* (a CATCH clause's instructions are traced at the block's depth) */
     do while s~peek~kind \= 'EOF' & \s~atEnd & \s~atBlockClause & \s~is('::')
       ctx~statement(depth + 1)
       s~skipSeparators
     end
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
     ctx~line(depth, '}')
     clause = clause + 1
   end
@@ -167,7 +169,9 @@
   ctx~enterFinally(line)
   do while s~peek~kind \= 'EOF' & \s~atEnd & \s~is('::')
     if s~atBlockClause then s~fail('Error 10.15: A CATCH or FINALLY clause must not follow the FINALLY clause on line' line || '.')
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)
     ctx~statement(depth + 1)
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
     s~skipSeparators
   end
   ctx~leaveFinally

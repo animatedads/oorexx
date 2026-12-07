@@ -42,7 +42,7 @@
        in the method would (HybridFunctionCall~internalCall): SIGL the INTERPRET's line, NUMERIC given back, the
        activation's traps inherited, a PROCEDURE pool; an EXIT comes back as rx::MethodExit */
     if method~hasMethod('HASINTERNALCALLS') then if method~hasInternalCalls then do
-      callCode = self~callback(method)
+      callCode = self~callback(method, ctx~traceDepth)
       labelArg = ', &_rxIL, &_rxIC, _rxLine'
       exits = .true
     end
@@ -63,15 +63,17 @@
   /* CALL ON in force here: a condition its trap takes in the string calls the handler at the string's own clause
      boundary (RexxActivation::processTraps), not after the string: _rxCallOn, run from the helper (rx::interpretCallback) */
   if method~hasMethod('CALLON') then if method~callOn then do
-    table = table || 'const std::function<void()> _rxIB = [&] { _rxCallOn(); }; '
+    table = table || 'const std::function<void()> _rxIB = [&] { _rxCallOn(' || ctx~traceDepth || '); }; '
     boundaryPart = '&_rxIB'
   end
   labelArg = ', ' || labelPart || ', ' || callPart || ', ' || linePart || ', ' || finallyLine || ', ' || exitPart || ', ' || boundaryPart
+  /* (the clause's line and trace depth: TRACE of a command that fails in the string shows them) */
+  labelArg = labelArg || ', ' || .local['RX2CPP.CLAUSELINE'] || ', ' || ctx~traceDepth
   ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || ');' || exitCode || ' if (_rxInterpreted)' leave '}')
   s~separator
 /* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */
 ::method callback
-  use arg method
+  use arg method, traceDepth = 0
   run = '[&](rx::Variables &_rxTv) -> rx::Value { rx::FlagScope _rxFs(_rxExitByReturn, true); '
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then
     run = run || 'try { return _rxBody(_rxE, _rxIa, _rxTv, true); } catch (const rx::RaiseToCaller &_rxR) { ' || -
@@ -80,7 +82,7 @@
   else run = run || 'return _rxBody(_rxE, _rxIa, _rxTv, true); }'
   code = 'const rx::InterpretCall _rxIC = [&](int _rxE, const std::vector<std::optional<rx::Value>> &_rxIa) -> std::optional<rx::Value> { '
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
-  code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::noResultPending() = false; rx::InternalCallClock _rxClock; '
+  code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::noResultPending() = false; rx::InternalCallClock _rxClock(' || traceDepth || '); '
   code = code || 'const auto _rxKept = rx::keepSlots(_rxL); (void)_rxKept; rx::MethodTraps::inheritNext() = &_rxTrap; '
   code = code || 'auto _rxRun = ' || run || '; rx::Value _rxIr = rx::Value::string(std::string()); switch (_rxE) { '
   calls = method~internalCalls

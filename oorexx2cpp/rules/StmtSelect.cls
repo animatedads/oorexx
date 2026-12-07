@@ -29,6 +29,7 @@
   end
   s~separator
   s~skipSeparators
+  if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)   /* the SELECT block; WHEN ... THEN 2 more, OTHERWISE 1 */
   if \s~is('WHEN') then s~fail('SELECT requires at least one WHEN')
   count = 0
   do while s~accept('WHEN')
@@ -52,7 +53,9 @@
     if count == 0 then keyword = 'if'
     else keyword = 'else if'
     ctx~line(depth, keyword || ' (' || condition || ') {')
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
     self~whenBody(ctx, depth + 1)
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
     ctx~line(depth, '}')
     count = count + 1
     s~skipSeparators
@@ -60,6 +63,7 @@
   if s~accept('OTHERWISE') then do
     ctx~line(depth, 'else {')
     s~skipSeparators
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)
     /* OTHERWISE permits a sequence of instructions and standalone DO
        blocks mixed together. A DO's END closes only its block. */
     do while s~peek~kind \= 'EOF' & \s~atEnd & \(catchState \== .nil & s~atBlockClause)
@@ -72,6 +76,7 @@
       else ctx~statement(depth + 1)
       s~skipSeparators
     end
+    if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
     ctx~line(depth, '}')
   end
   else do
@@ -79,6 +84,7 @@
     ctx~line(depth + 1, 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
     ctx~line(depth, '}')
   end
+  if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
   if catchState \== .nil then do
     if caseVar \== '' then ctx~line(depth, '}')
     ctx~popLoop

@@ -14,6 +14,7 @@
 ::method emit
   use arg ctx, depth
   s = ctx~stream
+  first = s~peek
   s~expect('ADDRESS')
   /* a bare ADDRESS swaps the current and the alternate environment */
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then do
@@ -36,15 +37,22 @@
   if s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF' & \s~is('WITH') then do
     if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then s~fail('ADDRESS environment command is not supported in compiled programs')
     command = ctx~logicalExpr~parse(ctx)
+    /* (the clause as TRACE shows it when the command fails: rx::CommandTrace) */
+    traced = 'nullptr'
+    declare = ''
     if s~accept('WITH') then do
       io = self~withOptions(ctx)
-      ctx~line(depth, '{ rx::CommandIo _rxIo[3];')
+      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; '; traced = '&_rxCT'; end
+      ctx~line(depth, '{ ' || declare || 'rx::CommandIo _rxIo[3];')
       do line over io
         ctx~line(depth + 1, line)
       end
-      ctx~line(depth + 1, 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', _rxIo); }')
+      ctx~line(depth + 1, 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', _rxIo, ' || traced || '); }')
     end
-    else ctx~line(depth, 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ');')
+    else do
+      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; '; traced = '&_rxCT'; end
+      ctx~line(depth, '{ ' || declare || 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', nullptr, ' || traced || '); }')
+    end
   end
   /* ADDRESS environment WITH ...: a permanent redirection of the environment, applied by later commands to it (also
      those sent by ADDRESS environment command): not yet, refused rather than compiled otherwise */
