@@ -44,11 +44,11 @@
     <Link>
       <!-- When auto-bootstrap is off, the Foundation targets no longer add
            its import library automatically. Resolve it from pinned NuGet. -->
-      <AdditionalDependencies>$(NuGetPackageRoot)microsoft.windowsappsdk.foundation\2.6.5\lib\native\$(Platform)\Microsoft.WindowsAppRuntime.Bootstrap.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(NuGetPackageRoot)microsoft.windowsappsdk.foundation\2.7.0\lib\native\$(Platform)\Microsoft.WindowsAppRuntime.Bootstrap.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.6.5" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <PackageReference Include="Microsoft.Windows.CppWinRT" Version="3.0.260818.1" />
   </ItemGroup>
   <ItemGroup>
