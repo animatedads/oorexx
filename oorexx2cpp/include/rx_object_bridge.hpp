@@ -4807,7 +4807,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
         t->DirectoryPut(in, o, n.c_str());
     }
-    const std::string key = "RX2CPP.INTERPRET." + std::to_string(++interpretCounter());
+    // The key names this INTERPRET's entries in .local and marks its arrays. With FINALLY (the trampoline) it is the
+    // thread's and the depth's, not the call's: INTERPRETs at one depth of one thread never overlap in time (each makes
+    // its entries afresh), so the helper's source is the same at every pass of a site and its translation is kept
+    // (interpretCodes). Without FINALLY the string is pasted and nothing is kept: a fresh key per call.
+    static thread_local const unsigned long threadTag = ++interpretCounter();
+    static thread_local int depth = 0;
+    struct Depth { int &d; explicit Depth(int &x) : d(x) { ++d; } ~Depth() { --d; } } depthScope(depth);
+    const std::string key = interpreterHasFinally(t)
+        ? "RX2CPP.INTERPRET." + std::to_string(threadTag) + "." + std::to_string(depth)
+        : "RX2CPP.INTERPRET." + std::to_string(++interpretCounter());
     RexxDirectoryObject local = (RexxDirectoryObject)temps((RexxObjectPtr)t->GetLocalEnvironment());
     t->DirectoryPut(local, (RexxObjectPtr)in, key.c_str());
     const ActivationNumeric &num = vars.numeric;
@@ -4936,9 +4945,9 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         if (q == NULLOBJECT || !t->IsArray(q)) return;
         const std::size_t n = t->ArrayItems((RexxArrayObject)q);
         for (std::size_t i = 1; i <= n; ++i) {
-            RexxObjectPtr cond = t->ArrayAt((RexxArrayObject)q, i);
+            RexxObjectPtr cond = temps(t->ArrayAt((RexxArrayObject)q, i));
             if (cond == NULLOBJECT) continue;
-            RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+            RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
             const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("NOTREADY");
             MethodTraps::deliver(conditionName, std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
         }
@@ -4975,6 +4984,20 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     Value codeObject = nil();
     {
         const bool asMethod = !self.isObject() || !self.object->isNilObject();
+        // the translation of the helper's source, kept per thread by its text (a site's source changes only with its
+        // NUMERIC settings, traps, arguments or trace indentation); its package is given the activation's security
+        // manager at every use
+        static thread_local std::unordered_map<std::string, RexxObjectPtr> *interpretCodes = new std::unordered_map<std::string, RexxObjectPtr>;
+        const bool keep = stash;
+        const std::string cacheKey = keep ? std::string(asMethod ? "M" : "R") + source : std::string();
+        RexxObjectPtr kept = NULLOBJECT;
+        if (keep) { auto it = interpretCodes->find(cacheKey); if (it != interpretCodes->end()) kept = it->second; }
+        if (kept != NULLOBJECT) {
+            if (asMethod) rxobj::giveLibrarySecurity(t, (void *)(RexxPackageObject)temps((RexxObjectPtr)t->GetMethodPackage((RexxMethodObject)kept)));
+            else rxobj::giveLibrarySecurity(t, (void *)(RexxPackageObject)temps((RexxObjectPtr)t->GetRoutinePackage((RexxRoutineObject)kept)));
+            codeObject = EnvObject::adopt((void *)rxobj::pinRef(t, kept));
+        }
+        else {
         RexxObjectPtr codeClass = temps((RexxObjectPtr)t->FindClass(asMethod ? "METHOD" : "ROUTINE"));
         RexxArrayObject lines = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(0));
         const std::string text = source;
@@ -4989,25 +5012,33 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         RexxArrayObject made = rxobj::libraryPackage() != NULLOBJECT
             ? (RexxArrayObject)temps((RexxObjectPtr)t->ArrayOfThree(name, (RexxObjectPtr)lines, rxobj::libraryPackage()))
             : (RexxArrayObject)temps((RexxObjectPtr)t->ArrayOfTwo(name, (RexxObjectPtr)lines));
-        RexxObjectPtr code = t->SendMessage(codeClass, "NEW", made);
+        RexxObjectPtr code = temps(t->SendMessage(codeClass, "NEW", made));
         if (t->CheckCondition()) raisePending(t, "NEW");
         if (asMethod) {
-            t->SendMessage0(code, "SETUNGUARDED");
+            temps(t->SendMessage0(code, "SETUNGUARDED"));
             if (t->CheckCondition()) raisePending(t, "SETUNGUARDED");
-            rxobj::giveLibrarySecurity(t, (void *)t->GetMethodPackage((RexxMethodObject)code));
+            rxobj::giveLibrarySecurity(t, (void *)(RexxPackageObject)temps((RexxObjectPtr)t->GetMethodPackage((RexxMethodObject)code)));
         }
-        else rxobj::giveLibrarySecurity(t, (void *)t->GetRoutinePackage((RexxRoutineObject)code));
+        else rxobj::giveLibrarySecurity(t, (void *)(RexxPackageObject)temps((RexxObjectPtr)t->GetRoutinePackage((RexxRoutineObject)code)));
         codeObject = EnvObject::adopt((void *)rxobj::pinRef(t, code));
+        if (keep) {
+            if (interpretCodes->size() >= 512) {   // (a bound)
+                for (auto &entry : *interpretCodes) rxobj::unpinRef(t, (void *)entry.second);
+                interpretCodes->clear();
+            }
+            interpretCodes->emplace(cacheKey, rxobj::pinRef(t, code));
+        }
         t->ReleaseLocalReference(code);
+        }
     }
     // the code's variables and NUMERIC settings (an array: key, variables, digits, fuzz, form) given back to the activation
     auto applyState = [&](RexxArrayObject result) {
-        RexxObjectPtr after = t->ArrayAt(result, 2);
+        RexxObjectPtr after = temps(t->ArrayAt(result, 2));
         std::unordered_set<std::string> seen;
         RexxObjectPtr indexes = temps(t->SendMessage0(after, "ALLINDEXES"));
         const std::size_t count = t->ArrayItems((RexxArrayObject)indexes);
         for (std::size_t i = 1; i <= count; ++i) {
-            RexxObjectPtr nameObj = t->ArrayAt((RexxArrayObject)indexes, i);
+            RexxObjectPtr nameObj = temps(t->ArrayAt((RexxArrayObject)indexes, i));
             const std::string name = t->ObjectToStringValue(nameObj);
             RexxObjectPtr item = temps(t->SendMessage1(after, "AT", nameObj));
             // (the bytes, not a C string: a value may hold '00'x)
@@ -5019,9 +5050,9 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             else set(vars, name, std::move(v));
         }
         for (const std::string &n : names) if (!seen.count(n)) drop(vars, n);
-        vars.numeric.digits = std::stoul(t->ObjectToStringValue(t->ArrayAt(result, 3)));
-        vars.numeric.fuzz = std::stoul(t->ObjectToStringValue(t->ArrayAt(result, 4)));
-        vars.numeric.engineering = std::string(t->ObjectToStringValue(t->ArrayAt(result, 5))) == "ENGINEERING";
+        vars.numeric.digits = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 3))));
+        vars.numeric.fuzz = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 4))));
+        vars.numeric.engineering = std::string(t->ObjectToStringValue(temps(t->ArrayAt(result, 5)))) == "ENGINEERING";
     };
     // the stash of the FINALLY clause: given back when the code did not end by its epilogue (RETURN, EXIT, a condition)
     auto applyStash = [&]() {
@@ -5029,13 +5060,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         RexxObjectPtr q = temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(stashKey.c_str()))));
         if (t->CheckCondition()) { t->ClearCondition(); return; }
         if (q == NULLOBJECT || !t->IsArray(q) || t->ArrayItems((RexxArrayObject)q) == 0) return;
-        applyState((RexxArrayObject)t->ArrayAt((RexxArrayObject)q, t->ArrayItems((RexxArrayObject)q)));
+        applyState((RexxArrayObject)temps(t->ArrayAt((RexxArrayObject)q, t->ArrayItems((RexxArrayObject)q))));
     };
     // what the helper may not have taken from .local (the string, the level's value)
     auto finallyLeft = [&]() {
         if (!stash) return;
         for (const char *suffix : {".C", ".V"}) {
-            t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + suffix).c_str())));
+            temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + suffix).c_str()))));
             if (t->CheckCondition()) t->ClearCondition();
         }
     };
@@ -5047,7 +5078,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             {self, codeObject, EnvObject::adopt((void *)rxobj::pinRef(t, (RexxObjectPtr)argArray))});
         RexxArrayObject out = (RexxArrayObject)r;
         if (callFrame && (callFrame->exit || callFrame->pending)) {   // an EXIT (or RAISE ... EXIT) in an internal routine the string called: it leaves the method
-            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
             if (t->CheckCondition()) t->ClearCondition();
             applyStash(); deliverQueued(); (void)finallyLeft();
             if (callFrame->pending) std::rethrow_exception(callFrame->pending);
@@ -5061,22 +5092,22 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                 return res;
             }());
         };
-        RexxObjectPtr item = t->ArraySize(out) >= 2 ? t->ArrayAt(out, 2) : NULLOBJECT;
-        const bool hasValue = item != NULLOBJECT && std::string(t->ObjectToStringValue(t->ArrayAt(out, 1))) == "1";
+        RexxObjectPtr item = t->ArraySize(out) >= 2 ? temps(t->ArrayAt(out, 2)) : NULLOBJECT;
+        const bool hasValue = item != NULLOBJECT && std::string(t->ObjectToStringValue(temps(t->ArrayAt(out, 1)))) == "1";
         // a RAISE without RETURN in the string (raiseExit): the method, routine or program ends and the condition is
         // raised in its caller, with the EXIT value if there is one
-        RexxObjectPtr raised = t->ArraySize(out) >= 3 ? t->ArrayAt(out, 3) : NULLOBJECT;
+        RexxObjectPtr raised = t->ArraySize(out) >= 3 ? temps(t->ArrayAt(out, 3)) : NULLOBJECT;
         if (stash && raised != NULLOBJECT && raised != t->Nil() && t->IsDirectory(raised)) {
-            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
             if (t->CheckCondition()) t->ClearCondition();
             applyStash(); deliverQueued(); (void)finallyLeft();
             RaiseToCaller r;
             auto entry = [&](const char *name) -> std::optional<Value> {
-                RexxObjectPtr o = t->DirectoryAt((RexxDirectoryObject)raised, name);
+                RexxObjectPtr o = temps(t->DirectoryAt((RexxDirectoryObject)raised, name));
                 if (o == NULLOBJECT || o == t->Nil()) return std::nullopt;
                 return toValue(o);
             };
-            RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)raised, "CONDITION");
+            RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)raised, "CONDITION"));
             r.name = nameObj != NULLOBJECT ? t->ObjectToStringValue(nameObj) : "USER";
             r.exitForm = true;
             r.rc = entry("RC"); r.description = entry("DESCRIPTION"); r.additional = entry("ADDITIONAL");
@@ -5086,16 +5117,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
         bool exitDoor = false;
         if (stash) {   // the trampoline: the main level's mark says the level returned; no mark is an EXIT
-            RexxObjectPtr first = hasValue && t->IsArray(item) && t->ArraySize((RexxArrayObject)item) >= 2 ? t->ArrayAt((RexxArrayObject)item, 1) : NULLOBJECT;
+            RexxObjectPtr first = hasValue && t->IsArray(item) && t->ArraySize((RexxArrayObject)item) >= 2 ? temps(t->ArrayAt((RexxArrayObject)item, 1)) : NULLOBJECT;
             if (first != NULLOBJECT && t->IsString(first) && returnedMark == t->ObjectToStringValue(first)) {
-                RexxObjectPtr values = t->ArrayAt((RexxArrayObject)item, 2);   // (.local[key.V]: the level's value, if it returned one)
+                RexxObjectPtr values = temps(t->ArrayAt((RexxArrayObject)item, 2));   // (.local[key.V]: the level's value, if it returned one)
                 if (values == NULLOBJECT || !t->IsArray(values) || t->ArrayItems((RexxArrayObject)values) < 1) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN without a value
-                item = t->ArrayAt((RexxArrayObject)values, 1);   // RETURN's value, or BODY's own marked array (read below)
+                item = temps(t->ArrayAt((RexxArrayObject)values, 1));   // RETURN's value, or BODY's own marked array (read below)
             }
             else exitDoor = true;
         }
         if (exitDoor && exited) {
-            t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
+            temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
             if (t->CheckCondition()) t->ClearCondition();
             applyStash(); deliverQueued(); (void)finallyLeft();
             exited->exited = true;
@@ -5105,16 +5136,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         if (!hasValue) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN / EXIT without a value
         outcome = toValue(item);
     } catch (const SyntaxCondition &e) {
-        t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
-        if (callArmed) t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str()));
+        temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
+        if (callArmed) temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str())));
         if (t->CheckCondition()) t->ClearCondition();
         applyStash(); (void)finallyLeft();
         if (ruleLine && e.code == "98.953" && !e.substitutions.empty() && !e.substitutions[0].isObject())
             throw finallyRuleError(e.substitutions[0].bytes.str());
         throw;
     } catch (...) {
-        t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str()));
-        if (callArmed) t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str()));
+        temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
+        if (callArmed) temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str())));
         if (t->CheckCondition()) t->ClearCondition();
         applyStash(); (void)finallyLeft();
         throw;
@@ -5123,28 +5154,28 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     auto *arr = outcome->isObject() ? rx::envOf(outcome->object.get()) : nullptr;
     if (!arr || !t->IsArray((RexxObjectPtr)arr->handle)) { applyStash(); deliverQueued(); (void)finallyLeft(); return outcome; }
     RexxArrayObject result = (RexxArrayObject)arr->handle;
-    RexxObjectPtr mark = t->ArrayAt(result, 1);
+    RexxObjectPtr mark = temps(t->ArrayAt(result, 1));
     if (mark == NULLOBJECT || !t->IsString(mark) || key != t->ObjectToStringValue(mark)) { applyStash(); deliverQueued(); (void)finallyLeft(); return outcome; }
-    if (stash) { t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(stashKey.c_str()))); if (t->CheckCondition()) t->ClearCondition(); }
+    if (stash) { temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(stashKey.c_str())))); if (t->CheckCondition()) t->ClearCondition(); }
     applyState(result);
     deliverQueued();
     applyInterpretTraps(code.bytes.view(), labels);
     finallyLeft();
     if (t->ArraySize(result) >= 7 && labels) {   // SIGNAL to a label of the method: it goes on there
-        RexxObjectPtr target = t->ArrayAt(result, 7);
+        RexxObjectPtr target = temps(t->ArrayAt(result, 7));
         const std::string name = target != NULLOBJECT ? t->ObjectToStringValue(target) : std::string();
         for (const auto &l : *labels) if (l.first == name) throw SignalJump{l.second, line};
     }
-    if (t->ArraySize(result) >= 6 && t->ArrayAt(result, 6) != NULLOBJECT && t->ArrayAt(result, 6) != t->Nil()) {   // a condition the activation traps: raised here
-        RexxObjectPtr cond = t->ArrayAt(result, 6);
-        RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+    if (t->ArraySize(result) >= 6 && temps(t->ArrayAt(result, 6)) != NULLOBJECT && temps(t->ArrayAt(result, 6)) != t->Nil()) {   // a condition the activation traps: raised here
+        RexxObjectPtr cond = temps(t->ArrayAt(result, 6));
+        RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
         const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("SYNTAX");
         if (ruleLine && conditionName == "SYNTAX") {   // (98.953 of the helper's FINALLY clause, taken by a trap of the level)
-            RexxObjectPtr codeObj = t->DirectoryAt((RexxDirectoryObject)cond, "CODE");
-            RexxObjectPtr additional = t->DirectoryAt((RexxDirectoryObject)cond, "ADDITIONAL");
+            RexxObjectPtr codeObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CODE"));
+            RexxObjectPtr additional = temps(t->DirectoryAt((RexxDirectoryObject)cond, "ADDITIONAL"));
             if (codeObj != NULLOBJECT && std::string(t->ObjectToStringValue(codeObj)) == "98.953" && additional != NULLOBJECT &&
                 t->IsArray(additional) && t->ArrayItems((RexxArrayObject)additional) >= 1)
-                throw finallyRuleError(t->ObjectToStringValue(t->ArrayAt((RexxArrayObject)additional, 1)));
+                throw finallyRuleError(t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)additional, 1))));
         }
         throw NotReadyCondition(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)), conditionName);
     }

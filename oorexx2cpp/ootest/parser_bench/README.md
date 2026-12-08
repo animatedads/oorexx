@@ -84,5 +84,9 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-05, 3463038, **Release interpreter** trunk r13811 | Claude | 3 passes 29.2 s | 3 passes 20.3 s (1.44x) | Release interpreter for both columns |
 | 2026-12-05, 787eba2 (main, merge of 3463038; oorexx2cpp/ identical to 3463038, same library) | Claude | dump pass 27.5 s; 3 passes 87.3 s | dump pass 6.9 s; 3 passes 21.5 s (4.07x) | merge gate; Debug r13811; dumps identical over 162,260 elements |
 | 2026-12-05, 787eba2, **Release interpreter** trunk r13811 | Claude | 3 passes 28.7 s | 3 passes 19.8 s (1.44x) | merge gate; Release interpreter for both columns |
+| 2026-12-07, 52a4d5e (wip; trampoline INTERPRET, CALL ON boundary, command trace; Debug r13811) | Claude | dump pass 31.6 s; 3 passes 99.8 s | dump pass 8.0 s; 3 passes 24.7 s (4.05x) | dumps identical over 162,260 elements; every lane slower than at 3463038 (container) |
+| 2026-12-07, 52a4d5e, **Release interpreter** trunk r13811 | Claude | 3 passes 33.2 s | 3 passes 21.9 s (1.52x) | Release interpreter for both columns |
+| 2026-12-07, a1db875 (main, merge of 52a4d5e; oorexx2cpp/ identical to 52a4d5e, same library) | Claude | dump pass 30.8 s; 3 passes 91.5 s | dump pass 7.5 s; 3 passes 22.4 s (4.09x) | merge gate; Debug r13811; dumps identical over 162,260 elements |
+| 2026-12-07, a1db875, **Release interpreter** trunk r13811 | Claude | 3 passes 29.6 s | 3 passes 20.3 s (1.46x) | merge gate; Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
