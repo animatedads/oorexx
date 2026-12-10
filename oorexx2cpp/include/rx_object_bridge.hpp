@@ -4892,6 +4892,11 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     const bool stash = interpreterHasFinally(t);
     const std::string stashKey = key + ".S";
     const std::string settingsKey = key + ".T";
+    // RC and SIGL as the string left them, before a trap or CATCH clause of BODY set them (.local[key.P]: a FINALLY clause
+    // round the INTERPRET, which runs before them, RexxActivation::finallyBeforeTrap): what a condition that comes back
+    // to this level leaves in them, as the level's own trap or CATCH clause sets them itself
+    const std::string priorKey = key + ".P";
+    const bool capture = stash && (signalArmed || !caught.empty() || internalLevel);
     // the FINALLY clause the string must not leave: the one the INTERPRET is written in (finallyLine: RETURN counts
     // too), or one running in a caller of this level (EXIT and RAISE ... EXIT only)
     std::size_t outerLine = 0;
@@ -4906,6 +4911,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), stashKey.c_str());
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), valueKey.c_str());
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), settingsKey.c_str());
+        if (capture) t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), priorKey.c_str());
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewString(text.data(), text.size())), codeKey.c_str());
         std::string call = "RX2CPP_BODY(";
         std::size_t last = arguments.size();
@@ -4929,13 +4935,14 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // a SYNTAX error that reaches compiled code as an error is one that a RAISE without RETURN ended the level by
         // (RexxActivation::raiseExit unwinds the internal routines without looking at their CATCH clauses or traps):
         // it is for the top level only (SyntaxCondition::skipInternalTraps)
-        // BODY's outermost block keeps the string's ADDRESS and TRACE at whichever door it leaves by, as the
-        // interpreter hands them to the code that runs the INTERPRET (at its normal end, and since trunk r13909, bug
-        // #2215, when a RAISE or a CATCH clause outside ends it): .local[key.T], applied by compiled code (finallyLeft)
-        const int nesting = 1 + (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (internalLevel ? 1 : 0);
+        // The string's ADDRESS and TRACE are kept (.local[key.T], applied by compiled code: finallyLeft) at each door
+        // the level goes on after, as the interpreter hands them to the code that runs the INTERPRET: at its normal end
+        // (BODY's last clauses), on a SIGNAL ON trap (rx2cppTrapped), and since trunk r13909, bug #2215, when a CATCH
+        // clause outside or a RAISE ends it (a FINALLY clause of BODY's outermost block, when it has one: a block of
+        // its own would add to the trace indentation of a command in the string)
+        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (internalLevel ? 1 : 0) + (capture ? 1 : 0);
         const int want = std::max(0, threadState().traceIndent + traceDepth);
         int padding = 0;
-        head += "do\n";
         for (int k = nesting; k < want && padding < 64; ++k) { head += "do\n"; ++padding; }
         if (!caught.empty()) head += "do\n";
         // An INTERPRET in a FINALLY clause runs in one here: the interpreter's own rule (RexxActivation::
@@ -4944,6 +4951,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // (BODY's CATCH SYNTAX of an internal routine outside that clause: a RETURN in a FINALLY clause is 99.951)
         if (internalLevel) head += "do\n";
         if (finallyLine) head += "do\nnop\nfinally\n";
+        if (capture) head += "do\n";
         // all of that on line 1, then the string's INTERPRET on the line the compiled INTERPRET has: TRACE shows a
         // clause of the string with that line number (the string is data: never pasted, so its DO and END cannot
         // meet the helper's)
@@ -4951,13 +4959,23 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         source = head;
         if (sourceLine > 1) source += std::string(sourceLine - 1, '\n');
         source += "interpret RX2CPP_TAKE('" + codeKey + "')";
-        if (finallyLine) source += "\nend";
-        if (internalLevel) source += "\ncatch syntax\nreturn " + state + ", condition('O'))\nend";
-        if (!caught.empty()) source += "\ncatch " + caught + "\nreturn " + state + ", condition('O'))\nend";
-        for (int k = 0; k < padding; ++k) source += "\nend";
         const std::string kept = "RX2CPP_TAKE('" + settingsKey + "', 'K')~append";
-        source += "\nfinally\nif " + kept + "(address()) > 0 then nop\naddress\nif " + kept + "(address()) > 0 then nop\naddress\n"
-                  "if " + kept + "(trace()) > 0 then nop\nend";
+        const std::string keep = "if " + kept + "(address()) > 0 then nop\naddress\nif " + kept + "(address()) > 0 then nop\naddress\n"
+                                 "if " + kept + "(trace()) > 0 then nop";
+        // the closing of each block, innermost first; the outermost CATCH or DO block gets the FINALLY clause
+        std::vector<std::string> closings;
+        if (internalLevel) closings.push_back("\ncatch syntax\nreturn " + state + ", condition('O'))");
+        if (!caught.empty()) closings.push_back("\ncatch " + caught + "\nreturn " + state + ", condition('O'))");
+        for (int k = 0; k < padding; ++k) closings.push_back("");
+        if (capture) {
+            const std::string prior = "RX2CPP_TAKE('" + priorKey + "', 'K')~append";
+            source += "\nfinally\nif " + prior + "(symbol('RC') symbol('SIGL')) > 0 then nop\nif symbol('RC') == 'VAR' then if " +
+                      prior + "(rc) > 0 then nop\nif symbol('SIGL') == 'VAR' then if " + prior + "(sigl) > 0 then nop\nend";
+        }
+        if (finallyLine) source += "\nend";
+        for (std::size_t k = 0; k < closings.size(); ++k)
+            source += closings[k] + (k + 1 == closings.size() ? "\nfinally\n" + keep : std::string()) + "\nend";
+        source += "\n" + keep;   // (the normal end)
     }
     else {   // an interpreter without FINALLY: one activation, the string pasted (EXIT is taken for RETURN there)
         source = prelude;
@@ -5102,7 +5120,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
     }
     // the code's variables and NUMERIC settings (an array: key, variables, digits, fuzz, form) given back to the activation
+    // (a condition that a trap or CATCH clause of BODY took, to be raised in this level: RC and SIGL as that trap or
+    // clause set them are not this level's yet - a FINALLY clause on the way to the level's own trap or CATCH sees them
+    // as they were, as finallyBeforeTrap runs before the interpreter sets them; the level's trap sets them itself)
     auto applyState = [&](RexxArrayObject result) {
+        const bool trapped = capture && t->ArraySize(result) >= 6 && temps(t->ArrayAt(result, 6)) != NULLOBJECT &&
+                             temps(t->ArrayAt(result, 6)) != t->Nil();
+        auto kept = [&](const std::string &n) { return trapped && (n == "RC" || n == "SIGL"); };
         RexxObjectPtr after = temps(t->ArrayAt(result, 2));
         std::unordered_set<std::string> seen;
         RexxObjectPtr indexes = temps(t->SendMessage0(after, "ALLINDEXES"));
@@ -5110,6 +5134,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         for (std::size_t i = 1; i <= count; ++i) {
             RexxObjectPtr nameObj = temps(t->ArrayAt((RexxArrayObject)indexes, i));
             const std::string name = t->ObjectToStringValue(nameObj);
+            if (kept(name)) continue;
             RexxObjectPtr item = temps(t->SendMessage1(after, "AT", nameObj));
             // (the bytes, not a C string: a value may hold '00'x)
             Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
@@ -5119,7 +5144,26 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             if (!name.empty() && name.back() == '.') assignStem(vars, name, std::move(v));
             else set(vars, name, std::move(v));
         }
-        for (const std::string &n : names) if (!seen.count(n)) drop(vars, n);
+        for (const std::string &n : names) if (!seen.count(n) && !kept(n)) drop(vars, n);
+        if (trapped) {   // (RC and SIGL from .local[key.P]: SYMBOL() of each, then the value of each that was a variable)
+            RexxObjectPtr p = temps(t->DirectoryAt(local, priorKey.c_str()));
+            if (p != NULLOBJECT && t->IsArray(p) && t->ArrayItems((RexxArrayObject)p) >= 1) {
+                const std::string states = t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)p, 1)));
+                std::size_t at = 2;
+                const char *which[] = {"RC", "SIGL"};
+                for (int w = 0; w < 2; ++w) {
+                    std::string sym = states.substr(0, states.find(' '));
+                    if (w == 1) sym = states.substr(states.find(' ') + 1);
+                    if (sym != "VAR") { drop(vars, which[w]); continue; }
+                    RexxObjectPtr item = temps(t->ArrayAt((RexxArrayObject)p, at++));
+                    if (item == NULLOBJECT) continue;
+                    Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
+                                                                    return Value::string(std::string(t->StringData(so), t->StringLength(so))); }()
+                                                             : EnvObject::adopt((void *)rxobj::pinRef(t, item));
+                    set(vars, which[w], std::move(v));
+                }
+            }
+        }
         vars.numeric.digits = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 3))));
         vars.numeric.fuzz = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 4))));
         vars.numeric.engineering = std::string(t->ObjectToStringValue(temps(t->ArrayAt(result, 5)))) == "ENGINEERING";
@@ -5136,7 +5180,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     // (and the string's ADDRESS environments and TRACE setting, which BODY's FINALLY clause kept: given to this level)
     auto finallyLeft = [&]() {
         if (!stash) return;
-        for (const char *suffix : {".C", ".V"}) {
+        for (const char *suffix : {".C", ".V", ".P"}) {
             temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + suffix).c_str()))));
             if (t->CheckCondition()) t->ClearCondition();
         }
