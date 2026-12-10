@@ -68,6 +68,7 @@ return d
   n = d~addControl("DRAWAREA", 8, 8)
   d~setProp(n, "name", "stage")
   d~setGeometry("stage", 8, 8, 244, 112)
+  d~setProp("stage", "erase", 0)          -- DRAW paints every pixel: no white flash between frames
   n = d~addControl("STATIC", 8, 126)
   d~setProp(n, "name", "lblHelp")
   d~setGeometry("lblHelp", 8, 126, 196, 18)
@@ -132,6 +133,7 @@ return d
   draw = .array~new
   draw~append("expose painter frame")
   draw~append("use arg dc, area")
-  draw~append("if var(""FRAME"") then painter~draw(dc, area, frame~commands)")
+  draw~append("-- the commands, then white wherever none of them is: each pixel painted once")
+  draw~append("if var(""FRAME"") then painter~draw(dc, area, frame~commands, 19)")
   d~setEventCode("stage", "DRAW", draw~makeString("L", nl))
   return d

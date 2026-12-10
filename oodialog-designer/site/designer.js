@@ -540,7 +540,7 @@
         box.appendChild(selectInput(c.name, k, c.page, vals, labels));
       }
       else if (k === 'role') box.appendChild(selectInput(c.name, k, c[k], ['', 'OK', 'CANCEL'], ['—', T('prop.role.ok'), T('prop.role.cancel')]));
-      else if (['checked', 'enabled', 'groupstart', 'grayed'].includes(k)) box.appendChild(checkInput(c.name, k, c[k]));
+      else if (['checked', 'enabled', 'groupstart', 'grayed', 'erase'].includes(k)) box.appendChild(checkInput(c.name, k, c[k]));
       else if (k === 'bind') {                       // the form of a bind depends on the control: shown as its placeholder
         const l = propInput(c.name, k, c[k]), i = l.querySelector('input'), h = 'prop.bind.' + c.type.toLowerCase();
         if (NLS.has(h)) { i.placeholder = T(h); i.title = T(h); }

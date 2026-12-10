@@ -63,6 +63,46 @@ call check "  an unknown appearance has a colour of its own", area~brushes~hasIt
 r~draw("DC1", area, .array~new)
 call check "  nothing to draw: no brush, nothing selected", r~drawn = 0
 
+-- 1b. the background (v0.1.1): the area cut into the parts no command covers
+g = r~gaps(.array~new, 10, 10)
+call check "background: nothing drawn, one gap, the whole area", g~items = 1 & g[1]~makeString("L", " ") == "0 0 10 10"
+g = r~gaps(.array~of(.array~of(2, 2, 5, 5)), 10, 10)
+call check "  one rectangle in the middle: four gaps round it", g~items = 4 & area(g) + 9 = 100
+g = r~gaps(.array~of(.array~of(-5, -5, 3, 3), .array~of(20, 20, 30, 30)), 10, 10)
+call check "  one off the edge (clipped), one outside (left out): 91 pixels", area(g) = 91
+-- every pixel painted once: by a gap, or by a rectangle (rectangles may
+-- overlap each other, gaps never overlap anything)
+call random , , 7
+ok = .true
+do trial = 1 to 20 while ok
+  rs = .array~new
+  do random(0, 6)
+    x = random(-5, 40); y = random(-5, 30)
+    rs~append(.array~of(x, y, x + random(1, 15), y + random(1, 12)))
+  end
+  g = r~gaps(rs, 40, 30)
+  do y = 0 to 29 while ok
+    do x = 0 to 39 while ok
+      inG = 0
+      do q over g
+        if x >= q[1] & x < q[3] & y >= q[2] & y < q[4] then inG += 1
+      end
+      inR = 0
+      do q over rs
+        if x >= q[1] & x < q[3] & y >= q[2] & y < q[4] then inR = 1
+      end
+      ok = (inG + inR = 1)
+    end
+  end
+end
+call check "  20 random scenes, 40 x 30: every pixel painted exactly once", ok
+stage = .StandInStage~new
+r~draw("DC3", stage, .array~of(.array~of("player", 2, 2, 3, 3)), 19)
+call check "  draw with a background: the commands, then the gaps filled white", r~drawn = 1 & r~filled = 4 & stage~fills~items = 4 & stage~brushes~lastItem = 19
+call check "  the gaps as the area's own rectangle class", stage~fills[1]~isA(.StandInRect) & stage~fills[1]~right = 366
+r~draw("DC4", stage, .array~of(.array~of("player", 2, 2, 3, 3)))
+call check "  without a background: nothing filled", r~filled = 0
+
 -- 2. the keys, with a stand-in keyboard and a stand-in input
 input = .StandInInput~new
 keys = .KeysAt~new(input)
@@ -213,6 +253,14 @@ done:
 say "t11_game:" checks - fails "of" checks "checks passed"
 return fails <> 0
 
+area: procedure                        -- the pixels of a list of rectangles
+  use arg list
+  n = 0
+  do q over list
+    n += (q[3] - q[1]) * (q[4] - q[2])
+  end
+  return n
+
 copyFile: procedure
   use arg from, to
   i = .stream~new(from)
@@ -305,16 +353,23 @@ check:
 ::method freeDC
   return 0
 ::method fillRect
-  return 0
+  expose fills
+  use arg dc, rect, brush
+  if \var("FILLS") then fills = .array~new
+  fills~append(rect)
+::method fills
+  expose fills
+  if \var("FILLS") then fills = .array~new
+  return fills
+-- ooDialog's .Rect as the renderer sees it: new(left, top, right, bottom)
 ::class StandInRect
-::method left
-  return 0
-::method top
-  return 0
-::method right
-  return 366
-::method bottom
-  return 182
+::attribute left
+::attribute top
+::attribute right
+::attribute bottom
+::method init
+  expose left top right bottom
+  use arg left = 0, top = 0, right = 366, bottom = 182
 
 -- the Platformer's score label
 ::class StandInLabel

@@ -58,11 +58,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged class
   return "2026-12-10"
 ::method module_version
-  return "0.30.0"
+  return "0.31.0"
 ::method module_lastChanged
   return "2026-12-10"
 
@@ -356,6 +356,7 @@
     c~setProp("max", 100)
     c~setProp("pos", 0)
   end
+  if k~type == "DRAWAREA" then c~setProp("erase", 1)
   if k~type == "TIMER" then do
     c~setProp("interval", 1)
     c~setProp("enabled", 1)
@@ -597,7 +598,7 @@
       if value~strip == "" then raise syntax 93.900 array(oodT("err.popup"))
       c~setProp(key, value)
     end
-    when key == "checked" | key == "enabled" | key == "groupstart" | key == "grayed" then do
+    when key == "checked" | key == "enabled" | key == "groupstart" | key == "grayed" | key == "erase" then do
       if value \== "0" & value \== "1" then raise syntax 93.900 array(oodT("err.bool", key))
       c~setProp(key, value)
     end
@@ -1970,15 +1971,19 @@ refused:
   -- DC over it (a game draws each frame so, from a timer's TICK).  The white
   -- brush is made once.  ooDialog/WASM's clearRect does nothing; fillRect
   -- with the area's client rectangle does the same on Windows and the page.
+  -- erase off (v0.31): no clearing; DRAW paints every pixel itself, so the
+  -- screen never shows the white between the clearing and the drawing
+  -- (flicker; OodGameRenderer~draw's background does that)
   do c over controls
     if c~type \== "DRAWAREA" then iterate
     if \events~hasIndex((c~name".DRAW")~upper) then iterate
+    erase = c~prop("erase") \== "0"            -- a design from before v0.31 has no erase: it erases
     out~append("::method" c~name"_redraw unguarded")
-    out~append("  expose" c~name"_white")
+    if erase then out~append("  expose" c~name"_white")
     out~append("  area = self~"c~name)
-    out~append("  if \var(""" || (c~name"_white")~upper || """) then" c~name"_white = area~createBrush(19)")
+    if erase then out~append("  if \var(""" || (c~name"_white")~upper || """) then" c~name"_white = area~createBrush(19)")
     out~append("  dc = area~getDC")
-    out~append("  area~fillRect(dc, area~clientRect," c~name"_white)")
+    if erase then out~append("  area~fillRect(dc, area~clientRect," c~name"_white)")
     out~append("  self~"self~methodName(c~name, "DRAW")"(dc, area)")
     out~append("  area~freeDC(dc)")
     out~append("")
@@ -2797,7 +2802,7 @@ kind type=UPDOWN label="Up-down" prefix=ud create=createUpDown access=newUpDown 
 kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=150 h=110 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
 kind type=MENUITEM label="Menu item" prefix=mnu nonvisual=1 events=CLICKED props="popup text checked grayed"
 kind type=TIMER label="Timer thread" prefix=tmr nonvisual=1 events=TICK props="interval enabled"
-kind type=DRAWAREA label="Drawing area" prefix=draw create=createWhiteRect access=newStatic args="" w=120 h=80 events=DRAW opts="HIDDEN" props="opts tip anchor"
+kind type=DRAWAREA label="Drawing area" prefix=draw create=createWhiteRect access=newStatic args="" w=120 h=80 events=DRAW opts="HIDDEN" props="erase opts tip anchor"
 form events="INIT OK CANCEL SAVED KEYDOWN"
 evargs type=LISTVIEW event=SELECTCHANGED args="id, item, state, list"
 evargs type=LISTVIEW event=COLUMNCLICK args="id, column, list"

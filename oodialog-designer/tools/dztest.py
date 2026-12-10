@@ -1057,8 +1057,10 @@ def sc_platformer(pg):
     expect('holding the right arrow moves the player right', x1 > x0 + 10, True)
     pg.screenshot(path=str(SHOTS / 'platformer.png'))
     # how often a read of the canvas finds no player: a redraw reaches the
-    # canvas as several worker messages; a read between them sees the white
-    # fill alone, and so may the screen (flicker).  Logged, not a check.
+    # canvas as several worker messages, so a read between them can see the
+    # area half drawn.  Before v0.31 (white first, then the drawing) 25-29%
+    # of painted frames lacked the player; with erase off and the renderer's
+    # background each pixel is painted once, and none may.
     reads = [colour_left_once(pg, blue) for _ in range(200)]
     log('  canvas reads without the player:', sum(1 for x in reads if x < 0), 'of', len(reads))
     # the same, read at each animation frame, just before the browser paints:
@@ -1075,6 +1077,7 @@ def sc_platformer(pg):
       };
       requestAnimationFrame(look); })""")
     log('  frames painted without the player:', painted[0], 'of', painted[1])
+    expect('erase off and a background: no frame without the player (no flicker)', painted[0], 0)
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
     expect('Stop ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
 

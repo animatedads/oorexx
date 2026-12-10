@@ -107,6 +107,19 @@ call check "  its arguments", d~eventArgs("form", "KEYDOWN") == "key, shift, con
 call check "  no arguments for INIT", d~eventArgs("form", "INIT") == ""
 call check "drawing area round trip", .OodDesign~fromSource(srcA)~generate == srcA
 call check "  the filled-rectangle action says FILL", d~actionsFor(a)~pos('rectangle(dc, 10, 10, 40, 30, "FILL")') > 0
+call check "  erase is on for a new area", d~getProp(a, "erase") == "1"
+d~setProp(a, "erase", 0)
+srcE = d~generate
+call check "  erase off: _redraw neither makes the white brush nor clears", srcE~pos("area~createBrush(19)") = 0 & srcE~pos("area~fillRect(dc, area~clientRect,") = 0 & srcE~pos("self~on_"a"_draw(dc, area)") > 0
+call check "  erase off round trip", .OodDesign~fromSource(srcE)~generate == srcE
+signal on syntax name eraseRefused
+d~setProp(a, "erase", "maybe")
+call check "  erase takes only 0 or 1", .false
+eraseRefused:
+signal off syntax
+call check "  erase still off after the refusal", d~getProp(a, "erase") == "0"
+d~setProp(a, "erase", 1)
+call check "  erase on again: the same program as before", d~generate == srcA
 d~removeControl(a)
 d~setEventCode("form", "KEYDOWN", "")
 call check "removing them leaves the design as it was", d~generate == src
@@ -138,7 +151,7 @@ call check "actions name the control", acts~pos("self~lcd~setText(") > 0
 call check "list actions for a list only", acts~pos("~add(") == 0
 
 -- 8. versions
-call check "module_version", .OodDesign~module_version == "0.30.0" & d~module_version == "0.30.0"
+call check "module_version", .OodDesign~module_version == "0.31.0" & d~module_version == "0.31.0"
 
 -- CATCH and FINALLY: found in the code, guarded in the program, refused on an older ooRexx
 k = .calcDesign~build

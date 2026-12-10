@@ -60,7 +60,7 @@
    (palette indexes 0-19 or COLORREF numbers); a brush per colour is made
    once, on the first draw that needs it. */
 ::class OodGameRenderer public
-::constant module_version "0.1.0"
+::constant module_version "0.1.1"
 ::constant module_lastChanged "2026-12-10"
 ::attribute colours                   -- .Directory: appearance (upper case) -> ooDialog colour
 ::attribute unknownColour             -- an appearance with no colour is drawn so
@@ -91,21 +91,84 @@
   c = colours[appearance~upper]
   if c == .nil then return unknownColour
   return c
+-- background: an ooDialog colour (19 white), or .nil.  Given, the area's
+-- pixels no command covers are filled with it, after the commands: each
+-- pixel is painted once a frame, never white first and then its colour, so
+-- a drawing area with erase off does not flicker (v0.1.1).  The commands
+-- come first, so a moving player is drawn at its new place before its old
+-- place is filled: on screen it is always somewhere.
 ::method draw
-  expose brushes drawn
-  use strict arg dc, area, commands
+  expose brushes drawn filled
+  use strict arg dc, area, commands, background = .nil
   drawn = 0
+  filled = 0
   old = .nil
+  rects = .array~new
   do command over commands
     colour = self~colourOf(command[1])
-    if \brushes~hasIndex(colour) then brushes[colour] = area~createBrush(colour)
-    was = area~objectToDC(dc, brushes[colour])
+    was = area~objectToDC(dc, self~brush(area, colour))
     if old == .nil then old = was
     r = self~rectOf(command)
     area~rectangle(dc, r[1], r[2], r[3], r[4], "FILL")      -- FILL: with the brush
+    rects~append(r)
     drawn += 1
   end
   if old \== .nil then area~objectToDC(dc, old)            -- the DC's own brush back
+  if background == .nil then return
+  cr = area~clientRect
+  rectClass = cr~class                  -- ooDialog's .Rect, from the area: this file does not require ooDialog.cls
+  brush = self~brush(area, background)
+  do g over self~gaps(rects, cr~right - cr~left, cr~bottom - cr~top)
+    area~fillRect(dc, rectClass~new(g[1], g[2], g[3], g[4]), brush)
+    filled += 1
+  end
+-- how many background rectangles the last draw filled (the tests read it)
+::method filled
+  expose filled
+  if \var("FILLED") then return 0
+  return filled
+::method brush private
+  expose brushes
+  use strict arg area, colour
+  if \brushes~hasIndex(colour) then brushes[colour] = area~createBrush(colour)
+  return brushes[colour]
+-- The parts of a width x height area that none of the rectangles
+-- (left, top, right, bottom; right and bottom not included) covers, as
+-- rectangles that do not overlap: the area cut into horizontal bands at every
+-- rectangle's top and bottom, each band's uncovered runs a rectangle.
+::method gaps
+  use strict arg rects, width, height
+  ys = .set~of(0, height)
+  clipped = .array~new
+  do r over rects
+    l = max(r[1], 0); t = max(r[2], 0); rr = min(r[3], width); b = min(r[4], height)
+    if rr <= l | b <= t then iterate             -- outside the area
+    clipped~append(.array~of(l, t, rr, b))
+    ys~put(t); ys~put(b)
+  end
+  edges = ys~allItems~sortWith(.NumericComparator~new)
+  out = .array~new
+  do i = 1 to edges~items - 1
+    y0 = edges[i]; y1 = edges[i + 1]
+    runs = .array~new                            -- what covers this band, by left edge
+    do r over clipped
+      if r[2] < y1 & r[4] > y0 then runs~append(.array~of(r[1], r[3]))
+    end
+    runs = runs~sortWith(.RunComparator~new)
+    x = 0
+    do run over runs
+      if run[1] > x then out~append(.array~of(x, y0, run[1], y1))
+      x = max(x, run[2])
+    end
+    if x < width then out~append(.array~of(x, y0, width, y1))
+  end
+  return out
+
+-- orders [left, right] runs by left
+::class RunComparator
+::method compare
+  use strict arg a, b
+  return sign(a[1] - b[1])
 
 
 /* The keys a game reads, polled each tick: .Keyboard~getAsyncKeyState says

@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.30.0
+# ooDialog Designer — v0.31.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,35 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-10, v0.31.0)
+
+v0.31, no flicker in a game's drawing area:
+- v0.30's Platformer flickered in the page: read just before the browser
+  paints, 70-87 of 300 frames lacked the player. `<area>_redraw` cleared the
+  area to white and then DRAW drew on it; each GDI call is its own message
+  from the worker, drawn at once, so the screen could show the white alone.
+  Windows can show the same gap, more briefly.
+- New drawing-area property **erase** ("clear before DRAW", on by default,
+  and on for a design from before v0.31): off, `_redraw` neither makes the
+  white brush nor clears, and DRAW must paint every pixel itself.
+- `OodGameRenderer~draw(dc, area, commands, background)` (OodGame.cls
+  v0.1.1): with a background colour it draws the commands, then fills only
+  the parts of the area none covers (`gaps`: the area cut into bands at every
+  rectangle's top and bottom), so each pixel is painted once a frame. The
+  commands go first, so a moving player is drawn at its new place before its
+  old place is filled. The fill uses the area's own rectangle class
+  (`area~clientRect~class`), as OodGame.cls does not require ooDialog.cls.
+- The Platformer has erase off and a white background: 0 of 300 painted
+  frames lack the player, and the platformer scenario now checks that.
+  The ooDialog/WASM lane has the report (REQ-00009903); batching a DC's calls
+  there would help any program that clears first, but this one no longer
+  depends on it.
+- t11 32/32 (gaps: 20 random scenes, every pixel painted exactly once); t01
+  135/135 (erase on, off, refused, round trip).
+Results: run_all 11/11, dztest 26/26 on ooDialog/WASM v0.35.0 (a35ccc2),
+licence check PASS. Not run: Windows, Qt6.
+
 
 ## State (2026-12-10, v0.30.0)
 
