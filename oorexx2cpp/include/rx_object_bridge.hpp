@@ -2127,6 +2127,11 @@ struct CatchBlock {
     // A condition reached the block (its C++ catch): the clause to run, with the condition information set as a trap
     // sets it but CONDITION('I') = CATCH, and the block ended; or -1 (not this block's: rethrow it).
     int take(std::exception_ptr e, std::size_t line, std::shared_ptr<ObjectDispatch> &object) {
+        // a RAISE SYNTAX without RETURN in an internal routine is for the top level only: RexxActivation::raiseExit
+        // unwinds the internal routines without looking at their CATCH clauses, as their traps (MethodTraps::fire)
+        if (traps.internal) {
+            try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { if (c.skipInternalTraps) return -1; } catch (...) {}
+        }
         RaisedCondition raised;
         if (!describeRaised(e, raised)) return -1;
         const int clause = clauseFor(raised.name, CatchKey::of(raised));
@@ -4733,6 +4738,8 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     }
     catch (const MethodExit &e) { frame->exit.emplace(e.value); answer = "E"; }
     catch (const RaiseToCaller &) { frame->pending = std::current_exception(); answer = "E"; }
+    // a RAISE SYNTAX without RETURN in the routine: it ends the string's level too (raiseExit), past BODY's CATCH clause
+    catch (const SyntaxCondition &c) { if (!c.skipInternalTraps) throw; frame->pending = std::current_exception(); answer = "E"; }
     // the routine's changes to the variables, back in the string's pool
     const std::vector<std::string> now = interpretVisibleNames(vars);
     std::unordered_set<std::string> kept(now.begin(), now.end());
@@ -4841,6 +4848,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     const std::string queueKey = key + ".Q";
     if (callArmed) t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), queueKey.c_str());
     const std::string caught = interpretCatchConditions();
+    const ActivationScope *levelScope = ActivationScope::current();
+    const bool internalLevel = levelScope && levelScope->traps && levelScope->traps->internal;
+    // does the level itself take a SYNTAX condition (a CATCH clause or a SIGNAL ON trap)?
+    bool levelTakesSyntax = false;
+    for (const auto &c : armed) if (c.first == "SYNTAX" || c.first == "ANY") levelTakesSyntax = true;
+    {
+        std::string upper = caught;
+        for (char &ch : upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (upper.find("SYNTAX") != std::string::npos || upper.find("ANY") != std::string::npos) levelTakesSyntax = true;
+    }
     // An interpreter with FINALLY (trunk r13519+): the trampoline. Its main level's FINALLY clause leaves the variables in
     // .local[key.S] whichever door the string leaves by (RETURN, EXIT, a condition), before anything of the helper
     // touches RESULT or SIGL (the level is called as a function: a CALL would set RESULT).
@@ -4878,7 +4895,11 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             // the level: SIGNAL sets its trace indentation to 0 (RexxActivation::signalTo); DO blocks then give the
             // string the indentation its clause has in the compiled code, for the trace of a command that fails in it
             "RX2CPP_BODY: signal RX2CPP_GO\nRX2CPP_GO: " + prelude;
-        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0);
+        // In an internal routine an error in the string comes back through a CATCH clause of the level (BODY), so that
+        // a SYNTAX error that reaches compiled code as an error is one that a RAISE without RETURN ended the level by
+        // (RexxActivation::raiseExit unwinds the internal routines without looking at their CATCH clauses or traps):
+        // it is for the top level only (SyntaxCondition::skipInternalTraps)
+        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (internalLevel ? 1 : 0);
         const int want = std::max(0, threadState().traceIndent + traceDepth);
         int padding = 0;
         for (int k = nesting; k < want && padding < 64; ++k) { head += "do\n"; ++padding; }
@@ -4887,6 +4908,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // checkFinallyExit) raises 98.953 for the RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL that would leave it,
         // where the string's traps see it; it is raised again below with the compiled clause's line
         if (finallyLine) head += "do\nnop\nfinally\n";
+        if (internalLevel) head += "do\n";
         // all of that on line 1, then the string's INTERPRET on the line the compiled INTERPRET has: TRACE shows a
         // clause of the string with that line number (the string is data: never pasted, so its DO and END cannot
         // meet the helper's)
@@ -4894,6 +4916,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         source = head;
         if (sourceLine > 1) source += std::string(sourceLine - 1, '\n');
         source += "interpret RX2CPP_TAKE('" + codeKey + "')";
+        if (internalLevel) source += "\ncatch syntax\nreturn " + state + ", condition('O'))\nend";
         if (finallyLine) source += "\nend";
         if (!caught.empty()) source += "\ncatch " + caught + "\nreturn " + state + ", condition('O'))\nend";
         for (int k = 0; k < padding; ++k) source += "\nend";
@@ -5135,13 +5158,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
         if (!hasValue) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN / EXIT without a value
         outcome = toValue(item);
-    } catch (const SyntaxCondition &e) {
+    } catch (const SyntaxCondition &raisedError) {
+        SyntaxCondition e = raisedError;
+        if (stash && internalLevel) e.skipInternalTraps = true;   // (a RAISE without RETURN ended the level: see above)
         temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
         if (callArmed) temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str())));
         if (t->CheckCondition()) t->ClearCondition();
         applyStash(); (void)finallyLeft();
         if (ruleLine && e.code == "98.953" && !e.substitutions.empty() && !e.substitutions[0].isObject())
             throw finallyRuleError(e.substitutions[0].bytes.str());
+        if (e.skipInternalTraps != raisedError.skipInternalTraps) throw e;
         throw;
     } catch (...) {
         temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
@@ -5177,6 +5203,10 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                 t->IsArray(additional) && t->ArrayItems((RexxArrayObject)additional) >= 1)
                 throw finallyRuleError(t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)additional, 1))));
         }
+        // an error in the string that only BODY's own CATCH clause took (an internal routine that does not take
+        // SYNTAX itself): an error, as it would be without the clause
+        if (conditionName == "SYNTAX" && internalLevel && !levelTakesSyntax)
+            throw syntaxConditionOf(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
         throw NotReadyCondition(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)), conditionName);
     }
     return std::nullopt;
