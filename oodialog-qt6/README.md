@@ -1,8 +1,8 @@
-# ooDialog on Linux: Qt6 renderer (v0.18.0)
+# ooDialog on Linux: Qt6 renderer (v0.18.1)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
-- **Written by:** Claude (Opus 5.5), 14 Nov 2026; updated 15 Nov to 10 Dec 2026 for v0.3.0 to v0.18.0
+- **Written by:** Claude (Opus 5.5), 14 Nov 2026; updated 15 Nov to 10 Dec 2026 for v0.3.0 to v0.18.1
 
 Upstream ooDialog's Rexx classes run on Linux unchanged. This is not a rewrite of ooDialog. `oodialog-wasm` (r13513 upstream classes plus `oodWeb.cls`) already replaces the Windows DLL with an ooRexx layer that talks to a renderer through one object. Here that renderer is Qt6 Widgets instead of a web page:
 
@@ -95,6 +95,16 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## 10 Dec 2026: v0.18.1, and the first run on a desktop
+
+**Tom ran Linux kit 0.4 on his own Linux machine's display** (not Xvfb; the log does not say which desktop): `rexx tools/kittest.rex --desktop`, on xcb, **13 of 13 passed**: the kit's test, the Designer's Qt tests (Catcher, NewKinds, Resizer), its generated programs (Calculator, Contacts, Gadgets) and its six examples, People with a fresh copy of its database. It is the first run of this renderer on a physical desktop; every X run before was on Xvfb here.
+
+v0.18.1 removes the difference v0.18.0 recorded: a press that began a drag selected its item.
+- A tree-view's selection moves when a left click is released, not when it is pressed, and not at all if a drag began (as the page). Before, Qt's press made the item current and the renderer sent SELCHANGING and SELCHANGED for an item the user was only dragging.
+- A list-view's rows are drawn again from the program's selection when a drag begins and after a right click. Before, the list-view's "the keyboard moved the current row" handler took the current-row change of a press for a key, because `QApplication::mouseButtons()` is not set by the events the player sends: a right press on row 7 selected row 7 in the program's model too. The list-view now knows a button is down from its own press, as the tree-view does.
+
+The suite: 74 of 74, offscreen and on xcb (Xvfb), with `--designer` and `--pdfkit`.
 
 ## State on 10 Dec 2026 (v0.18.0), against oodialog-wasm `02c3f90` (v0.33.0)
 
@@ -322,7 +332,6 @@ Other kinds show as labelled placeholders, as the page does. The runner kills a 
 
 ## Not yet
 
-- A run on a physical desktop (KDE, GNOME): the X server runs here are on Xvfb, with no window manager.
+- A run of the whole suite on a physical desktop: Tom's run of kit 0.4 (13 of 13, 10 Dec 2026) is the first on one; the suite's own X runs are on Xvfb, with no window manager.
 - The 34 sample errors above are oodWeb's to close; the patch in `proposals/` (measured against v0.13.1) closed 6 of the same kinds.
-- A press that begins a drag in a list-view or tree-view selects its item, as Qt selects on the press (v0.18.0, t37: "Other", "row 7"); the page leaves the selection as it was. The notices and the program's output are the same; a program that reads the selection during a drag would see the dragged item.
 - A button's image list (BCM_SETIMAGELIST) is kept and not drawn, here and on the page: upstream's AnimalGame shows the animals' names, not their pictures.

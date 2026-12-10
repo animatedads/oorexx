@@ -287,3 +287,4 @@ No new messages: the renderer's messages are still 19. Notices: item is a list-v
 - A tree-view sends KEYDOWN (the virtual key) for each key.
 - `tv.drop(h)`: the item drawn as a drop target, 0 none; `tv.info` says INDROP for it; `tv.special DROPHIGHLIGHTED`. `tv.top(h)` (makeFirstVisible): its parents open, its row at the top. `tv.special FIRSTVISIBLE`: the first item whose row is in view.
 - A list-view moves only up and down to show an item, as Windows' does: a click on a cell of a later column does not scroll it sideways (BEGINSCROLL is heard by programs from v0.33.0).
+- (v0.18.1) A tree-view's selection moves when a left click is released, and not if a drag began between press and release: SELCHANGING and SELCHANGED then, not on the press. A list-view's drawn selection is always the program's: a press that begins a drag, or a right click, does not change it.

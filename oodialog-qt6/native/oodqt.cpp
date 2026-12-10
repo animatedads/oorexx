@@ -192,6 +192,7 @@ struct Lv {
     CdState cd;
     std::shared_ptr<IconLists> il = std::make_shared<IconLists>();
     QListView *iv = nullptr;                              // v0.32.0: the ICON, SMALLICON and LIST views, over w, on its model and selection
+    bool pressing = false;                                // v0.18.1: a mouse button is down on it (ItemEvents): Qt's current-row changes then are not keys
 };
 struct TvNode { int h = 0; QString text; int parent = 0; std::vector<int> kids; bool open = false, bold = false; bool painted = false; CdPaint cd; int img = -1, simg = -1; int state = 0; };   // state: picture of the STATE list, 0 none (v0.32.0)
 struct Tv {
@@ -203,6 +204,7 @@ struct Tv {
     CdState cd;
     std::shared_ptr<IconLists> il = std::make_shared<IconLists>();
     int dropH = 0;                                        // v0.33.0: the item drawn as a drop target (TVM_SELECTITEM TVGN_DROPHILITE), 0 none
+    bool pressing = false; int pressSel = 0;              // v0.18.1: a press selects on release, unless a drag began (as the page; Qt selects on press)
     QElapsedTimer selSince;                               // since the selection last changed: a click on an item selected before it edits its label
 };
 struct Mc;
@@ -798,6 +800,8 @@ bool lvOnState(Lv &L, int row) {
  * item: a list-view's row index, a tree-view's item handle. A tree-view also sends KEYDOWN (the
  * virtual key) for each key. */
 void tvRender(Tv &T);
+void tvLater(std::shared_ptr<Tv> T);
+void tvSelect(Dlg *d, int id, std::shared_ptr<Tv> T, int h, const QString &action);
 class ItemEvents : public QObject {
 public:
     ItemEvents(Dlg *d, int id, QTreeWidget *tw, std::shared_ptr<Lv> L, std::shared_ptr<Tv> T, bool editLabels)
@@ -877,14 +881,28 @@ public:
                 const QPoint at = me->position().toPoint();
                 const int item = itemAt(qobject_cast<QAbstractItemView *>(vp->parentWidget()) ? qobject_cast<QAbstractItemView *>(vp->parentWidget()) : v, at);
                 press = {item >= 0, item, vp->mapTo(tw, at), me->button(), false, me->globalPosition().toPoint()};
+                if (T) { T->pressing = true; T->pressSel = 0; }
+                if (L) L->pressing = true;
             } else if (t == QEvent::MouseMove && press.on && !press.sent && static_cast<QMouseEvent *>(e)->buttons() != Qt::NoButton) {
                 const QPoint g = static_cast<QMouseEvent *>(e)->globalPosition().toPoint();
                 if (std::abs(g.x() - press.g.x()) >= 4 || std::abs(g.y() - press.g.y()) >= 4) {
                     press.sent = true;
                     timer.stop(); pending = -1;
+                    if (L) lvLater(L, d->fx);             // (v0.18.1: Qt highlighted the pressed row; the program's selection is drawn again)
                     note(d, id, press.b == Qt::RightButton ? "BEGINRDRAG" : "BEGINDRAG", QString::number(press.item) + FS + QString::number(press.at.x()) + " " + QString::number(press.at.y()));
                 }
-            } else if (t == QEvent::MouseButtonRelease) press.on = false;
+            } else if (t == QEvent::MouseButtonRelease) {
+                const bool dragged = press.sent, right = static_cast<QMouseEvent *>(e)->button() == Qt::RightButton;
+                press.on = false;
+                if (L) L->pressing = false;
+                if (T && T->pressing) {                   // v0.18.1: the press's item is selected now, by a left click that did not drag
+                    T->pressing = false;
+                    const int h = T->pressSel; T->pressSel = 0;
+                    if (h && !dragged && !right) tvSelect(d, id, T, h, "MOUSE");
+                    else tvLater(T);
+                }
+                if (L && right) lvLater(L, d->fx);        // (a right press highlighted a row the program did not select)
+            }
             else if (t == QEvent::MouseButtonDblClick) doubleClicked();
             return false;
         }
@@ -959,7 +977,7 @@ void lvWire(Dlg *d, int id, std::shared_ptr<Lv> L) {
     QObject::connect(w->header(), &QHeaderView::sectionClicked, [d, id](int col) { note(d, id, "COLUMNCLICK", QString::number(col)); });
     QObject::connect(w, &QTreeWidget::currentItemChanged, [d, id, L, w](QTreeWidgetItem *cur, QTreeWidgetItem *prev) {
         // no previous row: Qt making a row current on focus, which Windows does not report
-        if (L->rendering || syntheticMouse || !cur || !prev || QApplication::mouseButtons() != Qt::NoButton) return;     // keyboard moves only; clicks pick above
+        if (L->rendering || syntheticMouse || L->pressing || !cur || !prev || QApplication::mouseButtons() != Qt::NoButton) return;     // keyboard moves only; clicks pick above
         lvPick(d, id, L, w->indexOfTopLevelItem(cur), QApplication::keyboardModifiers());
     });
 }
@@ -1191,6 +1209,7 @@ void tvWire(Dlg *d, int id, std::shared_ptr<Tv> T) {
     QTreeWidget *w = T->w;
     QObject::connect(w, &QTreeWidget::currentItemChanged, [d, id, T](QTreeWidgetItem *cur, QTreeWidgetItem *) {
         if (T->rendering || !cur) return;
+        if (T->pressing && !syntheticMouse) { T->pressSel = cur->data(0, Qt::UserRole).toInt(); return; }   // (decided on release: ItemEvents)
         const bool mouse = syntheticMouse || QApplication::mouseButtons() != Qt::NoButton;
         tvSelect(d, id, T, cur->data(0, Qt::UserRole).toInt(), mouse ? "MOUSE" : "KEYBOARD");
     });
@@ -5934,7 +5953,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.18.0",
+    "0.18.1",
     NULL,
     oodqt_unload,
     oodqt_routines,
