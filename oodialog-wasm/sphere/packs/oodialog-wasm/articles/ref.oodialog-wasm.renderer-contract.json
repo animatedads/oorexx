@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.renderer-contract",
-  "version": "0.21",
+  "version": "0.22",
   "sphere": "oodialog-wasm",
   "title": "The renderer contract: what the native layer asks of the page, and what the page sends back",
   "summary": "oodWeb.cls talks to a renderer through one object, window.__ood in the browser. Any renderer (the browser page, the Qt6 renderer) that answers the same calls and sends the same events can run the same ooDialog programs. The reference implementation is src/oodialog-web.js. This article names the calls and the rules; the source is the authority for each argument.",
@@ -42,6 +42,7 @@
     "Also v0.24.0, ops on any control: scrollPos, idealSize, optAt(x, y) answers the nearest item of a list and whether the point is inside the control (index inside), gbAlign(LEFT CENTER RIGHT) for a group box's title. On a dialog: childAt(x, y) answers the id of the child at a point of the client area, 0 for none, empty outside the client area. dtp.range and dtp.getRange on a date-time picker. tab.itemRect(index). lv.setCol(index, text SEP width SEP align SEP given). tip.colors(back, fore), tip.margin(left top right bottom), tip.toolRect(key, rect), tip.measure(text) answers width and height. Track bar messages 0x40A to 0x413 keep a selection range. Functions of the page object: keyDown(virtual key) answers 1 or 0, topDialog() answers the key of the dialog in front.",
     "New in v0.25.0. Every control sends six more NOTIFY events when the program has subscribed to them with sub(key, id, code): NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_SETFOCUS, NM_KILLFOCUS, NM_RETURN (the Enter key). The extra value is empty. The subscription code *.* on id * means every command event of every control: send them all. addControl(key, spec) may now arrive with kind TOOLBAR, STATUSBAR or REBAR after the dialog is shown. An up-down control sends DELTAPOS before it changes its position, as before; the program may then set another position with message 1137 (UDM_SETPOS32).",
     "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead.",
+    "New in v0.34.0, for a renderer. The DATETIMEPICKER is drawn by the renderer from a Windows format string (tokens d dd ddd dddd M MM MMM MMMM y yy yyyy h hh H HH m mm s ss t tt, quoted text, callback fields X XX ...). Ops: dtp.format(fmt; empty for the style's own: SHORT and CENTURY M/d/yyyy, LONG dddd, MMMM d, yyyy, TIME h:mm:ss tt); dtp.cb(field, text) and dtp.cbSize(field, pixels) give a callback field's text and width; dtp.setUser(iso or NONE) sets the date as if the user did (send DATETIMECHANGE if it changed); dtp.valid answers 0 when the SHOWNONE box is clear; dtp.none clears it; dtp.close closes the calendar; dtp.set does not send DATETIMECHANGE but asks FORMAT again. Events: DATETIMECHANGE (iso SEP 1, or SEP 0 for no date); FORMATQUERY (the callback fields joined by spaces) once for a format; FORMAT (iso SEP fields) when the date or format changes or the program sets the date; WMKEYDOWN (field SEP iso SEP key code) for any key but Left, Right and Tab in a callback field; USERSTRING (iso SEP text) after F2 with CANPARSE; DROPDOWN and CLOSEUP around the calendar; NM_SETFOCUS and NM_KILLFOCUS. Removing a focused field must give the focus back first, or a KILLFOCUS is sent. The reference is dtpMake and the functions after it in src/oodialog-web.js.",
     "New in v0.33.0, for a renderer. (1) Label editing of a LISTVIEW or TREEVIEW with the EDIT style: F2, a click on the label of the item already selected, or window message LVM_EDITLABEL (0x1017, 0x1076; wParam row, -1 ends) or TVM_EDITLABEL (0x110E, 0x1141; lParam item) starts it. Send BEGINEDIT (item) and show a field over the label. Op editCancel removes the field and sends nothing. Enter or losing the focus: send ENDEDIT (item SEP 1 SEP text); Escape: ENDEDIT (item SEP 0 SEP empty). Do not change the label: the program sets it. TVM_ENDEDITLABELNOW (0x1116, wParam true cancels) ends it. (2) Drag: after the pointer moves 4 pixels with a button down on an item, send BEGINDRAG (left) or BEGINRDRAG (right): item SEP x y, the point where the button went down, in the control's client area. (3) A LISTVIEW sends GETINFOTIP (row) like a tree-view, when op tip.tree names it. (4) A TREEVIEW sends KEYDOWN (key code). (5) Tree ops: tv.drop(item) draws the item as a drop target, 0 for none; tv.top(item) scrolls the item to the top; tv.special FIRSTVISIBLE is the first item in view, DROPHIGHLIGHTED the drop target; tv.info adds the word INDROP. The reference is labelEdit, dragWatch and tipTree in src/oodialog-web.js.",
     "New in v0.32.0, for a renderer. (1) A row of the icons op may have a sixth field: [image name, x, y, width, height, mask]. mask is the empty string, or r,g,b: draw every pixel of that colour transparent. (2) Op icons with which = STATE gives the state image list. A LISTVIEW with the CHECKBOXES style draws picture 0 of it for a row that is not checked and picture 1 for a checked row, in place of the check box; a click on it checks the row and sends the CHECK event. (3) Op lv.simg(row, n) sets the state image index of a row, 0 for none; n shows picture n - 1; an empty n asks for the index. (4) Op tv.state(handle, n) sets the state image index of a tree item, 0 for none; n shows picture n, before the item's own picture. (5) Op lv.view(ICON | SMALLICON | LIST | REPORT) must now lay the rows out: ICON is tiles from left to right with the picture of the NORMAL list above the label; SMALLICON is the small picture beside the label, from left to right; LIST is a column from top to bottom, then the next column. The reference is lvRender, iconEl and maskUrl in src/oodialog-web.js.",
     "New in v0.30.0. Pictures from image lists. Op icons(json, which) on a LISTVIEW, TREEVIEW, TAB or TOOLBAR gives one of the control's image lists: json is rows of [image name, x, y, width, height], the image (given earlier with image(name, url)) and the part of it that is the picture; which is NORMAL, SMALL or STATE; an empty json takes the list away. A list-view draws its rows from SMALL, else NORMAL. The place of an item's picture in the list arrives with: lv.icon(row, index), tv.icon(handle, 'index selectedIndex'), tab.icon(tab, index), and the image field of a tool bar button; -1 is no picture. A selected tree item shows its selected picture. sb.icon(part, image name) puts a picture before a status bar part's text; an empty name takes it away.",
@@ -70,76 +71,76 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1704,
-      "line_end": 1709,
+      "line_start": 1902,
+      "line_end": 1907,
       "claim": "op(key, id, name, a, b, c) is the entry for everything that is not a Win32 message.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1202,
-      "line_end": 1207,
+      "line_start": 1400,
+      "line_end": 1405,
       "claim": "msg(key, id, msg, w, l) is the entry for Win32 control messages.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 635,
-      "line_end": 635,
+      "line_start": 651,
+      "line_end": 651,
       "claim": "The separator character is hex 1F.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1390,
-      "line_end": 1394,
+      "line_start": 1588,
+      "line_end": 1592,
       "claim": "The gdi verbs and the style fields.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 259,
-      "line_end": 283,
+      "line_start": 277,
+      "line_end": 301,
       "claim": "The ResizingAdmin arithmetic.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1508,
-      "line_end": 1521,
+      "line_start": 1706,
+      "line_end": 1719,
       "claim": "The tool tip operations and events.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 2171,
-      "line_end": 2178,
+      "line_start": 2377,
+      "line_end": 2384,
       "claim": "deliver: what the page does with a file.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-a48de60.zip",
-      "sha256": "83e2360040968ae21fc4f0973dbab1668b211d206032d5b241b8a6d16cc95b35",
+      "artifact": "oodialog-wasm-a46ecdc.zip",
+      "sha256": "d2de15dfd9f44717e8a3efdc3f34b69dc537b9764ff0852e2818de46f49174d1",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 286,
-      "line_end": 297,
+      "line_start": 304,
+      "line_end": 315,
       "claim": "The pages of a paged tab take its display area after each layout.",
-      "note": "git archive of animatedads/oorexx commit a48de60 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit a46ecdc (branch oodialog-wasm)"
     }
   ]
 }

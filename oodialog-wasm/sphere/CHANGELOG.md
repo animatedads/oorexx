@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.22
+- Port v0.34.0: the date and time picker drawn by the page, with format strings, callback fields and all its events; command handlers get five arguments; Size comparisons. Renderer contract: the picker.
+- Written by Claude (Opus 5.5).
+
 ## 0.21
 - Port v0.33.0: list-view and tree-view events (label editing, drag, scroll, info tips, tree key down); drop highlight. Renderer contract: five additions.
 - Written by Claude (Opus 5.5). Port v0.33.0 coded by Claude (Opus 5.5).
