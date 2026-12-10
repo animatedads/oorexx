@@ -1,0 +1,18 @@
+setFormat 1
+formatQuery XX Size code 4294966541 DateTimePicker
+format XX 2026-03-15T09:30 code 4294966540
+keyDown XX 2026-03-15 key 38 code 4294966539
+change 10 2026-03-15T09:30:01 code 4294966537
+format XX 2026-03-15T09:30 code 4294966540
+change 10 2026-02-15T09:30:01 code 4294966537
+format XX 2026-02-15T09:30 code 4294966540
+focus 11 code 4294967289 DateTimePicker
+userString 12/24/2026 2026-07-04 code 4294966538
+change 11 2026-12-24T12:00:00 code 4294966537
+drop 11 code 4294966542 DateTimePicker
+drop 11 code 4294966543 DateTimePicker
+change 11 2026-12-31T12:00:00 code 4294966537
+focus 11 code 4294967288 DateTimePicker
+change 12 2026-02-28T00:00:00 code 4294966537
+change 12 no date
+check 2026-02-15T09:30:01 2026-12-31 .nil

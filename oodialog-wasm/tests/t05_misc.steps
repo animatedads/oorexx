@@ -2,7 +2,14 @@ wait .ood-ud
 click .ood-ud button:first-child
 click .ood-ud button:first-child
 click .ood-ud button:first-child
-fill .ood-dlg input[type=date] => 2026-12-25
+# the date-time picker is the page's own since v0.34.0: type into its fields (M/d/yyyy)
+click .ood-dtp .ood-dtp-f >> nth=0
+press 1
+press 2
+press ArrowRight
+press 2
+press 5
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> 12/25/2026
 press Tab
 sleep 300
 expect document.querySelector('.ood-dlg input.ood-edit').value ==> 5

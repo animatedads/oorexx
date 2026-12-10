@@ -1,6 +1,6 @@
 wait .ood-dlg >> text=Close
 expect [...document.querySelectorAll('.ood-sbar')].map(e => e.min + '-' + e.max + ':' + e.value).join(' ') ==> 0-60:10 1-9:5
-expect document.querySelector('.ood-dlg input[type=date]').min + ' ' + document.querySelector('.ood-dlg input[type=date]').max ==> 2026-11-01 2026-12-31
+expect document.querySelector('.ood-dlg .ood-dtp').dataset.min + ' ' + document.querySelector('.ood-dlg .ood-dtp').dataset.max ==> 2026-11-01 2026-12-31
 eval (document.querySelectorAll('.ood-sbar')[0].focus(), 'focus')
 press ArrowRight
 sleep 300

@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -534,7 +534,9 @@
   end
   wParam = code * 65536 + id
   lParam = "0x"d2x(key * 65536 + id)~right(16, "0")
-  self~invoke(dlg, method, .array~of(wParam, lParam))
+  ctl = .nil                         -- (wParam, lParam, id, notify code, control), as upstream's genericCommandInvoke; .nil for a menu item
+  if d~live then if d~kinds[id] \== .nil then ctl = self~pbdlg_getNewControl(dlg, "GETNEWCONTROL", .array~of(id))
+  self~invoke(dlg, method, .array~of(wParam, lParam, id, code, ctl))
 
 /* Send an event method whose answer is wanted; .nil if it gives none or fails. */
 ::method invokeResult unguarded
@@ -3615,7 +3617,7 @@ noPackage:
       self~mtEvent(dlg, id, event)
       iterate
     end
-    if event~left(3) == "NM_" then do    -- connectNotifyEvent: (id, the control's handle)
+    if event~left(3) == "NM_" & \(kind == "DATETIMEPICKER" & "SETFOCUS KILLFOCUS"~wordPos(entry[4]) > 0) then do   -- connectNotifyEvent: (id, the control's handle)
       self~invoke(dlg, entry[3], .array~of(id, hwnd))
       iterate
     end
@@ -3721,7 +3723,53 @@ noPackage:
         if entry[4] \== parts[2] then iterate
         args = .array~of(parts[1] * 65536 + codes~word(codes~wordPos(parts[2]) + 1), hwnd)
       end
-      when kind == "DATETIMEPICKER" then args = .array~of(self~dateTimeOf(extra), .true, id, hwnd, event, dlg~newDateTimePicker(id))
+      when kind == "DATETIMEPICKER" then do     -- the arguments upstream's DLL gives (processDTN in oodMessaging.cpp)
+        dtp = dlg~newDateTimePicker(id)
+        code = self~dtpCode(event)
+        select
+          when event == "DATETIMECHANGE" then do  -- (dateTime, valid, id, hwnd, code, dtp); not valid: now, .false
+            valid = (self~opt(parts, 2) \== 0)
+            if valid then dt = self~dateTimeOf(parts[1])
+            else dt = .DateTime~new
+            args = .array~of(dt, valid, id, hwnd, code, dtp)
+          end
+          when event == "FORMATQUERY" then do     -- (field, size, id, hwnd, code, dtp): the Size is set to the widest text of the field
+            do field over extra~makeArray(" ")
+              size = self~classOf("Size")~new(0, 0)
+              self~invokeResult(dlg, entry[3], .array~of(field, size, id, hwnd, code, dtp))
+              self~ctlOp(d, id, "dtp.cbSize", field, size~width)
+            end
+            iterate
+          end
+          when event == "FORMAT" then do          -- (field, dateTime, id, hwnd, code, dtp): the answer is the field's text
+            dt = self~dateTimeOf(parts[1])
+            do field over self~opt(parts, 2)~makeArray(" ")
+              text = self~invokeResult(dlg, entry[3], .array~of(field, dt, id, hwnd, code, dtp))
+              if text == .nil then text = ""
+              text = text~string
+              if text~length > 63 then raise syntax 93.900 array("The text of a date and time picker's callback field must be shorter than 64 characters; found" text~length)
+              self~ctlOp(d, id, "dtp.cb", field, text)
+            end
+            iterate
+          end
+          when event == "WMKEYDOWN" then do       -- (field, dateTime, vKey, id, hwnd, code, dtp): the answer is the new DateTime
+            dt = self~dateTimeOf(parts[2])
+            answer = self~invokeResult(dlg, entry[3], .array~of(parts[1], dt, parts[3], id, hwnd, code, dtp))
+            if answer \== .nil & answer \== dt then do
+              if \answer~isA(.DateTime) then raise syntax 93.900 array("The handler" entry[3] "of the date and time picker's KEYDOWN must answer a DateTime")
+              self~ctlOp(d, id, "dtp.setUser", answer~isoDate~left(19))
+            end
+            iterate
+          end
+          when event == "USERSTRING" then do      -- (dateTime, userString, id, hwnd, code, dtp): the answer is a DateTime, or .nil for no date (SHOWNONE)
+            answer = self~invokeResult(dlg, entry[3], .array~of(self~dateTimeOf(parts[1]), self~opt(parts, 2), id, hwnd, code, dtp))
+            if answer~isA(.DateTime) then self~ctlOp(d, id, "dtp.setUser", answer~isoDate~left(19))
+            else if answer == .nil then self~ctlOp(d, id, "dtp.setUser", "NONE")
+            iterate
+          end
+          otherwise args = .array~of(id, hwnd, code, dtp)   -- CLOSEUP, DROPDOWN, SETFOCUS, KILLFOCUS
+        end
+      end
       when kind == "MONTHCALENDAR" then do
         if event == "GETDAYSTATE" then do         -- (start, count, id, hwnd): the method answers a day state buffer
           buffer = self~invokeResult(dlg, entry[3], .array~of(self~dateTimeOf(parts[1]), parts[2], id, hwnd))
@@ -3787,7 +3835,18 @@ noPackage:
   return d
 ::method en_connectDateTimePickerEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "DATETIMECHANGE DATETIMECHANGE")
+  if a~hasIndex(2) then if a[2]~string~caselessEquals("KEYDOWN") & \a~hasIndex(3) then a[3] = "onWmKeyDown"   -- (upstream's default name)
+  return self~connectNotify(self_, a, "DATETIMECHANGE DATETIMECHANGE CLOSEUP CLOSEUP DROPDOWN DROPDOWN FORMAT FORMAT" -
+    "FORMATQUERY FORMATQUERY KILLFOCUS NM_KILLFOCUS SETFOCUS NM_SETFOCUS USERSTRING USERSTRING KEYDOWN WMKEYDOWN")
+/* The notification codes a date-time picker's handler is given, as upstream's DLL (built
+   without UNICODE) gives them: unsigned 32-bit numbers. */
+::method dtpCode unguarded
+  use arg event
+  codes = "DATETIMECHANGE -759 CLOSEUP -753 DROPDOWN -754 FORMAT -756 FORMATQUERY -755 USERSTRING -758 WMKEYDOWN -757 NM_SETFOCUS -7 NM_KILLFOCUS -8"
+  p = codes~wordPos(event)
+  if p == 0 then return 0
+  numeric digits 12
+  return 4294967296 + codes~word(p + 1)
 ::method dateTimeOf unguarded      -- 2026-11-14T20:36:00 as a .DateTime
   use arg iso
   parse var iso year "-" month "-" day "T" hours ":" minutes ":" seconds
@@ -3976,15 +4035,18 @@ noPackage:
   end
   return masks~strip
 
-::method dtp_getDateTime unguarded
+::method dtp_getDateTime unguarded   -- .nil when the SHOWNONE box is clear
   use arg self_
+  if self~op(self_, "dtp.valid") == 0 then return .nil
   return self~dateTimeOf(self~op(self_, "dtp.get"))
-::method dtp_setDateTime unguarded
+::method dtp_setDateTime unguarded   -- .nil clears the SHOWNONE box
   use arg self_, msg, a
-  self~op(self_, "dtp.set", a[1]~isoDate~left(19))
+  if a[1] == .nil then self~op(self_, "dtp.none")
+  else self~op(self_, "dtp.set", a[1]~isoDate~left(19))
   return 0
-::method dtp_setFormat unguarded
-  return .true
+::method dtp_setFormat unguarded     -- a Windows format string; "" for the style's own
+  use arg self_, msg, a
+  return self~op(self_, "dtp.format", self~opt(a, 1)) == 1
 
 /*---- bitmaps and images --------------------------------------------------------------------*/
 ::method ctlOpWhenLive unguarded   -- an operation on a control: now, or when the dialog starts
@@ -6543,7 +6605,7 @@ noPackage:
   a[1]~width = w
   a[1]~height = h
   return .true
-::method dtp_getInfo unguarded     -- (the control's parts are the browser's: only the whole is known)
+::method dtp_getInfo unguarded     -- (the control's parts are the page's: only the whole and the button are given)
   use arg self_
   info = .directory~new
   size = self_~getRealSize
@@ -6555,9 +6617,11 @@ noPackage:
   info~edit = .nil
   info~upDown = .nil
   return info
-::method dtp_getMonthCal unguarded -- (the drop-down calendar is the browser's, not a control: .nil)
+::method dtp_getMonthCal unguarded -- (the drop-down calendar is the page's own, not a control: .nil)
   return .nil
 ::method dtp_closeMonthCal unguarded
+  use arg self_
+  self~op(self_, "dtp.close")
   return 0
 ::method dtp_getMonthCalStyle unguarded
   use arg self_

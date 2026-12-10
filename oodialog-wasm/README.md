@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.33.0
+# ooDialog for ooRexx/WASM — v0.34.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0; Claude (Opus 5.5) from v0.33.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -79,9 +79,11 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-07 (v0.33.0)
+## State on 2026-12-10 (v0.34.0)
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.32.0). v0.33.0 added none: it
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.33.0). v0.34.0 added none: it
+  draws the date and time picker itself and produces its events (see "Date and
+  time picker"). v0.33.0 added none: it
   produces list-view and tree-view events that were connected and never sent
   (see "List-view and tree-view events"). v0.32.0 added none: the
   16 that are missing are not planned or have no defined behaviour (see
@@ -110,7 +112,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 72 of 72 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37` with expected
+- Tests: 75 of 75 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37` and `t38` with expected
   output, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
@@ -132,7 +134,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.33.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
+  `sweep.tsv`), each run from its own directory (last run at v0.34.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
@@ -154,10 +156,10 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.33.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 82 come through with no error, no unhandled Windows
+  at v0.34.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 83 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
-  v0.22.0 and ended in the run at v0.23.0; its own test passes). 5 more have no fault except connecting an event
-  this layer does not produce (12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
+  v0.22.0 and ended in the run at v0.23.0; its own test passes). 4 more have no fault except connecting an event
+  this layer does not produce: the dialog's HELP, ACTIVATE or RESIZING (5 at v0.33.0, 12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
   alone (`TabOwnerDemo.rex` or `BinaryMenuBar.rex`, one of the two in a run, by timing, needs a reader of binary resources; `sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
@@ -321,6 +323,59 @@ bitmap and chevron; the bar's image list, colour scheme and extended style.
 The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
+
+## Date and time picker (v0.34.0)
+
+The picker is drawn by the page. Until v0.33.0 it was the browser's own date
+input, which could not show a format string. It now shows any Windows format
+string (`setFormat`): `d dd ddd dddd`, `M MM MMM MMMM`, `y yy yyyy`, `h hh H HH`,
+`m mm`, `s ss`, `t tt`, quoted text, and callback fields (`X`, `XX`, ...). Without
+a format the style decides, as Windows in English (United States): SHORT and
+CENTURY `M/d/yyyy`, LONG `dddd, MMMM d, yyyy`, TIME `h:mm:ss tt`.
+
+Keys, as Windows: Left and Right move between fields; Up and Down change the
+field, which wraps inside itself (December + 1 is January of the same year);
+digits type a number; A and P set the half of the day; F4 or Alt+Down opens
+the calendar; F2 with CANPARSE lets the user type a text; Space with SHOWNONE
+ticks the box. Styles: LONG, SHORT, CENTURY, TIME, CANPARSE, SHOWNONE, UPDOWN, RIGHT.
+
+| Event | Arguments (as upstream's DLL) | Answer |
+|---|---|---|
+| DATETIMECHANGE | dateTime, valid, id, hwnd, code, dtp | |
+| FORMATQUERY | field, size, id, hwnd, code, dtp | set the Size to the widest text |
+| FORMAT | field, dateTime, id, hwnd, code, dtp | the field's text (under 64 characters) |
+| KEYDOWN | field, dateTime, vKey, id, hwnd, code, dtp | the new DateTime (default method `onWmKeyDown`) |
+| USERSTRING | dateTime, text, id, hwnd, code, dtp | a DateTime, or `.nil` for no date (SHOWNONE) |
+| DROPDOWN, CLOSEUP, SETFOCUS, KILLFOCUS | id, hwnd, code, dtp | |
+
+`code` is the notification code as upstream's DLL gives it, an unsigned
+32-bit number (DTN_FORMATA is 4294966540). `getDateTime` answers `.nil` when the
+SHOWNONE box is clear, and `setDateTime(.nil)` clears it. `closeMonthCal` closes
+the calendar.
+
+Two faults found on the way, both fixed in v0.34.0:
+- **Command handlers got two arguments; upstream gives five**: wParam, lParam,
+  id, notify code, and the control object (`.nil` for a menu item). A handler
+  that read its id (`use arg info, hwnd, id`, as `fiscalReports.rex` does) got
+  the string `ID`. This changes every connected command event.
+- **`.Size` had no comparisons and no `equateTo`.** They are those of upstream's
+  native class (ooDialog 4.2.2, `size_compare`): `= \= < <= > >=` compare areas,
+  `== << <<= >> >>=` compare both sides. A Size compared with something that is
+  not a Size answers as Object does (upstream's raised an error).
+
+Tests: `tests/t38_dtpevents` (every event, the format string, SHOWNONE, UPDOWN,
+the calendar); upstream's `fiscalReports.rex` and `userStringDTP.rex`, unchanged
+(`tests/up13`). `t05` and `t26` now type into the page's picker.
+
+Found in upstream, not changed: `userStringDTP.rex` strips zeros from both ends
+of each number it reads (`strip( , '0')`), so "10:30" becomes 01:03, on Windows
+too.
+
+Not done:
+- The calendar is the page's own, not a MonthCalendar control: `getMonthCal`
+  answers `.nil`, and the MonthCalendar style and colours are kept, not used.
+- Month and day names are English; Windows takes them from the user's locale.
+- Still connected and not produced: the dialog's HELP, ACTIVATE and RESIZING.
 
 ## List-view and tree-view events (v0.33.0)
 
@@ -674,11 +729,11 @@ rexx tools/oodbuild.rex
   `setCurSelByID`, `pressButton`, `apply`, `setButtonText`,
   `enableWizButtons`, `showWizButtons`, `popup`, `popupAsChild` (the sheet is
   modeless: the dialog that opened it goes on working).
-- **DateTimePicker**: `setRange` and `getRange` are real (the browser's date
-  input refuses dates outside them), `getIdealSize`, `getInfo`,
+- **DateTimePicker**: `setRange` and `getRange` are real (the picker keeps
+  the date inside them), `getIdealSize`, `getInfo`,
   `getMonthCalStyle`/`setMonthCalStyle` and the month calendar colours are
   kept and answered. `getMonthCal` answers .nil: the drop-down calendar is the
-  browser's own and is not a control of the dialog.
+  page's own (the browser's until v0.33.0) and is not a control of the dialog.
 - **ToolTip**: `setMargin`, `setTipBkColor` and `setTipTextColor` now change
   the tip the page draws (until v0.23.0 they did nothing); `getMargin`,
   `getTipBkColor`, `getTipTextColor`, `adjustRect`, `getBubbleSize` (measured

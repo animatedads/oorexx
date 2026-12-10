@@ -14,9 +14,9 @@ controls/ToolTip/customPositionToolTip.rex	3
 controls/ToolTip/manageControlTool.rex	3	
 controls/ToolTip/toolTip.rex	2	
 controls/TreeView/treeViewCustomDraw.rex	10	
-controls/fiscalReports.rex	8	event-not-produced: the event FORMAT of control 1013 ; event-not-produced: the event FORMATQUERY of control 1013 ; event-not-produced: the event KEYDOWN of control 1013
+controls/fiscalReports.rex	7	
 controls/upDown.rex	10	
-controls/userStringDTP.rex	3	event-not-produced: HELP ; event-not-produced: the event DROPDOWN of control 1003 ; event-not-produced: the event KILLFOCUS of control 1003 ; event-not-produced: the event SETFOCUS of control 1003 ; event-not-produced: the event USERSTRING of control 1003
+controls/userStringDTP.rex	2	event-not-produced: HELP
 examples/addManyRows.rex	7	
 examples/browsePrinters.rex	5	
 examples/fileNameDialog_demo.rex	7	

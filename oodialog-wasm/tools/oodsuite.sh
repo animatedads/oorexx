@@ -34,6 +34,7 @@ group "ResizingAdmin" $E/resizableDialogs/ResizingAdmin tests/up7/*.rex
 group "tool tips" $E/controls/ToolTip tests/up8/*.rex
 group "custom draw, list-view" $E/controls/ListView tests/up10/customDrawListview.rex
 group "custom draw, tree-view" $E/controls/TreeView tests/up10/treeViewCustomDraw.rex
+group "date and time pickers" $E/controls tests/up13/*.rex
 if [ -n "$1" ]; then group "printing" "$1" tests/print/t19_print.rex
 else echo "oodsuite: printing: left out (no PDF kit directory given)"; fi
 passed=$(grep -a 'summary:' "$LOG" | awk '{p += $3} END {print p + 0}')

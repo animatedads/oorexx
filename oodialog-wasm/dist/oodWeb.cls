@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.33.0"
+  return "0.34.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -534,7 +534,9 @@
   end
   wParam = code * 65536 + id
   lParam = "0x"d2x(key * 65536 + id)~right(16, "0")
-  self~invoke(dlg, method, .array~of(wParam, lParam))
+  ctl = .nil                         -- (wParam, lParam, id, notify code, control), as upstream's genericCommandInvoke; .nil for a menu item
+  if d~live then if d~kinds[id] \== .nil then ctl = self~pbdlg_getNewControl(dlg, "GETNEWCONTROL", .array~of(id))
+  self~invoke(dlg, method, .array~of(wParam, lParam, id, code, ctl))
 
 /* Send an event method whose answer is wanted; .nil if it gives none or fails. */
 ::method invokeResult unguarded
@@ -3615,7 +3617,7 @@ noPackage:
       self~mtEvent(dlg, id, event)
       iterate
     end
-    if event~left(3) == "NM_" then do    -- connectNotifyEvent: (id, the control's handle)
+    if event~left(3) == "NM_" & \(kind == "DATETIMEPICKER" & "SETFOCUS KILLFOCUS"~wordPos(entry[4]) > 0) then do   -- connectNotifyEvent: (id, the control's handle)
       self~invoke(dlg, entry[3], .array~of(id, hwnd))
       iterate
     end
@@ -3721,7 +3723,53 @@ noPackage:
         if entry[4] \== parts[2] then iterate
         args = .array~of(parts[1] * 65536 + codes~word(codes~wordPos(parts[2]) + 1), hwnd)
       end
-      when kind == "DATETIMEPICKER" then args = .array~of(self~dateTimeOf(extra), .true, id, hwnd, event, dlg~newDateTimePicker(id))
+      when kind == "DATETIMEPICKER" then do     -- the arguments upstream's DLL gives (processDTN in oodMessaging.cpp)
+        dtp = dlg~newDateTimePicker(id)
+        code = self~dtpCode(event)
+        select
+          when event == "DATETIMECHANGE" then do  -- (dateTime, valid, id, hwnd, code, dtp); not valid: now, .false
+            valid = (self~opt(parts, 2) \== 0)
+            if valid then dt = self~dateTimeOf(parts[1])
+            else dt = .DateTime~new
+            args = .array~of(dt, valid, id, hwnd, code, dtp)
+          end
+          when event == "FORMATQUERY" then do     -- (field, size, id, hwnd, code, dtp): the Size is set to the widest text of the field
+            do field over extra~makeArray(" ")
+              size = self~classOf("Size")~new(0, 0)
+              self~invokeResult(dlg, entry[3], .array~of(field, size, id, hwnd, code, dtp))
+              self~ctlOp(d, id, "dtp.cbSize", field, size~width)
+            end
+            iterate
+          end
+          when event == "FORMAT" then do          -- (field, dateTime, id, hwnd, code, dtp): the answer is the field's text
+            dt = self~dateTimeOf(parts[1])
+            do field over self~opt(parts, 2)~makeArray(" ")
+              text = self~invokeResult(dlg, entry[3], .array~of(field, dt, id, hwnd, code, dtp))
+              if text == .nil then text = ""
+              text = text~string
+              if text~length > 63 then raise syntax 93.900 array("The text of a date and time picker's callback field must be shorter than 64 characters; found" text~length)
+              self~ctlOp(d, id, "dtp.cb", field, text)
+            end
+            iterate
+          end
+          when event == "WMKEYDOWN" then do       -- (field, dateTime, vKey, id, hwnd, code, dtp): the answer is the new DateTime
+            dt = self~dateTimeOf(parts[2])
+            answer = self~invokeResult(dlg, entry[3], .array~of(parts[1], dt, parts[3], id, hwnd, code, dtp))
+            if answer \== .nil & answer \== dt then do
+              if \answer~isA(.DateTime) then raise syntax 93.900 array("The handler" entry[3] "of the date and time picker's KEYDOWN must answer a DateTime")
+              self~ctlOp(d, id, "dtp.setUser", answer~isoDate~left(19))
+            end
+            iterate
+          end
+          when event == "USERSTRING" then do      -- (dateTime, userString, id, hwnd, code, dtp): the answer is a DateTime, or .nil for no date (SHOWNONE)
+            answer = self~invokeResult(dlg, entry[3], .array~of(self~dateTimeOf(parts[1]), self~opt(parts, 2), id, hwnd, code, dtp))
+            if answer~isA(.DateTime) then self~ctlOp(d, id, "dtp.setUser", answer~isoDate~left(19))
+            else if answer == .nil then self~ctlOp(d, id, "dtp.setUser", "NONE")
+            iterate
+          end
+          otherwise args = .array~of(id, hwnd, code, dtp)   -- CLOSEUP, DROPDOWN, SETFOCUS, KILLFOCUS
+        end
+      end
       when kind == "MONTHCALENDAR" then do
         if event == "GETDAYSTATE" then do         -- (start, count, id, hwnd): the method answers a day state buffer
           buffer = self~invokeResult(dlg, entry[3], .array~of(self~dateTimeOf(parts[1]), parts[2], id, hwnd))
@@ -3787,7 +3835,18 @@ noPackage:
   return d
 ::method en_connectDateTimePickerEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "DATETIMECHANGE DATETIMECHANGE")
+  if a~hasIndex(2) then if a[2]~string~caselessEquals("KEYDOWN") & \a~hasIndex(3) then a[3] = "onWmKeyDown"   -- (upstream's default name)
+  return self~connectNotify(self_, a, "DATETIMECHANGE DATETIMECHANGE CLOSEUP CLOSEUP DROPDOWN DROPDOWN FORMAT FORMAT" -
+    "FORMATQUERY FORMATQUERY KILLFOCUS NM_KILLFOCUS SETFOCUS NM_SETFOCUS USERSTRING USERSTRING KEYDOWN WMKEYDOWN")
+/* The notification codes a date-time picker's handler is given, as upstream's DLL (built
+   without UNICODE) gives them: unsigned 32-bit numbers. */
+::method dtpCode unguarded
+  use arg event
+  codes = "DATETIMECHANGE -759 CLOSEUP -753 DROPDOWN -754 FORMAT -756 FORMATQUERY -755 USERSTRING -758 WMKEYDOWN -757 NM_SETFOCUS -7 NM_KILLFOCUS -8"
+  p = codes~wordPos(event)
+  if p == 0 then return 0
+  numeric digits 12
+  return 4294967296 + codes~word(p + 1)
 ::method dateTimeOf unguarded      -- 2026-11-14T20:36:00 as a .DateTime
   use arg iso
   parse var iso year "-" month "-" day "T" hours ":" minutes ":" seconds
@@ -3976,15 +4035,18 @@ noPackage:
   end
   return masks~strip
 
-::method dtp_getDateTime unguarded
+::method dtp_getDateTime unguarded   -- .nil when the SHOWNONE box is clear
   use arg self_
+  if self~op(self_, "dtp.valid") == 0 then return .nil
   return self~dateTimeOf(self~op(self_, "dtp.get"))
-::method dtp_setDateTime unguarded
+::method dtp_setDateTime unguarded   -- .nil clears the SHOWNONE box
   use arg self_, msg, a
-  self~op(self_, "dtp.set", a[1]~isoDate~left(19))
+  if a[1] == .nil then self~op(self_, "dtp.none")
+  else self~op(self_, "dtp.set", a[1]~isoDate~left(19))
   return 0
-::method dtp_setFormat unguarded
-  return .true
+::method dtp_setFormat unguarded     -- a Windows format string; "" for the style's own
+  use arg self_, msg, a
+  return self~op(self_, "dtp.format", self~opt(a, 1)) == 1
 
 /*---- bitmaps and images --------------------------------------------------------------------*/
 ::method ctlOpWhenLive unguarded   -- an operation on a control: now, or when the dialog starts
@@ -6543,7 +6605,7 @@ noPackage:
   a[1]~width = w
   a[1]~height = h
   return .true
-::method dtp_getInfo unguarded     -- (the control's parts are the browser's: only the whole is known)
+::method dtp_getInfo unguarded     -- (the control's parts are the page's: only the whole and the button are given)
   use arg self_
   info = .directory~new
   size = self_~getRealSize
@@ -6555,9 +6617,11 @@ noPackage:
   info~edit = .nil
   info~upDown = .nil
   return info
-::method dtp_getMonthCal unguarded -- (the drop-down calendar is the browser's, not a control: .nil)
+::method dtp_getMonthCal unguarded -- (the drop-down calendar is the page's own, not a control: .nil)
   return .nil
 ::method dtp_closeMonthCal unguarded
+  use arg self_
+  self~op(self_, "dtp.close")
   return 0
 ::method dtp_getMonthCalStyle unguarded
   use arg self_
@@ -10206,6 +10270,24 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-lv tr.ood-sel td,.ood-tv .ood-tvrow.ood-sel{background:#cce8ff}
 .ood-lv:focus tr.ood-sel td,.ood-tv:focus .ood-tvrow.ood-sel{background:#0078d7;color:#fff}
 .ood-lvchk{margin:0 .4em 0 0;vertical-align:middle}
+.ood-dtp{display:flex;align-items:center;box-sizing:border-box;border:1px solid #7a7a7a;background:#fff;padding:0 0 0 3px;white-space:pre;overflow:visible;cursor:default}
+.ood-dtp:focus{outline:1px dotted #000;outline-offset:-3px}
+.ood-dtp-view{flex:1;overflow:hidden}
+.ood-dtp-view.ood-dtp-off{color:#888}
+.ood-dtp-f.ood-sel{background:#0060c0;color:#fff}
+.ood-dtp-check{margin:0 3px 0 0}
+.ood-dtp-btn{align-self:stretch;display:flex;align-items:center;justify-content:center;width:16px;border-left:1px solid #ccc;font-size:10px}
+.ood-dtp-spin{flex-direction:column}
+.ood-dtp-spin>span{flex:1;display:flex;align-items:center;line-height:1}
+.ood-dtp-parse{flex:1;font:inherit;border:0;padding:0;outline:none;min-width:0}
+.ood-dtp-pop{position:absolute;z-index:20;background:#fff;border:1px solid #7a7a7a;box-shadow:2px 2px 4px rgba(0,0,0,.3);padding:3px;font-size:12px;white-space:normal}
+.ood-dtp-pophead{display:flex;justify-content:space-between;align-items:center;padding:2px 4px;font-weight:bold}
+.ood-dtp-prev,.ood-dtp-next{cursor:pointer;padding:0 4px}
+.ood-dtp-grid{display:grid;grid-template-columns:repeat(7,24px);text-align:center}
+.ood-dtp-grid>span{padding:2px 0;cursor:pointer}
+.ood-dtp-wd{color:#555;cursor:default!important}
+.ood-dtp-other{color:#aaa}
+.ood-dtp-grid>span.ood-sel{background:#0060c0;color:#fff}
 .ood-tvrow.ood-drop{background:#cce4ff;outline:1px dotted #0060c0}
 .ood-lv table[data-view="ICON"],.ood-lv table[data-view="SMALLICON"],.ood-lv table[data-view="LIST"]{display:block;table-layout:auto}
 .ood-lv table[data-view="ICON"] tbody,.ood-lv table[data-view="SMALLICON"] tbody{display:flex;flex-wrap:wrap;align-content:flex-start}
@@ -10668,10 +10750,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         mcRender(dlg, c);
         break;
       case 'DATETIMEPICKER':
-        el = main = D.createElement('input'); main.className = 'ood-edit';
-        main.type = has(o, 'TIME') ? 'time' : 'date'; if (main.type === 'time') main.step = 1;
-        main.addEventListener('change', () => note(dlg, c, 'DATETIMECHANGE', dtpGet(c)));
-        c.main = main; dtpSet(c, new Date());
+        el = main = D.createElement('div'); el.className = 'ood-dtp'; el.tabIndex = 0; c.main = main; c.el = el;
+        dtpMake(dlg, c, o);
         break;
       case 'UPDOWN': {
         el = main = D.createElement('div'); el.className = 'ood-ud'; c.focusable = false;
@@ -10925,9 +11005,10 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   function labelEditEnd(dlg, c, ok, silent) {
     const ed = c.editing; if (!ed || ed.done) return;
     ed.done = true; c.editing = null;
-    const text = ed.input.value; ed.input.remove();
+    const text = ed.input.value;
+    if (ood.dialogs.has(dlg.key) && ed.input.contains(D.activeElement)) c.el.focus({ preventScroll: true });   // (focus first: removing the focused field would send KILLFOCUS)
+    ed.input.remove();
     if (!silent) note(dlg, c, 'ENDEDIT', ed.item + SEP + (ok ? '1' : '0') + SEP + (ok ? text : ''));
-    if (ood.dialogs.has(dlg.key)) c.el.focus({ preventScroll: true });
   }
   /* A drag that starts on an item: once the pointer has moved 4 pixels with a button down
      (as Windows' SM_CXDRAG), BEGINDRAG (left button) or BEGINRDRAG (right button) is sent,
@@ -11217,19 +11298,200 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return '';
   }
 
-  function dtpSet(c, d) {
-    c.date = d;
-    c.main.value = c.main.type === 'time' ? two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds())
-      : d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
-  }
-  function dtpGet(c) {                                        // the part shown is the user's; the rest is kept
-    const d = new Date(c.date), v = c.main.value;
-    if (v) {
-      if (c.main.type === 'time') { const [h, m, sec] = v.split(':').map(Number); d.setHours(h, m, sec || 0); }
-      else { const [y, mo, da] = v.split('-').map(Number); d.setFullYear(y, mo - 1, da); }
-      c.date = d;
+  /* ---- Date-time picker, drawn by the page (since v0.34.0; before, the browser's own date input) ----
+     The text is a Windows date-time format string: d dd ddd dddd, M MM MMM MMMM, y yy yyy
+     yyyy, h hh H HH, m mm, s ss, t tt; X, XX, XXX ... are callback fields, whose text the
+     program gives; 'text' is shown as it is ('' is a quote); every other character too.
+     Without a format the style decides, as Windows in English (United States): SHORT and
+     CENTURY M/d/yyyy, LONG dddd, MMMM d, yyyy, TIME h:mm:ss tt.
+     Keys: Left and Right go from field to field; Up and Down change the field (it wraps, as
+     Windows: December + 1 is January of the same year); digits type a number; A and P set
+     the half of the day; F4 or Alt+Down opens the calendar; F2 with the CANPARSE style edits
+     the text, which goes to the program (USERSTRING); Space with SHOWNONE ticks the box.
+     In a callback field every key but Left, Right and Tab goes to the program (WMKEYDOWN).
+     Events: DATETIMECHANGE (iso SEP 1, or iso SEP 0 when SHOWNONE's box is clear) when the
+     user changes the date; DROPDOWN and CLOSEUP; FORMATQUERY (the callback fields, joined by
+     spaces) once for a format; FORMAT (iso SEP fields) whenever the date or format changes;
+     WMKEYDOWN (field SEP iso SEP key code); USERSTRING (iso SEP text).  The program answers
+     FORMATQUERY with op dtp.cbSize(field, width), FORMAT with op dtp.cb(field, text), and
+     WMKEYDOWN and USERSTRING with op dtp.setUser(iso, or NONE). */
+  const DTP_STD = { SHORT: 'M/d/yyyy', LONG: 'dddd, MMMM d, yyyy', TIME: 'h:mm:ss tt' };
+  const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const daysIn = (d) => new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const dtpIso = (d) => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+  function dtpTokens(f) {
+    const out = []; let i = 0;
+    while (i < f.length) {
+      const ch = f[i];
+      if (ch === "'") {
+        let j = i + 1, t = '';
+        while (j < f.length) { if (f[j] === "'") { if (f[j + 1] === "'") { t += "'"; j += 2; continue; } j++; break; } t += f[j++]; }
+        out.push({ lit: j === i + 2 && t === '' ? "'" : t }); i = j; continue;
+      }
+      if ('dMyhHmstXg'.includes(ch)) { let j = i; while (f[j] === ch) j++; out.push({ f: f.slice(i, j) }); i = j; continue; }
+      out.push({ lit: ch }); i++;
     }
-    return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + 'T' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds());
+    return out;
+  }
+  function dtpText(c, f, d) {
+    const k = f[0], n = f.length, two2 = (v) => (n === 1 ? String(v) : two(v));
+    switch (k) {
+      case 'd': return n <= 2 ? two2(d.getDate()) : n === 3 ? DAY_NAMES[d.getDay()].slice(0, 3) : DAY_NAMES[d.getDay()];
+      case 'M': return n <= 2 ? two2(d.getMonth() + 1) : n === 3 ? MONTH_NAMES[d.getMonth()].slice(0, 3) : MONTH_NAMES[d.getMonth()];
+      case 'y': { const y = d.getFullYear(); return n === 1 ? String(y % 10) : n === 2 ? two(y % 100) : String(y); }
+      case 'h': return two2(d.getHours() % 12 || 12);
+      case 'H': return two2(d.getHours());
+      case 'm': return two2(d.getMinutes());
+      case 's': return two2(d.getSeconds());
+      case 't': return (d.getHours() < 12 ? 'AM' : 'PM').slice(0, n === 1 ? 1 : 2);
+      case 'X': return c.cb.has(f) ? c.cb.get(f) : '';
+    }
+    return '';                                                 // g, gg: the era, not shown
+  }
+  function dtpMake(dlg, c, o) {
+    const el = c.el;
+    c.std = has(o, 'LONG') ? 'LONG' : has(o, 'SHORT') ? 'SHORT' : has(o, 'CENTURY') ? 'SHORT' : has(o, 'TIME') ? 'TIME' : 'SHORT';
+    c.canParse = has(o, 'CANPARSE'); c.showNone = has(o, 'SHOWNONE'); c.upDown = has(o, 'UPDOWN'); c.right = has(o, 'RIGHT');
+    c.date = new Date(); c.date.setMilliseconds(0); c.valid = true; c.cb = new Map(); c.cbSize = new Map(); c.dmin = ''; c.dmax = '';
+    if (c.showNone) { const box = D.createElement('input'); box.type = 'checkbox'; box.checked = true; box.tabIndex = -1; box.className = 'ood-dtp-check'; c.box = box; el.appendChild(box);
+      box.addEventListener('change', () => { c.valid = box.checked; dtpRender(c); note(dlg, c, 'DATETIMECHANGE', dtpIso(c.date) + SEP + (c.valid ? '1' : '0')); }); }
+    c.view = D.createElement('span'); c.view.className = 'ood-dtp-view'; el.appendChild(c.view);
+    const btn = D.createElement('span'); btn.className = 'ood-dtp-btn'; el.appendChild(btn);
+    if (c.upDown || c.std === 'TIME') {
+      btn.classList.add('ood-dtp-spin');
+      for (const [t, d] of [['\u25B4', 1], ['\u25BE', -1]]) { const b = D.createElement('span'); b.textContent = t; b.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); dtpKey(dlg, c, d > 0 ? 'ArrowUp' : 'ArrowDown', d > 0 ? 38 : 40, e); }); btn.appendChild(b); }
+    }
+    else { btn.textContent = '\u25BE'; btn.addEventListener('pointerdown', (e) => { e.preventDefault(); el.focus(); dtpDrop(dlg, c, !c.pop); }); }
+    c.view.addEventListener('pointerdown', (e) => { const f = e.target.closest('[data-i]'); if (f) c.fieldIdx = Number(f.dataset.i); c.typed = null; setTimeout(() => dtpRender(c)); });
+    el.addEventListener('keydown', (e) => { if (!c.edit) dtpKey(dlg, c, e.key, e.keyCode, e); });
+    el.addEventListener('focusin', () => dtpRender(c)); el.addEventListener('focusout', () => { c.typed = null; setTimeout(() => dtpRender(c)); });
+    dtpFormat(dlg, c, '');
+  }
+  function dtpFormat(dlg, c, fmt) {                           // a new format: '' for the style's own
+    c.fmt = fmt; c.toks = dtpTokens(fmt || DTP_STD[c.std]); c.cb = new Map(); c.cbSize = new Map(); c.asked = ''; c.queried = false;
+    c.fields = c.toks.map((t, i) => (t.f && t.f[0] !== 'g' ? i : -1)).filter((i) => i >= 0);
+    c.fieldIdx = c.fields.length ? c.fields[0] : -1;
+    dtpRender(c); dtpAsk(dlg, c);
+  }
+  function dtpAsk(dlg, c) {                                    // ask the program for the text of the callback fields, once for a date and a format
+    const fs = [...new Set(c.toks.filter((t) => t.f && t.f[0] === 'X').map((t) => t.f))]; if (!fs.length) return;
+    if (!c.queried) { c.queried = true; note(dlg, c, 'FORMATQUERY', fs.join(' ')); }
+    const key = dtpIso(c.date) + '|' + c.fmt; if (c.asked === key) return; c.asked = key;
+    note(dlg, c, 'FORMAT', dtpIso(c.date) + SEP + fs.join(' '));
+  }
+  function dtpRender(c) {
+    const v = c.view, focused = c.el.contains(D.activeElement) && !c.edit; v.textContent = '';
+    c.toks.forEach((t, i) => {
+      const sp = D.createElement('span');
+      if (t.lit != null) sp.textContent = t.lit;
+      else {
+        sp.textContent = dtpText(c, t.f, c.date); sp.dataset.i = String(i); sp.className = 'ood-dtp-f';
+        if (t.f[0] === 'X') { sp.dataset.cb = t.f; const w = c.cbSize.get(t.f); if (w) { sp.style.display = 'inline-block'; sp.style.minWidth = w + 'px'; } }
+        if (focused && i === c.fieldIdx) sp.classList.add('ood-sel');
+      }
+      v.appendChild(sp);
+    });
+    v.classList.toggle('ood-dtp-off', c.showNone && !c.valid);
+    c.el.dataset.value = dtpIso(c.date); c.el.dataset.min = c.dmin; c.el.dataset.max = c.dmax;
+  }
+  function dtpClamp(c, d) {
+    if (c.dmin && d < new Date(c.dmin + 'T00:00:00')) return new Date(c.dmin + 'T00:00:00');
+    if (c.dmax && d > new Date(c.dmax + 'T23:59:59')) return new Date(c.dmax + 'T23:59:59');
+    return d;
+  }
+  function dtpUser(dlg, c, d) {                                // the user (or the program's answer to the user) changes the date
+    d = dtpClamp(c, d); const changed = d.getTime() !== c.date.getTime() || (c.showNone && !c.valid);
+    c.date = d; if (c.showNone) { c.valid = true; c.box.checked = true; }
+    dtpRender(c);
+    if (changed) note(dlg, c, 'DATETIMECHANGE', dtpIso(d) + SEP + '1');
+    dtpAsk(dlg, c);
+  }
+  function dtpStep(c, f, d, delta) {                           // the date with one field changed by delta; a field wraps inside itself
+    const n = new Date(d), k = f[0], wrap = (v, lo, hi) => ((v - lo + delta) % (hi - lo + 1) + (hi - lo + 1)) % (hi - lo + 1) + lo;
+    if (k === 'd' && f.length >= 3) n.setDate(n.getDate() + delta);
+    else if (k === 'd') n.setDate(wrap(n.getDate(), 1, daysIn(n)));
+    else if (k === 'M') { const day = n.getDate(); n.setDate(1); n.setMonth(wrap(n.getMonth(), 0, 11)); n.setDate(Math.min(day, daysIn(n))); }
+    else if (k === 'y') { const day = n.getDate(); n.setDate(1); n.setFullYear(Math.max(1601, Math.min(9999, n.getFullYear() + delta))); n.setDate(Math.min(day, daysIn(n))); }
+    else if (k === 'h' || k === 'H') n.setHours(wrap(n.getHours(), 0, 23));
+    else if (k === 'm') n.setMinutes(wrap(n.getMinutes(), 0, 59));
+    else if (k === 's') n.setSeconds(wrap(n.getSeconds(), 0, 59));
+    else if (k === 't') n.setHours((n.getHours() + 12) % 24);
+    return n;
+  }
+  function dtpDigit(c, f, d, digit) {                          // the date after a digit typed in a field; null to wait for more digits
+    const k = f[0]; if (!'dMyhHms'.includes(k) || (k === 'd' && f.length > 2)) return null;
+    const max = { d: daysIn(d), M: 12, y: 9999, h: 12, H: 23, m: 59, s: 59 }[k], width = k === 'y' ? 4 : 2;
+    let t = c.typed && c.typed.i === c.fieldIdx ? c.typed.t + digit : digit;
+    if (t.length > width || Number(t) > max) t = digit;
+    c.typed = { i: c.fieldIdx, t };
+    const v = Number(t);
+    if (k === 'y') { if (t.length < 4) return null; const n = new Date(d), day = n.getDate(); n.setDate(1); n.setFullYear(Math.max(1601, v)); n.setDate(Math.min(day, daysIn(n))); return n; }
+    if (v === 0 && 'dMh'.includes(k)) return null;
+    const n = new Date(d);
+    if (k === 'd') n.setDate(v);
+    else if (k === 'M') { const day = n.getDate(); n.setDate(1); n.setMonth(v - 1); n.setDate(Math.min(day, daysIn(n))); }
+    else if (k === 'h') n.setHours((v % 12) + (n.getHours() >= 12 ? 12 : 0));
+    else if (k === 'H') n.setHours(v); else if (k === 'm') n.setMinutes(v); else if (k === 's') n.setSeconds(v);
+    return n;
+  }
+  function dtpKey(dlg, c, key, code, e) {
+    const t = c.toks[c.fieldIdx], f = t && t.f, stop = () => { e.preventDefault(); e.stopPropagation(); };
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const at = c.fields.indexOf(c.fieldIdx), next = c.fields[at + (key === 'ArrowLeft' ? -1 : 1)];
+      if (next != null) c.fieldIdx = next; c.typed = null; dtpRender(c); stop(); return;
+    }
+    if (key === 'Tab') return;
+    if (key === 'F4' || (key === 'ArrowDown' && e.altKey)) { if (!c.upDown && c.std !== 'TIME') dtpDrop(dlg, c, !c.pop); stop(); return; }
+    if (key === 'Escape' && c.pop) { dtpDrop(dlg, c, false); stop(); return; }
+    if (key === 'F2' && c.canParse) { dtpParse(dlg, c); stop(); return; }
+    if (key === ' ' && c.showNone) { c.box.checked = !c.box.checked; c.box.dispatchEvent(new Event('change')); stop(); return; }
+    if (!f) return;
+    if (f[0] === 'X') { stop(); note(dlg, c, 'WMKEYDOWN', f + SEP + dtpIso(c.date) + SEP + code); return; }
+    if (key === 'ArrowUp' || key === 'ArrowDown') { c.typed = null; dtpUser(dlg, c, dtpStep(c, f, c.date, key === 'ArrowUp' ? 1 : -1)); stop(); return; }
+    if (/^[0-9]$/.test(key)) { const n = dtpDigit(c, f, c.date, key); if (n) dtpUser(dlg, c, n); else dtpRender(c); stop(); return; }
+    if (f[0] === 't' && /^[ap]$/i.test(key)) { const pm = /p/i.test(key), n = new Date(c.date); if ((n.getHours() >= 12) !== pm) n.setHours((n.getHours() + 12) % 24); dtpUser(dlg, c, n); stop(); }
+  }
+  function dtpParse(dlg, c) {                                  // CANPARSE: the user types a text, the program makes a date of it (USERSTRING)
+    const input = D.createElement('input'); input.className = 'ood-dtp-parse'; input.value = c.view.textContent; c.edit = input;
+    const end = (send) => { if (c.edit !== input) return; c.edit = null; const t = input.value; c.el.focus({ preventScroll: true }); input.remove(); c.view.style.visibility = '';   // (focus first: removing the focused field would send KILLFOCUS)
+      if (send) note(dlg, c, 'USERSTRING', dtpIso(c.date) + SEP + t); };
+    input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); end(true); } else if (e.key === 'Escape') { e.preventDefault(); end(false); } });
+    input.addEventListener('blur', () => end(true));
+    c.view.style.visibility = 'hidden'; c.el.insertBefore(input, c.view.nextSibling); input.focus(); input.select();
+  }
+  function dtpDrop(dlg, c, open) {                             // the calendar under the control
+    if (open === !!c.pop) return;
+    if (!open) { const p = c.pop; c.pop = null; p.remove(); D.removeEventListener('pointerdown', c.away, true); note(dlg, c, 'CLOSEUP', ''); return; }
+    note(dlg, c, 'DROPDOWN', '');
+    const p = D.createElement('div'); p.className = 'ood-dtp-pop'; c.pop = p; c.popMonth = new Date(c.date.getFullYear(), c.date.getMonth(), 1);
+    const host = c.el.offsetParent || c.el.parentElement;
+    p.style.top = (c.el.offsetTop + c.el.offsetHeight) + 'px'; p.style.left = c.el.offsetLeft + 'px';
+    host.appendChild(p); if (c.right) p.style.left = (c.el.offsetLeft + c.el.offsetWidth - p.offsetWidth) + 'px';
+    dtpPop(dlg, c);
+    c.away = (e) => { if (c.pop && !c.pop.contains(e.target) && !c.el.contains(e.target)) dtpDrop(dlg, c, false); };
+    D.addEventListener('pointerdown', c.away, true);
+  }
+  function dtpPop(dlg, c) {
+    const p = c.pop, m = c.popMonth; p.textContent = '';
+    const head = D.createElement('div'); head.className = 'ood-dtp-pophead';
+    const prev = D.createElement('span'), title = D.createElement('span'), next = D.createElement('span');
+    prev.textContent = '\u25C2'; next.textContent = '\u25B8'; title.textContent = MONTH_NAMES[m.getMonth()] + ' ' + m.getFullYear();
+    prev.className = 'ood-dtp-prev'; next.className = 'ood-dtp-next';
+    for (const [b, d] of [[prev, -1], [next, 1]]) b.addEventListener('pointerdown', (e) => { e.preventDefault(); c.popMonth = new Date(m.getFullYear(), m.getMonth() + d, 1); dtpPop(dlg, c); });
+    head.append(prev, title, next); p.appendChild(head);
+    const grid = D.createElement('div'); grid.className = 'ood-dtp-grid';
+    for (const n of DAY_NAMES) { const h = D.createElement('span'); h.className = 'ood-dtp-wd'; h.textContent = n.slice(0, 2); grid.appendChild(h); }
+    const first = new Date(m); first.setDate(1 - m.getDay());
+    for (let i = 0; i < 42; i++) {
+      const d = new Date(first); d.setDate(first.getDate() + i);
+      const b = D.createElement('span'); b.textContent = String(d.getDate()); b.dataset.date = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+      if (d.getMonth() !== m.getMonth()) b.classList.add('ood-dtp-other');
+      if (d.toDateString() === c.date.toDateString()) b.classList.add('ood-sel');
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); const n = new Date(c.date); n.setFullYear(d.getFullYear(), d.getMonth(), d.getDate()); dtpDrop(dlg, c, false); dtpUser(dlg, c, n); });
+      grid.appendChild(b);
+    }
+    p.appendChild(grid);
   }
   function udSet(dlg, c, pos) {
     c.pos = Math.max(c.min, Math.min(c.max, pos));
@@ -11908,8 +12170,16 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'sb.pos': c.pos = Math.min(Number(m.max), Math.max(Number(m.min), Number(a))); if (!c.dragging) m.value = c.pos; return '1';
       case 'sb.getPos': return String(c.pos);
       case 'scrollPos': { const t = c ? (c.kind === 'EDIT' ? m : c.el) : dlg.client; if (b !== '') { const old = a === 'H' ? t.scrollLeft : t.scrollTop; if (a === 'H') t.scrollLeft = Number(b); else t.scrollTop = Number(b); return String(Math.round(old)); } return String(Math.round(a === 'H' ? t.scrollLeft : t.scrollTop)); }
-      case 'dtp.range': m.min = String(a); m.max = String(b); return '1';
-      case 'dtp.getRange': return m.min + SEP + m.max;
+      case 'dtp.range': c.dmin = String(a); c.dmax = String(b); c.date = dtpClamp(c, c.date); dtpRender(c); dtpAsk(dlg, c); return '1';
+      case 'dtp.getRange': return c.dmin + SEP + c.dmax;
+      case 'dtp.format': dtpFormat(dlg, c, String(a)); return '1';
+      case 'dtp.cb': c.cb.set(String(a), String(b)); dtpRender(c); return '1';                // the text of a callback field (FORMAT)
+      case 'dtp.cbSize': c.cbSize.set(String(a), Number(b)); dtpRender(c); return '1';        // the width of a callback field (FORMATQUERY)
+      case 'dtp.setUser': if (String(a) === 'NONE') { if (c.showNone) { c.valid = false; c.box.checked = false; dtpRender(c); note(dlg, c, 'DATETIMECHANGE', dtpIso(c.date) + SEP + '0'); } return '1'; }
+        dtpUser(dlg, c, new Date(String(a))); return '1';                                   // the program's answer to WMKEYDOWN or USERSTRING
+      case 'dtp.valid': return c.showNone && !c.valid ? '0' : '1';
+      case 'dtp.none': if (c.showNone) { c.valid = false; c.box.checked = false; dtpRender(c); } return '1';
+      case 'dtp.close': if (c.pop) dtpDrop(dlg, c, false); return '1';
       case 'idealSize': { const t = c ? c.el : dlg.el; const w = t.style.width, h = t.style.height; t.style.width = 'max-content'; t.style.height = 'auto'; const r = t.getBoundingClientRect(); t.style.width = w; t.style.height = h; return Math.ceil(r.width) + ' ' + Math.ceil(r.height); }
       case 'optAt': { const o = optsOf(c), box = (c.kind === 'LIST' ? m : c.el).getBoundingClientRect(), y = box.top + Number(b); const x = box.left + Number(a), inside = (x >= box.left && x < box.right && y >= box.top && y < box.bottom) ? 1 : 0; let best = -1, far = Infinity;   // the nearest item, and is the point in the control: "index inside"
         for (let k = 0; k < o.length; k++) { const r = o[k].getBoundingClientRect(); if (!r.height) continue; const dist = y < r.top ? r.top - y : (y >= r.bottom ? y - r.bottom + 1 : 0); if (dist < far) { far = dist; best = k; } } return best + ' ' + inside; }
@@ -11957,8 +12227,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       return url ? '1' : '0';
     }
     if (c && c.mc && name.startsWith('mc.')) return mcOp(dlg, c, name.slice(3), a, b);
-    if (c && name === 'dtp.get') return dtpGet(c);
-    if (c && name === 'dtp.set') { dtpSet(c, new Date(String(a))); return '1'; }
+    if (c && name === 'dtp.get') return dtpIso(c.date);
+    if (c && name === 'dtp.set') { c.date = dtpClamp(c, new Date(String(a))); if (c.showNone) { c.valid = true; c.box.checked = true; } c.asked = ''; dtpRender(c); dtpAsk(dlg, c); return '1'; }   // the program sets it: no DATETIMECHANGE; the callback fields are asked again, as Windows repaints
     if (c && name === 'pointFont') { m.style.fontFamily = '"' + a + '","Segoe UI",Tahoma,sans-serif'; m.style.fontSize = Math.round(Number(b) * 96 / 72 * ood.scale * 100) / 100 + 'px'; const st = String(c2); m.style.fontWeight = st.includes('B') ? 'bold' : 'normal'; m.style.fontStyle = st.includes('I') ? 'italic' : 'normal'; m.style.textDecoration = st.includes('U') ? 'underline' : 'none'; return '1'; }
     if (c && name === 'ud.range') return c.min + ' ' + c.max;
     if (c && name === 'ud.buddy') { const old = c.buddy; if (a !== '') c.buddy = Number(a); return String(old); }

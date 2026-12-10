@@ -1,0 +1,41 @@
+wait .ood-dlg >> text=set
+sleep 500
+expect [...document.querySelectorAll('.ood-dtp .ood-dtp-view')].map(v => v.textContent).join(' | ') ==> Q1 quarter, from Mar 15, 2026 at 09:30 | 7/4/2026 | 1/31/2026
+expect document.querySelector('.ood-dtp [data-cb="XX"]').style.minWidth ==> 40px
+# the callback field: Up goes to the program, which answers a new date; FORMAT then gives Q2
+click .ood-dtp >> nth=0 >> [data-cb="XX"]
+press ArrowUp
+sleep 400
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Q2 quarter, from Mar 15, 2026 at 09:30
+# Right to the month field, Down: February (it wraps inside the field, as Windows)
+press ArrowRight
+press ArrowDown
+sleep 300
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Q2 quarter, from Feb 15, 2026 at 09:30
+# picker 11: focus, F2 and a typed text (USERSTRING), then the calendar
+click .ood-dtp >> nth=1
+press F2
+wait .ood-dtp-parse
+press Control+A
+type 12/24/2026
+press Enter
+sleep 400
+expect [...document.querySelectorAll('.ood-dtp .ood-dtp-view')][1].textContent ==> 12/24/2026
+press F4
+wait .ood-dtp-pop
+expect document.querySelector('.ood-dtp-pophead').textContent ==> ◂December 2026▸
+click .ood-dtp-grid >> text="31"
+sleep 300
+expect document.querySelectorAll('.ood-dtp-pop').length + ' ' + [...document.querySelectorAll('.ood-dtp .ood-dtp-view')][1].textContent ==> 0 12/31/2026
+# picker 12: SHOWNONE and UPDOWN; the spinner steps the month (1/31 -> 2/28), the box clears the date
+click .ood-dtp >> nth=2 >> .ood-dtp-f >> nth=0
+click .ood-dtp >> nth=2 >> .ood-dtp-spin span >> nth=0
+sleep 200
+expect [...document.querySelectorAll('.ood-dtp .ood-dtp-view')][2].textContent ==> 2/28/2026
+click .ood-dtp >> nth=2 >> .ood-dtp-check
+sleep 200
+expect [...document.querySelectorAll('.ood-dtp .ood-dtp-view')][2].className ==> ood-dtp-view ood-dtp-off
+click .ood-dlg >> text=Check
+wait .ood-dlg >> text=checked
+shot dtpevents
+click .ood-dlg >> text=Close

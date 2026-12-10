@@ -53,7 +53,7 @@
 
 ::class 'Size' public
 ::method module_version class
-  return "0.1.0"
+  return "0.2.0"
 ::method module_lastChanged class
   return "2026-11-14"
 ::attribute width unguarded
@@ -64,12 +64,85 @@
 ::method copy unguarded
   expose width height
   return .Size~new(width, height)
+/* The comparisons and equateTo of upstream's native Size (ooDialog 4.2.2, size_compare and
+   size_equateTo in oodUtilities.cpp; in ooRexx 5 the class is in the ooShapes library):
+   = \= < <= > >= compare the areas (width * height); == << <<= >> >>= compare both
+   sides, each must hold; \== is true only when both sides differ, as upstream's.
+   Against an object that is not a Size (.nil, say) the answer is that of Object: = and ==
+   are false, \= and \== true, the rest false.  Upstream's native class raised an error
+   there; the port's own code and programs compare a Size with .nil.  equateTo still
+   raises an error for an argument that is not a Size. */
 ::method "=" unguarded
   expose width height
   use strict arg other
   if \other~isA(.Size) then return .false
-  if width \= other~width then return .false
-  return height = other~height
+  return (width * height) = (other~width * other~height)
+::method "\=" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .true
+  return (width * height) \= (other~width * other~height)
+::method "<" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width * height) < (other~width * other~height)
+::method "<=" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width * height) <= (other~width * other~height)
+::method ">" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width * height) > (other~width * other~height)
+::method ">=" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width * height) >= (other~width * other~height)
+::method "==" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width = other~width) & (height = other~height)
+::method "\==" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .true
+  return (width \= other~width) & (height \= other~height)
+::method "<<" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width < other~width) & (height < other~height)
+::method "<<=" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width <= other~width) & (height <= other~height)
+::method ">>" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width > other~width) & (height > other~height)
+::method ">>=" unguarded
+  expose width height
+  use strict arg other
+  if \other~isA(.Size) then return .false
+  return (width >= other~width) & (height >= other~height)
+::method equateTo unguarded         -- the width and height of another Size
+  expose width height
+  use strict arg other
+  other = self~sizeArg(other)
+  width = other~width
+  height = other~height
+  return .true
+::method sizeArg unguarded private
+  use arg other
+  if \other~isA(.Size) then raise syntax 88.914 array(1, "Size")
+  return other
 ::method string unguarded
   expose width height
   return "a Size (" || width || "," height || ")"
