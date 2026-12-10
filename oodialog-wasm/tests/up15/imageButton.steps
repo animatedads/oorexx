@@ -1,7 +1,15 @@
-# upstream's imageButton.rex, unchanged: the image list's handle is a 64-bit number (numeric digits 20, v0.35.1)
-wait .ood-dlg >> text=Push Me
+# upstream's imageButton.rex, unchanged: two push buttons draw from an image list of six pictures, one for each state
+wait .ood-dlg >> text=View Pictures
 sleep 800
+# (v0.35.1, Claude (Opus 5.5)) the image list's handle is a 64-bit number: the example gets as far as this text
 expect document.querySelector('.ood-dlg').innerText.includes('image list loaded') ==> True
+expect [...document.querySelectorAll(".ood-dlg button.ood-c")].slice(0, 2).map(b => b.textContent.trim() + ":" + b.querySelector(".ood-icon").dataset.state + " " + b.querySelector(".ood-icon").offsetWidth + "x" + b.querySelector(".ood-icon").offsetHeight + " fits " + (b.offsetHeight >= 46)).join(" | ") ==> View Pictures:4 61x46 fits true | Add Pictures:0 61x46 fits true
+mouse move .ood-dlg >> text=Add Pictures @ 10 10
+sleep 200
+expect document.querySelectorAll(".ood-dlg button.ood-c")[1].querySelector(".ood-icon").dataset.state ==> 1
+mouse move .ood-dlg >> text=OK @ 5 5
+sleep 200
+expect document.querySelectorAll(".ood-dlg button.ood-c")[1].querySelector(".ood-icon").dataset.state ==> 0
 expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
 shot imagebutton
 click .ood-dlg >> text=Cancel

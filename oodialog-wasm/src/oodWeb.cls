@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.35.1"
+  return "0.36.0"
 ::method module_lastChanged class
   return "2026-12-10"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.35.1"
+  return "0.36.0"
 ::method module_lastChanged class
   return "2026-12-10"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.35.1"
+  return "0.36.0"
 ::method module_lastChanged class
   return "2026-12-10"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.35.1"
+  return "0.36.0"
 ::method module_lastChanged class
   return "2026-12-10"
 ::method module_version unguarded
@@ -3861,7 +3861,29 @@ noPackage:
   old = self~ud_getBuddy(self_)
   self~op(self_, "ud.buddy", a[1]~id)
   return old
+/* Acceleration: an array of directories, each with SECONDS and INCREMENT, as upstream's.
+   Windows' own default is (0, 1), (2, 5), (5, 20).  The page steps by the first increment
+   on a click and by the later ones while a button is held (since v0.36.0; before,
+   getAcceleration answered an empty array and setAcceleration did nothing). */
 ::method ud_setAcceleration unguarded
+  use arg self_, msg, a
+  if \a[1]~isA(.Array) then raise syntax 93.948 array(1, "Array")
+  rows = ""
+  kept = .array~new
+  do entry over a[1]
+    if \entry~isA(.Directory) then raise syntax 93.900 array("Each item of the acceleration array must be a Directory with SECONDS and INCREMENT")
+    seconds = entry["SECONDS"]
+    increment = entry["INCREMENT"]
+    if \seconds~datatype("W") | \increment~datatype("W") then raise syntax 93.900 array("SECONDS and INCREMENT of an acceleration item must be whole numbers")
+    rows = rows || seconds increment";"
+    d = .directory~new
+    d["SECONDS"] = seconds
+    d["INCREMENT"] = increment
+    kept~append(d)
+  end
+  p = self_~oodPeer
+  p~dlg~store[p~id "UDACCEL"] = kept
+  self~op(self_, "ud.accel", rows)
   return .true
 
 /*---- TrackBar, DateTimePicker ---------------------------------------------------------*/
@@ -4433,6 +4455,12 @@ noPackage:
     if "LEFT RIGHT TOP BOTTOM CENTER"~wordPos(align) == 0 then raise syntax 93.900 array('setImageList: the alignment "'a[3]'" is not LEFT, RIGHT, TOP, BOTTOM or CENTER')
     p~dlg~store[p~id "imagelist align"] = align
   end
+  keyword = p~dlg~store[p~id "imagelist align"]       -- (the page draws the picture that fits the button's state, at this side)
+  if keyword == .nil then keyword = "LEFT"
+  margin = p~dlg~store[p~id "imagelist margin"]
+  sides = "0 0 0 0"
+  if margin \== .nil then if margin~isA(self~classOf("Rect")) then sides = margin~left margin~top margin~right margin~bottom
+  self~ctlOpWhenLive(p~dlg, p~id, "ilAlign", keyword, sides)
   return self~setImageListOf(self_, a[1])
 ::method getImageListOf unguarded
   use arg self_, type = "NORMAL"
@@ -6184,8 +6212,25 @@ noPackage:
   return 0
 ::method e_style unguarded         -- addStyle, removeStyle, replaceStyle of an edit control: not applied yet
   return 0
-::method ud_getAcceleration unguarded
-  return .array~new
+::method ud_getAcceleration unguarded   -- a new array of new directories each time, as upstream's
+  use arg self_
+  p = self_~oodPeer
+  kept = p~dlg~store[p~id "UDACCEL"]
+  answer = .array~new
+  if kept == .nil then pairs = .array~of("0 1", "2 5", "5 20")
+  else do
+    pairs = .array~new
+    do d over kept
+      pairs~append(d["SECONDS"] d["INCREMENT"])
+    end
+  end
+  do pair over pairs
+    d = .directory~new
+    d~seconds = pair~word(1)
+    d~increment = pair~word(2)
+    answer~append(d)
+  end
+  return answer
 ::method cb_setFullColor unguarded
   use arg self_, msg, a
   self~op(self_, "color", self~colorOf(self~argOr(a, 1)), self~colorOf(self~argOr(a, 2)))
@@ -6727,6 +6772,33 @@ noPackage:
   use arg self_
   d = self~dlgOf(self_)
   parse value self~web~measure(self~op(self_, "getText"), d~fontName, d~fontSize) with . . width height .
+  list = self~getImageListOf(self_)      -- (a button with an image list needs room for the picture and its margins)
+  if list \== .nil then if list~isA(self~classOf("ImageList")) then do
+    p = self_~oodPeer
+    iw = list~oodPeer~size~width
+    ih = list~oodPeer~size~height
+    margin = p~dlg~store[p~id "imagelist margin"]
+    if margin \== .nil then if margin~isA(self~classOf("Rect")) then do
+      iw = iw + margin~left + margin~right
+      ih = ih + margin~top + margin~bottom
+    end
+    align = p~dlg~store[p~id "imagelist align"]
+    if align == .nil then align = "LEFT"
+    select
+      when align == "LEFT" | align == "RIGHT" then do
+        width = width + iw + 4
+        height = max(height, ih)
+      end
+      when align == "TOP" | align == "BOTTOM" then do
+        width = max(width, iw)
+        height = height + ih + 4
+      end
+      otherwise do
+        width = max(width, iw)
+        height = max(height, ih)
+      end
+    end
+  end
   return .Size~new(width + 16, height + 8)
 
 /*---- user data of list-view and tree-view items ------------------------------------*/

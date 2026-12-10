@@ -1,0 +1,17 @@
+wait .ood-dlg >> text=set
+click .ood-ud button >> nth=0
+sleep 200
+expect document.querySelector('.ood-dlg input.ood-edit').value ==> 1
+# held for a second and a half: after half a second it steps ten times a second
+mouse down .ood-ud button >> nth=0 @ 3 3
+sleep 1500
+mouse up .ood-ud button >> nth=0 @ 3 3
+sleep 200
+expect (() => { const v = Number(document.querySelector('.ood-dlg input.ood-edit').value); return String(v >= 6 && v <= 14); })() ==> true
+click .ood-dlg >> text=Threes
+wait .ood-dlg >> text=threes
+eval window.v0 = Number(document.querySelector('.ood-dlg input.ood-edit').value)
+click .ood-ud button >> nth=0
+sleep 200
+expect Number(document.querySelector('.ood-dlg input.ood-edit').value) - window.v0 ==> 3
+click .ood-dlg >> text=Close

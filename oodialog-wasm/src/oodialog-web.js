@@ -116,6 +116,7 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-dtp-wd{color:#555;cursor:default!important}
 .ood-dtp-other{color:#aaa}
 .ood-dtp-grid>span.ood-sel{background:#0060c0;color:#fff}
+.ood-imgbtn{display:inline-flex;align-items:center;justify-content:center;gap:4px}
 .ood-tvrow.ood-drop{background:#cce4ff;outline:1px dotted #0060c0}
 .ood-lv table[data-view="ICON"],.ood-lv table[data-view="SMALLICON"],.ood-lv table[data-view="LIST"]{display:block;table-layout:auto}
 .ood-lv table[data-view="ICON"] tbody,.ood-lv table[data-view="SMALLICON"] tbody{display:flex;flex-wrap:wrap;align-content:flex-start}
@@ -635,7 +636,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           note(dlg, c, 'DELTAPOS', c.pos + SEP + (np - c.pos));
           udSet(dlg, c, np);
         };
-        up.addEventListener('click', () => step(1)); dn.addEventListener('click', () => step(-1));
+        /* Acceleration (UDM_SETACCEL): rows [seconds, increment].  A click steps by the first row's
+           increment.  While a button is held, after half a second the position steps ten times
+           a second by the increment of the last row whose seconds have passed. */
+        c.accel = [[0, 1], [2, 5], [5, 20]];
+        const inc = (t) => { let v = 1; for (const [sec, n] of c.accel) if (t >= sec) v = n; return v; };
+        for (const [b, d] of [[up, 1], [dn, -1]]) {
+          let timer = 0, held = false, t0 = 0;
+          const stop = () => { clearTimeout(timer); clearInterval(timer); timer = 0; };
+          b.addEventListener('click', () => { if (held) { held = false; return; } step(d * inc(0)); });
+          b.addEventListener('pointerdown', () => { stop(); held = false; t0 = Date.now();
+            timer = setTimeout(() => { timer = setInterval(() => { if (!ood.dialogs.has(dlg.key)) return stop(); held = true; step(d * inc((Date.now() - t0) / 1000)); }, 100); }, 500); });
+          b.addEventListener('pointerup', stop); b.addEventListener('pointerleave', stop);
+        }
         break; }
       case 'REBAR':                                         // bands along the top of the dialog; each holds another control
         el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = 'top';
@@ -953,6 +966,28 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return -1;
   }
 
+  /* A push button with an image list (Button~setImageList): the pictures are, in order, for
+     the button normal, hot (the pointer over it), pushed, disabled, the default button, and
+     stylus hot.  A list of one picture serves every state.  c.ilAlign is LEFT RIGHT TOP
+     BOTTOM or CENTER, c.ilMargin "l t r b" in pixels around the picture. */
+  function btnIcon(c) {
+    const b = c.main, list = c.icons && c.icons.NORMAL; if (!b) return;
+    if (!c.btnWired) { c.btnWired = true; c.btnHot = false; c.btnDown = false;
+      b.addEventListener('pointerenter', () => { c.btnHot = true; btnIcon(c); }); b.addEventListener('pointerleave', () => { c.btnHot = false; c.btnDown = false; btnIcon(c); });
+      b.addEventListener('pointerdown', () => { c.btnDown = true; btnIcon(c); }); b.addEventListener('pointerup', () => { c.btnDown = false; btnIcon(c); });
+      b.addEventListener('focus', () => btnIcon(c)); b.addEventListener('blur', () => btnIcon(c)); }
+    const old = b.querySelector(':scope > .ood-icon'); if (old) old.remove();
+    b.classList.remove('ood-imgbtn'); b.style.flexDirection = '';
+    if (!list || !list.length) return;
+    let i = b.disabled ? 3 : c.btnDown ? 2 : c.btnHot ? 1 : (b.classList.contains('ood-def') || D.activeElement === b) ? 4 : 0;
+    if (i >= list.length) i = 0;
+    const ic = iconEl(c, i, 'NORMAL'); if (!ic) return;
+    ic.dataset.state = String(i); ic.style.flex = 'none';
+    const m = String(c.ilMargin || '0 0 0 0').split(' ').map(Number); ic.style.margin = [m[1], m[2], m[3], m[0]].map((v) => (v || 0) + 'px').join(' ');
+    const al = c.ilAlign || 'LEFT';
+    b.classList.add('ood-imgbtn'); b.style.flexDirection = { LEFT: 'row', RIGHT: 'row-reverse', TOP: 'column', BOTTOM: 'column-reverse', CENTER: 'column' }[al] || 'row';
+    b.prepend(ic);
+  }
   /* maskUrl(name, url, rgb): the image with every pixel of the colour rgb ("r,g,b") made
      transparent, as ImageList~addMasked asks.  The browser decodes the image, so the result
      comes later: until then the answer has no url, and the elements marked data-mask=key are
@@ -1968,11 +2003,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (c.kind === 'EDIT') { m.value = a; if (m.tagName === 'TEXTAREA') { try { m.setSelectionRange(0, 0); } catch (e) { } m.scrollTop = 0; } cmd(dlg, c, 0x400); cmd(dlg, c, 0x300); return '1'; }   // (WM_SETTEXT leaves the caret at the start)   // as WM_SETTEXT: EN_UPDATE, EN_CHANGE
         if (c.kind === 'COMBO' && !c.droplist) { m.value = a; return '1'; }
         if (c.kind === 'GROUP' && !c.textEl.parentNode && a !== '') el.appendChild(c.textEl);
-        c.rawText = a; label(c.textEl || m, a); return '1';
+        c.rawText = a; label(c.textEl || m, a); if (c.kind === 'BUTTON' && c.icons) btnIcon(c); return '1';   // (the label was written anew: the button's picture goes back in)
       case 'show': el.hidden = false; if (!c) el.style.visibility = 'visible'; return '1';
       case 'hide': if (c) el.hidden = true; else el.style.visibility = 'hidden'; return '1';
       case 'isVisible': return c ? (el.hidden ? '0' : '1') : (el.style.visibility === 'hidden' ? '0' : '1');
-      case 'enable': if (c) { m.disabled = (a === '0'); paintButton(c); } else el.inert = (a === '0'); return '1';
+      case 'enable': if (c) { m.disabled = (a === '0'); paintButton(c); if (c.kind === 'BUTTON' && c.icons) btnIcon(c); } else el.inert = (a === '0'); return '1';
       case 'isEnabled': return c ? (m.disabled ? '0' : '1') : (el.inert ? '0' : '1');
       case 'focus': m.focus(); return '1';
       case 'focusId': { const f = dlg.all.find((x) => x.main === D.activeElement); return f ? String(f.id) : '0'; }
@@ -2026,7 +2061,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (!c) return '0';
         if (!c.icons) c.icons = {};
         c.icons[String(b || 'NORMAL')] = a === '' || a == null ? null : JSON.parse(String(a));
-        if (c.kind === 'LISTVIEW') later(c, lvRender); else if (c.kind === 'TREEVIEW') later(c, tvRender); else if (c.kind === 'TAB') tabRender(c); else if (c.kind === 'TOOLBAR') tbRender(dlg, c);
+        if (c.kind === 'LISTVIEW') later(c, lvRender); else if (c.kind === 'TREEVIEW') later(c, tvRender); else if (c.kind === 'TAB') tabRender(c); else if (c.kind === 'TOOLBAR') tbRender(dlg, c); else if (c.kind === 'BUTTON') btnIcon(c);
         return '1'; }
       case 'gbAlign': if (!c || !c.textEl) return '0'; c.textEl.style.marginLeft = a === 'LEFT' ? '' : 'auto'; c.textEl.style.marginRight = a === 'RIGHT' ? '' : (a === 'CENTER' ? 'auto' : ''); return '1';   // a group box's title: LEFT CENTER RIGHT
       case 'default': {                                     // DM_SETDEFID
@@ -2111,6 +2146,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (c && name === 'dtp.set') { c.date = dtpClamp(c, new Date(String(a))); if (c.showNone) { c.valid = true; c.box.checked = true; } c.asked = ''; dtpRender(c); dtpAsk(dlg, c); return '1'; }   // the program sets it: no DATETIMECHANGE; the callback fields are asked again, as Windows repaints
     if (c && name === 'pointFont') { m.style.fontFamily = '"' + a + '","Segoe UI",Tahoma,sans-serif'; m.style.fontSize = Math.round(Number(b) * 96 / 72 * ood.scale * 100) / 100 + 'px'; const st = String(c2); m.style.fontWeight = st.includes('B') ? 'bold' : 'normal'; m.style.fontStyle = st.includes('I') ? 'italic' : 'normal'; m.style.textDecoration = st.includes('U') ? 'underline' : 'none'; return '1'; }
     if (c && name === 'ud.range') return c.min + ' ' + c.max;
+    if (c && name === 'ilAlign') { c.ilAlign = String(a); c.ilMargin = String(b); if (c.kind === 'BUTTON') btnIcon(c); return '1'; }
+    if (c && name === 'ud.accel') { const rows = String(a).split(';').filter(Boolean).map((r) => r.split(' ').map(Number)); if (rows.length) c.accel = rows; return '1'; }
     if (c && name === 'ud.buddy') { const old = c.buddy; if (a !== '') c.buddy = Number(a); return String(old); }
     if (c && name.startsWith('lv.')) { if (!LV_DATA_OPS.has(name)) flushRender(c); return lvOp(dlg, c, name.slice(3), a, b, c2); }
     if (c && c.parts && name.startsWith('sb.')) return stbOp(dlg, c, name.slice(3), a, b);

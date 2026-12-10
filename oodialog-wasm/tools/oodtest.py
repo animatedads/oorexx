@@ -91,38 +91,64 @@ def sweep(tree, report):
 
 POKE_JS = """
 async () => {
+  // The probe of one example: use its controls as a person would, one level into the dialogs they open.
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const base = document.querySelectorAll('.ood-dlg:not(.ood-child):not(.ood-msgbox)').length;
   const acts = [];
-  const tidy = async () => {                       // close whatever an action opened
-    for (let i = 0; i < 5; i++) {
-      await sleep(150);
-      const m = [...document.querySelectorAll('.ood-msgbox')].pop();
-      if (m) { m.querySelector('button.ood-c').click(); continue; }
-      document.querySelectorAll('.ood-menu').forEach(x => x.remove());
-      const d = [...document.querySelectorAll('.ood-dlg:not(.ood-child):not(.ood-msgbox)')];
-      if (d.length > base) { const x = d.pop().querySelector('.ood-x'); if (x && !x.disabled) { x.click(); continue; } }
-      break;
-    }
-  };
-  const top = () => [...document.querySelectorAll('.ood-dlg:not(.ood-child):not(.ood-msgbox)')][base - 1];
+  const tops = () => [...document.querySelectorAll('.ood-dlg:not(.ood-child):not(.ood-msgbox)')];
   const leave = /^(ok|cancel|exit|close|quit|done|end|leave|bye|stop|finish|no|yes)\\b/i;
-  const dlg = top(); if (!dlg) return acts;
-  const all = (sel) => [...dlg.querySelectorAll(sel)].filter(e => e.offsetParent !== null && !e.disabled);
-  for (const b of all('.ood-tabbtn').slice(0, 6)) { b.click(); acts.push('tab'); await tidy(); }
-  for (const r of all('.ood-lv tbody tr').slice(0, 2)) { r.click(); acts.push('row'); await tidy(); }
-  for (const r of all('.ood-tvrow').slice(0, 2)) { r.click(); acts.push('node'); await tidy(); }
-  for (const c of all('.ood-check input').slice(0, 6)) { c.click(); acts.push('check'); await tidy(); }
-  for (const sel of all('select').slice(0, 4)) { if (sel.options.length) { sel.selectedIndex = Math.min(1, sel.options.length - 1); sel.dispatchEvent(new Event('change', {bubbles: true})); acts.push('select'); await tidy(); } }
-  for (const e of all('input.ood-edit:not([readonly]), textarea.ood-edit:not([readonly])').slice(0, 3)) { e.value = '12'; e.dispatchEvent(new Event('input', {bubbles: true})); acts.push('type'); await tidy(); }
-  for (const b of all('.ood-menubar button').slice(0, 4)) { b.click(); await sleep(100); const it = document.querySelector('.ood-menu .ood-mi:not(.ood-off)'); if (it && !leave.test(it.textContent.trim())) { it.click(); acts.push('menu'); } await tidy(); }
-  for (const b of all('button.ood-c').filter(b => !leave.test(b.textContent.trim())).slice(0, 10)) {
-    if (!document.body.contains(b) || b.disabled) continue;
-    b.click(); acts.push('button:' + b.textContent.trim().slice(0, 14)); await tidy();
-    if (document.querySelectorAll('.ood-dlg:not(.ood-child):not(.ood-msgbox)').length < base) return acts;
+  const mouse = (el, type, extra) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(type, Object.assign({ bubbles: true, cancelable: true, clientX: r.left + Math.min(8, r.width / 2), clientY: r.top + Math.min(6, r.height / 2) }, extra || {}))); };
+  const key = (el, k, code) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, keyCode: code, bubbles: true, cancelable: true }));
+  async function run(base, depth) {
+    const tidy = async () => {                     // close whatever an action opened; a dialog it opened is used first (one level)
+      for (let i = 0; i < 6; i++) {
+        await sleep(150);
+        const m = [...document.querySelectorAll('.ood-msgbox')].pop();
+        if (m) { m.querySelector('button.ood-c').click(); continue; }
+        const menu = [...document.querySelectorAll('.ood-menu')].pop();
+        if (menu) { const it = [...menu.querySelectorAll('.ood-mi:not(.ood-off)')].find(x => !leave.test(x.textContent.trim()) && !x.querySelector('.ood-sub')); if (it && !menu.dataset.poked) { menu.dataset.poked = '1'; it.click(); acts.push('menuitem'); continue; } document.querySelectorAll('.ood-menu').forEach(x => x.remove()); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); continue; }
+        const d = tops();
+        if (d.length > base) {
+          if (depth < 1 && !d[d.length - 1].dataset.poked) { d[d.length - 1].dataset.poked = '1'; acts.push('opened[' + (d[d.length - 1].querySelector('.ood-title').textContent || '').trim().slice(0, 20) + ']'); await run(d.length, depth + 1); continue; }
+          const x = d.pop().querySelector('.ood-x'); if (x && !x.disabled) { x.click(); continue; }
+        }
+        break;
+      }
+    };
+    const dlg = tops()[base - 1]; if (!dlg) return;
+    const all = (sel) => [...dlg.querySelectorAll(sel)].filter(e => e.offsetParent !== null && !e.disabled);
+    if (depth === 0) {                             // controls that cannot be seen or used: no size, or wholly outside the dialog
+      const cl = dlg.querySelector('.ood-client'), cr = cl.getBoundingClientRect(); let zero = [], out = [];
+      for (const e of cl.children) { if (e.offsetParent === null || e.hidden || getComputedStyle(e).visibility === 'hidden') continue; const r = e.getBoundingClientRect(), name = (e.className || e.tagName).toString().split(' ')[0] + (e.dataset.id ? '#' + e.dataset.id : '');
+        if (r.width < 1 || r.height < 1) zero.push(name); else if (r.right <= cr.left || r.left >= cr.right || r.bottom <= cr.top || r.top >= cr.bottom) out.push(name); }
+      if (zero.length) acts.push('LAYOUT zero-size ' + zero.slice(0, 4).join(','));
+      if (out.length) acts.push('LAYOUT outside ' + out.slice(0, 4).join(','));
+    }
+    for (const b of all('.ood-tabbtn').slice(0, 6)) { b.click(); acts.push('tab'); await tidy(); }
+    for (const r of all('.ood-lv tbody tr').slice(0, 2)) { r.click(); acts.push('row'); await tidy(); }
+    for (const r of all('.ood-lv tbody tr').slice(0, 1)) { mouse(r, 'dblclick'); acts.push('row2'); await tidy(); mouse(r, 'contextmenu', { button: 2 }); acts.push('rowmenu'); await tidy(); }
+    for (const h of all('.ood-lv th').slice(0, 2)) { h.click(); acts.push('column'); await tidy(); }
+    for (const l of all('.ood-lv').slice(0, 1)) { l.focus(); key(l, 'ArrowDown', 40); key(l, 'F2', 113); await sleep(100); const ed = l.querySelector('.ood-labeledit'); if (ed) { ed.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); acts.push('edit'); } await tidy(); }
+    for (const r of all('.ood-tvrow').slice(0, 2)) { r.click(); acts.push('node'); await tidy(); }
+    for (const r of all('.ood-tvrow').slice(0, 1)) { mouse(r, 'dblclick'); acts.push('node2'); await tidy(); mouse(r, 'contextmenu', { button: 2 }); acts.push('nodemenu'); await tidy(); }
+    for (const t of all('.ood-tvtw').slice(0, 2)) { t.click(); acts.push('twist'); await tidy(); }
+    for (const c of all('.ood-check input').slice(0, 6)) { c.click(); acts.push('check'); await tidy(); }
+    for (const c of all('input[type=radio]').slice(0, 5)) { c.click(); acts.push('radio'); await tidy(); }
+    for (const c of all('input[type=range]').slice(0, 3)) { c.value = String((Number(c.max) + Number(c.min)) / 2); c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); acts.push('track'); await tidy(); }
+    for (const d of all('.ood-dtp').slice(0, 2)) { d.focus(); key(d, 'ArrowUp', 38); key(d, 'ArrowRight', 39); key(d, 'ArrowDown', 40); acts.push('date'); await tidy(); }
+    for (const sel of all('select').slice(0, 4)) { if (sel.options.length) { sel.selectedIndex = Math.min(1, sel.options.length - 1); sel.dispatchEvent(new Event('change', {bubbles: true})); acts.push('select'); await tidy(); } }
+    for (const e of all('input.ood-edit:not([readonly]), textarea.ood-edit:not([readonly])').slice(0, 3)) { e.focus(); e.value = '12'; e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); acts.push('type'); await tidy(); }
+    if (depth === 0) { key(dlg, 'F1', 112); acts.push('f1'); await tidy(); mouse(dlg.querySelector('.ood-client'), 'contextmenu', { button: 2 }); acts.push('dlgmenu'); await tidy(); }
+    for (const b of all('.ood-menubar button').slice(0, 5)) { b.click(); await sleep(100); acts.push('menu'); await tidy(); }
+    for (const b of all('.ood-tbbtn').slice(0, 5)) { if (!document.body.contains(b) || b.disabled) continue; b.click(); acts.push('toolbar'); await tidy(); }
+    for (const b of all('button.ood-c').filter(b => !leave.test(b.textContent.trim())).slice(0, depth ? 5 : 12)) {
+      if (!document.body.contains(b) || b.disabled) continue;
+      b.click(); acts.push('button:' + b.textContent.trim().slice(0, 14)); await tidy();
+      if (tops().length < base) return;
+    }
+    const d2 = tops()[base - 1];
+    if (d2) { const x = d2.querySelector('.ood-x'); if (x && !x.disabled) { x.click(); acts.push('close'); } if (depth === 0) await tidy(); else await sleep(200); }
   }
-  const d2 = top();
-  if (d2) { const x = d2.querySelector('.ood-x'); if (x && !x.disabled) { x.click(); acts.push('close'); } await tidy(); }
+  await run(tops().length, 0);
   return acts;
 }
 """
@@ -158,6 +184,8 @@ def poke(tree, lo, hi):
                         if pg.evaluate("document.querySelector('.ood-dlg:not(.ood-msgbox)') !== null"): break
                         if pg.evaluate("(() => { const m = document.querySelector('.ood-msgbox'); if (m) m.querySelector('button.ood-c').click(); return !!m; })()"): time.sleep(0.8)
                         else: time.sleep(0.5)
+                    if os.environ.get('OODPOKE_SHOTS'):       # a picture of each example before it is used, to look at
+                        os.makedirs(os.environ['OODPOKE_SHOTS'], exist_ok=True); pg.screenshot(path=os.path.join(os.environ['OODPOKE_SHOTS'], '%03d.png' % n))
                     todo = pg.evaluate("[...new Set([...document.querySelectorAll('.ood-todo')].map(e => e.textContent.split(' ')[0]))].join(' ')")
                     acts = pg.evaluate(POKE_JS)
                 except Exception as e:
@@ -186,6 +214,12 @@ def poke(tree, lo, hi):
                 for m in re.finditer(r'ooDialog/WASM: ([^\n]*?) is connected but is not produced yet', out): probs.append('event-not-produced: ' + m.group(1))   # (names the event, so the list says what to port)
                 for m in re.finditer(r'Error (\d+\.\d+): +([^\n]{0,70})', out):
                     if 'native function' not in m.group(2): probs.append('error ' + m.group(1) + ' ' + m.group(2).strip())
+                for m in re.finditer(r'ooDialog: error in event method (\S+): rc[^\n]*\n\s*([^\n]{0,90})', out): probs.append('handler-error ' + m.group(1) + ' ' + m.group(2).strip())   # (an error inside an event method is reported and the dialog goes on: it has no "Error n.n" line)
+                for m in re.finditer(r'ooDialog/WASM: error in event method (\S+) *([^\n]{0,90})', out): probs.append('handler-error ' + m.group(1) + ' ' + m.group(2).strip())
+                for m in re.finditer(r'ooDialog/WASM: ([^\n]{0,90})', out):
+                    if 'is connected but' not in m.group(1) and 'error in event method' not in m.group(1): probs.append('layer: ' + m.group(1).strip())
+                for a in acts:
+                    if a.startswith('LAYOUT'): probs.append(a.lower())
                 for u in unknown.split(' | '):
                     if u: probs.append('unhandled ' + u)
                 if todo: probs.append('placeholder ' + todo)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24
+- Port v0.36.0: real-use pass. Deeper probe; up-down acceleration; push button image lists. Renderer contract: two additions.
+- Written by Claude (Fable 5.2).
+
 ## 0.23
 - Port v0.35.0: the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED; image lists drawn again when they change; tool bar hot, disabled and pressed lists. Renderer contract: six additions.
 - Written by Claude (Fable 5.2).

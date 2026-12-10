@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.35.1
+# ooDialog for ooRexx/WASM — v0.36.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -79,11 +79,13 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-10 (v0.35.1)
+## State on 2026-12-10 (v0.36.0)
 
-- v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1". Figures below are of v0.35.0 unless stated.
+- v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1".
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.34.0). v0.35.0 added none: it
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.35.0). v0.36.0 added none: it
+  is a pass of real use over upstream's examples (see "Real-use pass"), which
+  made two natives that answered nothing do their work. v0.35.0 added none: it
   produces the dialog's last unproduced events and finishes image lists (see
   "Dialog events"). No event that a program can connect is left unproduced.
   v0.34.0 added none: it
@@ -117,7 +119,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 78 of 78 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t40` with expected
+- Tests: 82 of 82 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t41` with expected
   output, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
@@ -139,7 +141,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.35.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
+  `sweep.tsv`), each run from its own directory (last run at v0.36.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
@@ -161,7 +163,7 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.35.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 87 come through with no error, no unhandled Windows
+  at v0.36.0, on its final build, with the deeper probe of v0.36.0). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 86 come through (87 at v0.35.0 with the shallower probe: `sample.rex` is now seen to start two examples that cannot run, `AnimalGame.rex`, whose .dll upstream builds on Windows, and `oovideo.rex`, which is broken upstream) with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
   v0.22.0 and ended in the run at v0.23.0; its own test passes). None connects an event
   this layer does not produce (4 at v0.34.0, 5 at v0.33.0, 12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
@@ -337,6 +339,48 @@ bitmap and chevron; the bar's image list, colour scheme and extended style.
 The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
+
+## Real-use pass (v0.36.0)
+
+The sweep proves that a dialog appears and the probe used a few controls. Neither
+saw an error inside an event method (it is reported and the dialog goes on, with
+no "Error n.n" line), and neither looked at the dialogs. v0.36.0:
+
+- **The probe is deeper** (`tools/oodtest.py --poke`). It now also double-clicks
+  and right-clicks rows and tree items, clicks column headers, edits a label,
+  uses radio buttons, track bars, date pickers and tool bar buttons, presses
+  F1, opens the dialog's context menu and picks a menu item, and uses the
+  controls of a dialog that an action opens (one level). It reports errors
+  inside event methods (`handler-error`), every diagnostic line of the layer
+  (`layer:`), and controls with no size or wholly outside the dialog
+  (`layout`). With `OODPOKE_SHOTS=DIR` it saves a picture of each example.
+- **All 89 pictures were looked at** (contact sheets of nine).
+
+Found and fixed:
+- **`UpDown~getAcceleration` answered an empty array and `setAcceleration` did
+  nothing** (upstream's `upDown.rex` failed on "Change Acceleration"). They
+  keep the array of SECONDS and INCREMENT now; the default is Windows' own
+  (0, 1), (2, 5), (5, 20). A click steps by the first increment; a button
+  held steps ten times a second after half a second, by the increment of the
+  last row whose seconds have passed. Test: `tests/t41_udaccel`.
+- **A push button did not draw its image list** (`Button~setImageList`;
+  upstream's `imageButton.rex` and `useTools.rex` showed bare buttons). The
+  six pictures are for normal, hot, pushed, disabled, default and stylus hot;
+  the alignment and margins are used; `getIdealSize` includes the picture;
+  setting the button's text keeps it. Test: `tests/up15/imageButton`.
+
+Looked at and left, with the reason:
+- `incrementalSearch.rex`: its list is empty because it lists
+  `C:\Windows\System32`, which is not there.
+- `SimpleUpDown.rex`: the up-down lies over its edit. It has no RIGHT or LEFT
+  style, so Windows leaves it where the program put it too.
+- `employe7.rex`, `employe8.rex`: the labels are drawn straight on the
+  background bitmap. Windows draws a grey box behind each label.
+- `oovideo.rex` does not parse: its header comment opens `/*` twice and
+  closes once. Rexx comments nest, so this fails on Windows too. An upstream
+  fault (the third found; see v0.33.0 and v0.34.0).
+
+After the pass the probe names no fault of the port in any example.
 
 ## Dialog events, and the rest of image lists (v0.35.0)
 
