@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.22",
+  "version": "0.23",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -14,7 +14,7 @@
       "topic": "start",
       "article": "ops.oodialog-wasm.start",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0; Claude (Opus 5.5) from v0.33.0. Runtime: oorexxwasm 0.2.5 (ooRexx 5.3.0 trunk r13591, with CATCH, FINALLY and THROW) and its js.cls, by Josep Maria Blasco. The port also runs unchanged on 0.2.4."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0 and v0.34.0. Runtime: oorexxwasm 0.2.5 (ooRexx 5.3.0 trunk r13591, with CATCH, FINALLY and THROW) and its js.cls, by Josep Maria Blasco. The port also runs unchanged on 0.2.4."
     },
     {
       "topic": "start",
@@ -337,6 +337,12 @@
       "article": "ref.oodialog-wasm.renderer-contract",
       "field": "op_families",
       "rule": "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead."
+    },
+    {
+      "topic": "renderer-contract",
+      "article": "ref.oodialog-wasm.renderer-contract",
+      "field": "op_families",
+      "rule": "New in v0.35.0, for a renderer. (1) ACTIVATE: keep one active top-level dialog. When another is clicked or gets the focus, send to the old one (if it has sub 0.ACTIVATE) WM ACTIVATE with INACTIVE SEP key of the other SEP id of its focused control, then to the new one ACTIVE or CLICKACTIVE SEP key of the old one (0 for none) SEP focused id. When the active dialog is destroyed, the one in front becomes active. (2) HELP: F1 in a dialog with sub 0.HELP sends WM HELP: focused id SEP x SEP y of the pointer; without the sub F1 is command 9. (3) RESIZING: while the user sizes a dialog with sub 0.RESIZING, send WM RESIZING: l t r b of the whole dialog SEP the edge, before RESIZE. Op sizing(l t r b) on the dialog gives the rectangle it must take; do not ask again for a size the program gave. (4) POSCHANGED (no data) when the user moves or sizes a dialog with sub 0.POSCHANGED. (5) A TOOLBAR gets image lists HOT, DISABLED and PRESSED through op icons; draw the one that fits the button's state, the NORMAL one if it was not given. (6) Op icons may now come again for the same control and list at any time: draw from the new rows. The reference is activate, wireDialog and tbRender in src/oodialog-web.js."
     },
     {
       "topic": "renderer-contract",
@@ -793,31 +799,31 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.34.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.35.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.34.0, 10 December 2026."
+      "rule": "Version 0.35.0, 10 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.33.0; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.34.0; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 75 of 75 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 78 of 78 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Sweep of the 140 upstream examples at v0.34.0: 82 show their dialog (BinaryMenuBar.rex and TabOwnerDemo.rex flip by timing between shows and error), 7 run to the end, 8 show only a message box, none stops at a native not ported, 12 stop on an error (most wait for a reader of binary resources), 24 are components, 7 are outside ooDialog. Probe at v0.34.0, 90 examples: 83 clean, 4 connect an event that is not produced, all the dialog's HELP, ACTIVATE or RESIZING (5 at v0.33.0, 12 at v0.32.0), 3 with a problem outside the port."
+      "rule": "Sweep of the 140 upstream examples at v0.35.0: 82 show their dialog (BinaryMenuBar.rex and TabOwnerDemo.rex flip by timing between shows and error), 7 run to the end, 8 show only a message box, none stops at a native not ported, 12 stop on an error (most wait for a reader of binary resources), 24 are components, 7 are outside ooDialog. Probe at v0.35.0, 90 examples: 87 clean, none connects an event that is not produced (4 at v0.34.0, 12 at v0.32.0), 3 with a problem outside the port (OLE; two components started alone)."
     },
     {
       "topic": "state",
@@ -949,6 +955,12 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "done",
+      "rule": "v0.35.0: the dialog's HELP (F1), ACTIVATE, RESIZING and POSCHANGED events, with upstream's arguments; a method name left out is upstream's default. An image list that changes after a control was given it is drawn again. A tool bar draws its hot, disabled and pressed lists. Tests: t39_dlgevents, t40_ilmore, upstream dlgAreaUDemoThree (tests/up14). No event that a program can connect is left unproduced. Harness: a mouse step offset with a sign is from the element's right or bottom edge."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
       "rule": "v0.34.0: the date and time picker is drawn by the page (it was the browser's date input) and shows Windows format strings with callback fields. Events: FORMATQUERY, FORMAT, KEYDOWN (default method onWmKeyDown), USERSTRING, DROPDOWN, CLOSEUP, SETFOCUS, KILLFOCUS, with upstream's argument lists and unsigned notification codes. getDateTime answers .nil when the SHOWNONE box is clear. Two port faults fixed: command handlers now get upstream's five arguments (wParam, lParam, id, notify code, control); .Size has upstream's comparisons and equateTo (areas for = < >, both sides for == << >>; against a non-Size it answers as Object). Upstream fault found: userStringDTP.rex strips zeros from both ends, so 10:30 becomes 01:03. Still not produced: the dialog's HELP, ACTIVATE, RESIZING."
     },
     {
@@ -1003,7 +1015,7 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "not_done",
-      "rule": "Image lists: a list that changes after it was given to a control (give it again with setImageList); add(image, mask) with a mask bitmap; overlay images; the disabled and hot lists of a tool bar; arranging the tiles of an icon view."
+      "rule": "Image lists: add(image, mask) with a mask bitmap; overlay images; arranging the tiles of an icon view."
     },
     {
       "topic": "state",

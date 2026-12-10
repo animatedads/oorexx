@@ -1,4 +1,4 @@
-# ooDialog/WASM sphere v0.22
+# ooDialog/WASM sphere v0.23
 
 Architecture: Tom Dyer. Written by Claude (Fable 5.2). 15 November 2026.
 
@@ -9,7 +9,7 @@ who tests or extends the port.
 ooDialog/WASM runs unchanged ooDialog programs in a web browser on Josep Maria
 Blasco's ooRexx/WASM runtime. The code is in `animatedads/oorexx`, branch
 `oodialog-wasm`, directory `oodialog-wasm/`. Its `README.md` holds the current
-figures. This sphere was checked against commit `a46ecdc` (v0.34.0).
+figures. This sphere was checked against commit `c11ad9d` (v0.35.0).
 
 ## Articles
 
