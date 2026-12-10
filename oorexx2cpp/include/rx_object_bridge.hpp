@@ -4941,8 +4941,9 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // An INTERPRET in a FINALLY clause runs in one here: the interpreter's own rule (RexxActivation::
         // checkFinallyExit) raises 98.953 for the RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL that would leave it,
         // where the string's traps see it; it is raised again below with the compiled clause's line
-        if (finallyLine) head += "do\nnop\nfinally\n";
+        // (BODY's CATCH SYNTAX of an internal routine outside that clause: a RETURN in a FINALLY clause is 99.951)
         if (internalLevel) head += "do\n";
+        if (finallyLine) head += "do\nnop\nfinally\n";
         // all of that on line 1, then the string's INTERPRET on the line the compiled INTERPRET has: TRACE shows a
         // clause of the string with that line number (the string is data: never pasted, so its DO and END cannot
         // meet the helper's)
@@ -4950,8 +4951,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         source = head;
         if (sourceLine > 1) source += std::string(sourceLine - 1, '\n');
         source += "interpret RX2CPP_TAKE('" + codeKey + "')";
-        if (internalLevel) source += "\ncatch syntax\nreturn " + state + ", condition('O'))\nend";
         if (finallyLine) source += "\nend";
+        if (internalLevel) source += "\ncatch syntax\nreturn " + state + ", condition('O'))\nend";
         if (!caught.empty()) source += "\ncatch " + caught + "\nreturn " + state + ", condition('O'))\nend";
         for (int k = 0; k < padding; ++k) source += "\nend";
         const std::string kept = "RX2CPP_TAKE('" + settingsKey + "', 'K')~append";
