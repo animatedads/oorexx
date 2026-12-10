@@ -92,6 +92,25 @@ call check "timer round trip", .OodDesign~fromSource(src4)~generate == src4
 d~removeControl(t)
 call check "removing a control removes its events", d~generate == src
 
+-- 4b. a drawing area and the form's KEYDOWN (v0.29: what a game needs)
+a = d~addControl("DRAWAREA", 8, 8)
+d~setEventCode(a, "DRAW", "use arg dc, area" || "0a"x || 'area~rectangle(dc, 1, 1, 9, 9, "FILL")')
+d~setEventCode("form", "KEYDOWN", "use arg key, shift, control, alt, info" || "0a"x || "nop")
+srcA = d~generate
+call check "the area is a white rectangle", srcA~pos("self~createWhiteRect(") > 0
+call check "  reached as a static", srcA~pos("::method" a "unguarded" || "0a"x || "  return self~newStatic(") > 0
+call check "  its DRAW is not connected, its _redraw calls it with a DC", srcA~pos("connect" || "DRAW") = 0 & srcA~pos("self~on_"a"_draw(dc, area)") > 0
+call check "  _redraw clears it with one white brush", srcA~pos("area~createBrush(19)") > 0 & srcA~pos("area~fillRect(dc, area~clientRect,") > 0 & srcA~pos("area~freeDC(dc)") > 0
+call check "  drawn once when the dialog is up", srcA~pos("  self~"a"_redraw" || "0a"x) > 0
+call check "KEYDOWN connects every key", srcA~pos('self~connectKeyPress("on_form_keydown", "ALL")') > 0
+call check "  its arguments", d~eventArgs("form", "KEYDOWN") == "key, shift, control, alt, info" & d~eventArgs(a, "DRAW") == "dc, area"
+call check "  no arguments for INIT", d~eventArgs("form", "INIT") == ""
+call check "drawing area round trip", .OodDesign~fromSource(srcA)~generate == srcA
+call check "  the filled-rectangle action says FILL", d~actionsFor(a)~pos('rectangle(dc, 10, 10, 40, 30, "FILL")') > 0
+d~removeControl(a)
+d~setEventCode("form", "KEYDOWN", "")
+call check "removing them leaves the design as it was", d~generate == src
+
 -- 5. renaming carries the events and the self~name references
 d~setProp("status", "name", "info")
 src5 = d~generate
@@ -119,7 +138,7 @@ call check "actions name the control", acts~pos("self~lcd~setText(") > 0
 call check "list actions for a list only", acts~pos("~add(") == 0
 
 -- 8. versions
-call check "module_version", .OodDesign~module_version == "0.28.0" & d~module_version == "0.28.0"
+call check "module_version", .OodDesign~module_version == "0.29.0" & d~module_version == "0.29.0"
 
 -- CATCH and FINALLY: found in the code, guarded in the program, refused on an older ooRexx
 k = .calcDesign~build

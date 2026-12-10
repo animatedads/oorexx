@@ -141,7 +141,10 @@ treeOf: procedure
   out = .array~new
   call SysFileTree dir || sep || "*", "t.", "FSO"
   do i = 1 to t.0
-    out~append(t.i~substr(dir~length + 2))
+    rel = t.i~substr(dir~length + 2)
+    -- caches a tool leaves (Python's __pycache__) are not the package's (v0.29)
+    if rel~pos("__pycache__") > 0 then iterate
+    out~append(rel)
   end
   return out
 

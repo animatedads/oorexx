@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.28.0
+# ooDialog Designer — v0.29.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,34 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-07, v0.28.0)
+## State (2026-12-10, v0.29.0)
+
+v0.29, the pieces a game made with the designer needs (ChatGPT's lane
+oorexx-game-development, Tom Dyer's direction):
+- **Drawing area** (kind DRAWAREA): a white rectangle (createWhiteRect, reached
+  with newStatic) whose DRAW event gets a device context and the control:
+  `use arg dc, area`. The generated `<name>_redraw` clears it with one white
+  brush (fillRect over its clientRect: ooDialog/WASM's clearRect does
+  nothing), runs DRAW, and frees the DC; it runs once when the dialog is up,
+  and wherever the program calls it, e.g. a timer's TICK. DRAW is not
+  connected to a Windows message, so it never runs on a background thread
+  (the code pane does not offer one). Its actions: redraw, a pen, a filled
+  rectangle, a line, text. ooDialog's rectangle fills with the brush only with
+  a sixth argument, "FILL".
+- **KEYDOWN** on the form: `connectKeyPress("on_form_keydown", "ALL")` in
+  initDialog, before INIT; `use arg key, shift, control, alt, info`.
+- **Mover** example: a red box the arrow keys move, redrawn by a 0.05 s timer.
+  New scenario mover: the box is drawn, four right arrows move its left edge
+  (27 to 47 pixels), two left arrows move it back part of the way.
+- **Stop** stayed under a modal dialog's backdrop and could not be pressed (the
+  fault Josep Maria Blasco found in ooDialog/WASM's own page in November). The
+  button now sits above it, and the end of a run calls the runtime's cleanup()
+  and removes what an older runtime leaves, tool tips included. Scenario
+  mover presses Stop over the backdrop.
+Results: t01 130/130, run_all 10/10, dztest 25/25, licence check PASS. Not
+run: the Qt6 renderer (its source names every call used; no build here now)
+and Windows.
+
 
 v0.28: the Object Editor is under the CPL 1.0 too (Tom Dyer, 2026-12-07;
 its v0.8.0), so NOTICE says the Object Editor files this package carries

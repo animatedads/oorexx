@@ -260,3 +260,11 @@ footer{font-size:11px;color:#56606b;padding:4px 10px;background:#f7f9fb;border-t
 .dz.sel.anc-t::before{border-top-width:3px}
 .dz.sel.anc-r::before{border-right-width:3px}
 .dz.sel.anc-b::before{border-bottom-width:3px}
+
+/* a drawing area (v0.29): white, a dotted edge, its name faint in the corner */
+.dz-draw { background: #fff; outline: 1px dotted #999; outline-offset: -1px; color: #bbb; font-size: 10px; padding: 2px; box-sizing: border-box; }
+
+/* Stop stays in reach above a modal dialog's backdrop (.ood-back covers the
+   page; the other buttons stay under it while a program runs).  ooDialog/WASM
+   v0.28.1 did the same for its own page (v0.29). */
+#btnStop { position: relative; z-index: 2147483000; }

@@ -58,11 +58,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.28.0"
+  return "0.29.0"
 ::method module_lastChanged class
   return "2026-11-22"
 ::method module_version
-  return "0.28.0"
+  return "0.29.0"
 ::method module_lastChanged
   return "2026-11-22"
 
@@ -887,7 +887,11 @@
 -- the arguments ooDialog passes the event's method, "" when none are useful
 ::method eventArgs
   use strict arg name, event
-  if name~caselessEquals("form") then return ""
+  if name~caselessEquals("form") then do         -- v0.29: KEYDOWN has them
+    a = .OodCatalog~evargs~at(("FORM."event)~upper)
+    if a == .nil then return ""
+    return a
+  end
   a = .OodCatalog~evargs~at((self~control(name)~type"."event)~upper)
   if a == .nil then return ""
   return a
@@ -1774,6 +1778,7 @@ refused:
     if e["CONTROL"]~caselessEquals("form") then iterate
     c = self~control(e["CONTROL"])
     if c~kind~nonvisual then iterate
+    if c~type == "DRAWAREA" then iterate             -- DRAW is called by its _redraw, not connected
     if c~type == "TAB" then do
       if self~pageMembers(c)~items > 0 then iterate
     end
@@ -1912,6 +1917,8 @@ refused:
   do c over controls
     if c~kind~args~wordpos("attr") > 0 then hasData = .true
   end
+  -- KEYDOWN: every key the dialog gets (ALL: virtual key codes 1 to 255)
+  if events~hasIndex("FORM.KEYDOWN") then out~append("  self~connectKeyPress(""on_form_keydown"", ""ALL"")")
   if events~hasIndex("FORM.INIT") then do
     if hasData then out~append("  self~setData")
     out~append("  self~on_form_init")
@@ -1921,6 +1928,11 @@ refused:
     if c~type == "TIMER" then do
       if events~hasIndex((c~name".TICK")~upper) then out~append("  self~start(""timer_"c~name""")")
     end
+  end
+  -- drawing areas: drawn once when the dialog is up
+  do c over controls
+    if c~type \== "DRAWAREA" then iterate
+    if events~hasIndex((c~name".DRAW")~upper) then out~append("  self~"c~name"_redraw")
   end
   out~append("")
   -- accessors: self~display is the control object, as DrDialog's Dlg.display
@@ -1952,6 +1964,23 @@ refused:
       out~append("  if page ="  n "then self~"o~name"~show")
       out~append("  else self~"o~name"~hide")
     end
+    out~append("")
+  end
+  -- drawing areas: _redraw clears the area to white and runs its DRAW with a
+  -- DC over it (a game draws each frame so, from a timer's TICK).  The white
+  -- brush is made once.  ooDialog/WASM's clearRect does nothing; fillRect
+  -- with the area's client rectangle does the same on Windows and the page.
+  do c over controls
+    if c~type \== "DRAWAREA" then iterate
+    if \events~hasIndex((c~name".DRAW")~upper) then iterate
+    out~append("::method" c~name"_redraw unguarded")
+    out~append("  expose" c~name"_white")
+    out~append("  area = self~"c~name)
+    out~append("  if \var(""" || (c~name"_white")~upper || """) then" c~name"_white = area~createBrush(19)")
+    out~append("  dc = area~getDC")
+    out~append("  area~fillRect(dc, area~clientRect," c~name"_white)")
+    out~append("  self~"self~methodName(c~name, "DRAW")"(dc, area)")
+    out~append("  area~freeDC(dc)")
     out~append("")
   end
   -- timers: a thread each, ticking while the dialog is up
@@ -2768,7 +2797,8 @@ kind type=UPDOWN label="Up-down" prefix=ud create=createUpDown access=newUpDown 
 kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=150 h=110 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
 kind type=MENUITEM label="Menu item" prefix=mnu nonvisual=1 events=CLICKED props="popup text checked grayed"
 kind type=TIMER label="Timer thread" prefix=tmr nonvisual=1 events=TICK props="interval enabled"
-form events="INIT OK CANCEL SAVED"
+kind type=DRAWAREA label="Drawing area" prefix=draw create=createWhiteRect access=newStatic args="" w=120 h=80 events=DRAW opts="HIDDEN" props="opts tip anchor"
+form events="INIT OK CANCEL SAVED KEYDOWN"
 evargs type=LISTVIEW event=SELECTCHANGED args="id, item, state, list"
 evargs type=LISTVIEW event=COLUMNCLICK args="id, column, list"
 evargs type=LISTVIEW event=CHECKBOXCHANGED args="id, item, state, list"
@@ -2781,6 +2811,8 @@ evargs type=TRACKBAR event=ENDTRACK args="info, hwnd"
 evargs type=UPDOWN event=DELTAPOS args="pos, delta, id, hwnd, ud"
 evargs type=MONTHCALENDAR event=SELECT args="startDate, endDate, id, hwnd"
 evargs type=MONTHCALENDAR event=SELCHANGE args="startDate, endDate, id, hwnd"
+evargs type=DRAWAREA event=DRAW args="dc, area"
+evargs type=FORM event=KEYDOWN args="key, shift, control, alt, info"
 action types=* label="Set its text" code="self~%n~setText(""text"")"
 action types=* label="Get its text" code="text = self~%n~getText"
 action types=* label="Disable it" code="self~%n~disable"
@@ -2824,6 +2856,11 @@ action types=MENUITEM label="Uncheck it" code="self~menuBar~unCheck(self~%n)"
 action types=MENUITEM label="Is it checked?" code="if self~menuBar~isChecked(self~%n) then nop"
 action types=MENUITEM label="Gray it" code="self~menuBar~disable(self~%n)"
 action types=MENUITEM label="Enable it" code="self~menuBar~enable(self~%n)"
+action types=DRAWAREA label="Draw it again (runs its DRAW)" code="self~%n_redraw"
+action types=DRAWAREA label="A pen, in DRAW" code="pen = area~createPen(2, ""SOLID"", 4); old = area~objectToDC(dc, pen)"
+action types=DRAWAREA label="A filled rectangle, in DRAW" code="brush = area~createBrush(13); area~objectToDC(dc, brush); area~rectangle(dc, 10, 10, 40, 30, ""FILL"")"
+action types=DRAWAREA label="A line, in DRAW" code="area~drawLine(dc, 0, 0, 50, 50)"
+action types=DRAWAREA label="Text, in DRAW" code="area~writeDirect(dc, 10, 10, ""text"")"
 action types=TIMER label="Start the timer" code="self~%n_enabled = .true"
 action types=TIMER label="Stop the timer" code="self~%n_enabled = .false"
 action types=FORM label="Close the dialog (OK)" code="self~ok"

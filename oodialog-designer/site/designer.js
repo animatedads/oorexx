@@ -335,6 +335,8 @@
         const first = String(c.items || '').split('|')[0] || '';
         top.append(first, Object.assign(D.createElement('span'), { textContent: '▾' }));
         body.appendChild(top); break; }
+      case 'DRAWAREA':                               // a white area its DRAW code draws on, with a DC
+        body.className = 'dz-draw'; body.textContent = c.name; break;
       case 'PROGRESSBAR': {
         body.className = 'dz-prog';
         const bar = D.createElement('div'); const span = (Number(c.max) - Number(c.min)) || 1;
@@ -754,7 +756,8 @@
       code.value = String(await rx(() => st.d.getEventCode(ctl, ev)).catch(() => ''));
       if (!code.value && args) code.value = 'use arg ' + args + '\n';
       const th = String(await rx(() => st.d.getEventThread(ctl, ev)).catch(() => ''));
-      const canBg = ctl !== 'form' && findCtl(ctl) && findCtl(ctl).type !== 'TIMER';
+      // a timer has its own thread; a drawing area's DRAW is called by its _redraw with a live DC
+      const canBg = ctl !== 'form' && findCtl(ctl) && !['TIMER', 'DRAWAREA'].includes(findCtl(ctl).type);
       $('threadBox').hidden = !canBg; $('thread').value = th === 'background' ? 'background' : 'ui';
     } else {
       $('codeTitle').textContent = T('code.method', st.cur.name);
@@ -954,7 +957,11 @@
       window.oodDone = { rc: r.rc };
       status(T('st.ended', name, r.rc));
     } catch (e) { status(T('st.runFailed', errText(e)), true); }
-    D.querySelectorAll('.ood-dlg,.ood-back,.ood-menu').forEach((el) => el.remove());
+    // what the run left on the page: dialogs, backdrops, menus, tool tips.  The
+    // runtime's cleanup() (ooDialog/WASM v0.28.1+), then anything an older one
+    // leaves, as ooDialog/WASM's own page does (v0.29)
+    if (window.__ood && window.__ood.cleanup) window.__ood.cleanup();
+    D.querySelectorAll('body > [class^="ood-"]').forEach((el) => el.remove());
     $('btnRun').disabled = false; $('btnTrace').disabled = false; $('btnStop').disabled = true; st.run = null;
   }
   st.runProgram = runProgram;

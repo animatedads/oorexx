@@ -942,7 +942,52 @@ def sc_msgicon(pg):
     expect('the message box is gone', pg.locator('.ood-msgbox').count(), 0)
     press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon}
+def red_left(pg):
+    """The leftmost red pixel on the dialog's drawing canvases (the port's
+    canvas.ood-gdi over a control), -1 when there is none."""
+    return pg.evaluate("""() => {
+      let best = -1;
+      for (const cv of document.querySelectorAll('.ood-dlg canvas.ood-gdi')) {
+        const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+        const off = cv.offsetLeft;
+        for (let i = 0; i < d.length; i += 4)
+          if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60) {
+            const x = off + (i / 4) % cv.width;
+            if (best < 0 || x < best) best = x;
+          }
+      }
+      return best; }""")
+
+def sc_mover(pg):
+    """The Mover example (v0.29): a DRAWAREA its DRAW draws on with a DC, a
+    TIMER that redraws it each tick, and the form's KEYDOWN.  The box is red;
+    its left edge is read from the canvas.  Four right arrows move it right,
+    two left arrows back; Stop ends the run."""
+    ready(pg); open_example(pg, 'examples/Mover.rex')
+    src = program_text(pg)
+    expect_in('KEYDOWN is connected', 'self~connectKeyPress("on_form_keydown", "ALL")', src)
+    expect_in('the area is a white rectangle', 'self~createWhiteRect(', src)
+    expect_in('its _redraw runs its DRAW with a DC', 'self~on_field_draw(dc, area)', src)
+    run(pg); settle(pg, 800)
+    x0 = red_left(pg)
+    expect('the box is drawn', x0 >= 0, True)
+    pg.click('.ood-dlg', position={'x': 20, 'y': 40})
+    for _ in range(4): pg.keyboard.press('ArrowRight'); settle(pg, 120)
+    settle(pg, 500)
+    x1 = red_left(pg)
+    log('  the box\'s left edge:', x0, '->', x1)
+    expect('four right arrows move it right', x1 > x0, True)
+    for _ in range(2): pg.keyboard.press('ArrowLeft'); settle(pg, 120)
+    settle(pg, 500)
+    x2 = red_left(pg)
+    expect('two left arrows move it back, not all the way', x0 < x2 < x1, True)
+    pg.screenshot(path=str(SHOTS / 'mover.png'))
+    # Stop is pressed while the modal dialog's backdrop covers the page: it must
+    # be in reach (v0.29), and the run must leave nothing behind
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    expect('Stop, pressed over the backdrop, ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

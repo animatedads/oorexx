@@ -100,7 +100,7 @@ do line over cat~makeArray("0a"x)
 end
 call check "every control kind has its label" listOf(noText), noText~items = 0
 actions = .set~new
-do ctl over .array~of("PUSHBUTTON", "LISTBOX", "CHECKBOX", "PROGRESSBAR", "LISTVIEW", "TAB", "TREEVIEW", "TRACKBAR", "DATETIME", "MENUITEM", "TIMER")
+do ctl over .array~of("PUSHBUTTON", "LISTBOX", "CHECKBOX", "PROGRESSBAR", "LISTVIEW", "TAB", "TREEVIEW", "TRACKBAR", "DATETIME", "MENUITEM", "TIMER", "DRAWAREA")
   n = d~addControl(ctl, 0, 0)
   do l over d~actionsFor(n)~makeArray("0a"x)
     parse var l label "09"x .
