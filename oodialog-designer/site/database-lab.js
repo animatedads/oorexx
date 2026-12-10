@@ -464,7 +464,12 @@
         run(loadTable).catch(() => {});
       };
       group.addEventListener('click', (e) => { if (!graphColumn(e.target) && !state.graphSuppressClick) choose(); });
-      group.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+      group.addEventListener('keydown', (e) => {
+        // A focused column owns Enter/Space for relationship authoring.
+        // Only keyboard input on the table box itself selects its schema.
+        if (graphColumn(e.target)) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); }
+      });
       nodes.append(group);
     }
     target.append(svg);

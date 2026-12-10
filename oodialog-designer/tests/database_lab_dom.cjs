@@ -191,6 +191,17 @@ async function until(predicate, message) {
   ].join('\n');
   click('dbGraphRefresh');
   await until(() => document.querySelector('.db-graph-column[data-db-table="customers"][data-db-column="id"]'), 'relationship source rendered');
+  // Enter on a column starts a relationship, not a table-box selection.
+  const keySource = document.querySelector('.db-graph-column[data-db-table="sales"][data-db-column="id"]');
+  keySource.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await tick();
+  assert.equal(document.getElementById('dbTableName').value, 'person',
+    'keyboard selection of a column does not open its table');
+  assert.equal(document.getElementById('dbNotice').textContent, 'Zielspalte für sales.id auswählen',
+    'keyboard relationship source uses localized instruction');
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(window.OodDatabaseLabPage.state.graphSource, null,
+    'Escape cancels keyboard relationship selection');
   document.getElementById('dbGraphOnDelete').value = 'CASCADE';
   const source = document.querySelector('.db-graph-column[data-db-table="customers"][data-db-column="id"]');
   const targetColumn = document.querySelector('.db-graph-column[data-db-table="customers_sales"][data-db-column="customers_id"]');
