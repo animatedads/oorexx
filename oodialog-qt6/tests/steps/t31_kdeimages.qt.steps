@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t31_kdeimages.steps (v0.26.0).  The KDE icons are SVG: Qt draws them
+# with its svg image plugin (libqt6svg6); msgIcon says "svg" for the KDE icon, "qt" for Qt's own.
+wait .ood-dlg >> text=set
+expect svgImages ==> 2
+click .ood-dlg >> text=Ask
+wait .ood-msgbox >> text=Is this a KDE icon?
+expect msgIcon ==> question svg
+shot kdeimages
+click .ood-msgbox >> text=Yes
+wait .ood-dlg >> text=answer 6
+click .ood-dlg >> text=Close

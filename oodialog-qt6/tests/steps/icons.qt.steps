@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up11/icons.steps (v0.30.0).
+# The page's checks read each picture's background-position; the Qt words give the same place.
+wait .ood-dlg >> text=set
+sleep 400
+expect lvIcons ==> first:0px 0px | third picture:-32px 0px | no picture:none | second picture:-16px 0px
+expect tvIcons ==> Root:0px 0px:32 | Child:-64px 0px:32
+click .ood-tv >> text=Root
+sleep 300
+expect tvIcons 1 ==> Root:-32px 0px:32
+expect tabIcons ==> One:0px 0px | Two:-48px 0px | Three:-80px 0px | Plain:none
+expect tbIcons ==> Open:0px 0px | :-48px 0px
+expect stbIcon ==> ready true true
+expect lvIconImage ==> 64x16
+shot icons
+click .ood-dlg >> text=Close

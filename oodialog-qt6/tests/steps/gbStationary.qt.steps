@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up7/gbStationary.steps (v0.17.0).
+wait .ood-dlg
+sleep 500
+marklayout .ood-dlg
+expect limits ==> 60 * >300 *
+resize .ood-dlg => +120 +60
+sleep 600
+shot gbStationary_larger
+click .ood-dlg button.ood-def

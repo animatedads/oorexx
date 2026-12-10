@@ -1,0 +1,10 @@
+changed 6 10 -> 6 10
+ooDialog/WASM: ACTIVATE is connected but is not produced yet
+ooDialog/WASM: HELP is connected but is not produced yet
+In ControlDialog::tabPageKillActive dlg: a ListViewDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageKillActive dlg: a TreeViewDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageSetActive dlg: a TrackBarDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageKillActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
+ooDialog/WASM: HELP is connected but is not produced yet
+In ControlDialog::tabPageSetActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
+ended
