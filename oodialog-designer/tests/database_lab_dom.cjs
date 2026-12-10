@@ -93,8 +93,12 @@ window.fetch = async (url) => {
   return { ok: true, async text() { return fs.readFileSync(resolved, 'utf8'); } };
 };
 window.confirm = () => true;
-window.OodNlsPage = { lang: 'en', has(key) { return key === 'db.graphDelete'; }, apply() {} };
-window.OodT = (key) => key === 'db.graphDelete' ? (window.OodNlsPage.lang === 'de' ? 'BEI LÖSCHEN' : 'ON DELETE') : key;
+window.OodNlsPage = { lang: 'en', has(key) { return key === 'db.graphDelete' || key === 'db.graphChooseTarget'; }, apply() {} };
+window.OodT = (key, ...args) => key === 'db.graphDelete'
+  ? (window.OodNlsPage.lang === 'de' ? 'BEI LÖSCHEN' : 'ON DELETE')
+  : key === 'db.graphChooseTarget'
+    ? (window.OodNlsPage.lang === 'de' ? 'Zielspalte für %1 auswählen' : 'Choose a target column for %1').replace('%1', args[0])
+    : key;
 window.eval(fs.readFileSync(path.join(root, 'site/database-lab.js'), 'utf8'));
 window.OodDatabaseLabPage.setup(runtime);
 const click = (id) => document.getElementById(id).click();
@@ -152,6 +156,9 @@ async function until(predicate, message) {
   assert.equal(document.querySelectorAll('.db-graph-table').length, 3, 'three ordinary table boxes');
   assert.equal(document.querySelectorAll('.db-graph-junction').length, 1, 'link table is a compact junction');
   assert.equal(document.querySelectorAll('.db-graph-edges path[marker-end]').length, 2, 'two FK arrows');
+  assert.equal(document.querySelectorAll('.db-graph-relations li').length, 2, 'all FK captions in unclipped relation key');
+  assert(!document.querySelector('.db-graph-edges').textContent.includes('BEI LÖSCHEN'),
+    'long FK captions no longer cover SVG nodes');
   assert(document.getElementById('dbGraph').textContent.includes('BEI LÖSCHEN CASCADE'), 'German FK label');
   const stableSvg = document.querySelector('.db-graph-svg').outerHTML;
   click('dbGraphRefresh');
@@ -184,6 +191,17 @@ async function until(predicate, message) {
   ].join('\n');
   click('dbGraphRefresh');
   await until(() => document.querySelector('.db-graph-column[data-db-table="customers"][data-db-column="id"]'), 'relationship source rendered');
+  // Enter on a column starts a relationship, not a table-box selection.
+  const keySource = document.querySelector('.db-graph-column[data-db-table="sales"][data-db-column="id"]');
+  keySource.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await tick();
+  assert.equal(document.getElementById('dbTableName').value, 'person',
+    'keyboard selection of a column does not open its table');
+  assert.equal(document.getElementById('dbNotice').textContent, 'Zielspalte für sales.id auswählen',
+    'keyboard relationship source uses localized instruction');
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(window.OodDatabaseLabPage.state.graphSource, null,
+    'Escape cancels keyboard relationship selection');
   document.getElementById('dbGraphOnDelete').value = 'CASCADE';
   const source = document.querySelector('.db-graph-column[data-db-table="customers"][data-db-column="id"]');
   const targetColumn = document.querySelector('.db-graph-column[data-db-table="customers_sales"][data-db-column="customers_id"]');
@@ -194,7 +212,15 @@ async function until(predicate, message) {
     Object.defineProperty(event, 'pointerId', { value: id });
     return event;
   }
+  // A non-key drag must explain itself, rather than silently doing nothing.
+  targetColumn.dispatchEvent(pointer('pointerdown', 6, 10));
+  assert.equal(document.getElementById('dbNotice').textContent, 'db.graphNeedKey',
+    'non-key pointer drag shows the same refusal as clicking it');
+  assert.equal(window.OodDatabaseLabPage.state.graphPointer, null,
+    'invalid drag does not capture a pointer');
   source.dispatchEvent(pointer('pointerdown', 7, 10));
+  assert.equal(document.getElementById('dbNotice').textContent, 'Zielspalte für customers.id auswählen',
+    'localized target name follows German grammar');
   window.dispatchEvent(pointer('pointermove', 7, 55));
   targetColumn.dispatchEvent(pointer('pointerup', 7, 55));
   await until(() => graphAddedLinks.length === 1, 'first FK persisted through model');
@@ -206,9 +232,16 @@ async function until(predicate, message) {
   await until(() => graphAddedLinks.length === 2, 'second FK persisted by selecting two columns');
   assert.equal(graphAddedLinks[1], '\nFK\tcustomers_sales\tsales_id\tsales\tid\tRESTRICT', 'second link retains action');
   await until(() => document.querySelectorAll('.db-graph-junction').length === 2, 'new link table becomes compact junction');
+  assert.equal(document.querySelectorAll('.db-graph-relations li').length, 4,
+    'all four FK captions remain readable after creating the junction');
+  const junctionText = [...document.querySelector('.db-graph-junction[data-table="customers_sales"]').children]
+    .filter(el => el.tagName?.toLowerCase() === 'text');
+  assert(junctionText[0].textContent.includes('customers_sales') &&
+    !junctionText[0].textContent.includes('rows') &&
+    junctionText[1].textContent.includes('rows'), 'junction title and row count have separate baselines');
   click('dbTabSql');
   assert(!document.getElementById('dbSqlPanel').hidden, 'SQL tab restored');
   click('dbClose');
   assert(document.getElementById('dbOverlay').hidden);
-  console.log('DATABASE LAB DOM: 30 interaction checks PASS');
+  console.log('DATABASE LAB DOM: interactions, invalid drags, relationship captions and junction layout PASS');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

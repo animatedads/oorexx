@@ -33,8 +33,10 @@ async function drag(page, from, to) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true,
-    args: ['--no-sandbox'] });
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    headless: true, args: ['--no-sandbox']
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1512, height: 1050 } });
     const failures = [];
@@ -64,6 +66,13 @@ async function drag(page, from, to) {
     await page.waitForFunction(() => window.OodDatabaseLabPage.state.ready);
     await page.locator('#dbTabGraph').click();
     await page.locator('.db-graph-column[data-db-table="customers"][data-db-column="id"]').waitFor();
+    await page.locator('.db-graph-column[data-db-table="customers"][data-db-column="id"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => window.OodDatabaseLabPage.state.graphSource?.column),
+      'id', 'Enter on a key selects a relationship source');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => window.OodDatabaseLabPage.state.graphSource), null,
+      'Escape cancels the pending keyboard link');
     await drag(page, ['customers', 'id'], ['customers_sales', 'customers_id']);
     await page.waitForFunction(() => window.relations.length === 1);
     assert.deepEqual(await page.evaluate(() => window.relations[0]),

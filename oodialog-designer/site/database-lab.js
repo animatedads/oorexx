@@ -1,3 +1,40 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
 /* Database Lab UI for the ooDialog Designer and Object Editor.
  * Architecture: Tom Dyer. Code: ChatGPT (GPT-6).
  * Only DOM and transport live here. A separate ooRexx/WASM session loads
@@ -7,7 +44,7 @@
   'use strict';
   const D = document;
   const $ = (id) => D.getElementById(id);
-  const T = (key) => window.OodNlsPage?.has(key) ? window.OodT(key) : key;
+  const T = (key, ...args) => window.OodNlsPage?.has(key) ? window.OodT(key, ...args) : key;
   const state = { runtime: null, session: null, lab: null, pending: Promise.resolve(), ready: false, relations: false,
     graphSource: null, graphPointer: null, graphSuppressClick: false };
   const types = ['INTEGER', 'VARCHAR', 'TEXT', 'DECIMAL', 'BOOLEAN', 'DATE', 'DATETIME', 'BLOB'];
@@ -210,7 +247,7 @@
     for (const [i, t] of junctions.entries()) {
       const parents = t.fks.map((f) => pos.get(keyOf(f.parent))).filter(Boolean);
       const centre = parents.length ? parents.reduce((sum, p) => sum + p.y + p.h / 2, 0) / parents.length : y;
-      const h = 42 + t.fks.length * 18;
+      const h = 60 + t.fks.length * 21;
       pos.set(keyOf(t.name), { x: 485, y: Math.max(45, centre - h / 2 + i * 82), w: 150, h, junction: true });
     }
     const height = Math.max(210, ...[...pos.values()].map((p) => p.y + p.h + 80));
@@ -227,7 +264,7 @@
     const index = t.junction ? Math.max(0, t.fks.findIndex((f) => keyOf(f.column) === keyOf(column))) :
       Math.max(0, t.columns.findIndex((c) => keyOf(c.name) === keyOf(column)));
     return { x: position.x + (side === 'right' ? position.w : side === 'left' ? 0 : position.w / 2),
-      y: position.y + (t.junction ? 40 + index * 18 : 44 + index * 23) };
+      y: position.y + (t.junction ? 63 + index * 21 : 44 + index * 23) };
   }
   function graphColumn(element) {
     return element?.closest?.('.db-graph-column') || null;
@@ -241,7 +278,7 @@
     clearGraphSource();
     state.graphSource = { table: column.dataset.dbTable, column: column.dataset.dbColumn };
     column.classList.add('db-link-source');
-    note(T('db.graphChooseTarget') + ': ' + state.graphSource.table + '.' + state.graphSource.column);
+    note(T('db.graphChooseTarget', state.graphSource.table + '.' + state.graphSource.column));
   }
   function commitGraphLink(target) {
     const source = state.graphSource;
@@ -264,7 +301,14 @@
   }
   function graphPointerDown(event) {
     const column = graphColumn(event.target);
-    if (!column || column.dataset.dbKey !== '1' || event.button !== 0) return;
+    if (!column || event.button !== 0) return;
+    // Non-key columns should explain the refusal, even for drag gestures.
+    if (column.dataset.dbKey !== '1') {
+      selectGraphSource(column);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     selectGraphSource(column);
     const svg = column.ownerSVGElement || column.closest('svg');
     state.graphPointer = { id: event.pointerId, startX: event.clientX, startY: event.clientY,
@@ -348,25 +392,33 @@
         fill: color, 'fill-opacity': '0.07', stroke: color, 'stroke-width': 2, 'stroke-dasharray': '7 4' }));
       graphText(outlines, x + 12, y + 17, o.name, { fill: color, 'font-weight': 700, 'font-size': 15 });
     }
+    // A short edge index lives on the line; complete, translatable labels live
+    // in the relation key below the SVG, where they cannot cover table columns.
+    const relationLabels = [];
     function curve(from, to, dashed, label) {
-      const mid = (from.x + to.x) / 2;
+      const index = relationLabels.length + 1;
+      relationLabels.push(label);
+      const mid = Math.abs(from.x - to.x) < 1 ? from.x + 44 : (from.x + to.x) / 2;
       edges.append(svgEl('path', { d: 'M ' + from.x + ' ' + from.y + ' C ' + mid + ' ' + from.y + ', ' +
         mid + ' ' + to.y + ', ' + to.x + ' ' + to.y, fill: 'none', stroke: dashed ? '#9760bd' : '#537aa4',
-      'stroke-width': dashed ? 2 : 1.7, 'stroke-dasharray': dashed ? '6 4' : 'none',
-      'marker-end': dashed ? '' : 'url(#dbFkArrow)' }));
-      graphText(edges, mid, (from.y + to.y) / 2 - 8, label, {
-        'font-size': 12, fill: dashed ? '#69428b' : '#355d86', 'text-anchor': 'middle',
-        stroke: '#f9fbfd', 'stroke-width': 4, 'paint-order': 'stroke' });
+        'stroke-width': dashed ? 2 : 1.7, 'stroke-dasharray': dashed ? '6 4' : 'none',
+        'marker-end': dashed ? '' : 'url(#dbFkArrow)' }));
+      graphText(edges, mid, (from.y + to.y) / 2 - 7, '#' + index, {
+        'font-size': 13, 'font-weight': 700, fill: dashed ? '#69428b' : '#355d86',
+        'text-anchor': 'middle', stroke: '#f9fbfd', 'stroke-width': 5,
+        'paint-order': 'stroke' });
     }
     for (const t of g.sorted) {
       const fromBox = layout.pos.get(keyOf(t.name));
       for (const fk of t.fks) {
         const parent = g.tables.get(keyOf(fk.parent)), toBox = layout.pos.get(keyOf(fk.parent));
         if (!parent || !toBox || !fromBox) continue;
-        const side = fromBox.x + fromBox.w / 2 < toBox.x + toBox.w / 2 ? 'right' : 'left';
+        const aligned = Math.abs(fromBox.x - toBox.x) < 1;
+        const side = aligned || fromBox.x + fromBox.w / 2 < toBox.x + toBox.w / 2 ? 'right' : 'left';
         curve(graphAnchor(t, fromBox, fk.column, side),
-          graphAnchor(parent, toBox, fk.parentColumn, side === 'right' ? 'left' : 'right'),
-          false, T('db.graphDelete') + ' ' + fk.onDelete);
+          graphAnchor(parent, toBox, fk.parentColumn, aligned ? 'right' : (side === 'right' ? 'left' : 'right')),
+          false, t.name + '.' + fk.column + ' → ' + fk.parent + '.' + fk.parentColumn +
+            ' · ' + T('db.graphDelete') + ' ' + fk.onDelete);
       }
     }
     for (const p of g.parts) {
@@ -376,9 +428,10 @@
       if (!from || !to) continue;
       const suffix = p.kind === 'LINK' && p.link !== '-' ? ' ' + T('db.graphVia') + ' ' + p.link.split('.').pop() : '';
       const cardinality = p.kind === 'MANY' || p.kind === 'LINK' ? '1..n' : '1..1';
-      const startSide = from.x <= to.x ? 'right' : 'left';
+      const aligned = Math.abs(from.x - to.x) < 1;
+      const startSide = aligned || from.x <= to.x ? 'right' : 'left';
       curve(graphAnchor(g.tables.get(keyOf(o.primary)), from, '', startSide),
-        graphAnchor(g.tables.get(keyOf(p.target)), to, '', startSide === 'right' ? 'left' : 'right'),
+        graphAnchor(g.tables.get(keyOf(p.target)), to, '', aligned ? 'right' : (startSide === 'right' ? 'left' : 'right')),
         true, (p.attribute === '-' ? p.kind : p.attribute) + ' ' + cardinality + suffix);
     }
     for (const t of g.sorted) {
@@ -386,19 +439,21 @@
         'data-table': t.name, role: 'button', tabindex: 0, 'aria-label': T('db.graphSelect') + ' ' + t.name });
       group.append(svgEl('rect', { x: p.x, y: p.y, width: p.w, height: p.h, rx: t.junction ? 18 : 7,
         fill: t.junction ? '#e5f8ed' : '#fff', stroke: t.junction ? '#40876d' : '#54779b', 'stroke-width': 2 }));
-      graphText(group, p.x + 12, p.y + 23, t.name + ' · ' + t.rows + ' ' + T('db.graphRows'), {
+      graphText(group, p.x + 12, p.y + 23, t.junction ? t.name : t.name + ' · ' + t.rows + ' ' + T('db.graphRows'), {
         fill: '#213d5a', 'font-size': t.junction ? 13 : 16, 'font-weight': 700 });
+      if (t.junction) graphText(group, p.x + 12, p.y + 42, t.rows + ' ' + T('db.graphRows'), {
+        fill: '#42607c', 'font-size': 12 });
       const fields = t.junction ? t.fks.map((fk) => ({ name: fk.column, type: fk.parent.split('.').pop() })) : t.columns;
       for (const [i, c] of fields.entries()) {
         const annotation = t.junction ? ' → ' + c.type :
           (c.primary ? '  ' + T('db.graphPK') : '') + (c.unique ? '  ' + T('db.graphUQ') : '');
         const column = t.columns.find((item) => keyOf(item.name) === keyOf(c.name)) || c;
-        const rowY = p.y + (t.junction ? 42 + i * 18 : 46 + i * 23);
+        const rowY = p.y + (t.junction ? 63 + i * 21 : 46 + i * 23);
         const cell = svgEl('g', { class: 'db-graph-column', 'data-db-table': t.name,
           'data-db-column': c.name, 'data-db-key': column.primary || column.unique ? '1' : '0',
           tabindex: 0, role: 'button', 'aria-label': t.name + '.' + c.name });
         cell.append(svgEl('rect', { x: p.x + 5, y: rowY - (t.junction ? 14 : 18),
-          width: p.w - 10, height: t.junction ? 18 : 23, rx: 3, fill: 'transparent' }));
+          width: p.w - 10, height: t.junction ? 20 : 23, rx: 3, fill: 'transparent' }));
         graphText(cell, p.x + 15, rowY, c.name + (t.junction ? annotation : '  ' + c.type + annotation),
           { fill: '#32495e', 'font-size': t.junction ? 11 : 13 });
         group.append(cell);
@@ -409,10 +464,21 @@
         run(loadTable).catch(() => {});
       };
       group.addEventListener('click', (e) => { if (!graphColumn(e.target) && !state.graphSuppressClick) choose(); });
-      group.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+      group.addEventListener('keydown', (e) => {
+        // A focused column owns Enter/Space for relationship authoring.
+        // Only keyboard input on the table box itself selects its schema.
+        if (graphColumn(e.target)) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); }
+      });
       nodes.append(group);
     }
     target.append(svg);
+    if (relationLabels.length) {
+      const legend = tag('ol', { className: 'db-graph-relations' });
+      legend.setAttribute('aria-label', T('db.graphRelationships'));
+      for (const label of relationLabels) legend.append(tag('li', { textContent: label }));
+      target.append(legend);
+    }
   }
   async function refreshGraph() {
     if (!state.ready || !$('dbGraphPanel') || $('dbGraphPanel').hidden) return;
