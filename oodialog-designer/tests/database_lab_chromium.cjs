@@ -33,8 +33,10 @@ async function drag(page, from, to) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', headless: true,
-    args: ['--no-sandbox'] });
+  const browser = await chromium.launch({
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    headless: true, args: ['--no-sandbox']
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1512, height: 1050 } });
     const failures = [];
