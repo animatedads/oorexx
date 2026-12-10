@@ -4879,6 +4879,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     const std::string caught = interpretCatchConditions();
     const ActivationScope *levelScope = ActivationScope::current();
     const bool internalLevel = levelScope && levelScope->traps && levelScope->traps->internal;
+    // In an internal routine an error in the string comes back through a SIGNAL ON SYNTAX trap of the level (BODY), so
+    // that a SYNTAX error that reaches compiled code as an error is one that a RAISE without RETURN ended the level by
+    // (RexxActivation::raiseExit unwinds the internal routines without looking at their CATCH clauses or traps): it is
+    // for the top level only (SyntaxCondition::skipInternalTraps). A trap, not a CATCH clause: a block would add to the
+    // trace indentation of a clause of the string. (A SIGNAL OFF SYNTAX in the string lets an ordinary error through as
+    // that form: not distinguished.)
+    if (internalLevel && interpreterHasFinally(t) && !signalArmed) {
+        prelude += "signal on syntax name rx2cppTrapped\n";
+        signalArmed = true;
+    }
     // does a CATCH clause of the level take a SYNTAX condition? (Then it comes back as the condition it caught.)
     bool levelTakesSyntax = false;
     {
@@ -4896,7 +4906,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     // round the INTERPRET, which runs before them, RexxActivation::finallyBeforeTrap): what a condition that comes back
     // to this level leaves in them, as the level's own trap or CATCH clause sets them itself
     const std::string priorKey = key + ".P";
-    const bool capture = stash && (signalArmed || !caught.empty() || internalLevel);
+    const bool capture = stash && (signalArmed || !caught.empty());
     // the FINALLY clause the string must not leave: the one the INTERPRET is written in (finallyLine: RETURN counts
     // too), or one running in a caller of this level (EXIT and RAISE ... EXIT only)
     std::size_t outerLine = 0;
@@ -4931,16 +4941,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             // the level: SIGNAL sets its trace indentation to 0 (RexxActivation::signalTo); DO blocks then give the
             // string the indentation its clause has in the compiled code, for the trace of a command that fails in it
             "RX2CPP_BODY: signal RX2CPP_GO\nRX2CPP_GO: " + prelude;
-        // In an internal routine an error in the string comes back through a CATCH clause of the level (BODY), so that
-        // a SYNTAX error that reaches compiled code as an error is one that a RAISE without RETURN ended the level by
-        // (RexxActivation::raiseExit unwinds the internal routines without looking at their CATCH clauses or traps):
-        // it is for the top level only (SyntaxCondition::skipInternalTraps)
         // The string's ADDRESS and TRACE are kept (.local[key.T], applied by compiled code: finallyLeft) at each door
         // the level goes on after, as the interpreter hands them to the code that runs the INTERPRET: at its normal end
         // (BODY's last clauses), on a SIGNAL ON trap (rx2cppTrapped), and since trunk r13909, bug #2215, when a CATCH
         // clause outside or a RAISE ends it (a FINALLY clause of BODY's outermost block, when it has one: a block of
-        // its own would add to the trace indentation of a command in the string)
-        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (internalLevel ? 1 : 0) + (capture ? 1 : 0);
+        // its own would add to the trace indentation of a command in the string; the block that keeps RC and SIGL
+        // (capture) is the one a trap path needs)
+        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (capture ? 1 : 0);
         const int want = std::max(0, threadState().traceIndent + traceDepth);
         int padding = 0;
         for (int k = nesting; k < want && padding < 64; ++k) { head += "do\n"; ++padding; }
@@ -4948,8 +4955,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // An INTERPRET in a FINALLY clause runs in one here: the interpreter's own rule (RexxActivation::
         // checkFinallyExit) raises 98.953 for the RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL that would leave it,
         // where the string's traps see it; it is raised again below with the compiled clause's line
-        // (BODY's CATCH SYNTAX of an internal routine outside that clause: a RETURN in a FINALLY clause is 99.951)
-        if (internalLevel) head += "do\n";
+        // (the trap of an internal routine, rx2cppTrapped, leaves that clause by the SIGNAL of the trap, which the rule
+        // lets through: a RETURN in it would be 99.951)
         if (finallyLine) head += "do\nnop\nfinally\n";
         if (capture) head += "do\n";
         // all of that on line 1, then the string's INTERPRET on the line the compiled INTERPRET has: TRACE shows a
@@ -4964,7 +4971,6 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                                  "if " + kept + "(trace()) > 0 then nop";
         // the closing of each block, innermost first; the outermost CATCH or DO block gets the FINALLY clause
         std::vector<std::string> closings;
-        if (internalLevel) closings.push_back("\ncatch syntax\nreturn " + state + ", condition('O'))");
         if (!caught.empty()) closings.push_back("\ncatch " + caught + "\nreturn " + state + ", condition('O'))");
         for (int k = 0; k < padding; ++k) closings.push_back("");
         if (capture) {
