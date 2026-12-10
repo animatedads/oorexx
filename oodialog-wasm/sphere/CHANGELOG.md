@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25
+- Replaces 0.24, which was submitted before port v0.36.0 was rebased on v0.35.1 (the Linux renderer's chat). Adds v0.35.1 to the state; tests 82 of 82.
+- Written by Claude (Fable 5.2).
+
 ## 0.24
 - Port v0.36.0: real-use pass. Deeper probe; up-down acceleration; push button image lists. Renderer contract: two additions.
 - Written by Claude (Fable 5.2).

@@ -1,4 +1,4 @@
-ooDialog/WASM Gopher sphere v0.24 qualification
+ooDialog/WASM Gopher sphere v0.25 qualification
 ================================================
 Architecture: Tom Dyer. Sphere written and qualified by Claude (Fable 5.2).
 Required engine: LLM Gopher v0.21-dev1+
@@ -12,10 +12,10 @@ Authoring toolchain:
 - tools/oodsphere.py and sphere-src/articles.py of the project
 
 Primary project provenance:
-- oodialog-wasm-4e14a12.zip
-  git archive of animatedads/oorexx commit 4e14a12 (branch oodialog-wasm, port v0.36.0):
+- oodialog-wasm-7943d81.zip
+  git archive of animatedads/oorexx commit 7943d81 (branch oodialog-wasm, port v0.36.0):
   oodialog-wasm/README.md, src/, tools/, site/oodfiles.js, sphere-src/
-  SHA-256 800f6de1d8bba75e6175bd6d39c8e64e4c9254a1e602aefa165a2df597db0c09
+  SHA-256 3a389057a1d1eeaeddddb836262967f1222c8e95a825d7275845267040d4d095
 
 Steps passed:
 - Sphere Editor: create, put of 9 articles, evidence (each cited line found in the archive),
