@@ -1,0 +1,274 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Rexx Language Association nor the names                */
+/* of its contributors may be used to endorse or promote products             */
+/* derived from this software without specific prior written permission.      */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+/* OodQtTest.cls -- runs ooDialog test programs on the Qt6 renderer; used by oodqt_test.rex and oodqt_suite.rex.
+ * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5).  See oodqt_test.rex for what a run does. */
+::class OodQtTest public
+::attribute passed get       -- the last run's count of passing tests
+::attribute failed get       -- the last run's failing tests, an array
+::method init
+  expose log
+  log = .LogNullLogger~instance
+::method useLogger
+  expose log
+  use strict arg log
+
+::method run
+  expose log passed failed
+  use strict arg tests, shots, tree = "", platform = "offscreen"
+  tmp = value("TMPDIR",, "ENVIRONMENT")
+  if tmp == "" then tmp = "/tmp"
+  passed = 0
+  failed = .array~new
+  do test over tests
+    path = qualify(test)
+    dir = filespec("location", path)
+    name = filespec("name", path)
+    base = name~left(name~lastPos(".") - 1)
+    stepsFile = dir || base".steps"
+    qtSteps = filespec("location", .context~package~name)"../tests/steps/"base".qt.steps"
+    if sysFileExists(qtSteps) then stepsFile = qtSteps     -- the Qt dialect where the browser steps use JavaScript
+    expectFile = dir || base".expect"
+    -- the Qt expect, only where a run here differs from the page's for a reason written in README ("Qt expect
+    -- files"): t34_gridinfo (Qt's calendar grid starts a week earlier), tabOwnerDemoRc (ooRexx trunk's sample
+    -- has its initDialog traces commented out; the page runs ooDialog r13513's, which prints them)
+    qtExpect = filespec("location", .context~package~name)"../tests/steps/"base".qt.expect"
+    if sysFileExists(qtExpect) then expectFile = qtExpect
+    out =tmp"/oodqt_"base"_"random(1, 99999)".out"
+    err = out~left(out~length - 4)".err"
+    env = "QT_QPA_PLATFORM="platform
+    if sysFileExists(stepsFile) then env = env 'OODQT_STEPS="'stepsFile'"'
+    if shots \== "" then env = env 'OODQT_SHOTS="'shots'"'
+    log~log(.Log~INFO, "running" test)
+    -- every program runs in a fresh directory, as the page runs it in a fresh /home/rexx: the program, its
+    -- TEST.files, the --tree, and ooDialog.cls, oodWeb.cls, ooShapes.cls beside it (oodWeb's srcDir is the
+    -- directory of oodWeb.cls itself).  Nothing a test writes lands in the source tree.  /home/rexx in the
+    -- steps and the .expect means this directory.
+    work = self~stage(path, tree, tmp)
+    path = work"/"name
+    env = env 'OODQT_HOME="'work'" OODQT_DELIVER="'work'/.deliver"'
+    command = 'cd "'work'" &&' env 'timeout -k 5 90 rexx "'path'" > "'out'" 2> "'err'"'
+    address system command
+    code = rc
+    output = self~readFile(out)~changeStr(work, "/home/rexx")
+    problems = self~readFile(err)
+    verdict = "PASS"
+    reason = ""
+    -- as the browser harness: a program may return a value (2 when Close is IDCANCEL) once its output is checked;
+    -- an error ends it with its own message, and a program without an .expect must end with 0
+    rexxError = problems~caselessPos("Error ") > 0 & problems~caselessPos(" running ") > 0
+    if code \= 0 & (\sysFileExists(expectFile) | rexxError) then do
+      verdict = "FAIL"
+      reason = "exit code" code
+    end
+    if verdict == "PASS" & problems~pos("STEP FAILED") > 0 then do
+      verdict = "FAIL"
+      reason = "a step failed"
+    end
+    if verdict == "PASS" & sysFileExists(expectFile) then
+      if output~strip \== self~readFile(expectFile)~strip then do
+        verdict = "FAIL"
+        reason = "output differs from" filespec("name", expectFile) self~firstDifference(output, self~readFile(expectFile))
+      end
+    if verdict == "PASS" & sysFileExists(stepsFile) then do  -- the steps' output checks, which the player leaves to the runner
+      programErr = ""                                   -- (both streams, as the page's window.oodOut holds errors too; v0.18.0;
+      do l over problems~makeArray("0a"x)                -- not the player's own log lines, which quote the steps)
+        if \l~startsWith("oodqt:") then programErr = programErr || l || "0a"x
+      end
+      why = self~checkOutput(stepsFile, output || "0a"x || programErr)
+      if why \== "" then do
+        verdict = "FAIL"
+        reason = why
+      end
+    end
+    if verdict == "PASS" then do
+      passed += 1
+      log~log(.Log~INFO, "PASS" test)
+    end
+    else do
+      failed~append(test)
+      log~log(.Log~WARN, "FAIL" test "-" reason)
+      do line over self~interesting(problems)
+        log~log(.Log~WARN, "   " line)
+      end
+      if output \== "" then log~log(.Log~WARN, "    output:" output~changeStr("0a"x, " | ")~left(300))
+    end
+    call sysFileDelete out
+    call sysFileDelete err
+    address system 'rm -r "'work'"'
+  end
+  log~log(.Log~INFO, passed "of" tests~items "passed")
+  if failed~items > 0 then log~log(.Log~WARN, "failed:" failed~makeString("L", " "))
+  if failed~items > 0 then return 1
+  return 0
+
+/* The steps' output checks, against what the program wrote (the page's window.oodOut):
+ *   output lines TEXT ==> A|B|C   the lines that contain TEXT, each cut to what follows TEXT, stripped
+ *   output count TEXT ==> N       how many lines contain TEXT
+ * The output is the program's standard output and its standard error, as the page's window.oodOut holds both.
+ * Answers "" when every check holds, else why the first one failed. */
+::method checkOutput private
+  use strict arg stepsFile, output
+  lines = output~makeArray("0a"x)
+  do step over self~readFile(stepsFile)~makeArray("0a"x)
+    step = step~strip
+    if step~word(1) \== "output" then iterate
+    parse var step . how rest
+    parse var rest text " ==> " want
+    found = .array~new
+    do l over lines
+      at = l~pos(text)
+      if at > 0 then found~append(l~substr(at + text~length)~strip)
+    end
+    if how == "count" then got = found~items
+    else got = found~makeString("L", "|")
+    if got \== want then return "output" how '"'text'": got "'got'", want "'want'"'
+  end
+  return ""
+
+::method stage private                      -- a fresh directory with the program, its TEST.files, the tree, the classes
+  expose log
+  use strict arg path, tree, tmp
+  dir = filespec("location", path)
+  name = filespec("name", path)
+  base = name~left(name~lastPos(".") - 1)
+  work = tmp"/oodqt-"base"-"time("S")random(99999)
+  address system 'mkdir -p "'work'"'
+  if tree \== "" then address system 'cp -r "'tree'"/. "'work'"/'
+  address system 'cp "'path'" "'work'"/'
+  dist = filespec("location", SysSearchPath("REXX_PATH", "oodWeb.cls"))
+  do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
+    address system 'cp "'dist || f'" "'work'"/'
+  end
+  -- from oodialog-wasm v0.31.0 the KDE icons (LGPL) are a file of their own, read from beside oodWeb.cls
+  if SysIsFile(dist"oodKdeIcons.txt") then address system 'cp "'dist'oodKdeIcons.txt" "'work'"/'
+  if sysIsFileDirectory(dir || base".files") then address system 'cp -r "'dir || base'.files"/. "'work'"/'
+  added = .WindowsNames~new(work)~apply           -- Windows names, as the page's oodfiles.js adds them
+  if added > 0 then log~log(.Log~INFO, "  " added "Windows file name(s) added")
+  return work
+
+::method firstDifference private          -- "at line N: got X, expected Y": where a program's output first leaves its .expect
+  use strict arg got, want
+  g = got~strip~makeArray("0a"x)
+  w = want~strip~makeArray("0a"x)
+  do i = 1 to max(g~items, w~items)
+    gotLine = g[i]; if gotLine == .nil then gotLine = "(nothing)"
+    wantLine = w[i]; if wantLine == .nil then wantLine = "(nothing)"
+    gotLine = gotLine~strip("T", "0d"x)~strip; wantLine = wantLine~strip("T", "0d"x)~strip
+    if gotLine \== wantLine then return "at line" i": got [" || gotLine || "], expected [" || wantLine || "]"
+  end
+  return ""
+
+::method sweep                              -- start each program, see whether a dialog shows; nothing is clicked
+  expose log
+  use strict arg programs, shots, platform = "offscreen", seconds = 8
+  tmp = value("TMPDIR",, "ENVIRONMENT")
+  if tmp == "" then tmp = "/tmp"
+  results = .array~new                      -- each: program, SHOWN | ERROR | NOSHOW, detail
+  steps = tmp"/oodqt-sweep-"random(99999)".steps"
+  do p over programs
+    name = filespec("name", p)
+    base = name~left(name~lastPos(".") - 1)
+    -- the program's own directory is its tree: upstream samples find their files beside them.  A program
+    -- whose header says it "must be run from the parent folder" (userGuide exercises) is run so: the parent
+    -- directory is the tree, the working directory, and the program stays in its own folder below it.
+    own = filespec("location", p)~strip("T", "/")
+    text = self~readFile(p)
+    runAs = name
+    if text~left(8000)~caselessPos("run from the parent folder") > 0 then do     -- in the header comment
+      parent = own~left(own~lastPos("/") - 1)
+      work = self~stage(p, parent, tmp)
+      runAs = own~substr(parent~length + 2)"/"name
+    end
+    else work = self~stage(p, own, tmp)
+    call sysFileDelete steps
+    call lineout steps, "wait .ood-dlg"
+    call lineout steps, "sleep 600"
+    call lineout steps, "shot sweep_"base
+    call stream steps, "c", "close"
+    err = work"/.sweep.err"
+    env = "QT_QPA_PLATFORM="platform 'OODQT_STEPS="'steps'"' 'OODQT_HOME="'work'" OODQT_DELIVER="'work'/.deliver"'
+    if shots \== "" then env = env 'OODQT_SHOTS="'shots'"'
+    log~log(.Log~INFO, "starting" p)
+    address system 'cd "'work'" &&' env 'timeout -k 2' seconds 'rexx "'work"/"runAs'" > /dev/null 2> "'err'"'
+    problems = self~readFile(err)
+    errorLine = ""
+    do line over problems~makeArray("0a"x)
+      -- Error 4 (HALT) is the sweep stopping the program after its seconds, not the program failing
+      if line~word(1) == "Error" & line~word(2) \== "4" & line~pos(" running ") > 0 then do
+        errorLine = line~strip
+        leave
+      end
+    end
+    shownLine = problems~pos("step 3 ok: shot") > 0 | problems~pos("step 2 ok: sleep") > 0
+    if errorLine \== "" then verdict = "ERROR"
+    else if shownLine then verdict = "SHOWN"
+    else verdict = "NOSHOW"
+    detail = errorLine
+    if detail \== "" then do                -- the message line after it says what went wrong
+      at = problems~pos(errorLine) + errorLine~length
+      detail = detail problems~substr(at)~strip("L", "0a"x)~makeArray("0a"x)[1]~strip
+    end
+    log~log(.Log~INFO, "  " verdict detail)
+    results~append(.array~of(p, verdict, detail))
+    address system 'rm -r "'work'"'
+  end
+  call sysFileDelete steps
+  return results
+
+::method readFile private
+  use strict arg path
+  if \sysFileExists(path) then return ""
+  s = .stream~new(path)
+  text = s~charIn(1, s~chars)
+  s~close
+  return text~changeStr("0d0a"x, "0a"x)
+
+::method interesting private        -- error lines worth showing, without Qt's platform chatter
+  use strict arg text
+  out = .array~new
+  do line over text~makeArray("0a"x)
+    if line~pos("XDG_RUNTIME_DIR") > 0 | line~pos("This plugin does not support") > 0 then iterate
+    if line~pos("step") > 0 & line~pos(" ok: ") > 0 then iterate
+    if line~strip == "" then iterate
+    if line~length > 300 then line = line~left(120) "..." line~right(180)   -- the step's start and why it failed
+    out~append(line)
+    if out~items >= 8 then leave
+  end
+  return out
+
+::requires "LogStreamTarget.cls"
+::requires "WindowsNames.cls"

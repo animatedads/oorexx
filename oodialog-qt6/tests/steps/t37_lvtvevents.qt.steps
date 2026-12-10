@@ -1,0 +1,86 @@
+# Copyright (c) 2026 Rexx Language Association. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t37_lvtvevents.steps (v0.33.0).
+# labelEditing: how many labels are being edited; vscroll: the page's scrollTop (here in rows);
+# mouse rdown/rup: the right button (the page's eval of pointer events); tvDrop: the drop target.
+wait .ood-dlg >> text=set
+# list-view 10: row 1 is selected, a click on it again edits it
+click .ood-lv >> nth=0 >> text="row 1"
+sleep 200
+click .ood-lv >> nth=0 >> text="row 1"
+wait .ood-labeledit
+press Control+A
+type first
+press Enter
+sleep 300
+# F2 on row 2: the BEGINEDIT handler says no, the edit goes
+click .ood-lv >> nth=0 >> text="row 2"
+press F2
+sleep 600
+expect labelEditing ==> 0
+# row 3: "bad" is refused by ENDEDIT, Escape cancels
+click .ood-lv >> nth=0 >> text="row 3"
+press F2
+wait .ood-labeledit
+press Control+A
+type bad
+press Enter
+sleep 300
+press F2
+wait .ood-labeledit
+press Escape
+sleep 300
+# scroll
+vscroll .ood-lv >> nth=0 => 2
+sleep 500
+# drag: left, then right button
+mouse down .ood-lv >> nth=0 >> text="row 5" @ 10 5
+mouse move .ood-lv >> nth=0 >> text="row 5" @ 30 25
+mouse up .ood-lv >> nth=0 >> text="row 5" @ 30 25
+sleep 300
+mouse rdown .ood-lv >> nth=0 >> text="row 7" @ 10 5
+mouse move .ood-lv >> nth=0 >> text="row 7" @ 30 25
+mouse rup .ood-lv >> nth=0 >> text="row 7" @ 30 25
+sleep 300
+# info tip of a row
+mouse move .ood-lv >> nth=0 >> text="row 6" @ 8 4
+sleep 1200
+expect tipText ==> Tip for row 6
+mouse move .ood-dlg >> text=set @ 2 2
+# list-view 11, DEFAULTEDIT: the text is kept
+click .ood-lv >> nth=1 >> text="plain one"
+press F2
+wait .ood-labeledit
+press Control+A
+type kept
+press Enter
+sleep 300
+# tree-view 12
+click .ood-tv >> nth=0 >> text=Root
+press ArrowDown
+sleep 200
+press ArrowUp
+press F2
+wait .ood-labeledit
+press Control+A
+type Renamed
+press Enter
+sleep 300
+mouse down .ood-tv >> nth=0 >> text=Other @ 5 5
+mouse move .ood-tv >> nth=0 >> text=Other @ 25 30
+mouse up .ood-tv >> nth=0 >> text=Other @ 25 30
+sleep 300
+# tree-view 13, DEFAULTEDIT
+click .ood-tv >> nth=1 >> text=Alpha
+press F2
+wait .ood-labeledit
+press Control+A
+type Gamma
+press Enter
+sleep 300
+click .ood-dlg >> text=Drop
+wait .ood-dlg >> text=dropped
+expect tvDrop ==> none
+shot lvtvevents
+click .ood-dlg >> text=Close
