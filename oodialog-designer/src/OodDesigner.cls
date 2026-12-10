@@ -58,13 +58,13 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged class
-  return "2026-11-22"
+  return "2026-12-10"
 ::method module_version
-  return "0.29.0"
+  return "0.30.0"
 ::method module_lastChanged
-  return "2026-11-22"
+  return "2026-12-10"
 
 
 /* One kind of control in the catalogue (a "kind" line of ::RESOURCE oodCatalog). */
