@@ -3,7 +3,7 @@
    GETINFOTIP of a list-view; KEYDOWN, BEGINDRAG, BEGINEDIT, ENDEDIT and DEFAULTEDIT of a
    tree-view; dropHighlight and makeFirstVisible.  The arguments are those of upstream's DLL.
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-12-07. */
 dlg = .Events~new
 dlg~execute("SHOWTOP")

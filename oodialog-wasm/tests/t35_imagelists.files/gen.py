@@ -1,7 +1,7 @@
 # Makes the pictures of test t35.  Python because Pillow writes .bmp files; the pictures are
 # made once, the test itself is ooRexx.  Magenta (255, 0, 255) is the mask colour.
 # This file is licensed under the Common Public License v1.0 (file LICENSE).
-# Copyright (c) 2026 Tom Dyer.  Architecture: Tom Dyer.  Coding: Claude (Fable 5.2).
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  Architecture: Tom Dyer.  Coding: Claude (Fable 5.2).
 from PIL import Image, ImageDraw
 M = (255, 0, 255)
 def strip(name, size, colours):

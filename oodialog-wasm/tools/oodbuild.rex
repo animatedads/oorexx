@@ -1,6 +1,6 @@
 /* oodbuild.rex -- build dist/ for ooDialog/WASM.
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
- * Copyright (c) 2026 Tom Dyer.
+ * Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
  * This program and the accompanying materials are made available under the terms of the
  * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
  * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html

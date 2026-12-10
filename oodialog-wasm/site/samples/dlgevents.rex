@@ -1,7 +1,7 @@
 /* Demo page sample (the same program as tests/t39_dlgevents): the dialog's HELP, ACTIVATE and RESIZING events, connected but not produced until
    v0.35.0.  The arguments are those of upstream's DLL.
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Fable 5.2), 2026-12-10. */
 dlg = .Main~new
 dlg~execute("SHOWTOP")

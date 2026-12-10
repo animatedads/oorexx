@@ -1,7 +1,7 @@
 /* oodgen.rex -- generate the ooDialog/WASM class file from upstream ooDialog.
  *
  * Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
- * Copyright (c) 2026 Tom Dyer.
+ * Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
  * This program and the accompanying materials are made available under the terms of the
  * Common Public License v1.0, which accompanies this distribution (file LICENSE), the
  * licence of ooDialog itself. A copy is also at https://www.oorexx.org/license.html
@@ -97,7 +97,7 @@ return gen~run
   out~lineout(" * Source: upstream ooDialog trunk (SourceForge oorexx code-0 r13513), under the")
   out~lineout(" * Common Public License v1.0 above.  The changes made for ooRexx/WASM (the native")
   out~lineout(" * layer redirected to .oodn in oodWeb.cls, the members named in src/patches.txt,")
-  out~lineout(" * and the classes of src/oodExtras.cls at the end) are Copyright (c) 2026 Tom Dyer")
+  out~lineout(" * and the classes of src/oodExtras.cls at the end) are Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project")
   out~lineout(" * and are made available under the same licence.  Generator" self~module_version".")
   out~lineout(" * Architecture: Tom Dyer.  Generator and native layer: Claude (Fable 5.2). */")
   out~lineout("")

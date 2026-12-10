@@ -3,7 +3,7 @@
    a cursor).  The reader is oorexx_win_resources; the one message this test adds to it,
    resourceData, is the contract of oodWeb.cls ("ResourceImage").
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Fable 5.2), 2026-12-03. */
 .oodn~resourceProvider = .Reader~new
 ri = .ResourceImage~new("res\images.dll")

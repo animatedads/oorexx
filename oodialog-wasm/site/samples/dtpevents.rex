@@ -3,7 +3,7 @@
    CLOSEUP, SETFOCUS, KILLFOCUS; and the format string, SHOWNONE and UPDOWN.  The arguments
    are those of upstream's DLL.
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-12-10. */
 dlg = .Pickers~new
 dlg~execute("SHOWTOP")

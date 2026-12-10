@@ -2,7 +2,7 @@
    views of a list-view; the STATE image list of a list-view with check boxes and of a
    tree-view.
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Fable 5.2), 2026-12-07. */
 dlg = .Lists~new
 dlg~execute("SHOWTOP")

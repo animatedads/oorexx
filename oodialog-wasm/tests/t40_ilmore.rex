@@ -2,7 +2,7 @@
    was given it is drawn again; a tool bar draws its hot, disabled and pressed lists.
    (small.bmp and state.bmp are those of t35.)
    This file is licensed under the Common Public License v1.0 (file LICENSE).
-   Copyright (c) 2026 Tom Dyer.
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Fable 5.2), 2026-12-10. */
 dlg = .More~new
 dlg~execute("SHOWTOP")

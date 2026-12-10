@@ -13,7 +13,7 @@ below: `src/` (but not `src/kde/`), `tools/`, `tests/`, `site/oodialog.html`,
 `site/oodfiles.js`, the samples written for the port in `site/samples/`,
 `sphere-src/`, `sphere/`, and the documents.
 
-Copyright (c) 2026 Tom Dyer.
+Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
 
 ## ooDialog: Common Public License v1.0
 
