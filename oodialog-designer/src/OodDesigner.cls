@@ -815,6 +815,29 @@
   end
   requires~append(file)
   return 0
+-- useRequire(file): what the Libraries panel's Use calls (v0.32).  A file
+-- handed to Libraries is installed under lib/<provider>/, so a ::requires of
+-- the same file by its bare name (a design written beside it, as Muse's Crate
+-- Crasher is) cannot find it in the page: that one is replaced, in its place.
+-- Answers the names replaced, blank-separated ("" when none).
+::method useRequire
+  expose requires
+  use strict arg file
+  file = file~strip~strip("B", '"')~strip("B", "'")
+  base = filespec("NAME", file~changeStr("\", "/"))
+  replaced = ""
+  i = 1
+  do while i <= requires~items
+    r = requires[i]
+    if \r~caselessEquals(file) & filespec("NAME", r~changeStr("\", "/"))~caselessEquals(base) then do
+      replaced = (replaced r)~strip
+      requires~delete(i)
+      iterate
+    end
+    i += 1
+  end
+  self~addRequire(file)
+  return replaced
 ::method removeRequire
   expose requires
   use strict arg file

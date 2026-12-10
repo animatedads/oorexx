@@ -1081,7 +1081,72 @@ def sc_platformer(pg):
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
     expect('Stop ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer}
+CRATE_DIR = pathlib.Path(os.environ.get('CRATE_DIR', '/tmp/cc'))
+CRATE_GEN = pathlib.Path(os.environ.get('CRATE_GEN', '/tmp/ccgen/CrateCrasher.rex'))
+
+def red_frames(pg, n=300):
+    """Read the drawing canvas at each of n animation frames (what the screen
+    is about to show) and count its red pixels: [counts...]."""
+    return pg.evaluate("""(n) => new Promise((done) => {
+      const cv = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(), g = cv.getContext('2d');
+      const out = [];
+      const look = () => {
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let red = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60) red++;
+        out.push(red);
+        if (out.length < n) requestAnimationFrame(look); else done(out);
+      };
+      requestAnimationFrame(look); })""", n)
+
+def sc_cratecrasher(pg):
+    """Muse's Crate Crasher (external: CRATE_DIR holds CrateCrasher.cls, CRATE_GEN
+    the program the designer generated from cratecrasher_design.rex), run as a
+    user would: open the program, hand CrateCrasher.cls to Libraries, run.
+    Logs what the panel does; checks only that it runs and draws."""
+    if not (CRATE_DIR / 'CrateCrasher.cls').exists() or not CRATE_GEN.exists():
+        log('  SKIP: no Crate Crasher in', CRATE_DIR, CRATE_GEN); return
+    ready(pg)
+    pg.set_input_files('#file', str(CRATE_GEN)); settle(pg, 800)
+    log('  requires after opening:', snap(pg)['requires'])
+    pg.click('#btnRun'); settle(pg, 4000)
+    log('  first run, CrateCrasher.cls not installed: dialog shown', pg.locator('.ood-dlg').count(), '| output:', pg.inner_text('#out')[-300:].replace('\n', ' / '))
+    if pg.locator('#btnStop:not([disabled])').count(): pg.click('#btnStop')
+    settle(pg, 500)
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.set_input_files('#lpFiles', files=[{'name': 'CrateCrasher.cls', 'mimeType': 'text/plain', 'buffer': (CRATE_DIR / 'CrateCrasher.cls').read_bytes()}])
+    pg.wait_for_selector('#lpList .lp-lib[data-lib^="local:"]', timeout=30000)
+    pg.click('#lpList .lp-lib[data-lib^="local:"]'); pg.wait_for_selector('#lpDetail h3', timeout=30000)
+    pg.click('#lpInstall'); pg.wait_for_function("!document.getElementById('lpUse').disabled", timeout=60000); settle(pg, 500)
+    pg.click('#lpUse'); settle(pg, 800)
+    if pg.locator('#libPanel:not([hidden])').count(): pg.click('#lpClose'); settle(pg, 300)
+    log('  requires after Libraries Use:', snap(pg)['requires'])
+    pg.click('#btnRun'); settle(pg, 5000)
+    dl = pg.locator('.ood-dlg').count()
+    log('  second run: dialogs', dl, '| output:', pg.inner_text('#out')[-300:].replace('\n', ' / '))
+    if dl == 0 or pg.locator('.ood-msgbox').count():
+        pg.screenshot(path=str(SHOTS / 'cratecrasher_fail.png'))
+        expect('Crate Crasher runs', dl > 0 and pg.locator('.ood-msgbox').count() == 0, True); return
+    pg.screenshot(path=str(SHOTS / 'cratecrasher_ready.png'))
+    cv = pg.evaluate("() => { const c = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(); return [c.width, c.height]; }")
+    log('  drawing canvas, pixels:', cv)
+    still = red_frames(pg, 120)
+    log('  ready (ball parked), red pixels per frame: min', min(still), 'max', max(still))
+    pg.click('.ood-dlg', position={'x': 20, 'y': 20})
+    t0 = pg.evaluate('performance.now()')
+    pg.keyboard.down('ArrowRight'); settle(pg, 1000); pg.keyboard.up('ArrowRight')
+    log('  right arrow held 1 s')
+    pg.keyboard.press('ArrowUp'); settle(pg, 300)
+    play = red_frames(pg, 300)
+    full = max(play)
+    thin = sum(1 for r in play if r < full * 0.5)
+    log('  playing, red pixels per frame: max', full, '| frames under half of it (the white fill shown):', thin, 'of', len(play))
+    pg.screenshot(path=str(SHOTS / 'cratecrasher.png'))
+    log('  score label:', pg.locator('.ood-dlg').inner_text().replace('\n', ' | ')[:200])
+    expect('Crate Crasher runs and draws', full > 0, True)
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

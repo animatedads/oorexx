@@ -658,9 +658,10 @@
   $('btnLibraries').addEventListener('click', () => OxLibraries.open({
     sess: st.sess, status,
     onUse: async (req) => {
-      await rx(() => st.d.addRequire(req)); await refresh();
+      // useRequire: a ::requires of the same file by its bare name is replaced (v0.32)
+      const was = String(await rx(() => st.d.useRequire(req)) || ''); await refresh();
       D.getElementById('libPanel').hidden = true;
-      status(T('lib.added', req));
+      status(was ? T('lib.replaced', req, was) : T('lib.added', req));
     },
   }));
 

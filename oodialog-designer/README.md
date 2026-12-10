@@ -511,6 +511,21 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
+## Work after v0.31 (for v0.32, not yet released)
+
+- Libraries' Use replaces a ::requires of the same file by its bare name
+  (`OodDesign~useRequire`): a design written beside its class file (Muse's
+  Crate Crasher) said `::requires "CrateCrasher.cls"`, which the page cannot
+  find once the file is installed under lib/local/. t01 138/138.
+- New external scenario cratecrasher (skipped without CRATE_DIR and
+  CRATE_GEN): Muse's Breakout game run as a user would. On ooDialog/WASM
+  v0.36.0 (def5e33) it runs once its form is renamed (its class had the
+  engine's name); 42 of 300 painted frames show its white fill alone (its
+  DRAW clears, then draws). Faults sent to Muse (REQ-00010133); the drawing
+  area's ownership proposed to the ooDialog/WASM lane (REQ-00010131).
+- run_all 11/11, dztest 27/27 on ooDialog/WASM v0.36.0.
+
+
 ## State (2026-12-10, v0.31.0)
 
 v0.31, no flicker in a game's drawing area:

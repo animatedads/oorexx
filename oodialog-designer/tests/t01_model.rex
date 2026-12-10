@@ -120,6 +120,13 @@ signal off syntax
 call check "  erase still off after the refusal", d~getProp(a, "erase") == "0"
 d~setProp(a, "erase", 1)
 call check "  erase on again: the same program as before", d~generate == srcA
+-- Libraries' Use (v0.32): a bare-name ::requires of the same file is replaced in place
+u = .OodDesign~new("UseReq")
+u~addRequire("Engine.cls")
+u~addRequire("Other.cls")
+call check "useRequire replaces the bare name of the same file", u~useRequire("lib/local/Engine.cls") == "Engine.cls" & u~requireNames~changeStr("0a"x, " ") == "Other.cls lib/local/Engine.cls"
+call check "  and adds a new one with nothing to replace", u~useRequire("lib/alchemy/Log.cls") == "" & u~requireNames~makeArray("0a"x)~items = 3
+call check "  using the same file again changes nothing", u~useRequire("lib/local/Engine.cls") == "" & u~requireNames~makeArray("0a"x)~items = 3
 d~removeControl(a)
 d~setEventCode("form", "KEYDOWN", "")
 call check "removing them leaves the design as it was", d~generate == src
