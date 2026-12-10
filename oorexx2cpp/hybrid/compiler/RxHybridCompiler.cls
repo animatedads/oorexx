@@ -221,7 +221,7 @@
   use arg method, calls
   method~addRaw('/* RX2CPP CALL ON routine handlers */')
   slot = method~instructions~items
-  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
+  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { _rxTrap.orderTraps(); while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
   code = code || 'struct _rxUndelay { rx::MethodTraps &m; int slot; ~_rxUndelay() { m.undelay(slot); } } _rxU{_rxTrap, _rxQ.slot}; '
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
   code = code || 'std::vector<std::optional<rx::Value>> _rxQa{std::optional<rx::Value>(rx::Value::fromObject(_rxQ.object))}; '

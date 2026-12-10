@@ -42,5 +42,7 @@ checkCases interpret_doors "$OUT/src/interpret_doors.rex" A B C D E F G H I J K 
 checkCases interpret_call_on "$OUT/src/interpret_call_on.rex" A B C D E   # CALL ON in force: a condition the trap takes in an INTERPRET string calls the handler at the string's own clause boundary (was: after the whole string)
 check command_trace "$OUT/src/command_trace.rex"   # TRACE of a command that fails: the clause's own line, text and indentation (was the command helper's clause), in INTERPRET strings too
 checkCases raise_exit_syntax "$OUT/src/raise_exit_syntax.rex" A B C D E F G H I   # RAISE SYNTAX without RETURN in an internal routine: past its CATCH clauses to the level that called it (raiseExit), directly, through INTERPRET and from a label the string calls
+checkCases interpret_settings "$OUT/src/interpret_settings.rex" A B C D E F G H   # ADDRESS and TRACE into an INTERPRET string and back (normal end, CATCH, SIGNAL ON, RAISE: trunk r13909, bug #2215)
+checkCases call_on_order "$OUT/src/call_on_order.rex" A B C   # pending CALL ON handlers in ANSI order (trunk r13917, bug #2212)
 checkCases raise_halt_error "$OUT/src/raise_halt_error.rex" A B C D F G H I J   # #2202 (r13762): an untrapped RAISE HALT / NOMETHOD is its error with the blocks active (RETURN / EXIT forms, internal routines, ::routine, method, a caller that traps HALT, FINALLY)
 echo "PASS program constructs (5): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"
