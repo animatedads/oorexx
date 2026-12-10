@@ -1,0 +1,12 @@
+# upstream's BinaryMenuBar.rex, unchanged: BinaryMenuBar~new(.nil, id) is an empty bar that the program fills (v0.35.1)
+wait .ood-menubar >> text=File
+sleep 400
+expect document.querySelector('.ood-menubar').innerText.replace(/\s+/g, ' ').trim() ==> File Help
+click .ood-menubar >> text=File
+click .ood-menu >> text=Test Item
+sleep 400
+expect document.querySelector('.ood-dlg').innerText.includes('Test Item') ==> True
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
+shot binarymenubar
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

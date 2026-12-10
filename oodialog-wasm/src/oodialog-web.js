@@ -1491,6 +1491,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0x18E: return '0';                                                      // LB_GETTOPINDEX
           case 0x194: case 0x193: return '0';                                          // LB_SETHORIZONTALEXTENT, LB_GETHORIZONTALEXTENT
           case 0x197: if (m.options[w]) m.options[w].scrollIntoView({ block: 'nearest' }); return '0'; // LB_SETTOPINDEX
+          case 0x1A0: c.itemH = Math.max(1, Number(l) | 0); m.style.lineHeight = c.itemH + 'px'; return '0'; // LB_SETITEMHEIGHT (v0.35.1)
+          case 0x1A1: {                                                                // LB_GETITEMHEIGHT: the height of a row, in pixels (v0.35.1;
+            if (c.itemH) return String(c.itemH);                                       //  upstream's customizeToolBar divides by it)
+            const o = m.options[0], h = o ? Math.round(o.getBoundingClientRect().height) : 0;
+            return String(h > 0 ? h : Math.round((parseFloat(getComputedStyle(m).fontSize) || 12) * 1.25)); }
         }
         break;
       case 'COMBO': {

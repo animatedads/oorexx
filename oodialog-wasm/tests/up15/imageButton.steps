@@ -1,0 +1,7 @@
+# upstream's imageButton.rex, unchanged: the image list's handle is a 64-bit number (numeric digits 20, v0.35.1)
+wait .ood-dlg >> text=Push Me
+sleep 800
+expect document.querySelector('.ood-dlg').innerText.includes('image list loaded') ==> True
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
+shot imagebutton
+click .ood-dlg >> text=Cancel

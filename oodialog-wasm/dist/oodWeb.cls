@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.35.0"
+  return "0.35.1"
 ::method module_lastChanged class
-  return "2026-12-03"
+  return "2026-12-10"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -106,9 +106,9 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.35.0"
+  return "0.35.1"
 ::method module_lastChanged class
-  return "2026-12-03"
+  return "2026-12-10"
 ::attribute rexxSelf unguarded
 ::attribute isBar unguarded
 ::attribute wID unguarded
@@ -135,9 +135,9 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.35.0"
+  return "0.35.1"
 ::method module_lastChanged class
-  return "2026-12-03"
+  return "2026-12-10"
 ::attribute dlg unguarded             -- its dialog's OodDlg
 ::attribute id unguarded
 ::attribute kind unguarded
@@ -153,9 +153,9 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.35.0"
+  return "0.35.1"
 ::method module_lastChanged class
-  return "2026-12-03"
+  return "2026-12-10"
 ::method module_version unguarded
   return self~class~module_version
 ::method module_lastChanged unguarded
@@ -558,6 +558,9 @@
     method = entry[3]
     leave
   end
+  if method \== "" then if code == 0 then if wordPos(id, "1 2 9") > 0 then if \dlg~hasMethod(method) then
+    method = ""                      -- (v0.35.1) a connection to a method the dialog has not, as connectAllCommandEvents makes
+                                     -- for a menu item "Exit" with id IDOK: the default OK, CANCEL or HELP runs (upstream's BinaryMenuBar)
   if method == "" then do
     if code \== 0 then return
     select
@@ -2765,7 +2768,7 @@ noPackage:
  *       fontName, fontSize, and controls: an array, in creation order, of directories
  *       kind id x y cx cy text opts
  *       kind is one of BUTTON CHECK RADIO GROUP STATIC FRAME EDIT LIST COMBO PROGRESS
- *       LISTVIEW TREEVIEW TAB UPDOWN TRACKBAR DATETIMEPICKER; opts are the style
+ *       LISTVIEW TREEVIEW TAB UPDOWN TRACKBAR DATETIMEPICKER, and TOOLBAR STATUSBAR REBAR; opts are the style
  *       keywords the createXxx methods of DynamicDialog take.
  *   menuTemplate(library, id)    ->  .nil, or an array of directories, depth first:
  *       depth (0 is the bar) id text flags (CHECKED GRAYED SEPARATOR RADIO ...)
@@ -4313,6 +4316,7 @@ noPackage:
   return self_~oodPeer~size
 ::method il_handle unguarded
   use arg self_
+  numeric digits 20                  -- identityHash is a 64-bit number on a 64-bit interpreter (upstream's imageButton)
   return "0x"d2x(self_~oodPeer~identityHash~abs)~right(16, "0")
 ::method il_isNull unguarded
   return .false
@@ -8267,18 +8271,25 @@ noPackage:
   return
 ::method binMenu_init unguarded    -- BinaryMenuBar~new(src, id, helpID, attachTo, autoConnect, methodName)
   use arg self_, msg, a
-  provider = self~needProvider("a BinaryMenuBar")
+  -- src .nil, or left out: an empty menu bar that the program fills, as upstream; no reader is needed
+  -- (upstream's BinaryMenuBar and employe9menuDyn samples)
+  empty = \a~hasIndex(1)
+  if \empty then empty = (a[1] == .nil)
   src = ""
-  if a~hasIndex(1) then src = a[1]
-  if \src~isA(.String) then src = src~library     -- a ResDialog: the menu is in its module
+  if \empty then do
+    provider = self~needProvider("a BinaryMenuBar")
+    src = a[1]
+    if \src~isA(.String) then src = src~library   -- a ResDialog: the menu is in its module
+  end
   rxID = .nil
   if a~hasIndex(2) then rxID = a[2]
   m = self~newMenu(self_, .true, rxID)
   owner = .nil
   if a~hasIndex(1) then if \a[1]~isA(.String) then owner = a[1]
   if m~wID == -1 then if rxID \== .nil then m~wID = self~resolveId(owner, rxID)
-  records = provider~menuTemplate(self~path(src), m~wID)
-  if records == .nil then return
+  records = .array~new
+  if \empty then records = provider~menuTemplate(self~path(src), m~wID)
+  if records == .nil then return       -- (no such menu in the module: as before)
   path = .array~of(m)                  -- the menu being filled at each depth
   do r over records
     popup = .nil
@@ -11724,6 +11735,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0x18E: return '0';                                                      // LB_GETTOPINDEX
           case 0x194: case 0x193: return '0';                                          // LB_SETHORIZONTALEXTENT, LB_GETHORIZONTALEXTENT
           case 0x197: if (m.options[w]) m.options[w].scrollIntoView({ block: 'nearest' }); return '0'; // LB_SETTOPINDEX
+          case 0x1A0: c.itemH = Math.max(1, Number(l) | 0); m.style.lineHeight = c.itemH + 'px'; return '0'; // LB_SETITEMHEIGHT (v0.35.1)
+          case 0x1A1: {                                                                // LB_GETITEMHEIGHT: the height of a row, in pixels (v0.35.1;
+            if (c.itemH) return String(c.itemH);                                       //  upstream's customizeToolBar divides by it)
+            const o = m.options[0], h = o ? Math.round(o.getBoundingClientRect().height) : 0;
+            return String(h > 0 ? h : Math.round((parseFloat(getComputedStyle(m).fontSize) || 12) * 1.25)); }
         }
         break;
       case 'COMBO': {

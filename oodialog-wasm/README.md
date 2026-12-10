@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/WASM — v0.35.0
+# ooDialog for ooRexx/WASM — v0.35.1
 
-Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0 and v0.34.0. Runtime: Josep Maria Blasco's
+Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513 (CPL 1.0).
@@ -79,7 +79,9 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-10 (v0.35.0)
+## State on 2026-12-10 (v0.35.1)
+
+- v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1". Figures below are of v0.35.0 unless stated.
 
 - Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.34.0). v0.35.0 added none: it
   produces the dialog's last unproduced events and finishes image lists (see
@@ -209,6 +211,15 @@ Every sample of the demo page, in each browser engine that is installed:
 - Written but not asserted by a test: RcControlDialog, ResControlDialog and
   ResPSPDialog (the last two go to the resource reader), ScriptMenuBar (menu from an .rc file),
   PopupMenu show/track and the context-menu event, lb~addDirectory.
+
+## v0.35.1
+
+Faults found by the Linux renderer's sweep of upstream's samples (oodialog-qt6), each fixed here because the fault is in this port, not in the renderer.
+
+- `BinaryMenuBar~new(.nil, id)` makes an empty menu bar that the program fills with `insertPopup`, as upstream does. The port asked for a reader of binary resources first and stopped without one. Now no reader is needed when the source is `.nil` or left out. Its menu item "Exit" has id IDOK, and `connectAllCommandEvents` connects it to a method `exit` the dialog does not have; the port called that and nothing happened. Now a connection of IDOK, IDCANCEL or IDHELP to a method the dialog has not runs the default `ok`, `cancel` or `help`, so Exit closes the dialog with Ok, as the sample says. Upstream's `menus/BinaryMenuBar.rex` and `tutorial/employe9menuDyn.rex` come up (tests `up15/BinaryMenuBar`, `up2/employe9menuDyn`).
+- An image list's handle is `identityHash` in hex. On a 64-bit interpreter that number has up to 20 digits and `d2x` failed at the default 9. `il_handle` sets `numeric digits 20`. Upstream's `examples/imageButton.rex` comes up (test `up15/imageButton`).
+- `LB_SETITEMHEIGHT` and `LB_GETITEMHEIGHT` (0x1A0, 0x1A1) are answered: the height of a row, in pixels, the one set or the one drawn. Upstream's `customizeToolBar.rex` divides by it, and the unanswered `0` stopped it.
+- The contract of a reader (`resourceProvider`) takes TOOLBAR, STATUSBAR and REBAR kinds too; `oorexx_win_resources` v0.3 gives them. With it, upstream's `toolBar.rex` and `customizeToolBar.rex` show their tool bars on Linux.
 
 ## Drawing
 
