@@ -77,7 +77,10 @@
     if isArray then args = 'std::vector<rx::Value>{' || arrayItems || '}'
     else if additional \== '' then args = 'rx::additionalItems(' || additional || ')'
     else args = 'std::vector<rx::Value>{}'
-    ctx~line(depth, 'rx::raiseSyntaxCode(' || rc || ', ' || args || ', ' || word('true false', returnForm + 1) || ');')
+    /* (the RAISE's line: a RAISE without RETURN in an internal routine is taken at the top level, POSITION is still here) */
+    raiseLine = .local['RX2CPP.CLAUSELINE']
+    if raiseLine == .nil then raiseLine = 0
+    ctx~line(depth, 'rx::raiseSyntaxCode(' || rc || ', ' || args || ', ' || word('true false', returnForm + 1) || ', ' || raiseLine || ');')
     return
   end
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then s~fail('RAISE ' || condition || ' needs the native library lane')

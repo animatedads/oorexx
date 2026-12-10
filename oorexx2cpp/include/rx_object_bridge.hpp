@@ -1398,6 +1398,7 @@ struct RaisedCondition {
     std::string code;
     std::vector<Value> substitutions;
     std::shared_ptr<ObjectDispatch> object;
+    std::size_t line = 0;   // (SyntaxCondition::line)
 };
 inline bool numericCode(const std::string &c) {
     return !c.empty() && c.find('.') != std::string::npos && c.find_first_not_of("0123456789.") == std::string::npos;
@@ -1497,6 +1498,7 @@ inline bool describeRaised(std::exception_ptr e, RaisedCondition &out) {
     try { std::rethrow_exception(e); }
     catch (const SyntaxCondition &c) {
         out.object = c.conditionObject;
+        out.line = c.line;
         if (numericCode(c.code)) { out.code = c.code; out.substitutions = c.substitutions; }
         else { out.code = "98.900"; out.substitutions = {Value::string(c.what())}; }
         return true;
@@ -1902,7 +1904,7 @@ struct MethodTraps {
             std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
             raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
             // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
+            raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
         }
         notePropagated(e, this, false);
         has = true;
@@ -2158,7 +2160,7 @@ struct CatchBlock {
             std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
             raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
             // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
+            raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
         }
         raised.object->sendMessage("PUT", {Value::string("CATCH"), Value::string("INSTRUCTION")});
         traps.has = true;

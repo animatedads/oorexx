@@ -11,10 +11,13 @@ select case case
   when 'G' then do; do; call i2; catch syntax; say 'main caught' condition('O')~code; end; end   /* an error there */
   when 'H' then say .t~new~viaLabel                                                            /* a label the string calls */
   when 'I' then do; do; call i3; catch syntax; say 'main caught' condition('O')~code; end; end   /* RETURN form */
+  when 'J' then do; do; do; nop; finally; call r4; end; catch syntax; say 'J position' condition('O')~position 'sigl' sigl; end; end   /* POSITION is the RAISE's (trunk r13900, bug #2214) */
   otherwise nop
 end
 say 'end' case
 exit 0
+r4: nop
+  raise syntax 40.1 additional('R4')
 r1: do; raise syntax 40.1 additional('R1'); catch syntax; say 'r1 caught'; end; return
 r2: do; raise syntax 40.1 additional('R2'); finally; say 'r2 finally'; end; return
 r3: call r1; say 'r3 went on'; return
