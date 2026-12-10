@@ -71,6 +71,9 @@ if root == "" then do
   say "usage: rexx tools/licence.rex ROOT [check]"
   return 1
 end
+-- a full path: a relative root (".") left the file names it says cut short
+-- and the files left out unmatched (v0.30)
+root = qualify(root)~strip("T", "/")~strip("T", "\")
 checkOnly = mode~caselessEquals("check")
 files = .array~new
 listFile = root"/licence.lst"

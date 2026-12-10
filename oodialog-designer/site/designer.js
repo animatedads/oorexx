@@ -947,6 +947,8 @@
         // the five files of ooDialog/WASM, in one folder: oodWeb.cls reads the KDE
         // icons from oodKdeIcons.txt beside it (ooDialog/WASM v0.31.0+)
         for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt']) st.oodFiles['/home/rexx/' + f] = await (await fetch('ood/' + f)).text();
+        // the designer's own game pieces (OodGameRenderer, OodGameKeys, oodGameLoad), v0.30
+        st.oodFiles['/home/rexx/OodGame.cls'] = await (await fetch('OodGame.cls')).text();
       }
       const files = Object.assign({}, st.oodFiles, await OxLibraries.installedFiles(st.sess), st.snap.binding ? await dataFiles() : {}, { ['/home/rexx/' + name]: src });
       const add = (t) => { $('out').textContent += t; $('out').scrollTop = $('out').scrollHeight; };

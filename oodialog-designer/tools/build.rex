@@ -93,6 +93,8 @@ if rc \= 0 then raise syntax 93.900 array("build: tools/plugins.rex failed:" rc)
 address system 'rexx tools/database.rex "'estate~strip'" site/database-lab'
 if rc \= 0 then raise syntax 93.900 array("build: tools/database.rex failed:" rc)
 call copy "src/OodUi.cls", "site/OodUi.cls"
+-- the game pieces a program made with the designer can ::requires (v0.30)
+call copy "src/OodGame.cls", "site/OodGame.cls"
 -- the Libraries panel and what it runs on: the Object Editor's reflection
 -- and the library providers, with the Alchemy index
 call copy objEd"/src/ObjectEditor.cls", "site/ObjectEditor.cls"
@@ -110,6 +112,7 @@ call write "site/examples/Gadgets.rex", .gadgetsDesign~build~generate
 call write "site/examples/ContactsDE.rex", .contactsDeDesign~build~generate
 call write "site/examples/People.rex", .peopleDesign~build~generate
 call write "site/examples/Mover.rex", .moverDesign~build~generate
+call write "site/examples/Platformer.rex", .platformerDesign~build~generate
 -- the data a bound design (People) runs with: the object layer, the example
 -- classes and database (tools/data.rex)
 address system 'rexx tools/data.rex . "'estate~strip'" site/data'
@@ -159,3 +162,4 @@ write: procedure
 ::requires "languages.rex"
 ::requires "people.rex"
 ::requires "mover.rex"
+::requires "platformer.rex"

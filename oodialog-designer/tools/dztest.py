@@ -987,7 +987,79 @@ def sc_mover(pg):
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
     expect('Stop, pressed over the backdrop, ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover}
+def colour_left(pg, test, tries=20):
+    """The leftmost pixel on the dialog's drawing canvases whose r, g, b pass
+    test (a JavaScript expression in r, g, b), -1 when there is none.  A
+    redraw reaches the canvas as several messages from the worker, so a read
+    can fall between the white and the player: read again, up to tries times."""
+    for _ in range(tries):
+        x = colour_left_once(pg, test)
+        if x >= 0: return x
+        settle(pg, 50)
+    return -1
+def colour_left_once(pg, test):
+    return pg.evaluate("""(test) => {
+      const ok = new Function('r', 'g', 'b', 'return ' + test);
+      let best = -1;
+      for (const cv of document.querySelectorAll('.ood-dlg canvas.ood-gdi')) {
+        const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+        const off = cv.offsetLeft;
+        for (let i = 0; i < d.length; i += 4)
+          if (ok(d[i], d[i + 1], d[i + 2])) {
+            const x = off + (i / 4) % cv.width;
+            if (best < 0 || x < best) best = x;
+          }
+      }
+      return best; }""", test)
+
+import os
+GAME_CORE = pathlib.Path(os.environ.get('GAME_CORE', '/tmp/gamecore'))
+
+def sc_platformer(pg):
+    """The Platformer example (v0.30), on ChatGPT's game core
+    (oorexx_game_core).  Run first with no core: the program says to install
+    it.  Then hand the core's three files to Libraries (Files from this
+    computer), install Input.cls (its ::requires bring the other two), and run
+    again: the program finds the core itself (oodGameLoad), the level is
+    drawn, and holding the right arrow moves the blue player right."""
+    if not (GAME_CORE / 'Input.cls').exists():
+        log('  SKIP: no game core in', GAME_CORE, '(set GAME_CORE)'); return
+    ready(pg); open_example(pg, 'examples/Platformer.rex')
+    src = program_text(pg)
+    expect_in('the program requires the game pieces', '::requires "OodGame.cls"', src)
+    expect_in('and finds the core itself', 'oodGameLoad(.context~package', src)
+    pg.click('#btnRun')              # the message box comes from INIT, before the dialog shows
+    pg.wait_for_selector('.ood-msgbox', timeout=60000); settle(pg, 300)
+    expect_in('no core: the program says to install it', 'Libraries', pg.inner_text('.ood-msgbox .ood-msgtext'))
+    pg.screenshot(path=str(SHOTS / 'platformer_nocore.png'))
+    pg.click('.ood-msgbox button.ood-def'); settle(pg, 300)
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.set_input_files('#lpFiles', files=[{'name': f, 'mimeType': 'text/plain', 'buffer': (GAME_CORE / f).read_bytes()} for f in ('GameCore.cls', 'Platform.cls', 'Input.cls')])
+    pg.wait_for_selector('#lpList .lp-lib[data-lib^="local:"]', timeout=30000)
+    pg.click('#lpList .lp-lib[data-lib^="local:"]'); pg.wait_for_selector('#lpDetail h3', timeout=30000)
+    for box in pg.locator('#lpDetail input[name=lpFile]:checked').all(): box.uncheck()
+    pg.check('#lpDetail input[value$="Input.cls"]')
+    pg.click('#lpInstall'); pg.wait_for_function("!document.getElementById('lpUse').disabled", timeout=60000); settle(pg, 500)
+    pg.screenshot(path=str(SHOTS / 'platformer_libraries.png'))
+    pg.click('#lpClose'); settle(pg, 300)
+    expect('no ::requires added: the program finds the core itself', snap(pg)['requires'], ['OodGame.cls'])
+    run(pg); settle(pg, 1200)
+    expect('no message box this time', pg.locator('.ood-msgbox').count(), 0)
+    blue = 'b > 200 && r < 60 && g < 60'
+    x0 = colour_left(pg, blue)
+    expect('the player is drawn, blue', x0 >= 0, True)
+    expect('the ground is drawn too', colour_left(pg, 'g > 100 && r < 60 && b < 60') >= 0, True)
+    pg.click('.ood-dlg', position={'x': 20, 'y': 20})
+    pg.keyboard.down('ArrowRight'); settle(pg, 600); pg.keyboard.up('ArrowRight'); settle(pg, 400)
+    x1 = colour_left(pg, blue)
+    log('  the player\'s left edge:', x0, '->', x1)
+    expect('holding the right arrow moves the player right', x1 > x0 + 10, True)
+    pg.screenshot(path=str(SHOTS / 'platformer.png'))
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    expect('Stop ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

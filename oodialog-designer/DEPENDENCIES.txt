@@ -1,4 +1,4 @@
-ooDialog Designer v0.29 -- dependencies
+ooDialog Designer v0.30 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -35,6 +35,12 @@ The plugins (plugins/, optional, none loaded until switched on):
 - ooRexx/WASM's fetch.cls and json.cls for every call out; git's cli way
   needs git and ooRexx outside a browser
 - their tests (t07-t09) need node for the stand-in servers in tests/fixtures/
+
+The Platformer example and src/OodGame.cls: ChatGPT's game core,
+oorexx_game_core v0.1-dev3 (GameCore.cls, Platform.cls, Input.cls), installed
+by the user with Libraries…; the program finds it itself (oodGameLoad). Not
+carried by this package. t11_game runs against it when ESTATE_PACKAGES has
+it, and skips those checks when not.
 
 Bound dialogs (a design whose form names an object): the program needs
 oorexx_mapped_objects v0.1 (MappedObjects.cls) and what it requires:

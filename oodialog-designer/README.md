@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.29.0
+# ooDialog Designer — v0.30.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,52 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-10, v0.29.0)
+## State (2026-12-10, v0.30.0)
+
+v0.30, the Platformer example on ChatGPT's game core (oorexx_game_core
+v0.1-dev3, lane oorexx-game-development; asked for in REQ-00009847):
+- **src/OodGame.cls** (v0.1.0), the designer's game pieces, shipped with the
+  page and ::required by a game program:
+  - `OodGameRenderer~draw(dc, area, commands)` paints the core's draw
+    commands (`[appearance, x, y, width, height]`, pixels, top-left origin)
+    as filled rectangles: ground green, brick dark red, reward yellow, spent
+    grey, player blue, any other appearance magenta. One brush per colour,
+    kept; the DC's own brush is put back.
+  - `OodGameKeys~new(input, .Keyboard)` polls ooDialog's
+    `.Keyboard~getAsyncKeyState` each tick and presses or releases the core's
+    LEFT (left arrow, A), RIGHT (right arrow, D) and JUMP (up arrow, space,
+    W) on a change, so a held key stays held with no key-repeat wait. The
+    program passes `.Keyboard`: OodGame.cls does not require ooDialog.cls, so
+    it cannot name that class itself (the first browser run failed on it).
+  - `oodGameLoad(.context~package, folder)` finds the core's Input.cls under
+    the program's `lib/` (wherever Libraries installed it: lib/alchemy/ from
+    the estate, lib/local/ from files handed in), loads it into the program's
+    package, and answers its path, or "" when it is not there.
+- **Platformer** example: a drawing area, a 0.05 s timer that polls the keys,
+  advances the core 3 ticks of 1/60 s and redraws, and a coin label. The
+  level is three screens wide: ground, a row of bricks 56 px up to climb (a
+  jump rises 68 px), and the coin above them, out of reach from the ground.
+  With no core installed, INIT says to install it with Libraries… and the
+  timer does nothing.
+- t11_game (new, 25 checks): the renderer and the keys against stand-ins;
+  with the core, the core itself, and the Platformer's own INIT, TICK and
+  DRAW code run headless in a package named as the program would be, with
+  the core in that folder's lib/local/: a scripted run climbs the bricks and
+  takes the coin. Without the core (Autobuild has no oorexx_game_core yet)
+  13 checks run and the rest say SKIP. run_all finds the core in
+  `ESTATE_PACKAGES` (the newest oorexx_game_core_v*).
+- New scenario platformer: run with no core (the message box), hand the
+  core's three files to Libraries, install Input.cls (its ::requires bring
+  the other two), run again: the level is drawn and holding the right arrow
+  moves the player. The pixel reads retry: a redraw reaches the canvas as
+  several messages from the worker, so a read can land between the white
+  and the player. The same gap may show as flicker on a slow machine.
+- tools/licence.rex: a relative ROOT (".") cut the names it reported short
+  and did not match the files it leaves out; ROOT is now made a full path.
+Results: run_all 11/11 (t11 25/25 with the core), dztest 26/26, licence
+check PASS. Not run: the Qt6 renderer and Windows (upstream ooDialog's
+`.Keyboard~getAsyncKeyState` is the same call; untested there).
+
 
 v0.29, the pieces a game made with the designer needs (ChatGPT's lane
 oorexx-game-development, Tom Dyer's direction):

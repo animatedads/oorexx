@@ -1,4 +1,4 @@
-# ooRexx Object Editor — v0.8.0
+# ooRexx Object Editor — v0.8.1
 
 The shared **Database Lab…** panel is also available here (described under
 the ooDialog Designer's Database Lab section). It runs the canonical Alchemy
@@ -162,6 +162,12 @@ Then open `http://localhost:8080/objed.html`.
     REXX_PATH=../src:DESIGNER/src:PARSER_PARENT rexx ../tests/t01_object.rex Person.cls
     cd ..
     python3 tools/oxtest.py
+
+## State (2026-12-10, v0.8.1)
+
+tools/licence.rex (the designer's, shared): a relative ROOT (".") cut the
+file names it reported short and did not match the files it leaves out;
+ROOT is now made a full path. Nothing else changed.
 
 ## State (2026-12-07, v0.8.0)
 

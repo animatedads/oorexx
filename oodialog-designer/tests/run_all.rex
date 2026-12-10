@@ -78,7 +78,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end
@@ -114,6 +114,19 @@ if plugins \== "" & plugins \== "FAILED" then do
   paths["T07_ASSIST"] = pluginPaths(root, plugins, "assist")
   paths["T08_GIT"] = pluginPaths(root, plugins, "git")
   paths["T09_SSC"] = pluginPaths(root, plugins, "ssc")
+end
+-- t11 (OodGame.cls) also runs against the game core, oorexx_game_core, when
+-- the estate has it (its newest version); without it those checks skip (v0.29)
+if estate \== "" then do
+  call SysFileTree estate"/oorexx_game_core_v*", "gc.", "DO"
+  newest = ""
+  do i = 1 to gc.0
+    if gc.i > newest then newest = gc.i
+  end
+  if newest \== "" then do
+    paths["T11_GAME"] = newest
+    say "run_all: t11 runs against the game core in" newest
+  end
 end
 skipped = .array~new
 failed = .array~new
