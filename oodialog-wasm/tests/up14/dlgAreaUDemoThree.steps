@@ -1,0 +1,19 @@
+# upstream's dlgAreaUDemoThree.rex, unchanged: its onResizing handler does not let the dialog go under its first size
+wait .ood-dlg
+sleep 800
+eval (() => { const e = document.querySelector('.ood-dlg'); window.w0 = e.offsetWidth; window.h0 = e.offsetHeight; return window.w0 + ' ' + window.h0; })()
+mouse down .ood-dlg .ood-client @ -4 -4
+mouse move .ood-dlg .ood-client @ -40 -30
+mouse move .ood-dlg .ood-client @ -120 -90
+mouse up .ood-dlg .ood-client @ -120 -90
+sleep 600
+expect (() => { const e = document.querySelector('.ood-dlg'); return (e.offsetWidth - window.w0) + ' ' + (e.offsetHeight - window.h0); })() ==> 0 0
+# larger is allowed
+mouse down .ood-dlg .ood-client @ -4 -4
+mouse move .ood-dlg .ood-client @ +30 +20
+mouse up .ood-dlg .ood-client @ +30 +20
+sleep 600
+expect (() => { const e = document.querySelector('.ood-dlg'); return (e.offsetWidth > window.w0) + ' ' + (e.offsetHeight > window.h0); })() ==> true true
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*|not produced)/g) || []).length ==> 0
+shot dlgareaudemothree
+click .ood-dlg >> text=Ok

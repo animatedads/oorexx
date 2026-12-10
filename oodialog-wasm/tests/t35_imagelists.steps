@@ -10,7 +10,7 @@ expect (() => { const r = [...document.querySelectorAll('.ood-lv')][0].querySele
 click .ood-dlg >> text="List"
 wait .ood-dlg >> text="LIST"
 sleep 200
-expect (() => { const r = [...document.querySelectorAll('.ood-lv')][0].querySelectorAll('tbody tr'); const b = (i) => r[i].getBoundingClientRect(); return 'LIST below ' + (b(1).top > b(0).top && b(1).left === b(0).left) + ' second column ' + (b(6).left > b(0).left && b(6).top < b(1).bottom + 60); })() ==> LIST below true second column true
+expect (() => { const r = [...document.querySelectorAll('.ood-lv')][0].querySelectorAll('tbody tr'); const b = (i) => r[i].getBoundingClientRect(); return 'LIST below ' + (b(1).top > b(0).top && b(1).left === b(0).left) + ' second column ' + (b(9).left > b(0).left && b(9).top < b(1).bottom + 60); })() ==> LIST below true second column true
 shot imagelists_list
 click .ood-dlg >> text=Report
 wait .ood-dlg >> text=REPORT

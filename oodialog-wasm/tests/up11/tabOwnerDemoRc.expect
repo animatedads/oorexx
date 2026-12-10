@@ -1,8 +1,6 @@
 changed 6 10 -> 6 10
 Enter ListViewDlg::initDialog
-ooDialog/WASM: ACTIVATE is connected but is not produced yet
 Leave ListViewDlg::initDialog
-ooDialog/WASM: HELP is connected but is not produced yet
 Enter NewControlsDialog::initDialog()
 Leave NewControlsDialog::initDialog()
 In ControlDialog::tabPageKillActive dlg: a ListViewDlg owner: a NewControlsDialog tab: a Tab
@@ -13,6 +11,5 @@ TrackBarDlg::initDialog ENTER
 TrackBarDlg::initDialog LEAVE
 In ControlDialog::tabPageSetActive dlg: a TrackBarDlg owner: a NewControlsDialog tab: a Tab
 In ControlDialog::tabPageKillActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
-ooDialog/WASM: HELP is connected but is not produced yet
 In ControlDialog::tabPageSetActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
 ended

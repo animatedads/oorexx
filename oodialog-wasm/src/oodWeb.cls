@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -326,9 +326,9 @@
     otherwise nop
   end
 
-/* The dialog's own messages: connectResize, connectMove, connectSizeMoveEnded.
- * The others (connectActivate, connectHelp, connectPosChanged, connectResizing) are accepted
- * and not produced. */
+/* The dialog's own messages: connectResize, connectMove, connectSizeMoveEnded, and since
+ * v0.35.0 connectHelp, connectActivate, connectResizing and connectPosChanged (sent when
+ * the dialog is moved or sized by the user).  A method name left out is upstream's default (onResize, onHelp ...). */
 ::method en_connectWmEvent unguarded
   use arg self_, msg, a
   d = self_~oodPeer
@@ -336,11 +336,17 @@
   if msg == "CONNECTRESIZE" then event = "RESIZE"
   if msg == "CONNECTMOVE" then event = "MOVE"
   if msg == "CONNECTSIZEMOVEENDED" then event = "SIZEMOVEENDED"
+  if msg == "CONNECTHELP" then event = "HELP"
+  if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
+  if msg == "CONNECTRESIZING" then event = "RESIZING"
+  if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
   if event == "" then do
     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
     return .true
   end
-  d~wmTable~append(.array~of(event, a[1]~upper))
+  method = self~opt(a, 1)
+  if method == "" then method = "on" || msg~substr(8)
+  d~wmTable~append(.array~of(event, method~upper))
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
@@ -352,10 +358,39 @@
   parse var extra first (sep) second
   do entry over d~wmTable
     if entry[1] \== event then iterate
+    if event == "HELP" then do         -- (id, "WINDOW", x, y, context id, the control or the dialog), as upstream's DLL
+      parse var extra id (sep) x (sep) y
+      sender = d~rexxSelf
+      if id > 0 then if d~kinds[id] \== .nil then sender = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
+      self~invoke(d~rexxSelf, entry[2], .array~of(id, "WINDOW", x, y, 0, sender))
+      iterate
+    end
+    if event == "ACTIVATE" then do     -- (flag, the other dialog's handle, the focused control's handle, isMinimized); it must reply
+      parse var extra flag (sep) other (sep) focusId
+      hOther = self~handleOf(other, 0)
+      if other == 0 then hOther = "0x0000000000000000"
+      hFocus = self~handleOf(key, focusId)
+      if focusId == 0 then hFocus = "0x0000000000000000"
+      self~invokeResult(d~rexxSelf, entry[2], .array~of(flag, hOther, hFocus, .false))
+      iterate
+    end
+    if event == "RESIZING" then do     -- (rect, edge); on .true the dialog takes the Rect as the method left it
+      parse var first l t r b
+      rect = self~classOf("Rect")~new(l, t, r, b)
+      if self~invokeResult(d~rexxSelf, entry[2], .array~of(rect, second)) == .true then
+        if rect~left \== l | rect~top \== t | rect~right \== r | rect~bottom \== b then
+          self~ctlOp(d, 0, "sizing", rect~left rect~top rect~right rect~bottom)
+      iterate
+    end
     if event == "SIZEMOVEENDED" | event == "RASIZEENDED" then args = .array~new
+    else if event == "POSCHANGED" then args = .array~of(0, 0)      -- (upstream gives 0 and the address of a WINDOWPOS, which a program cannot read)
     else args = .array~of(0, second * 65536 + first)
     self~invoke(d~rexxSelf, entry[2], args)
   end
+
+::method handleOf unguarded        -- the handle of a dialog (id 0) or of one of its controls
+  use arg key, id
+  return "0x"d2x(key * 65536 + id)~right(16, "0")
 
 /* Track bar events: DRAG while the thumb moves, ENDTRACK when it is let go. */
 ::method en_connectTrackBarEvent unguarded
@@ -1721,7 +1756,7 @@ noPackage:
   old = images[which]
   if set then do
     images[which] = a[1]
-    if which == "NORMAL" then self~ilPush(self_, a[1], "NORMAL")
+    self~ilPush(self_, a[1], which)     -- (NORMAL, HOT, DISABLED, PRESSED: the page draws the one that fits the button's state)
   end
   return old
 ::method tb_getImageList unguarded
@@ -4208,6 +4243,7 @@ noPackage:
     state~cells~append(i * width)
     state~masks~append(mask)
   end
+  self~ilChanged(self_)
   return first
 ::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
   use arg list
@@ -4225,7 +4261,30 @@ noPackage:
   use arg self_, list, which
   p = self_~oodPeer
   self~ctlOpWhenLive(p~dlg, p~id, "icons", self~ilJson(list), which)
+  p~dlg~store[p~id "IL" which] = list          -- (the list this control draws from now)
+  if list \== .nil then if list~isA(self~classOf("ImageList")) then do
+    state = list~oodPeer
+    if state["USERS"] == .nil then state["USERS"] = .array~new
+    known = .false
+    do user over state["USERS"]
+      if user[1] == self_ & user[2] == which then known = .true
+    end
+    if \known then state["USERS"]~append(.array~of(self_, which))
+  end
   return
+/* An image list that changes after a control was given it (add, addMasked, remove ...): every
+   control that still draws from it is given the pictures again, as on Windows, where the
+   control keeps the list itself.  (Since v0.35.0; before, the control kept the old pictures.) */
+::method ilChanged unguarded
+  use arg list
+  users = list~oodPeer["USERS"]
+  if users == .nil then return
+  do user over users~copy
+    p = user[1]~oodPeer
+    if \p~dlg~live then iterate
+    if p~dlg~store[p~id "IL" user[2]] \== list then iterate
+    self~ctlOp(p~dlg, p~id, "icons", self~ilJson(list), user[2])
+  end
 ::method il_add unguarded
   use arg self_, msg, a
   return self~ilAppend(self_, a[1])
@@ -4268,6 +4327,7 @@ noPackage:
     self_~oodPeer~cells~delete(a[1] + 1)
     self_~oodPeer~masks~delete(a[1] + 1)
   end
+  self~ilChanged(self_)
   return .true
 ::method il_removeAll unguarded
   use arg self_
@@ -4276,6 +4336,7 @@ noPackage:
     self_~oodPeer~cells~empty
     self_~oodPeer~masks~empty
   end
+  self~ilChanged(self_)
   return .true
 ::method il_duplicate unguarded
   use arg self_

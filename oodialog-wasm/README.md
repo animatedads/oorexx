@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/WASM — v0.34.0
+# ooDialog for ooRexx/WASM — v0.35.0
 
-Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0; Claude (Opus 5.5) from v0.33.0. Runtime: Josep Maria Blasco's
+Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0 and v0.34.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513 (CPL 1.0).
@@ -79,9 +79,12 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-10 (v0.34.0)
+## State on 2026-12-10 (v0.35.0)
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.33.0). v0.34.0 added none: it
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.34.0). v0.35.0 added none: it
+  produces the dialog's last unproduced events and finishes image lists (see
+  "Dialog events"). No event that a program can connect is left unproduced.
+  v0.34.0 added none: it
   draws the date and time picker itself and produces its events (see "Date and
   time picker"). v0.33.0 added none: it
   produces list-view and tree-view events that were connected and never sent
@@ -112,7 +115,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 75 of 75 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37` and `t38` with expected
+- Tests: 78 of 78 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t40` with expected
   output, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
@@ -134,7 +137,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.34.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
+  `sweep.tsv`), each run from its own directory (last run at v0.35.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
   (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
   resources; a run counts them as showing or as an error by timing), 7 run to
   the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
@@ -156,10 +159,10 @@ Every sample of the demo page, in each browser engine that is installed:
 - Depth probe (`oodtest.py --poke`, results in `poke.tsv`): the 70 examples
   that show a dialog or a message box are used automatically (tabs, rows,
   check boxes, lists, edits, menus, every button, then closed; last full run
-  at v0.34.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 83 come through with no error, no unhandled Windows
+  at v0.35.0, on its final build). Of 90 (91 when `BinaryMenuBar.rex` shows its dialog), 87 come through with no error, no unhandled Windows
   message and a clean end (`oograph.rex` did not end in one run of four at
-  v0.22.0 and ended in the run at v0.23.0; its own test passes). 4 more have no fault except connecting an event
-  this layer does not produce: the dialog's HELP, ACTIVATE or RESIZING (5 at v0.33.0, 12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
+  v0.22.0 and ended in the run at v0.23.0; its own test passes). None connects an event
+  this layer does not produce (4 at v0.34.0, 5 at v0.33.0, 12 at v0.32.0; `poke.tsv` names the events since v0.33.0). 3 have a problem, each named in `poke.tsv`, and
   none of them is a fault of this layer's own code: 2 are components started
   alone (`TabOwnerDemo.rex` or `BinaryMenuBar.rex`, one of the two in a run, by timing, needs a reader of binary resources; `sample.rex` stopped at ResourceImage until v0.30.0 and is clean now), and
   `sysinfo.rex` needs OLE and so does not end. The run at v0.19.0 found four
@@ -324,6 +327,43 @@ The user cannot drag a band. The RBN_ events are accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 
+## Dialog events, and the rest of image lists (v0.35.0)
+
+| Event | Connected by | Arguments (as upstream's DLL) |
+|---|---|---|
+| HELP | `connectHelp` (default `onHelp`) | id of the focused control, "WINDOW", x, y, 0, the control (or the dialog) |
+| ACTIVATE | `connectActivate` (`onActivate`) | ACTIVE, CLICKACTIVE or INACTIVE; the other dialog's handle; the focused control's handle; isMinimized. Must reply |
+| RESIZING | `connectResizing` (`onResizing`) | a Rect (the whole dialog, in the page), the edge. On `.true` the dialog takes the Rect as the method left it |
+| POSCHANGED | `connectPosChanged` (`onPosChanged`) | 0, 0 (upstream gives the address of a WINDOWPOS, which a program cannot read) |
+
+- **HELP**: F1 in a dialog that connected it. Without `connectHelp`, F1 is the
+  Help button (command 9), as before.
+- **ACTIVATE**: one top-level dialog is active. A click in another, or the
+  focus going there, sends INACTIVE to the old one and ACTIVE or CLICKACTIVE to
+  the new one. When the active dialog closes, the one in front becomes active.
+  Each dialog answers on its own thread: the order of the two messages is not
+  fixed.
+- **RESIZING**: sent while the user drags the sizing corner. The edge is
+  always BOTTOMRIGHT: the page has one sizing corner. The browser's corner sets
+  its own size on every pointer event, so the limit may flicker while dragging;
+  the program's rectangle holds when the drag ends.
+- A method name left out is upstream's default for every `connect...` of the
+  dialog (before, a name left out raised an error).
+- **An image list that changes after a control was given it** (`add`,
+  `addMasked`, `remove`, `removeAll`) is drawn again by every control that
+  still uses it.
+- **Tool bar**: the hot, disabled and pressed image lists are drawn (pointer
+  over a button, a disabled button, a button held down). A list that was not
+  given falls back to the normal one.
+
+Tests: `tests/t39_dlgevents`, `tests/t40_ilmore`, upstream's
+`dlgAreaUDemoThree.rex` unchanged (`tests/up14`: its `onResizing` holds the
+dialog at its first size). The harness step `mouse` takes an offset with a sign
+as measured from the element's right or bottom edge (`-4` inside, `+30` outside).
+
+Not done: `add(image, mask)` with a mask bitmap; overlay images; arranging the
+tiles of an icon view; the context id of HELP (always 0); HELP for a menu item.
+
 ## Date and time picker (v0.34.0)
 
 The picker is drawn by the page. Until v0.33.0 it was the browser's own date
@@ -375,7 +415,7 @@ Not done:
 - The calendar is the page's own, not a MonthCalendar control: `getMonthCal`
   answers `.nil`, and the MonthCalendar style and colours are kept, not used.
 - Month and day names are English; Windows takes them from the user's locale.
-- Still connected and not produced: the dialog's HELP, ACTIVATE and RESIZING.
+- (The dialog's HELP, ACTIVATE and RESIZING came in v0.35.0.)
 
 ## List-view and tree-view events (v0.33.0)
 

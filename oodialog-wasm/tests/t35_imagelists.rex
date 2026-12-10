@@ -34,7 +34,7 @@ return 0
   list~setImageList(small, "SMALL")
   list~setImageList(large, "NORMAL")
   list~insertColumn(0, "Name", 60)
-  names = .array~of("red", "green", "blue", "red two", "green two", "blue two", "red three")
+  names = .array~of("red", "green", "blue", "red two", "green two", "blue two", "red three", "green three", "blue three", "red four")
   do i = 1 to names~items
     list~addRow( , (i - 1) // 3, names[i])
   end

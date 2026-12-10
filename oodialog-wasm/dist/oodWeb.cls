@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.34.0"
+  return "0.35.0"
 ::method module_lastChanged class
   return "2026-12-03"
 ::method module_version unguarded
@@ -326,9 +326,9 @@
     otherwise nop
   end
 
-/* The dialog's own messages: connectResize, connectMove, connectSizeMoveEnded.
- * The others (connectActivate, connectHelp, connectPosChanged, connectResizing) are accepted
- * and not produced. */
+/* The dialog's own messages: connectResize, connectMove, connectSizeMoveEnded, and since
+ * v0.35.0 connectHelp, connectActivate, connectResizing and connectPosChanged (sent when
+ * the dialog is moved or sized by the user).  A method name left out is upstream's default (onResize, onHelp ...). */
 ::method en_connectWmEvent unguarded
   use arg self_, msg, a
   d = self_~oodPeer
@@ -336,11 +336,17 @@
   if msg == "CONNECTRESIZE" then event = "RESIZE"
   if msg == "CONNECTMOVE" then event = "MOVE"
   if msg == "CONNECTSIZEMOVEENDED" then event = "SIZEMOVEENDED"
+  if msg == "CONNECTHELP" then event = "HELP"
+  if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
+  if msg == "CONNECTRESIZING" then event = "RESIZING"
+  if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
   if event == "" then do
     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
     return .true
   end
-  d~wmTable~append(.array~of(event, a[1]~upper))
+  method = self~opt(a, 1)
+  if method == "" then method = "on" || msg~substr(8)
+  d~wmTable~append(.array~of(event, method~upper))
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
@@ -352,10 +358,39 @@
   parse var extra first (sep) second
   do entry over d~wmTable
     if entry[1] \== event then iterate
+    if event == "HELP" then do         -- (id, "WINDOW", x, y, context id, the control or the dialog), as upstream's DLL
+      parse var extra id (sep) x (sep) y
+      sender = d~rexxSelf
+      if id > 0 then if d~kinds[id] \== .nil then sender = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
+      self~invoke(d~rexxSelf, entry[2], .array~of(id, "WINDOW", x, y, 0, sender))
+      iterate
+    end
+    if event == "ACTIVATE" then do     -- (flag, the other dialog's handle, the focused control's handle, isMinimized); it must reply
+      parse var extra flag (sep) other (sep) focusId
+      hOther = self~handleOf(other, 0)
+      if other == 0 then hOther = "0x0000000000000000"
+      hFocus = self~handleOf(key, focusId)
+      if focusId == 0 then hFocus = "0x0000000000000000"
+      self~invokeResult(d~rexxSelf, entry[2], .array~of(flag, hOther, hFocus, .false))
+      iterate
+    end
+    if event == "RESIZING" then do     -- (rect, edge); on .true the dialog takes the Rect as the method left it
+      parse var first l t r b
+      rect = self~classOf("Rect")~new(l, t, r, b)
+      if self~invokeResult(d~rexxSelf, entry[2], .array~of(rect, second)) == .true then
+        if rect~left \== l | rect~top \== t | rect~right \== r | rect~bottom \== b then
+          self~ctlOp(d, 0, "sizing", rect~left rect~top rect~right rect~bottom)
+      iterate
+    end
     if event == "SIZEMOVEENDED" | event == "RASIZEENDED" then args = .array~new
+    else if event == "POSCHANGED" then args = .array~of(0, 0)      -- (upstream gives 0 and the address of a WINDOWPOS, which a program cannot read)
     else args = .array~of(0, second * 65536 + first)
     self~invoke(d~rexxSelf, entry[2], args)
   end
+
+::method handleOf unguarded        -- the handle of a dialog (id 0) or of one of its controls
+  use arg key, id
+  return "0x"d2x(key * 65536 + id)~right(16, "0")
 
 /* Track bar events: DRAG while the thumb moves, ENDTRACK when it is let go. */
 ::method en_connectTrackBarEvent unguarded
@@ -1721,7 +1756,7 @@ noPackage:
   old = images[which]
   if set then do
     images[which] = a[1]
-    if which == "NORMAL" then self~ilPush(self_, a[1], "NORMAL")
+    self~ilPush(self_, a[1], which)     -- (NORMAL, HOT, DISABLED, PRESSED: the page draws the one that fits the button's state)
   end
   return old
 ::method tb_getImageList unguarded
@@ -4208,6 +4243,7 @@ noPackage:
     state~cells~append(i * width)
     state~masks~append(mask)
   end
+  self~ilChanged(self_)
   return first
 ::method ilJson unguarded          -- an image list for the page: rows of [image name, x, y, width, height]
   use arg list
@@ -4225,7 +4261,30 @@ noPackage:
   use arg self_, list, which
   p = self_~oodPeer
   self~ctlOpWhenLive(p~dlg, p~id, "icons", self~ilJson(list), which)
+  p~dlg~store[p~id "IL" which] = list          -- (the list this control draws from now)
+  if list \== .nil then if list~isA(self~classOf("ImageList")) then do
+    state = list~oodPeer
+    if state["USERS"] == .nil then state["USERS"] = .array~new
+    known = .false
+    do user over state["USERS"]
+      if user[1] == self_ & user[2] == which then known = .true
+    end
+    if \known then state["USERS"]~append(.array~of(self_, which))
+  end
   return
+/* An image list that changes after a control was given it (add, addMasked, remove ...): every
+   control that still draws from it is given the pictures again, as on Windows, where the
+   control keeps the list itself.  (Since v0.35.0; before, the control kept the old pictures.) */
+::method ilChanged unguarded
+  use arg list
+  users = list~oodPeer["USERS"]
+  if users == .nil then return
+  do user over users~copy
+    p = user[1]~oodPeer
+    if \p~dlg~live then iterate
+    if p~dlg~store[p~id "IL" user[2]] \== list then iterate
+    self~ctlOp(p~dlg, p~id, "icons", self~ilJson(list), user[2])
+  end
 ::method il_add unguarded
   use arg self_, msg, a
   return self~ilAppend(self_, a[1])
@@ -4268,6 +4327,7 @@ noPackage:
     self_~oodPeer~cells~delete(a[1] + 1)
     self_~oodPeer~masks~delete(a[1] + 1)
   end
+  self~ilChanged(self_)
   return .true
 ::method il_removeAll unguarded
   use arg self_
@@ -4276,6 +4336,7 @@ noPackage:
     self_~oodPeer~cells~empty
     self_~oodPeer~masks~empty
   end
+  self~ilChanged(self_)
   return .true
 ::method il_duplicate unguarded
   use arg self_
@@ -10407,8 +10468,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       new W.ResizeObserver(() => {
         if (first) { first = false; return; }
         if (!ood.dialogs.has(key)) return;
+        if (dlg.subs.has('0.RESIZING') && (ood.btn || Date.now() - (ood.btnUpAt || 0) < 400) && !(el.offsetWidth === dlg.sizingW && el.offsetHeight === dlg.sizingH))   // (the last size of a drag is seen just after the button goes up; a size the program itself gave is not asked again)
+            // the user drags the corner: the program may change the rectangle
+          { dlg.sizingWant = null; fire(key, 'WM', 0, 'RESIZING', [el.offsetLeft, el.offsetTop, el.offsetLeft + el.offsetWidth, el.offsetTop + el.offsetHeight].join(' ') + SEP + 'BOTTOMRIGHT'); }
         if (dlg.ra) raLayout(dlg);                             // ResizingAdmin: the controls follow the dialog
         if (dlg.subs.has('0.RESIZE')) fire(key, 'WM', 0, 'RESIZE', client.clientWidth + SEP + client.clientHeight);
+        if (dlg.subs.has('0.POSCHANGED')) fire(key, 'WM', 0, 'POSCHANGED', '');
         clearTimeout(timer);
         timer = setTimeout(() => {
           if (!ood.dialogs.has(key)) return;
@@ -10487,9 +10552,40 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     }
   }
 
+  /* ---- The dialog's HELP, ACTIVATE and RESIZING (v0.35.0) ----
+     ACTIVATE: one top-level dialog is the active one.  A click in another dialog, or the
+     focus going to it, makes that one active: the old one is sent ACTIVATE (INACTIVE SEP key
+     of the other SEP id of its focused control), then the new one (CLICKACTIVE or ACTIVE,
+     SEP key of the old one or 0, SEP focused id).  When the active dialog is destroyed the
+     dialog in front becomes active.
+     HELP: F1 in a dialog that asked for it (sub 0.HELP): HELP (id of the focused control,
+     0 for none, SEP x SEP y of the pointer in the page).  Without the sub, F1 is the Help
+     button (command 9), as before.
+     RESIZING: while the user drags the sizing corner, RESIZING (l t r b of the whole dialog
+     in the page, SEP BOTTOMRIGHT) before RESIZE.  The program may answer op sizing(l t r b):
+     the dialog takes that rectangle. */
+  ood.activeKey = 0; ood.mx = 0; ood.my = 0; ood.btn = 0;
+  D.addEventListener('pointermove', (e) => { ood.mx = Math.round(e.clientX); ood.my = Math.round(e.clientY); ood.btn = e.buttons; }, true);
+  D.addEventListener('pointerdown', (e) => { ood.btn = e.buttons || 1; }, true);
+  D.addEventListener('pointerup', (e) => { ood.btn = e.buttons; ood.btnUpAt = Date.now();
+    setTimeout(() => {                                        // the browser's sizing corner sets its own size again on every pointer event: the rectangle the program gave last holds when the drag ends
+      for (const d2 of ood.dialogs.values()) if (d2.sizingWant && (d2.el.offsetWidth !== d2.sizingW || d2.el.offsetHeight !== d2.sizingH)) ood.op(d2.key, 0, 'sizing', d2.sizingWant);
+      for (const d2 of ood.dialogs.values()) d2.sizingWant = null;
+    }, 60);
+  }, true);
+  const focusIdOf = (dlg) => { const f = dlg.all.find((x) => x.id > 0 && x.el && x.el.contains(D.activeElement)); return f ? f.id : 0; };
+  function activate(dlg, how) {
+    if (dlg.el.parentNode !== D.body || ood.activeKey === dlg.key || !ood.dialogs.has(dlg.key)) return;
+    const prev = ood.dialogs.get(ood.activeKey), prevKey = prev ? prev.key : 0;
+    ood.activeKey = dlg.key;
+    if (prev && prev.subs.has('0.ACTIVATE')) fire(prev.key, 'WM', 0, 'ACTIVATE', 'INACTIVE' + SEP + dlg.key + SEP + focusIdOf(prev));
+    if (dlg.subs.has('0.ACTIVATE')) fire(dlg.key, 'WM', 0, 'ACTIVATE', how + SEP + prevKey + SEP + focusIdOf(dlg));
+  }
   function wireDialog(dlg) {
     const el = dlg.el;
     let drag = null;
+    el.addEventListener('pointerdown', () => activate(dlg, 'CLICKACTIVE'), true);
+    el.addEventListener('focusin', () => activate(dlg, 'ACTIVE'));
     dlg.titleEl.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.ood-x')) return;
       drag = { x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop };
@@ -10499,6 +10595,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (!drag) return;
       el.style.left = (e.clientX - drag.x) + 'px'; el.style.top = Math.max(0, e.clientY - drag.y) + 'px';
       if (dlg.subs.has('0.MOVE')) fire(dlg.key, 'WM', 0, 'MOVE', el.offsetLeft + SEP + el.offsetTop);
+      if (dlg.subs.has('0.POSCHANGED')) fire(dlg.key, 'WM', 0, 'POSCHANGED', '');
     });
     dlg.titleEl.addEventListener('pointerup', () => { if (drag && dlg.subs.has('0.SIZEMOVEENDED')) fire(dlg.key, 'WM', 0, 'SIZEMOVEENDED', ''); drag = null; });
     el.addEventListener('pointerdown', () => { if (el.style.zIndex != ood.z && !dlg.modal) el.style.zIndex = ++ood.z; }, true);
@@ -10514,7 +10611,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     }, true);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); if (!dlg.noClose) fire(dlg.key, 'CMD', 2, 0); return; }
-      if (e.key === 'F1') { e.preventDefault(); fire(dlg.key, 'CMD', 9, 0); return; }
+      if (e.key === 'F1') { e.preventDefault();
+        if (dlg.subs.has('0.HELP')) fire(dlg.key, 'WM', 0, 'HELP', focusIdOf(dlg) + SEP + ood.mx + SEP + ood.my); else fire(dlg.key, 'CMD', 9, 0);
+        return; }
       if (e.key === 'Enter') {
         const t = e.target;
         if (t.tagName === 'TEXTAREA' && !t.dataset.noreturn) return;
@@ -10572,7 +10671,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (tipBox.dlg === dlg) tipHide(true);
     dlg.el.remove(); if (dlg.back) dlg.back.remove();
     ood.dialogs.delete(Number(key));
+    if (ood.activeKey === dlg.key) ood.activeKey = 0;
     if (dlg.prevFocus && dlg.prevFocus.isConnected) dlg.prevFocus.focus();   // as Windows activates the owner again
+    if (!ood.activeKey) { const t = ood.dialogs.get(Number(ood.topDialog())); if (t) activate(t, 'ACTIVE'); }
     return '1';
   };
 
@@ -12140,6 +12241,13 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (c) { el.style.width = Number(a) + 'px'; if (c.kind !== 'COMBO' || c.simple) el.style.height = Number(b) + 'px'; }   // (a drop-down combo's height is that of its list)
         else { dlg.client.style.width = Number(a) + 'px'; dlg.client.style.height = Math.max(0, Number(b) - dlg.titleEl.offsetHeight) + 'px'; if (dlg.child && dlg.ra) raLayout(dlg); }   // (an embedded dialog has no observer: lay it out now)
         return '1';
+      case 'sizing': {                                         // the answer to RESIZING: the dialog's rectangle "l t r b"
+        if (c) return '0'; const q = String(a).split(' ').map(Number), cs = getComputedStyle(dlg.client);
+        const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+        el.style.left = q[0] + 'px'; el.style.top = q[1] + 'px';
+        if (dw || dh) { dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px'; }
+        dlg.sizingW = el.offsetWidth; dlg.sizingH = el.offsetHeight; dlg.sizingWant = String(a);
+        return '1'; }
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }
       case 'top': el.style.zIndex = ++ood.z; return '1';
       case 'icons': {                                          // one of the control's image lists: a = JSON rows of [image, x, y, w, h] or '', b = NORMAL SMALL STATE
@@ -12311,8 +12419,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (b.state.has('HIDDEN')) return;
       if (b.style.has('SEP')) { const sp = D.createElement('span'); sp.className = 'ood-tbsep'; c.el.appendChild(sp); return; }
       const e = D.createElement('button'); e.type = 'button'; e.className = 'ood-tbbtn'; e.dataset.cmd = String(b.cmd); e.textContent = b.text;
-      { const ic = iconEl(c, b.image, 'NORMAL'); if (ic) { if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0'; e.prepend(ic); } }
       e.disabled = !b.state.has('ENABLED');
+      const setIc = (which) => {                              // the picture for the button's state: a list that was not given falls back to the normal one
+        const ic = iconEl(c, b.image, which), old = e.querySelector('.ood-icon'); if (!ic) return;
+        ic.dataset.list = c.icons && c.icons[which] ? which : 'NORMAL';
+        if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0';
+        if (old) old.replaceWith(ic); else e.prepend(ic);
+      };
+      setIc(e.disabled ? 'DISABLED' : 'NORMAL');
+      if (!e.disabled && c.icons && (c.icons.HOT || c.icons.PRESSED)) {
+        e.addEventListener('pointerenter', () => setIc('HOT')); e.addEventListener('pointerleave', () => setIc('NORMAL'));
+        e.addEventListener('pointerdown', () => setIc('PRESSED')); e.addEventListener('pointerup', () => setIc('HOT'));
+      }
       if (b.state.has('CHECKED') || b.state.has('PRESSED')) e.classList.add('ood-pushed');
       if (b.state.has('INDETERMINATE')) e.style.opacity = '.6';
       if (b.style.has('CHECK') || b.style.has('CHECKGROUP')) e.setAttribute('aria-pressed', b.state.has('CHECKED') ? 'true' : 'false');

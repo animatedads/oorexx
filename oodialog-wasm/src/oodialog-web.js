@@ -235,8 +235,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       new W.ResizeObserver(() => {
         if (first) { first = false; return; }
         if (!ood.dialogs.has(key)) return;
+        if (dlg.subs.has('0.RESIZING') && (ood.btn || Date.now() - (ood.btnUpAt || 0) < 400) && !(el.offsetWidth === dlg.sizingW && el.offsetHeight === dlg.sizingH))   // (the last size of a drag is seen just after the button goes up; a size the program itself gave is not asked again)
+            // the user drags the corner: the program may change the rectangle
+          { dlg.sizingWant = null; fire(key, 'WM', 0, 'RESIZING', [el.offsetLeft, el.offsetTop, el.offsetLeft + el.offsetWidth, el.offsetTop + el.offsetHeight].join(' ') + SEP + 'BOTTOMRIGHT'); }
         if (dlg.ra) raLayout(dlg);                             // ResizingAdmin: the controls follow the dialog
         if (dlg.subs.has('0.RESIZE')) fire(key, 'WM', 0, 'RESIZE', client.clientWidth + SEP + client.clientHeight);
+        if (dlg.subs.has('0.POSCHANGED')) fire(key, 'WM', 0, 'POSCHANGED', '');
         clearTimeout(timer);
         timer = setTimeout(() => {
           if (!ood.dialogs.has(key)) return;
@@ -315,9 +319,40 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     }
   }
 
+  /* ---- The dialog's HELP, ACTIVATE and RESIZING (v0.35.0) ----
+     ACTIVATE: one top-level dialog is the active one.  A click in another dialog, or the
+     focus going to it, makes that one active: the old one is sent ACTIVATE (INACTIVE SEP key
+     of the other SEP id of its focused control), then the new one (CLICKACTIVE or ACTIVE,
+     SEP key of the old one or 0, SEP focused id).  When the active dialog is destroyed the
+     dialog in front becomes active.
+     HELP: F1 in a dialog that asked for it (sub 0.HELP): HELP (id of the focused control,
+     0 for none, SEP x SEP y of the pointer in the page).  Without the sub, F1 is the Help
+     button (command 9), as before.
+     RESIZING: while the user drags the sizing corner, RESIZING (l t r b of the whole dialog
+     in the page, SEP BOTTOMRIGHT) before RESIZE.  The program may answer op sizing(l t r b):
+     the dialog takes that rectangle. */
+  ood.activeKey = 0; ood.mx = 0; ood.my = 0; ood.btn = 0;
+  D.addEventListener('pointermove', (e) => { ood.mx = Math.round(e.clientX); ood.my = Math.round(e.clientY); ood.btn = e.buttons; }, true);
+  D.addEventListener('pointerdown', (e) => { ood.btn = e.buttons || 1; }, true);
+  D.addEventListener('pointerup', (e) => { ood.btn = e.buttons; ood.btnUpAt = Date.now();
+    setTimeout(() => {                                        // the browser's sizing corner sets its own size again on every pointer event: the rectangle the program gave last holds when the drag ends
+      for (const d2 of ood.dialogs.values()) if (d2.sizingWant && (d2.el.offsetWidth !== d2.sizingW || d2.el.offsetHeight !== d2.sizingH)) ood.op(d2.key, 0, 'sizing', d2.sizingWant);
+      for (const d2 of ood.dialogs.values()) d2.sizingWant = null;
+    }, 60);
+  }, true);
+  const focusIdOf = (dlg) => { const f = dlg.all.find((x) => x.id > 0 && x.el && x.el.contains(D.activeElement)); return f ? f.id : 0; };
+  function activate(dlg, how) {
+    if (dlg.el.parentNode !== D.body || ood.activeKey === dlg.key || !ood.dialogs.has(dlg.key)) return;
+    const prev = ood.dialogs.get(ood.activeKey), prevKey = prev ? prev.key : 0;
+    ood.activeKey = dlg.key;
+    if (prev && prev.subs.has('0.ACTIVATE')) fire(prev.key, 'WM', 0, 'ACTIVATE', 'INACTIVE' + SEP + dlg.key + SEP + focusIdOf(prev));
+    if (dlg.subs.has('0.ACTIVATE')) fire(dlg.key, 'WM', 0, 'ACTIVATE', how + SEP + prevKey + SEP + focusIdOf(dlg));
+  }
   function wireDialog(dlg) {
     const el = dlg.el;
     let drag = null;
+    el.addEventListener('pointerdown', () => activate(dlg, 'CLICKACTIVE'), true);
+    el.addEventListener('focusin', () => activate(dlg, 'ACTIVE'));
     dlg.titleEl.addEventListener('pointerdown', (e) => {
       if (e.target.closest('.ood-x')) return;
       drag = { x: e.clientX - el.offsetLeft, y: e.clientY - el.offsetTop };
@@ -327,6 +362,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (!drag) return;
       el.style.left = (e.clientX - drag.x) + 'px'; el.style.top = Math.max(0, e.clientY - drag.y) + 'px';
       if (dlg.subs.has('0.MOVE')) fire(dlg.key, 'WM', 0, 'MOVE', el.offsetLeft + SEP + el.offsetTop);
+      if (dlg.subs.has('0.POSCHANGED')) fire(dlg.key, 'WM', 0, 'POSCHANGED', '');
     });
     dlg.titleEl.addEventListener('pointerup', () => { if (drag && dlg.subs.has('0.SIZEMOVEENDED')) fire(dlg.key, 'WM', 0, 'SIZEMOVEENDED', ''); drag = null; });
     el.addEventListener('pointerdown', () => { if (el.style.zIndex != ood.z && !dlg.modal) el.style.zIndex = ++ood.z; }, true);
@@ -342,7 +378,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     }, true);
     el.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { e.preventDefault(); if (!dlg.noClose) fire(dlg.key, 'CMD', 2, 0); return; }
-      if (e.key === 'F1') { e.preventDefault(); fire(dlg.key, 'CMD', 9, 0); return; }
+      if (e.key === 'F1') { e.preventDefault();
+        if (dlg.subs.has('0.HELP')) fire(dlg.key, 'WM', 0, 'HELP', focusIdOf(dlg) + SEP + ood.mx + SEP + ood.my); else fire(dlg.key, 'CMD', 9, 0);
+        return; }
       if (e.key === 'Enter') {
         const t = e.target;
         if (t.tagName === 'TEXTAREA' && !t.dataset.noreturn) return;
@@ -400,7 +438,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (tipBox.dlg === dlg) tipHide(true);
     dlg.el.remove(); if (dlg.back) dlg.back.remove();
     ood.dialogs.delete(Number(key));
+    if (ood.activeKey === dlg.key) ood.activeKey = 0;
     if (dlg.prevFocus && dlg.prevFocus.isConnected) dlg.prevFocus.focus();   // as Windows activates the owner again
+    if (!ood.activeKey) { const t = ood.dialogs.get(Number(ood.topDialog())); if (t) activate(t, 'ACTIVE'); }
     return '1';
   };
 
@@ -1968,6 +2008,13 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (c) { el.style.width = Number(a) + 'px'; if (c.kind !== 'COMBO' || c.simple) el.style.height = Number(b) + 'px'; }   // (a drop-down combo's height is that of its list)
         else { dlg.client.style.width = Number(a) + 'px'; dlg.client.style.height = Math.max(0, Number(b) - dlg.titleEl.offsetHeight) + 'px'; if (dlg.child && dlg.ra) raLayout(dlg); }   // (an embedded dialog has no observer: lay it out now)
         return '1';
+      case 'sizing': {                                         // the answer to RESIZING: the dialog's rectangle "l t r b"
+        if (c) return '0'; const q = String(a).split(' ').map(Number), cs = getComputedStyle(dlg.client);
+        const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+        el.style.left = q[0] + 'px'; el.style.top = q[1] + 'px';
+        if (dw || dh) { dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px'; }
+        dlg.sizingW = el.offsetWidth; dlg.sizingH = el.offsetHeight; dlg.sizingWant = String(a);
+        return '1'; }
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }
       case 'top': el.style.zIndex = ++ood.z; return '1';
       case 'icons': {                                          // one of the control's image lists: a = JSON rows of [image, x, y, w, h] or '', b = NORMAL SMALL STATE
@@ -2139,8 +2186,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       if (b.state.has('HIDDEN')) return;
       if (b.style.has('SEP')) { const sp = D.createElement('span'); sp.className = 'ood-tbsep'; c.el.appendChild(sp); return; }
       const e = D.createElement('button'); e.type = 'button'; e.className = 'ood-tbbtn'; e.dataset.cmd = String(b.cmd); e.textContent = b.text;
-      { const ic = iconEl(c, b.image, 'NORMAL'); if (ic) { if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0'; e.prepend(ic); } }
       e.disabled = !b.state.has('ENABLED');
+      const setIc = (which) => {                              // the picture for the button's state: a list that was not given falls back to the normal one
+        const ic = iconEl(c, b.image, which), old = e.querySelector('.ood-icon'); if (!ic) return;
+        ic.dataset.list = c.icons && c.icons[which] ? which : 'NORMAL';
+        if (b.text) ic.style.display = 'block', ic.style.margin = '0 auto 2px'; else ic.style.marginRight = '0';
+        if (old) old.replaceWith(ic); else e.prepend(ic);
+      };
+      setIc(e.disabled ? 'DISABLED' : 'NORMAL');
+      if (!e.disabled && c.icons && (c.icons.HOT || c.icons.PRESSED)) {
+        e.addEventListener('pointerenter', () => setIc('HOT')); e.addEventListener('pointerleave', () => setIc('NORMAL'));
+        e.addEventListener('pointerdown', () => setIc('PRESSED')); e.addEventListener('pointerup', () => setIc('HOT'));
+      }
       if (b.state.has('CHECKED') || b.state.has('PRESSED')) e.classList.add('ood-pushed');
       if (b.state.has('INDETERMINATE')) e.style.opacity = '.6';
       if (b.style.has('CHECK') || b.style.has('CHECKGROUP')) e.setAttribute('aria-pressed', b.state.has('CHECKED') ? 'true' : 'false');

@@ -1,0 +1,23 @@
+wait .ood-dlg >> text=set
+sleep 300
+expect [...document.querySelectorAll('.ood-lv tbody tr')].map(r => r.querySelectorAll('.ood-icon').length).join(' ') ==> 0 0
+# the list gets its pictures after the list-view was given it: the rows now show them
+click .ood-dlg >> text=Add
+wait .ood-dlg >> text=added
+sleep 300
+expect [...document.querySelectorAll('.ood-lv tbody tr')].map(r => { const i = r.querySelector('.ood-icon'); return i ? i.style.backgroundPosition : 'none'; }).join(' | ') ==> 0px 0px | -32px 0px
+click .ood-dlg >> text=Remove
+wait .ood-dlg >> text=removed
+sleep 300
+expect [...document.querySelectorAll('.ood-lv tbody tr')].map(r => { const i = r.querySelector('.ood-icon'); return i ? i.style.backgroundPosition : 'none'; }).join(' | ') ==> -16px 0px | none
+# tool bar: the disabled button draws from the disabled list; the pointer over the other draws from the hot list
+expect [...document.querySelectorAll('.ood-tbbtn')].map(b => b.textContent + ' ' + b.querySelector('.ood-icon').dataset.list + ' ' + b.querySelector('.ood-icon').style.backgroundPosition).join(' | ') ==> Go NORMAL 0px 0px | Off DISABLED -16px 0px
+eval window.n0 = document.querySelector('.ood-tbbtn .ood-icon').style.backgroundImage
+mouse move .ood-tbbtn >> nth=0 @ 8 8
+sleep 200
+expect (() => { const i = document.querySelector('.ood-tbbtn .ood-icon'); return i.dataset.list + ' ' + (i.style.backgroundImage !== window.n0); })() ==> HOT true
+mouse move .ood-dlg >> text=removed @ 2 2
+sleep 200
+expect document.querySelector('.ood-tbbtn .ood-icon').dataset.list ==> NORMAL
+shot ilmore
+click .ood-dlg >> text=Close

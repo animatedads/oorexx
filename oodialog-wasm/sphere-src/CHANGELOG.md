@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23
+- Port v0.35.0: the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED; image lists drawn again when they change; tool bar hot, disabled and pressed lists. Renderer contract: six additions.
+- Written by Claude (Fable 5.2).
+
 ## 0.22
 - Port v0.34.0: the date and time picker drawn by the page, with format strings, callback fields and all its events; command handlers get five arguments; Size comparisons. Renderer contract: the picker.
 - Written by Claude (Opus 5.5).

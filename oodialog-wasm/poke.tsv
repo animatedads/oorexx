@@ -16,7 +16,7 @@ controls/ToolTip/toolTip.rex	2
 controls/TreeView/treeViewCustomDraw.rex	10	
 controls/fiscalReports.rex	7	
 controls/upDown.rex	10	
-controls/userStringDTP.rex	2	event-not-produced: HELP
+controls/userStringDTP.rex	2	
 examples/addManyRows.rex	7	
 examples/browsePrinters.rex	5	
 examples/fileNameDialog_demo.rex	7	
@@ -31,7 +31,7 @@ menus/ContextMenu.rex	3
 menus/ScriptMenuBar.rex	7	
 menus/UserMenuBar.rex	7	
 mouse/dragNdrop.rex	3	
-mouse/mouseWheel.rex	10	event-not-produced: HELP
+mouse/mouseWheel.rex	10	
 oobandit.rex	5	
 oobmpvu.rex	4	
 oodStandardDialogs.rex	8	
@@ -43,10 +43,10 @@ oophil.rex	9
 oowalker.rex	7	
 propertySheet.tabControls/PropertySheetDemo.rex	10	
 propertySheet.tabControls/UserTabDemo.rex	14	
-propertySheet.tabControls/oodListViews.rex	11	event-not-produced: ACTIVATE
+propertySheet.tabControls/oodListViews.rex	11	
 propertySheet.tabControls/ticketWizard.rex	3	
 resizableDialogs/DialogAreaU/dlgAreaUDemo.rex	9	
-resizableDialogs/DialogAreaU/dlgAreaUDemoThree.rex	9	event-not-produced: RESIZING
+resizableDialogs/DialogAreaU/dlgAreaUDemoThree.rex	9	
 resizableDialogs/DialogAreaU/dlgAreaUDemoTwo.rex	9	
 resizableDialogs/ResizingAdmin/PropertySheetDemo.rex	10	
 resizableDialogs/ResizingAdmin/augmentedResize.rex	7	
