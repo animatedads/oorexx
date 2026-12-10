@@ -554,7 +554,13 @@ v0.1-dev3, lane oorexx-game-development; asked for in REQ-00009847):
 - tools/licence.rex: a relative ROOT (".") cut the names it reported short
   and did not match the files it leaves out; ROOT is now made a full path.
 Results: run_all 11/11 (t11 25/25 with the core), dztest 26/26, licence
-check PASS. Not run: the Qt6 renderer and Windows (upstream ooDialog's
+check PASS. Also qualified, after submission, on ooDialog/WASM v0.35.0
+(a35ccc2): dztest 26/26. Flicker measured (scenario platformer logs it): read
+at requestAnimationFrame, 87 of 300 painted frames on v0.31.0 and 70 of 300
+on v0.35.0 lack the player, because each GDI call is its own message from the
+worker and the page draws it at once. Reported to the ooDialog/WASM lane
+(REQ-00009903) with a proposal to apply a DC's calls together; the designer
+does not work around it. Not run: the Qt6 renderer and Windows (upstream ooDialog's
 `.Keyboard~getAsyncKeyState` is the same call; untested there).
 
 

@@ -1056,6 +1056,25 @@ def sc_platformer(pg):
     log('  the player\'s left edge:', x0, '->', x1)
     expect('holding the right arrow moves the player right', x1 > x0 + 10, True)
     pg.screenshot(path=str(SHOTS / 'platformer.png'))
+    # how often a read of the canvas finds no player: a redraw reaches the
+    # canvas as several worker messages; a read between them sees the white
+    # fill alone, and so may the screen (flicker).  Logged, not a check.
+    reads = [colour_left_once(pg, blue) for _ in range(200)]
+    log('  canvas reads without the player:', sum(1 for x in reads if x < 0), 'of', len(reads))
+    # the same, read at each animation frame, just before the browser paints:
+    # what the screen shows
+    painted = pg.evaluate("""() => new Promise((done) => {
+      const cv = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(), g = cv.getContext('2d');
+      let frames = 0, missing = 0;
+      const look = () => {
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let seen = false;
+        for (let i = 0; i < d.length && !seen; i += 4) seen = d[i + 2] > 200 && d[i] < 60 && d[i + 1] < 60;
+        frames++; if (!seen) missing++;
+        if (frames < 300) requestAnimationFrame(look); else done([missing, frames]);
+      };
+      requestAnimationFrame(look); })""")
+    log('  frames painted without the player:', painted[0], 'of', painted[1])
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
     expect('Stop ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
 
