@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and from v0.23; Claude (Opus 5.5) v0.21 and v0.22.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.24"           # the sphere's version; raise it for a material change
+VERSION = "0.25"           # the sphere's version; raise it for a material change
 PORT = "0.36.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
