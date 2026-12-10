@@ -1,0 +1,41 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up9/oodListViews.steps (v0.19.0).
+wait .ood-dlg
+sleep 1200
+expect inTab .ood-lv ==> True
+expect width .ood-lv ==> >300
+expect lvColumn 0 ==> Miller, Mike|Thaxton, Sue|Hewitt, Dave
+expect lvHeaders ==> 
+expect tabsWide 80 ==> True
+click .ood-dlg >> text=Report
+sleep 500
+expect lvHeaders ==> Name|Street|City|State|Zip Code|Age
+expect disabled Backward ==> False
+expect disabled Forward ==> False
+click .ood-dlg >> text=Forward
+sleep 500
+expect tabCurrent ==> Icon
+expect disabled Edit Record ==> True
+click .ood-dlg >> text=Report
+sleep 400
+click .ood-lv >> text=Thaxton, Sue
+sleep 500
+expect disabled Edit Record ==> False
+shot oodListViews
+# v0.33.0: label editing (BEGINEDIT and ENDEDIT, both with willReply) and info tips (GETINFOTIP)
+press F2
+wait .ood-labeledit
+press Control+A
+type Thaxton, Susan
+press Enter
+sleep 600
+expect lvFirsts ==> Miller, Mike Thaxton, Susan Hewitt, Dave
+mouse move .ood-lv >> text=Hewitt, Dave @ 10 4
+sleep 1200
+expect tipText ==> Dave Hewitt (49)/4932 Texas St/San Diego, CA 92110
+mouse move .ood-dlg >> text=Report @ 2 2
+output count native function ==> 0
+output count Error ==> 0
+click .ood-dlg >> text=Cancel

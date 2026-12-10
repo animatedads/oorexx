@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up13/fiscalReports.steps (v0.34.0): upstream's fiscalReports.rex, unchanged.
+# dtpCbs: the first picker's callback fields, sized when wider than 20; dtpCb F: a field's text.
+wait .ood-dtp [data-cb="XXXX"]
+sleep 800
+expect dtpCbs ==> XX sized, XXX sized, XXXX sized
+expect dtpCb XXX ==> quarter
+expect dtpCb XXXX ==> balance
+click .ood-dlg >> text=Cash Flow
+sleep 600
+expect dtpCb XXXX ==> cash flow
+click .ood-dtp [data-cb="XXX"]
+press ArrowUp
+sleep 600
+expect dtpCb XXX ==> half
+# the page's check: the number field is First or Second before (by today's date), and the other after
+expect dtpCbKeep XX ==> kept
+click .ood-dtp [data-cb="XX"]
+press ArrowUp
+sleep 600
+expect dtpCbFlip XX First Second ==> True
+output count native function ==> 0
+output count Error ==> 0
+shot fiscalreports
+click .ood-dlg >> text=Done

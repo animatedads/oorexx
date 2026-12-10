@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up15/imageButton.steps (v0.35.1): the image list's handle is a 64-bit number.
+wait .ood-dlg >> text=Push Me
+sleep 800
+expect dlgHas image list loaded ==> True
+shot imagebutton
+click .ood-dlg >> text=Cancel

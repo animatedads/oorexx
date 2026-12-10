@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up2/employe9menuDyn.steps (v0.35.1): BinaryMenuBar~new(.nil, 300), filled by the program.
+wait .ood-menubar >> text=Employees
+sleep 400
+expect menuBar ==> Control Employees
+shot employe9menudyn
+click .ood-dlg >> text=Cancel
