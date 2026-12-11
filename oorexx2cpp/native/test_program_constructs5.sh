@@ -44,6 +44,7 @@ check command_trace "$OUT/src/command_trace.rex"   # TRACE of a command that fai
 checkCases raise_exit_syntax "$OUT/src/raise_exit_syntax.rex" A B C D E F G H I J   # RAISE SYNTAX without RETURN in an internal routine: past its CATCH clauses to the level that called it (raiseExit), directly, through INTERPRET and from a label the string calls
 checkCases interpret_settings "$OUT/src/interpret_settings.rex" A B C D E F G H   # ADDRESS and TRACE into an INTERPRET string and back (normal end, CATCH, SIGNAL ON, RAISE: trunk r13909, bug #2215)
 checkCases call_on_order "$OUT/src/call_on_order.rex" A B C   # pending CALL ON handlers in ANSI order (trunk r13917, bug #2212)
+checkCases call_on_finally "$OUT/src/call_on_finally.rex" A B C D E F G H I   # with DO ... FINALLY (trunk r13934, bug #2217)
 checkCases interpret_trap_rc "$OUT/src/interpret_trap_rc.rex" A B C D   # RC and SIGL in a FINALLY clause between an INTERPRET error and the level's trap or CATCH
 checkCases interpret_used "$OUT/src/interpret_used.rex" A B C D E F G H I J K   # only the variables an INTERPRET string names go to it and come back (all of them when it can reach others)
 checkCases raise_halt_error "$OUT/src/raise_halt_error.rex" A B C D F G H I J   # #2202 (r13762): an untrapped RAISE HALT / NOMETHOD is its error with the blocks active (RETURN / EXIT forms, internal routines, ::routine, method, a caller that traps HALT, FINALLY)

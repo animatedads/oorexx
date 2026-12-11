@@ -226,7 +226,7 @@
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
   code = code || 'std::vector<std::optional<rx::Value>> _rxQa{std::optional<rx::Value>(rx::Value::fromObject(_rxQ.object))}; '
   code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; rx::InternalCallClock _rxClock(_rxDepth); rx::noResultPending() = false; '
-  code = code || 'switch (_rxTrap.label[_rxQ.slot]) { '
+  code = code || 'try { switch (_rxTrap.label[_rxQ.slot]) { '
   do name over calls~allIndexes
     info = calls[name]
     entry = method~labels[name]
@@ -247,6 +247,9 @@
   code = code || 'default: rx::MethodTraps::inheritNext() = nullptr; rx::MethodTraps::handing() = rx::MethodTraps::Handing(); '
   code = code || 'if (_rxTrap.label[_rxQ.slot] <= -2) { _rxCallOnRoutine(-2 - _rxTrap.label[_rxQ.slot], _rxQa); break; } '
   code = code || 'throw std::runtime_error("CALL ON handler is not an internal routine of this method"); } '
+  /* an EXIT in a handler ends the program: the other pending handlers are dropped, also when the EXIT runs FINALLY
+     clauses first (RexxActivation::processTraps, discardTraps: bugs #2212, #2217) */
+  code = code || '} catch (const rx::MethodExit &) { _rxTrap.discardTraps(); throw; } '
   code = code || 'rx::noResultPending() = false; vars.numeric = _rxSavedNumeric; } }; (void)_rxCallOn;'
   method~addRaw(code)
   return slot
