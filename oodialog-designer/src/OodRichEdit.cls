@@ -72,12 +72,14 @@
   self~bind("35+C", "docEnd");    self~bind("35+S+C", "selectDocEnd")
   self~bind("8", "backspace")
   self~bind("46", "delete")
+  self~bind("9", "tabKey")
   self~bind("9+S", "untab")
   self~bind("90+C", "undo")
   self~bind("89+C", "redo")
   self~bind("90+S+C", "redo")
   self~bind("65+C", "selectAll")
   self~bind("32+C", "assist")
+  self~bind("112", "showTip")
   self~bind("27", "cancelAssist")
 ::method spec                           -- the map's key for a press
   use strict arg code, shift = .false, control = .false, alt = .false
@@ -204,6 +206,14 @@
   p = ed~buffer~posOf(ed~sel~start)
   n = 2 - (p[2] - 1) // 2
   ed~edit(ed~sel~start, ed~sel~end, copies(" ", n))
+-- Tab as a key: in the page the browser moves the focus out of the proxy and
+-- no tab reaches it; on Windows a tab reaches it as well.  So the key does
+-- the work, takes the focus back, and the proxy's tab that may follow is let go.
+::method tabKey
+  use arg ed
+  ed~expectTab
+  self~tab(ed)
+  if ed~proxy \== .nil then ed~proxy~focus
 ::method untab                           -- up to two spaces off the start of the line
   use arg ed
   p = ed~buffer~posOf(ed~sel~caret)
@@ -219,11 +229,20 @@
 ::method redo
   use arg ed
   ed~redoStep
--- assist: Ctrl+Space shows the first proposal as grey text at the caret;
--- again shows the next; Tab or Enter accepts; Esc or any other edit drops it
+-- assist: Ctrl+Space opens the list (typing a provider's trigger, . or ~
+-- for ooRexx, opens it too); Up, Down, Page Up and Page Down move in it;
+-- Tab or Enter accepts; Esc closes it; typing filters it
 ::method assist
   use arg ed
   ed~nextProposal
+::method popupUp;       use arg ed; ed~movePopup(-1)
+::method popupDown;     use arg ed; ed~movePopup(1)
+::method popupPageUp;   use arg ed; ed~movePopup(-ed~popupRows)
+::method popupPageDown; use arg ed; ed~movePopup(ed~popupRows)
+-- tooltips: F1 shows what the hover providers say about the caret's place
+::method showTip
+  use arg ed
+  ed~tipAtCaret
 ::method acceptAssist
   use arg ed
   ed~acceptProposal
@@ -236,7 +255,7 @@
    control), or .nil for none.  proxy: the input proxy (setText, selectAll,
    getText, focus), or .nil. */
 ::class OodEditor public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::attribute buffer get
 ::attribute sel get
 ::attribute undoStack get
@@ -251,10 +270,16 @@
 ::attribute view get
 ::attribute proxy
 ::attribute findings get                -- the TYPE stage's findings: OodFinding objects
-::attribute proposal get                -- the proposal shown, or .nil
+::attribute proposal get                -- the proposal chosen in the open list, or .nil
+::attribute proposals get               -- the open list
+::attribute proposalAt get              -- which of them is chosen
+::attribute hovers                       -- an OodHoverBroker: tooltip providers
+::attribute tip get                      -- the tooltip shown: an OodHover, or .nil
+::attribute tipX get                     -- where it points, in pixels
+::attribute tipY get
 ::attribute readOnly
 ::method init
-  expose buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
+  expose hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
   use strict arg surface = .nil, proxy = .nil
   buffer = .OodTextBuffer~new("")
   sel = .OodSelection~new(1)
@@ -270,6 +295,9 @@
   commands = .OodEditCommands~new
   findings = .array~new
   proposal = .nil; proposals = .array~new; proposalAt = 0
+  hovers = .OodHoverBroker~new
+  hovers~add(.OodFindingHover~new)
+  tip = .nil; tipX = 0; tipY = 0; tipKey = ""
   lastProxy = ""; proxyBase = 1; pastePending = .false; holdsSel = .false
   readOnly = .false
   dirtyFrom = 0; dirtyTo = 0
@@ -392,33 +420,122 @@
   use strict arg stage = "COMMIT"
   return guards~verdict(stage, buffer~text, field, buffer)
 -- assist
-::method nextProposal
+::method nextProposal                    -- Ctrl+Space: opens the list, or moves down it
+  expose proposal
+  if proposal == .nil then self~openAssist(.true, "")
+  else self~movePopup(1)
+::method openAssist                      -- asks the providers; asked .false: only those a typed character opens
   expose broker buffer sel lang proposal proposals proposalAt
-  if proposal == .nil then do
-    proposals = broker~propose(broker~request(buffer, sel~caret, lang))
-    proposalAt = 0
-  end
-  if proposals~items = 0 then return
-  proposalAt = proposalAt // proposals~items + 1
+  use strict arg asked, typed = ""
+  self~overlayChanging
+  proposals = broker~propose(broker~request(buffer, sel~caret, lang, asked, typed))
+  if proposals~items = 0 then do; proposal = .nil; proposalAt = 0; return; end
+  proposalAt = 1
+  proposal = proposals[1]
+  self~markSel                            -- the caret's line: its grey rest of the chosen item
+::method popupRows                        -- how many items the list shows at once
+  return 8
+::method movePopup
+  expose proposal proposals proposalAt
+  use strict arg by
+  if proposal == .nil then return
+  self~overlayChanging
+  proposalAt = max(1, min(proposalAt + by, proposals~items))
   proposal = proposals[proposalAt]
+  self~markSel
+::method choose                           -- a row of the list, by number
+  expose proposal proposals proposalAt
+  use strict arg n
+  if n < 1 | n > proposals~items then return
+  self~overlayChanging
+  proposalAt = n; proposal = proposals[n]
   self~markSel
 ::method acceptProposal
   expose broker buffer sel proposal undoStack
   if proposal == .nil then return
   p = proposal
   before = sel~copy
-  proposal = .nil
+  self~dropProposal
   c = broker~accept(buffer, p)
   if c == .nil then return
   sel~set(p~replaceStart + p~text~length)
   undoStack~record(c, before, sel, .false)
   self~refreshFindings
 ::method dropProposal
-  expose proposal proposals
+  expose proposal proposals proposalAt
   use strict arg repaint = .true
   if proposal == .nil then return
-  proposal = .nil; proposals = .array~new
+  self~overlayChanging
+  proposal = .nil; proposals = .array~new; proposalAt = 0
   if repaint then self~markSel
+-- after a character typed: the open list follows the typing; a closed one
+-- opens if a provider's trigger was typed; "(" shows the signature
+-- typed: what one change of the proxy brought; when typing outruns the
+-- events it is several characters, so the character that counts is the last
+-- one that is not part of a word, if only word characters follow it
+::method afterTyping                    -- hadList: the list was open before the edit (which closes it)
+  expose proposal lang
+  use strict arg typed, hadList = .false
+  last = typed~right(1)
+  if last == "(" then do; self~dropProposal; self~tipAtCaret(-1); return; end
+  if typed~pos(")") > 0 then self~hideTip
+  allWord = .true
+  do i = 1 to typed~length
+    if \lang~isWordChar(typed~substr(i, 1)) | typed~substr(i, 1) == "." then allWord = .false
+  end
+  if hadList & allWord then do
+    self~openAssist(.true, last)
+    if proposal \== .nil then return
+  end
+  key = last
+  do i = typed~length to 1 by -1
+    c = typed~substr(i, 1)
+    if \lang~isWordChar(c) | c == "." then do; key = c; leave; end
+  end
+  self~openAssist(.false, key)
+-- tooltips
+::method tipAtCaret                       -- what the providers say at the caret (shift: -1 looks before an opening parenthesis)
+  expose buffer sel lang findings hovers view
+  use strict arg shift = 0
+  o = sel~caret + shift - 1               -- the character before the caret; at the start, the one after
+  if o < 1 then o = 1
+  if o > buffer~length then return
+  h = hovers~hover(hovers~request(buffer, o, lang, findings))
+  if h == .nil then do; self~hideTip; return; end
+  x = 0; y = 0
+  if view \== .nil then do
+    xy = view~pointOf(sel~caret)
+    x = xy[1]; y = xy[2] + view~cellH
+  end
+  self~showTip(h, x, y)
+::method mouseHover                       -- the pointer resting over the text, no button down
+  expose view buffer lang findings hovers tip
+  use strict arg x, y
+  if view == .nil then return
+  if view~inPopup(x, y) then return
+  o = view~hit(x, y, .true)
+  if o == .nil then do; self~hideTip; self~after(.false); return; end
+  h = hovers~hover(hovers~request(buffer, o, lang, findings))
+  if h == .nil then self~hideTip
+  else self~showTip(h, x, y + view~cellH)
+  self~after(.false)
+::method showTip
+  expose tip tipX tipY tipKey
+  use strict arg h, x, y
+  key = h~text"|"h~start
+  if tip \== .nil & key == tipKey then return
+  self~overlayChanging
+  tip = h; tipX = x; tipY = y; tipKey = key
+::method hideTip
+  expose tip tipKey
+  if tip == .nil then return
+  self~overlayChanging
+  tip = .nil; tipKey = ""
+::method overlayChanging                  -- the lines under the list and the tooltip, as drawn now, to repaint
+  expose view
+  if view == .nil then return
+  r = view~overlayLines
+  if r \== .nil then self~dirty(r[1], r[2])
 -- input: a key press (returns .true if a command ran), the proxy's text, the mouse
 ::method key
   expose keyMap commands sel lastProxy pastePending
@@ -427,6 +544,11 @@
   if (code = 86 & control) | (code = 45 & shift) then pastePending = .true
   name = keyMap~commandFor(code, shift, control, alt)
   if name == .nil then return .false
+  -- with the list open, the moving keys move in it
+  if self~proposal \== .nil then do
+    nav = .directory~of(("UP", "popupUp"), ("DOWN", "popupDown"), ("PAGEUP", "popupPageUp"), ("PAGEDOWN", "popupPageDown"))
+    if nav~hasIndex(name~upper) then name = nav[name~upper]
+  end
   if self~proxy \== .nil then do
     -- keys the platform carries out in the proxy itself: its CHANGE does the work
     if name == "backspace" & (\sel~isEmpty | lastProxy \== "") then return .false
@@ -480,6 +602,10 @@
   lastProxy = now
   holdsSel = .false
   if self~readOnly then return .true      -- nothing taken; the reset puts the proxy back
+  if text == "09"x & self~tabExpected then do   -- the tab the Tab key already did: let go
+    proxyBase = sel~caret - lastProxy~length
+    return .false
+  end
   if (text == "0a"x | text == "09"x) & a = sel~start & b = sel~end then do
     sel~set(a, b)
     if text == "0a"x then self~commandOnly("newline")
@@ -490,8 +616,20 @@
   origin = "USER"
   if pastePending == .true then origin = "PASTE"
   pastePending = .false
+  hadList = (self~proposal \== .nil)
   self~edit(a, b, text, origin, origin == "USER")
+  if origin == "USER" & text \== "" then self~afterTyping(text, hadList)
+  else if hadList & text == "" then self~openAssist(.true)   -- Backspace with the list open: it follows
   return .false
+::method expectTab                       -- the Tab key ran its command; a tab from the proxy next is its echo
+  expose tabPending
+  tabPending = .true
+::method tabExpected private
+  expose tabPending
+  if \var("TABPENDING") then return .false
+  was = tabPending
+  tabPending = .false
+  return was == .true
 ::method commandOnly private
   expose commands
   use strict arg name
@@ -500,6 +638,8 @@
   expose view dirtyFrom dirtyTo
   use strict arg resetProxy = .true
   if view \== .nil then do
+    r = view~overlayLines                 -- the overlays as drawn and as they are now
+    if r \== .nil then self~dirty(r[1], r[2])
     if view~ensureVisible then dirtyFrom = -1
     if dirtyFrom = -1 then view~paintAll
     else if dirtyFrom > 0 then view~paintLines(dirtyFrom, dirtyTo)
@@ -527,6 +667,14 @@
   expose view sel dragging
   use strict arg x, y, shift = .false
   if view == .nil then return
+  row = view~popupRowAt(x, y)
+  if row > 0 then do                     -- a click on the list: that one, accepted
+    self~choose(row)
+    self~acceptProposal
+    self~after
+    return
+  end
+  self~hideTip
   o = view~hit(x, y)
   self~moveTo(o, shift)
   dragging = .true
@@ -624,14 +772,165 @@
   if t = topLine then return
   topLine = t
   self~paintAll
-::method hit                              -- pixels in the surface -> an offset
+::method hit                              -- pixels in the surface -> an offset; strict: .nil off the text
   expose ed topLine leftCol cellW cellH
-  use strict arg x, y
+  use strict arg x, y, strict = .false
   self~measure
   line = topLine + max(0, y) % cellH
-  if line > ed~buffer~lineCount then return ed~buffer~length + 1
+  if line > ed~buffer~lineCount then do
+    if strict then return .nil
+    return ed~buffer~length + 1
+  end
+  if strict then do                       -- the character under the pointer, not the gap nearest it
+    col = leftCol + trunc((x - self~textX) / cellW) + 1
+    if x < self~textX | col > ed~buffer~line(line)~length then return .nil
+    return ed~buffer~offsetOf(line, col)
+  end
   col = leftCol + max(0, format((x - self~textX) / cellW, , 0))
   return ed~buffer~offsetOf(line, col)
+::method pointOf                          -- an offset -> the pixels of its column's left edge and its row's top
+  expose ed topLine leftCol cellW cellH
+  use strict arg offset
+  self~measure
+  p = ed~buffer~posOf(offset)
+  return .array~of(trunc(self~textX + (p[2] - leftCol) * cellW), (p[1] - topLine) * cellH)
+-- overlays: the completion list and the tooltip, drawn over the lines.
+-- A rectangle is .array~of(left, top, right, bottom), or .nil.
+::method popupRect
+  expose ed cellW cellH
+  self~measure
+  if ed~proposal == .nil then return .nil
+  n = min(ed~proposals~items, ed~popupRows)
+  w = 0
+  do i = 1 to ed~proposals~items
+    p = ed~proposals[i]
+    w = max(w, 2 + p~label~length + 2 + p~detail~length)
+  end
+  w = min(w + 1, max(10, self~cols - 1))
+  xy = self~pointOf(ed~proposal~replaceStart)
+  left = max(self~gutterW, xy[1] - 2 * cellW)
+  width = trunc(w * cellW) + 4
+  sz = self~size
+  if left + width > sz[1] then left = max(0, sz[1] - width)
+  top = xy[2] + cellH
+  if top + n * cellH + 2 > sz[2] & xy[2] - n * cellH - 2 >= 0 then top = xy[2] - n * cellH - 2
+  return .array~of(left, top, left + width, top + n * cellH + 2)
+::method popupRowAt                       -- which item of the list is at (x, y): 0 if none
+  expose ed cellH
+  use strict arg x, y
+  r = self~popupRect
+  if r == .nil then return 0
+  if x < r[1] | x >= r[3] | y < r[2] | y >= r[4] then return 0
+  return self~popupFirst + (y - r[2] - 1) % cellH
+::method inPopup
+  use strict arg x, y
+  return self~popupRowAt(x, y) > 0
+::method popupFirst                       -- the first item shown: the chosen one stays in sight
+  expose ed
+  n = ed~popupRows
+  return max(1, min(ed~proposalAt - n + 1, ed~proposals~items - n + 1), ed~proposalAt - n + 1)
+::method tipLines
+  expose ed
+  if ed~tip == .nil then return .array~new
+  out = .array~new
+  do l over ed~tip~text~makeArray("0a"x)
+    do while l~length > 60                 -- wrapped at a blank near 60 columns
+      p = l~left(60)~lastPos(" ")
+      if p < 20 then p = 60
+      out~append(l~left(p)); l = l~substr(p + 1)
+    end
+    out~append(l)
+  end
+  return out
+::method tipRect
+  expose ed cellW cellH
+  self~measure
+  if ed~tip == .nil then return .nil
+  lines = self~tipLines
+  w = 0
+  do l over lines; w = max(w, l~length); end
+  width = trunc(w * cellW) + 8
+  height = lines~items * cellH + 4
+  sz = self~size
+  left = max(0, min(ed~tipX, sz[1] - width))
+  top = ed~tipY
+  if top + height > sz[2] then top = max(0, ed~tipY - cellH - height)
+  return .array~of(left, top, left + width, top + height)
+::method overlayLines                      -- the buffer lines under the overlays drawn last and those to draw now
+  expose drawnRects topLine cellH
+  rs = .array~new
+  if var("DRAWNRECTS") then do r over drawnRects; rs~append(r); end
+  do r over .array~of(self~popupRect, self~tipRect)
+    if r \== .nil then rs~append(r)
+  end
+  if rs~items = 0 then return .nil
+  a = 999999999; b = 0
+  do r over rs
+    a = min(a, r[2] % cellH); b = max(b, (r[4] - 1) % cellH)
+  end
+  return .array~of(topLine + a, topLine + b)
+::method paintOverlays private
+  expose ed surface fonts cellW cellH drawnRects
+  use strict arg dc
+  drawnRects = .array~new
+  R = surface~clientRect~class
+  st = ed~styles
+  pr = self~popupRect
+  if pr \== .nil then do
+    drawnRects~append(pr)
+    first = self~popupFirst
+    n = min(ed~proposals~items, ed~popupRows)
+    surface~fontToDC(dc, fonts["NORMAL"])
+    do i = 0 to n - 1
+      k = first + i
+      p = ed~proposals[k]
+      y = pr[2] + 1 + i * cellH
+      chosen = (k = ed~proposalAt)
+      bg = self~rgb(250, 250, 250); fg = 0; dim = self~rgb(120, 120, 120)
+      if chosen then do; bg = self~rgb(0, 120, 215); fg = self~rgb(255, 255, 255); dim = self~rgb(220, 230, 255); end
+      surface~fillRect(dc, R~new(pr[1] + 1, y, pr[3] - 1, y + cellH), self~brush(bg))
+      surface~fontColor(self~kindColour(p~kind, chosen), dc)
+      surface~writeDirect(dc, pr[1] + 3, y + 1, p~kind~left(1))
+      surface~fontColor(fg, dc)
+      surface~writeDirect(dc, trunc(pr[1] + 3 + 2 * cellW), y + 1, p~label)
+      if p~detail \== "" & p~detail \== p~label then do
+        surface~fontColor(dim, dc)
+        surface~writeDirect(dc, trunc(pr[1] + 3 + (4 + p~label~length) * cellW), y + 1, p~detail)
+      end
+    end
+    self~frame(dc, pr, self~rgb(160, 160, 160))
+  end
+  tr = self~tipRect
+  if tr \== .nil then do
+    drawnRects~append(tr)
+    surface~fillRect(dc, R~new(tr[1] + 1, tr[2] + 1, tr[3] - 1, tr[4] - 1), self~brush(self~rgb(255, 255, 225)))
+    surface~fontToDC(dc, fonts["NORMAL"])
+    surface~fontColor(0, dc)
+    y = tr[2] + 2
+    do l over self~tipLines
+      surface~writeDirect(dc, tr[1] + 4, y, l)
+      y += cellH
+    end
+    self~frame(dc, tr, self~rgb(120, 120, 120))
+  end
+::method frame private
+  expose surface
+  use strict arg dc, r, colour
+  surface~objectToDC(dc, self~pen(colour))
+  surface~drawLine(dc, r[1], r[2], r[3] - 1, r[2])
+  surface~drawLine(dc, r[3] - 1, r[2], r[3] - 1, r[4] - 1)
+  surface~drawLine(dc, r[3] - 1, r[4] - 1, r[1], r[4] - 1)
+  surface~drawLine(dc, r[1], r[4] - 1, r[1], r[2])
+::method kindColour private
+  use strict arg kind, chosen
+  if chosen then return self~rgb(255, 255, 255)
+  select
+    when kind == "CLASS" then return self~rgb(128, 0, 128)
+    when kind == "METHOD" then return self~rgb(0, 90, 200)
+    when kind == "KEYWORD" then return self~rgb(0, 0, 160)
+    when kind == "VARIABLE" then return self~rgb(0, 120, 120)
+    otherwise return self~rgb(120, 120, 120)
+  end
 ::method brush private
   expose surface brushes
   use strict arg colour
@@ -667,6 +966,7 @@
     self~paintRow(dc, row, topLine + row - 1)
     painted += 1
   end
+  self~paintOverlays(dc)                   -- over the lines, always last
   surface~freeDC(dc)
 ::method paintRow private
   expose ed surface fonts cellW cellH leftCol

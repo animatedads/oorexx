@@ -1,0 +1,18 @@
+# Completion: '.' and '~' open the list, typing narrows it, Enter and Tab take it.
+wait .ood-gdi >> nth=0
+sleep 800
+type This = .stri
+sleep 600
+shot re02_a_list
+press Enter
+sleep 300
+type ~n
+sleep 600
+shot re02_b_members
+press Tab
+sleep 300
+press Home
+press F1
+sleep 500
+shot re02_c_tooltip
+click .ood-dlg >> button:text-is("OK")

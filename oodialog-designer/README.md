@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.32.0
+# ooDialog Designer — v0.33.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,47 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.33.0)
+
+v0.33, **OodRichEdit v0.2.0: pluggable completion and tooltips** (the
+"Completion and hover" section of `docs/RICHEDIT.md`):
+- **Completion providers** gain a kind, a detail and a doc, and say when typing
+  opens the list (`triggers`, `minPrefix`).
+- **Tooltip providers** are a new plug point (`OodHoverProvider`,
+  `OodHoverBroker`). `OodFindingHover` is on by default.
+- **ooRexx support**, `OodEditRexx.cls` (`call oodUseRexx editor`):
+  - `This = .stri` lists `.String` and `.StringTable`.
+  - `.String~n` lists `new`, `nl` and `null`: the class object's own methods,
+    read from ooRexx itself.
+  - `x~` lists x's methods, with x's type taken from its assignment.
+  - `self~` lists the methods of the class the caret is in.
+  - Classes and methods written in the text come with signatures from their
+    `use arg` lines; the host can add its own classes.
+  - Tooltips describe classes, method signatures and variable types.
+- **The editor**:
+  - The completion list and the tooltip are drawn on its own surface.
+  - Typing narrows the list. Up, Down, Page Up and Page Down move in it;
+    Enter, Tab or a click take an item; Esc closes it.
+  - `(` shows the method's signature until `)`.
+  - F1 shows the tooltip for the caret's place, and the pointer shows the one
+    for what it rests on.
+- **What the page did, and what changed for it:**
+  - Fast typing arrives as one change of several characters: the trigger
+    rule now reads a whole change.
+  - The browser moves the focus out of the proxy on Tab: Tab is now a key
+    command, and a tab that also arrives through the proxy is let go.
+- **Tests:**
+  - t13_assist: 55 checks, no dialog.
+  - tests/ood/re02_assist: types `This = .stri` Enter `~n` Tab, then F1, and
+    gets `This = .String~new` and the tooltip "variable This: an instance of
+    String".
+  - re01_editor still passes.
+  - Both pass unchanged on ooDialog/WASM v0.36.0 and on the Linux Qt6 renderer
+    v0.17.0.
+Results: run_all 13/13 (ooRexx/WASM 0.2.5), t12 and t13 native too,
+licence check PASS. Windows not run.
+
 
 ## State (2026-12-11, v0.32.0)
 

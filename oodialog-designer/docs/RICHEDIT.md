@@ -200,11 +200,64 @@ default.
   - each line is drawn as its background runs, then its text runs, its finding
     marks, the caret, and assist ghost text.
 
-## What it does not do yet (v0.1)
+## Completion and hover (v0.2)
+
+- **Pluggable, both of them.**
+  - Completion providers are `OodAssistProvider`s in the editor's `broker`.
+    A proposal has a kind (CLASS, METHOD, VARIABLE, KEYWORD, WORD, TEXT;
+    the letter in the list), a detail (a signature) and a doc.
+  - A provider says when typing opens the list by itself:
+    - `triggers`: characters such as "." and "~" for ooRexx;
+    - `minPrefix`: open once this many word characters are typed; 0 means never.
+    Ctrl+Space always asks every provider.
+  - Tooltip providers are `OodHoverProvider`s in the editor's `hovers`. Each
+    answers an `OodHover` (text, range) or .nil, and the answers are
+    joined. `OodFindingHover` (on by default) says what a guard found
+    under the pointer.
+- **ooRexx** (`OodEditRexx.cls`; `call oodUseRexx editor` sets the language
+  and adds both):
+  - `.stri` lists the classes: those written in the text, those the host
+    added (`scope~addClass`, `addPackage`), and those in `.environment`.
+  - `receiver~n` lists what the receiver understands. The receiver may be:
+    - `.Class`: the class object's own methods, from `instanceMethods`;
+    - a literal or a number: String;
+    - a variable: the type of its last `name = expression` above, as far as
+      `.X~new`, `~copy` and a table of result types can tell;
+    - `self`: the class the caret is in, or its class object inside a
+      `::method ... class`.
+    - An unknown receiver lists nothing; it does not guess.
+  - Methods of loaded classes come from ooRexx itself (`methods`,
+    `instanceMethods`). A signature comes from:
+    - the `use arg` line, in the text or in the method's `source`;
+    - otherwise a short table of built-in signatures (`OodRexxSignatures`,
+      which the host can extend).
+  - Hover: a class says where it comes from and how many methods it has; a
+    method after `~` gives its signature; a variable gives its type.
+- **In the editor:**
+  - The list is drawn on the editor's own surface, below the caret (above
+    it near the bottom).
+  - Typing narrows it. Up, Down, Page Up and Page Down move in it; Enter, Tab
+    or a click takes the chosen item; Esc, or a character that is not part of
+    a word, closes it.
+  - Typing `(` after a method shows its signature as a tooltip until `)`.
+    F1 shows the tooltip for the caret's place. With no button down, the
+    pointer shows the tooltip for what is under it.
+- **The page's own behaviour, worked around in the editor:**
+  - Fast typing reaches the editor as one change of several characters, so
+    the character that opens the list is the last one typed that is not part
+    of a word, if only word characters follow it.
+  - The browser moves the focus out of a text area on Tab, so Tab is a key
+    command. It takes the focus back, and a tab that also arrives through the
+    proxy (as on Windows) is let go.
+
+## What it does not do yet (v0.2)
 
 - Proportional fonts, word wrap, bidirectional text, and folding.
 - More than one caret.
-- A caret that blinks (it is drawn steady).
+- A caret that blinks (it is drawn steady), and a caret shown only in the
+  editor that has the focus.
+- A tooltip delay: the pointer's tooltip follows it at once.
+- Completion inside strings and comments is not turned off.
 - Scroll bars (the wheel and the keys scroll).
 - In the page, text over a coloured run (selection, a mark) is drawn over its
   fill in a second call. That can show for a frame; batching a DC's calls is

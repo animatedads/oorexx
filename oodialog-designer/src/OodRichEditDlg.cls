@@ -121,9 +121,10 @@
   return 0
 ::method oodre_move unguarded
   use arg state, point, mouse
-  if state~caselessPos("lbutton") = 0 then return 0
   ed = self~oodreByMouse(mouse)
-  if ed \== .nil then ed~mouseMove(point~x, point~y)
+  if ed == .nil then return 0
+  if state~caselessPos("lbutton") = 0 then ed~mouseHover(point~x, point~y)   -- no button: a tooltip, maybe
+  else ed~mouseMove(point~x, point~y)
   return 0
 ::method oodre_up unguarded
   use arg state, point, mouse

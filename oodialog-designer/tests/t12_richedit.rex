@@ -318,6 +318,7 @@ check:
 ::requires "OodEditGuard.cls"
 ::requires "OodEditAssist.cls"
 ::requires "OodRichEdit.cls"
+::requires "OodTestStandIns.cls"
 
 -- an LLM as the broker sees it: answers two drafts, one of which no guard
 -- should let through; can be made to fail
@@ -333,101 +334,6 @@ check:
   lastRequest = request
   if fail then raise syntax 93.900 array("the model did not answer")
   return .array~of("omer was told the parcel is on its way.", "omer is a douchebag.")
-
--- the surface as the view sees it: a 400 x 160 pixel control whose font
--- measures 8 x 14; what was written, the lines drawn and their pens, kept
-::class StandInSurface
-::attribute texts
-::attribute lines
-::attribute pensUsed
-::method init
-  expose texts lines pensUsed pen
-  texts = .bag~new; lines = .array~new; pensUsed = .bag~new; pen = 0
-::method clientRect
-  return .StandInRect2~new(0, 0, 400, 160)
-::method createFontEx
-  return "FONT"arg(1)
-::method fontToDC
-  return "OLDFONT"
-::method getDC
-  return "DC"
-::method freeDC
-  return 0
-::method getTextExtent
-  use arg dc, text
-  return .StandInSize~new(8 * text~length, 14)
-::method transparentText
-  return 0
-::method fontColor
-  return 0
-::method writeDirect
-  expose texts
-  use arg dc, x, y, text
-  do w over text~makeArray(" ")
-    texts~put(w)
-  end
-::method fillRect
-  return 0
-::method createBrush
-  return "BRUSH"arg(1)
-::method createPen
-  use arg width, style, colour
-  return "PEN" colour
-::method objectToDC
-  expose pen
-  use arg dc, obj
-  if obj~word(1) == "PEN" then pen = obj~word(2)
-  return 0
-::method drawLine
-  expose lines pensUsed pen
-  use arg dc, x1, y1, x2, y2
-  lines~append(.array~of(x1, y1, x2, y2))
-  pensUsed~put(pen // 256)             -- the red part of the colour
-::class StandInRect2
-::attribute left
-::attribute top
-::attribute right
-::attribute bottom
-::method init
-  expose left top right bottom
-  use arg left, top, right, bottom
-::class StandInSize
-::attribute width
-::attribute height
-::method init
-  expose width height
-  use arg width, height
-
--- the proxy: an edit control that holds text, all selected or not
-::class StandInProxy
-::attribute text
-::attribute allSelected
-::method init
-  expose text allSelected
-  text = ""; allSelected = .false
-::method setText
-  expose text allSelected
-  use arg text
-  allSelected = .false
-::method selectAll
-  expose allSelected
-  allSelected = .true
-::method getText
-  expose text
-  return text
-::method focus
-  return 0
-::method type                          -- what the platform does: typing replaces what is selected
-  expose text allSelected
-  use arg new
-  if allSelected then text = new
-  else text = text || new
-  allSelected = .false
-::method backspace                     -- the platform's Backspace: the selection, or the last character
-  expose text allSelected
-  if allSelected then text = ""
-  else text = text~left(max(0, text~length - 1))
-  allSelected = .false
 
 -- a host's own command: F3 upper-cases the line
 ::class ShoutingCommands subclass OodEditCommands
