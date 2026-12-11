@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.37.0"
+  return "0.38.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -106,9 +106,9 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.37.0"
+  return "0.38.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute rexxSelf unguarded
 ::attribute isBar unguarded
 ::attribute wID unguarded
@@ -135,9 +135,9 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.37.0"
+  return "0.38.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute dlg unguarded             -- its dialog's OodDlg
 ::attribute id unguarded
 ::attribute kind unguarded
@@ -153,9 +153,9 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.37.0"
+  return "0.38.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::method module_version unguarded
   return self~class~module_version
 ::method module_lastChanged unguarded
@@ -346,6 +346,7 @@ noBatch:
     when kind == "TT" then self~ttEvent(key, id, code, extra)
     when kind == "CD" then self~cdEvent(key, id, extra)
     when kind == "SB" then self~sbEvent(key, id, code, extra)
+    when kind == "DROP" then self~dropEvent(key, id, code, extra)
     otherwise nop
   end
 
@@ -373,6 +374,78 @@ noBatch:
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
+/* Files dropped from the desktop (v0.38.0): an addition, see connectDropFiles in patches.txt.
+   The page keeps the dropped files' bytes and sends ("DROP", id, n, "x y count"): n names the
+   drop, id is the control under the point.  Here each file is copied, in pieces of 768 KiB
+   (dropFile answers base64), to /drop/n/name; then the page forgets the drop and the
+   dialog's method gets (files, point, id).  A renderer whose files are on a real disk (Qt)
+   may answer dropPath(n, i) with the file's own name: then that name is given, not a copy. */
+::method en_connectDropFiles unguarded
+  use arg self_, msg, a
+  d = self_~oodPeer
+  do i = d~cmdTable~items to 1 by -1
+    if d~cmdTable[i][2] == "DROPFILES" then d~cmdTable~delete(i)
+  end
+  if msg == "DISCONNECTDROPFILES" then do
+    d~store~remove("DROPFILES")
+    if d~live then self~ctlOp(d, 0, "dropFiles", 0)
+    return .true
+  end
+  method = self~opt(a, 1)
+  if method == "" then method = "onDropFiles"
+  d~store["DROPFILES"] = method~upper
+  d~cmdTable~append(.array~of(0, "DROPFILES", ""))
+  if d~live then self~ctlOp(d, 0, "dropFiles", 1)
+  return .true
+::method dropEvent unguarded
+  use arg key, id, n, extra
+  parse var extra x y count .
+  d = self~dialogOf(key)
+  method = .nil
+  if d \== .nil then method = d~store["DROPFILES"]
+  if method == .nil then do
+    self~web~dropFree(n)
+    return
+  end
+  hasPath = .false                     -- (does the renderer give real file names?)
+  signal on syntax name noPath
+  hasPath = (self~web~typeof("dropPath") == "function")
+noPath:
+  signal off syntax
+  dir = "/drop/"n"/"
+  made = .false
+  files = .array~new
+  do i = 0 to count - 1
+    if hasPath then do
+      path = self~web~dropPath(n, i)
+      if path \== "" then do
+        files~append(path)
+        iterate
+      end
+    end
+    name = self~web~dropName(n, i)~translate("__", "/\")
+    if name == "" | name == "." | name == ".." then name = "file"i
+    size = self~web~dropSize(n, i)
+    if \made then do
+      call SysMkDir "/drop"
+      call SysMkDir dir~strip("T", "/")
+      made = .true
+    end
+    out = .stream~new(dir || name)
+    if out~open("WRITE REPLACE") \== "READY:" then do
+      say "ooDialog/WASM: a dropped file could not be written to" dir || name
+      iterate
+    end
+    do at = 0 by 786432 while at < size
+      out~charOut(self~web~dropFile(n, i, at, 786432)~decodeBase64)
+    end
+    out~close
+    files~append(dir || name)
+  end
+  self~web~dropFree(n)
+  if files~items == 0 then return
+  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id))
+
 ::method wmEvent unguarded         -- the arguments are wParam and lParam, as for WM_SIZE and WM_MOVE
   use arg key, event, extra
   d = self~dialogOf(key)
@@ -12334,6 +12407,55 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return '';
   }
 
+  /* ---- Files dropped from the desktop (v0.38.0; an addition: upstream has no file drop) ----
+     A dialog connected with connectDropFiles has '0.DROPFILES' among its subs.  Files held over
+     the page go to the innermost such dialog under the pointer; over any other part of the page
+     they are refused, so the browser does not open them in place of the page.  On a drop the
+     files' bytes are read and kept as drop n; the dialog gets ('DROP', id, n, "x y count"),
+     x y in its client area, id the innermost control under the point (0: none).  The native
+     layer then takes each file with dropName, dropSize and dropFile (base64, a piece at a
+     time) and ends with dropFree. */
+  ood.drops = new Map(); let dropSeq = 0;
+  function dropTarget(e) {
+    let best = null;
+    for (const d of ood.dialogs.values())
+      if (d.subs.has('0.DROPFILES') && d.el.contains(e.target) && (!best || best.el.contains(d.el))) best = d;
+    return best;
+  }
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  D.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = dropTarget(e) ? 'copy' : 'none';
+  });
+  D.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const dlg = dropTarget(e); if (!dlg) return;
+    const r = dlg.client.getBoundingClientRect();
+    const sx = dlg.client.offsetWidth ? r.width / dlg.client.offsetWidth : 1, sy = dlg.client.offsetHeight ? r.height / dlg.client.offsetHeight : 1;
+    const x = Math.round((e.clientX - r.left) / (sx || 1)), y = Math.round((e.clientY - r.top) / (sy || 1));
+    let id = 0, deepest = null;
+    for (const c of dlg.ctrls.values())
+      if (c.el && c.el.contains(e.target) && (!deepest || deepest.contains(c.el))) { deepest = c.el; id = c.id; }
+    const files = Array.from(e.dataTransfer.files);
+    Promise.all(files.map((f) => f.arrayBuffer().then((b) => ({ name: f.name, bytes: new Uint8Array(b) }), () => null)))   // (a folder cannot be read: it is left out)
+      .then((got) => {
+        got = got.filter((f) => f); if (!got.length) return;
+        const n = ++dropSeq; ood.drops.set(n, got);
+        fire(dlg.key, 'DROP', id, n, x + ' ' + y + ' ' + got.length);
+      });
+  });
+  ood.dropName = (n, i) => { const f = (ood.drops.get(Number(n)) || [])[Number(i)]; return f ? f.name : ''; };
+  ood.dropSize = (n, i) => { const f = (ood.drops.get(Number(n)) || [])[Number(i)]; return f ? String(f.bytes.length) : '0'; };
+  ood.dropFile = (n, i, at, len) => {
+    const f = (ood.drops.get(Number(n)) || [])[Number(i)]; if (!f) return '';
+    const part = f.bytes.subarray(Number(at), Number(at) + Number(len));
+    let bin = ''; for (let k = 0; k < part.length; k += 32768) bin += String.fromCharCode.apply(null, part.subarray(k, k + 32768));
+    return btoa(bin);
+  };
+  ood.dropFree = (n) => { ood.drops.delete(Number(n)); return '1'; };
+
   /* gdiBatch(calls): drawing calls queued by the native layer, in order.  Calls are
      separated by \x1e; the fields of one call (key, id, verb, values, style) by \x1d.  Each is
      done as op(key, id, 'gdi', verb, values, style); a call to a dialog that has gone is
@@ -12502,6 +12624,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (name === 'ra.page') { if (!c) return '0'; (c.raPages = c.raPages || []).push(Number(a)); return '1'; }
     if (name === 'ra.limits') { if (!dlg.ra) return '0'; raLimits(dlg, JSON.parse(String(a)), JSON.parse(String(b))); return '1'; }
     if (name === 'mouseSub') return mouseSub(dlg, c, el, String(a));
+    if (name === 'dropFiles') { if (Number(a)) dlg.subs.add('0.DROPFILES'); else dlg.subs.delete('0.DROPFILES'); return '1'; }
     if (name === 'mouse') return mouseOp(dlg, c, el, String(a), b);
     if (name === 'editCancel') { if (c.editing) labelEditEnd(dlg, c, false, true); return '1'; }   // the BEGINEDIT handler said no: the input goes, no ENDEDIT
     if (c && name === 'bitmapPos') { c.bmpPos = [Number(a) || 0, Number(b) || 0]; paintButton(c); return '1'; }

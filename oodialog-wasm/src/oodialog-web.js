@@ -1979,6 +1979,55 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return '';
   }
 
+  /* ---- Files dropped from the desktop (v0.38.0; an addition: upstream has no file drop) ----
+     A dialog connected with connectDropFiles has '0.DROPFILES' among its subs.  Files held over
+     the page go to the innermost such dialog under the pointer; over any other part of the page
+     they are refused, so the browser does not open them in place of the page.  On a drop the
+     files' bytes are read and kept as drop n; the dialog gets ('DROP', id, n, "x y count"),
+     x y in its client area, id the innermost control under the point (0: none).  The native
+     layer then takes each file with dropName, dropSize and dropFile (base64, a piece at a
+     time) and ends with dropFree. */
+  ood.drops = new Map(); let dropSeq = 0;
+  function dropTarget(e) {
+    let best = null;
+    for (const d of ood.dialogs.values())
+      if (d.subs.has('0.DROPFILES') && d.el.contains(e.target) && (!best || best.el.contains(d.el))) best = d;
+    return best;
+  }
+  const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+  D.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = dropTarget(e) ? 'copy' : 'none';
+  });
+  D.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    const dlg = dropTarget(e); if (!dlg) return;
+    const r = dlg.client.getBoundingClientRect();
+    const sx = dlg.client.offsetWidth ? r.width / dlg.client.offsetWidth : 1, sy = dlg.client.offsetHeight ? r.height / dlg.client.offsetHeight : 1;
+    const x = Math.round((e.clientX - r.left) / (sx || 1)), y = Math.round((e.clientY - r.top) / (sy || 1));
+    let id = 0, deepest = null;
+    for (const c of dlg.ctrls.values())
+      if (c.el && c.el.contains(e.target) && (!deepest || deepest.contains(c.el))) { deepest = c.el; id = c.id; }
+    const files = Array.from(e.dataTransfer.files);
+    Promise.all(files.map((f) => f.arrayBuffer().then((b) => ({ name: f.name, bytes: new Uint8Array(b) }), () => null)))   // (a folder cannot be read: it is left out)
+      .then((got) => {
+        got = got.filter((f) => f); if (!got.length) return;
+        const n = ++dropSeq; ood.drops.set(n, got);
+        fire(dlg.key, 'DROP', id, n, x + ' ' + y + ' ' + got.length);
+      });
+  });
+  ood.dropName = (n, i) => { const f = (ood.drops.get(Number(n)) || [])[Number(i)]; return f ? f.name : ''; };
+  ood.dropSize = (n, i) => { const f = (ood.drops.get(Number(n)) || [])[Number(i)]; return f ? String(f.bytes.length) : '0'; };
+  ood.dropFile = (n, i, at, len) => {
+    const f = (ood.drops.get(Number(n)) || [])[Number(i)]; if (!f) return '';
+    const part = f.bytes.subarray(Number(at), Number(at) + Number(len));
+    let bin = ''; for (let k = 0; k < part.length; k += 32768) bin += String.fromCharCode.apply(null, part.subarray(k, k + 32768));
+    return btoa(bin);
+  };
+  ood.dropFree = (n) => { ood.drops.delete(Number(n)); return '1'; };
+
   /* gdiBatch(calls): drawing calls queued by the native layer, in order.  Calls are
      separated by \x1e; the fields of one call (key, id, verb, values, style) by \x1d.  Each is
      done as op(key, id, 'gdi', verb, values, style); a call to a dialog that has gone is
@@ -2147,6 +2196,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     if (name === 'ra.page') { if (!c) return '0'; (c.raPages = c.raPages || []).push(Number(a)); return '1'; }
     if (name === 'ra.limits') { if (!dlg.ra) return '0'; raLimits(dlg, JSON.parse(String(a)), JSON.parse(String(b))); return '1'; }
     if (name === 'mouseSub') return mouseSub(dlg, c, el, String(a));
+    if (name === 'dropFiles') { if (Number(a)) dlg.subs.add('0.DROPFILES'); else dlg.subs.delete('0.DROPFILES'); return '1'; }
     if (name === 'mouse') return mouseOp(dlg, c, el, String(a), b);
     if (name === 'editCancel') { if (c.editing) labelEditEnd(dlg, c, false, true); return '1'; }   // the BEGINEDIT handler said no: the input goes, no ENDEDIT
     if (c && name === 'bitmapPos') { c.bmpPos = [Number(a) || 0, Number(b) || 0]; paintButton(c); return '1'; }

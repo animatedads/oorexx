@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.27",
+  "version": "0.29",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -342,6 +342,12 @@
       "topic": "renderer-contract",
       "article": "ref.oodialog-wasm.renderer-contract",
       "field": "op_families",
+      "rule": "New in v0.38.0, for a renderer: files dropped from the desktop (connectDropFiles, an addition: upstream has none). op(key, 0, \"dropFiles\", 1 or 0): the dialog takes dropped files, or no longer. A renderer that takes a drop keeps the files as drop n (a number it chooses) and sends (\"DROP\", id, n, \"x y count\"): x y in the dialog's client area, id the innermost control under the point, 0 for none. It then answers dropName(n, i), dropSize(n, i), dropFile(n, i, at, len) with that piece of the bytes in base64, and dropFree(n), which forgets the drop; i counts from 0. Optional: dropPath(n, i), the file's own name on a real disk; the native layer asks typeof(\"dropPath\") and, when it is a function and answers a name, gives that name and copies nothing. Files held over a part of the window that takes no drop must be refused."
+    },
+    {
+      "topic": "renderer-contract",
+      "article": "ref.oodialog-wasm.renderer-contract",
+      "field": "op_families",
       "rule": "New in v0.37.0, for a renderer, and optional. typeof(name) answers the JavaScript typeof of the renderer's member name. gdiBatch(batch) does many gdi ops in one call: calls separated by hex 1E, the five fields of one call (key, id, verb, values, style) by hex 1D; do each as op(key, id, \"gdi\", verb, values, style), in order, and skip a call whose dialog has gone; answer the number done. The native layer asks typeof(\"gdiBatch\") once: a renderer that answers anything but function, or has no typeof, gets one op per drawing call as before. Batched verbs: line rect arc pixel flood fillRect text. Verbs that answer (getPixel extent angleArc) and every other call come after what was queued."
     },
     {
@@ -533,6 +539,12 @@
       "topic": "differences",
       "article": "ops.oodialog-wasm.differences",
       "rule": "Where the port differs from ooDialog on Windows, by design. These differences come from the browser, not from faults. Check this list before reporting a behaviour as a bug."
+    },
+    {
+      "topic": "differences",
+      "article": "ops.oodialog-wasm.differences",
+      "field": "differences",
+      "rule": "Files dropped from the desktop (connectDropFiles, an addition): a page cannot learn a file's real path, so the program gets copies, /drop/N/name in ooRexx's file system. They stay until the program deletes them. A folder dropped is left out."
     },
     {
       "topic": "differences",
@@ -811,25 +823,25 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.37.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.38.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.37.0, 11 December 2026."
+      "rule": "Version 0.38.0, 11 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.36.0; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.37.0; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 85 of 85 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 86 of 86 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -968,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.38.0 (coded by Claude (Opus 5.5)): files dropped from the desktop. connectDropFiles(method) and disconnectDropFiles, added to EventNotification by a new --@add block of src/patches.txt (tools/oodgen.rex writes an add block's members after the class's ::class line). The method gets (files, point, id). In the browser each file is copied to /drop/N/name and the copy's name is given. Test t45_dropfiles (2,000,000 bytes checked; drop on a control, on the dialog, outside, through dropPath, after disconnect); demo page sample dropfiles.rex."
     },
     {
       "topic": "state",
@@ -1320,6 +1338,83 @@
       "article": "ops.oodialog-wasm.demo-oopaint",
       "field": "invariants",
       "rule": "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "rule": "OodFlowChart: a flow chart control made of plain ooDialog calls. oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0. Files: OodFlowModel, OodFlowMermaid, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "ooDialog calls used: an owner-drawn push button with connectDraw, getDC/freeDC, createPen, createBrush, objectToDC, drawLine, rectangle, drawPie, createFontEx, fontToDC, fontColor, transparentText, writeDirect, getTextExtent, clientRect, client2screen, screen2client, .Mouse connectEvent and capture, .PopupMenu insertItem and track."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "Layout: layered (Sugiyama): back edges from a depth-first walk, ranks by the longest way, a waypoint in each rank an edge crosses, ordering by the mean place of neighbours, then placing. Back edges run round the right."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "A dialog inherits OodFlowChartHost: defineFlowChart(id, x, y, cx, cy) in defineDialog, flowChart(id, graph) in initDialog."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "reached(id) must be called from the watched program's own thread, never the dialog's event thread: the event thread delivers the Continue that opens the gate."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "OodFlowSlamSource asks a store for successors, entriesInto and canonOf, as ooRexx_slam's SlamStore answers; edges are as thick as their score, dark when TESTED, grey when PRIOR. refresh changes the graph in place, so breakpoints and marks stay."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "Stopping SLAM itself at a breakpoint needs SLAM's task loop to call reached once per turn: a change to SLAM, not made by this control."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "procedure",
+      "rule": "Run it on the demo page: the samples Flow chart control (site/samples/OodFlow*.cls, flowdemo.rex and slamwatch.rex are links to ../oodialog-flowchart)."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "procedure",
+      "rule": "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02, fc03). The model alone, from oodialog-flowchart: rexx tests/model.rex."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "procedure",
+      "rule": "A plug-in: subclass OodFlowInspector (clicked, menuItems, perform) and put it first in chart~inspectors with insert(x, .nil)."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "invariants",
+      "rule": "A change of state (CURRENT, VISITED, a breakpoint) counts up graph~version only; a change of nodes, edges, kind or text counts up graph~structure too, and only that lays the chart out again."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "invariants",
+      "rule": "In ooDialog a control's data attribute is put into it after initDialog: text set into an edit with setText in initDialog is lost. Set the attribute instead (flowdemo.rex does)."
     }
   ]
 }

@@ -1,0 +1,7 @@
+event CLICK R 
+event PAUSED P 
+event COMMAND P continue
+event RESUMED P 
+run done
+event COMMAND F break
+fc01 ended
