@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.port-a-native",
-  "version": "0.25",
+  "version": "0.27",
   "sphere": "oodialog-wasm",
   "title": "How to port one native function",
   "summary": "A native is ported in four moves: read what the C++ does, write the Rexx method in oodWeb.cls, add what the page must do in oodialog-web.js, and prove it with an upstream example run unchanged.",
@@ -31,13 +31,13 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-7943d81.zip",
-      "sha256": "3a389057a1d1eeaeddddb836262967f1222c8e95a825d7275845267040d4d095",
+      "artifact": "oodialog-wasm-886b1ac.zip",
+      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
       "member": "oodialog-wasm/README.md",
       "line_start": 12,
       "line_end": 25,
       "claim": "The generator redirects every external native to .oodn.",
-      "note": "git archive of animatedads/oorexx commit 7943d81 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
     }
   ]
 }

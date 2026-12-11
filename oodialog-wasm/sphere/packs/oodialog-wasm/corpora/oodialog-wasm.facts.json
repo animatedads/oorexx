@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.25",
+  "version": "0.27",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -337,6 +337,12 @@
       "article": "ref.oodialog-wasm.renderer-contract",
       "field": "op_families",
       "rule": "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead."
+    },
+    {
+      "topic": "renderer-contract",
+      "article": "ref.oodialog-wasm.renderer-contract",
+      "field": "op_families",
+      "rule": "New in v0.37.0, for a renderer, and optional. typeof(name) answers the JavaScript typeof of the renderer's member name. gdiBatch(batch) does many gdi ops in one call: calls separated by hex 1E, the five fields of one call (key, id, verb, values, style) by hex 1D; do each as op(key, id, \"gdi\", verb, values, style), in order, and skip a call whose dialog has gone; answer the number done. The native layer asks typeof(\"gdiBatch\") once: a renderer that answers anything but function, or has no typeof, gets one op per drawing call as before. Batched verbs: line rect arc pixel flood fillRect text. Verbs that answer (getPixel extent angleArc) and every other call come after what was queued."
     },
     {
       "topic": "renderer-contract",
@@ -805,25 +811,25 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.36.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.37.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.36.0, 10 December 2026."
+      "rule": "Version 0.37.0, 11 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.35.0; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.36.0; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 82 of 82 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 85 of 85 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -962,6 +968,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.37.0 (coded by Claude (Opus 5.5)): drawing calls that answer nothing are queued and sent to the page in one call (gdiBatch): before any other call to the page, at freeDC, after each event, in the event loop every 0.2 s, at msSleep, and at 500 calls. A frame drawn between getDC and freeDC appears whole. 4,000 drawing calls take 0.45 s (1.76 s at v0.36.0); ooPaint's full repaint of 12,161 marks takes 5.9 s (11.3 s). Test t44_gdibatch. tools/oodsuite.sh runs ooPaint's t42 and t43 with --tree demos/oopaint."
     },
     {
       "topic": "state",
@@ -1225,6 +1237,89 @@
       "article": "ops.oodialog-wasm.lessons",
       "field": "invariants",
       "rule": "A lesson is added when a fault is found, in the same change that fixes it."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "rule": "ooPaint: a natural-media paint program in plain ooDialog. demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export. Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0, commit 19a4445 on branch oodialog-wasm."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "ooDialog calls used: UserDialog, owner-drawn push buttons with connectDraw (canvas and palette), .Mouse with capture and connectEvent, getDC/freeDC, createPen, createBrush, objectToDC, drawPie (a whole ellipse: start and end radials the same), drawLine, rectangle with FILL, writeDirect, combo boxes, a list box, track bars, a check box, FileNameDialog. On the port, .oodn~deliver hands the SVG to the user."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "The picture is a record of commands: a stroke keeps its tool, colour, seed and the pointer's points with their timing, and replays to the same marks. Each layer has a PigmentGrid (colour, wetness and thickness for each 3-pixel cell) on which the physics runs."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "Brushes, media, mixers, renderers and commands are classes registered by name in PaintRegistry; the dialog fills its lists from the registry."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "KubelkaMunkMixer mixes as pigment: blue over wet yellow gives green. In t43 the canvas has 585 green pixels at that crossing with it and 0 with RgbMixer."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "A repaint redraws only the commands whose boxes meet the changed region, grown until no other command meets it. tests/regiontest.rex checks that the grids then equal a full replay."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "Each GDI call on the port crosses from the worker to the page: the demo picture, 6,075 marks, repaints in 4.8 s, of which about 1.6 s is Rexx."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "procedure",
+      "rule": "Run it on the demo page (site/oodialog.html, first sample; site/samples/ooPaint.* are links to demos/oopaint), or: rexx ooPaint.rex demo."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "procedure",
+      "rule": "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "procedure",
+      "rule": "A new brush, medium or mixer: subclass PaintBrush, PaintMedium or PigmentMixer, then one register call at the top of ooPaint.cls."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "invariants",
+      "rule": "The mouse handlers are connected with willReply, so that strokes come in order on Windows. They send no window message."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "invariants",
+      "rule": "A stroke is played the same way live and in a replay. Anything random comes from the stroke's seed."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "invariants",
+      "rule": "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN."
     }
   ]
 }
