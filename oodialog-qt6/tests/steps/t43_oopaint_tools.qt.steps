@@ -40,11 +40,12 @@ mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
 mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 1500
-# ooPaint keeps each stroke's timing, so the marks depend on how fast the player's events come, which varies with
-# the machine's load.  Measured here (11 Dec 2026, oodialog-wasm 16f76f0): pigment 24 to 91 in seven runs, light 0
-# in every run.  The page's bar of 40 is inside that range; the property checked is green from pigment and none from light.
-expect greenPixels 160 100 ==> >15
-expect greenPixels 450 100 ==> <5
+# ooPaint keeps each stroke's timing, so how much the blue picks up the wet yellow follows how fast the player's
+# events come, which varies with the machine's load.  Measured (11 Dec 2026, oodialog-wasm 16f76f0, offscreen and xcb):
+# pigment 14 to 91 green pixels in nine runs; light 0 in every run.  The page's bar of 40 is inside that range, so
+# this dialect checks the property itself: pigment makes green, light makes none.
+expect greenPixels 160 100 ==> >4
+expect greenPixels 450 100 ==> 0
 shot t43_mixing
 # watercolour, round brush, the canvas tilted
 select .ood-dlg select >> nth=2 => Pigment (Kubelka-Munk)

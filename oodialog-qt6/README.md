@@ -111,7 +111,7 @@ One fault of the renderer found by ooPaint: a list box sent LBN_SELCHANGE when t
 
 **Lessons from v0.21.0:**
 - The first count of green pixels read the palette's drawing layer, not the canvas: both are 500 pixels wide. A check that picks "the" layer by a size has to say which, here the tallest.
-- t43's pigment check counts dark-green pixels, and ooPaint keeps each stroke's timing, so the count follows the player's speed under load: 24 to 91 here, light mixing 0 every time. The Qt dialect checks green from pigment and none from light (over 15, under 5), with the measurements in the steps file, not the page's bar of 40.
+- t43's pigment check counts dark-green pixels, and ooPaint keeps each stroke's timing, so the count follows the player's speed under load. My first bar (over 15) came from seven runs and failed in the kit's eighth (14); a mean colour over the crossing was no steadier. Over nine runs on both platforms, pigment gave 14 to 91 and light mixing gave 0 every time. The Qt dialect therefore checks the property itself, some green from pigment and none from light, with the measurements in the steps file, not a bar of 40 inside the spread.
 - A sweep run while the library was being rebuilt, on a tree the release would not be based on, was stopped and run again: a result has to describe the build that ships.
 - The light-mixing stroke made green on Linux because the test clicked the palette at the page's pixels, and Qt's dialog units are narrower (1.75 against 2.0), so x=220 was Phthalo Blue, not Ultramarine. The fault was in the test's coordinates, not in the mixing: the picture showed it at once, the number did not.
 
