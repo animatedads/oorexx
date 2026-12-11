@@ -106,7 +106,7 @@ Coding: Claude (Opus 5.5). Asked by the Designer chat (REQ-00010293, Tom's appro
 - The player: `dropfiles SELECTOR @ dx dy PATH ...`, the verb the Designer chat asked for.
 - The kit: `oodrun` copies, beside a program, the files its `::requires` name from its folder (ooPaint runs without `--here`); `kittest --suite --only WORD` runs only the suite's tests whose name holds WORD.
 
-Not done: a drop from a real file manager. The drops so far are the player's, made the way Qt delivers one; kit 0.9 is for that run on a desktop.
+The first drop from a real file manager (11 Dec 2026, 13:58, Tom Dyer): kit 0.9's t45_dropfiles under `oodrun` on Tom's KDE Plasma desktop (Wayland, the program on XWayland: DISPLAY :1), files dragged from Dolphin. A folder dropped on the list box (id 101, ListBox) and one, then three, zip files on the edit (id 100, Edit), each with its full path; the edit stayed empty. A dropped folder comes as its path, as Windows' WM_DROPFILES gives it.
 
 ## State on 11 Dec 2026 (v0.21.0), against oodialog-wasm `16f76f0` (v0.36.0, ooPaint v0.1.0, v0.37.0)
 
