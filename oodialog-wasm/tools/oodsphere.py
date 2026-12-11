@@ -60,7 +60,7 @@ def main():
     # 1. the evidence archive
     commit = subprocess.run(['git', '-C', a.repo, 'rev-parse', '--short', a.commit], capture_output=True, text=True).stdout.strip()
     zname = 'oodialog-wasm-%s.zip' % commit
-    members = ['oodialog-wasm/README.md', 'oodialog-wasm/src', 'oodialog-wasm/tools', 'oodialog-wasm/site/oodfiles.js', 'oodialog-wasm/sphere-src']
+    members = ['oodialog-wasm/README.md', 'oodialog-wasm/src', 'oodialog-wasm/tools', 'oodialog-wasm/site/oodfiles.js', 'oodialog-wasm/sphere-src', 'oodialog-wasm/demos/oopaint/README.md']
     subprocess.run(['git', '-C', a.repo, 'archive', '--format=zip', '-o', str(out / zname), commit, *members], check=True)
     sha = hashlib.sha256((out / zname).read_bytes()).hexdigest()
     log('archive', zname, sha)
