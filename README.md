@@ -12,8 +12,8 @@ Architecture: Tom Dyer. This repository contains independent ooRexx porting, com
 | Run existing Windows ooDialog programs on Windows | Upstream ooRexx and its native Windows ooDialog | Use the upstream distribution, not the Linux or WASM renderer |
 | Compile ooRexx programs to C++ on Linux | [ooRexx2Cpp](oorexx2cpp/README.md) | Compiler and runtime development |
 | Explore the MVS 3.8j-compatible ooRexx port | [ooRexx-MVS](oorexx-mvs/README.md) | Mainframe port development |
-| Design forms visually and generate ooDialog programs | [ooDialog Designer](https://github.com/animatedads/oorexx/tree/oodialog-designer/oodialog-designer) | Separate development branch, v0.33.0 |
-| Inspect and edit ooRexx classes, methods and libraries | [ooRexx Object Editor](https://github.com/animatedads/oorexx/tree/oodialog-designer/object-editor) | Separate development branch, v0.8.1 |
+| Design forms visually and generate ooDialog programs | [ooDialog Designer](oodialog-designer/README.md) | Integrated, v0.33.0 |
+| Inspect and edit ooRexx classes, methods and libraries | [ooRexx Object Editor](object-editor/README.md) | Integrated, v0.8.1 |
 
 ## ooDialog: one compatibility layer, two active renderers
 
@@ -48,13 +48,13 @@ These are compatibility projects, not a guarantee that every Windows-specific AP
 
 - [ooRexx-MVS](oorexx-mvs/README.md): MVS 3.8j-compatible port, runtime and qualification work.
 - [ooRexx2Cpp](oorexx2cpp/README.md): ooRexx-to-C++ compiler for Linux, with runtime, test and qualification infrastructure.
-- [ooDialog Designer](https://github.com/animatedads/oorexx/tree/oodialog-designer/oodialog-designer): drag-and-drop visual development, generating ooDialog Rexx source, with examples and a database lab.
-- [Object Editor](https://github.com/animatedads/oorexx/tree/oodialog-designer/object-editor): reflection-based class/source editing, documentation and library discovery. The Designer and Object Editor currently remain on the `oodialog-designer` branch.
+- [ooDialog Designer](oodialog-designer/README.md): drag-and-drop visual development, generating ooDialog Rexx source, with examples and a database lab.
+- [Object Editor](object-editor/README.md): reflection-based class/source editing, documentation and library discovery. Both tools are now included on `main` alongside the shared ooDialog/WASM and Qt6 renderer projects. Follow their own build instructions for required runtime assets and optional Alchemy dependencies.
 - [Fluent controls experiment](https://github.com/animatedads/oorexx/tree/experiment/oodialog-fluent-sdk-2-7-20261207) and other [feature/experimental branches](https://github.com/animatedads/oorexx/branches): development work, not required for normal Qt6 or WASM use.
 
 ## Source, compatibility and licences
 
-Start from `main` for the integrated Qt6/WASM projects. The current integrated baselines are WASM v0.37.0 and Qt6 v0.21.0; older versioned branches remain historical snapshots. See each component's README and licence notices rather than assuming a repository-wide licence or production qualification. The ooDialog ports use CPL 1.0, with third-party parts identified in their notices.
+Start from `main` for the integrated Qt6/WASM projects, Designer and Object Editor. The current integrated baselines are WASM v0.37.0, Qt6 v0.21.0, Designer v0.33.0 and Object Editor v0.8.1; older versioned branches remain historical snapshots. See each component's README and licence notices rather than assuming a repository-wide licence or production qualification. The ooDialog ports use CPL 1.0, with third-party parts identified in their notices.
 
 Clone the repository with:
 
