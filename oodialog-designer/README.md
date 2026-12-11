@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.35.0
+# ooDialog Designer — v0.36.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,26 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.36.0)
+
+v0.36, **the native designer's kit**: the first pieces of the designer
+written in ooDialog itself (`docs/NATIVE_PLAN.md`, `docs/COMPONENTS.md`).
+- **OodSplitter**: panes a user resizes by dragging bars. A tree of splits,
+  keep rules (FIRST, SECOND, RATIO), limits, and controls anchored in panes.
+  It follows the dialog's resizes.
+- **OodPropertyGrid**: name and value rows by category, edited in place by
+  pluggable editors (text, number, choice, yes/no, colour). The listener can
+  refuse a change, with a reason.
+- **OodFormCanvas**: the form being designed. Select, move on a grid, resize
+  by handles, select with a band, resize the form, keys, align. Every change
+  is offered to the listener first, and items are drawn by pluggable
+  painters.
+- **OodSurface / OodSurfaceDlg**: what they share (drawing, the mouse, the
+  keys, Escape), which any owner-drawn control can use.
+- **Tests:** `t17_components` has 65 checks. The `ns01_shell` dialog test
+  (the three together) passes on ooDialog/WASM v0.36.0 and on Qt6 v0.17.0
+  with one set of steps.
 
 ## State (2026-12-11, v0.35.0)
 
