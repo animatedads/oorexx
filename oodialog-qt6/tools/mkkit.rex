@@ -136,6 +136,8 @@ call rewrite kit"/tools/OodQtTest.cls", '::requires "LogStreamTarget.cls"', '::r
 if opt.SAMPLES \== "" then do           -- the renderer's whole suite (kittest.rex --suite)
   address system 'mkdir -p "'kit'"/suite/oodialog-wasm "'kit'"/suite/samples'
   address system 'cp -r "'opt.WASM'"/tests "'kit'"/suite/oodialog-wasm/ && cp -r "'opt.SAMPLES'"/. "'kit'"/suite/samples/ && cp -r "'here'"/tests/steps "'kit'"/tests/'
+  if SysIsFileDirectory(opt.WASM"/demos/oopaint") then   -- ooPaint (v0.21.0): its tests t42 and t43 run with its own folder as the tree
+    address system 'mkdir -p "'kit'"/suite/oodialog-wasm/demos && cp -r "'opt.WASM'"/demos/oopaint "'kit'"/suite/oodialog-wasm/demos/'
   if opt.PDFKIT \== "" then address system 'mkdir -p "'kit'"/suite/pdfkit && cp -r "'opt.PDFKIT'"/. "'kit'"/suite/pdfkit/'
   call copy here"/tools/oodqt_suite.rex", kit"/tools/"
 end
@@ -176,7 +178,7 @@ end
 if opt.SAMPLES \== "" then do
   notice~append("- suite/samples/: the ooDialog samples of ooRexx (samples/windows/oodialog), unchanged: Common Public License v1.0,")
   notice~append("  IBM Corporation and the Rexx Language Association, as each file's header says.")
-  notice~append("- suite/oodialog-wasm/tests/: ooDialog/WASM's tests, under its licence above; tests/steps/: this kit's own.")
+  notice~append("- suite/oodialog-wasm/tests/ and demos/oopaint/ (ooPaint): ooDialog/WASM's, under its licence above; tests/steps/: this kit's own.")
 end
 if hasKde then do
   where = "embedded in rexx/oodWeb.cls"
