@@ -1147,14 +1147,97 @@ inline std::string traceSet(const Value &v) {
         }
     }
     std::size_t i = 0;
-    while (i < t.size() && (t[i] == '?' || t[i] == ' ' || (t[i] >= '0' && t[i] <= '9'))) ++i;
+    bool debug = false;
+    while (i < t.size() && (t[i] == '?' || t[i] == ' ' || (t[i] >= '0' && t[i] <= '9'))) { if (t[i] == '?') debug = !debug; ++i; }
     if (i >= t.size()) { traceSetting() = "N"; return old; }
     const char c = static_cast<char>(std::toupper(static_cast<unsigned char>(t[i])));
-    if (c != 'O' && c != 'N' && c != 'F' && c != 'E')
+    // A, C, L and R are traced by compiled code itself (traceClause, traceResult); I (the intermediate results) and
+    // interactive debugging ('?') are not yet
+    if (c == 'A' || c == 'C' || c == 'L' || c == 'R') {
+        if (debug) throw std::runtime_error(std::string("TRACE setting '?") + c + "' (interactive debugging) is not supported in compiled programs");
+    }
+    else if (c != 'O' && c != 'N' && c != 'F' && c != 'E')
         throw std::runtime_error(std::string("TRACE setting '") + c + "' would produce trace output; not supported in compiled programs");
     traceSetting() = std::string(1, c);
     return old;
 }
+// The TRACE setting's flags (TraceSetting: traceAllFlags, traceResultsFlags...): A and R trace every clause (*-*), R the
+// results (>>>, >K>), A, R and L the labels, C, A and R the commands.
+inline char traceLetter() { const std::string &t = traceSetting(); return t.empty() ? 'N' : t.back(); }
+inline bool tracingAll() { const char c = traceLetter(); return c == 'A' || c == 'R' || c == 'I'; }
+inline bool tracingResults() { const char c = traceLetter(); return c == 'R' || c == 'I'; }
+inline bool tracingLabels() { const char c = traceLetter(); return c == 'A' || c == 'R' || c == 'I' || c == 'L'; }
+inline bool tracingCommands() { const char c = traceLetter(); return c == 'A' || c == 'R' || c == 'I' || c == 'C'; }
+// A trace line goes to the .TRACEOUTPUT monitor as a TraceObject (the object bridge: Activity::traceOutput); its
+// characters as RexxString::stringTrace leaves them (a control character other than tab, CR and LF is a '?').
+inline void (*&traceLineHook())(const std::string &) { static void (*hook)(const std::string &) = nullptr; return hook; }
+inline void traceOutput(std::string line) {
+    for (char &ch : line) { const unsigned char u = static_cast<unsigned char>(ch); if (u < ' ' && u != '\t' && u != '\r' && u != '\n') ch = '?'; }
+    if (void (*h)(const std::string &) = traceLineHook()) h(line);
+    else std::fprintf(stderr, "%s\n", line.c_str());
+}
+// A traced value's characters (RexxObject::stringValue: an object's OBJECTNAME, as the object bridge gives it).
+inline std::string (*&traceStringHook())(const Value &) { static std::string (*hook)(const Value &) = nullptr; return hook; }
+inline std::string traceString(const Value &v) {
+    if (v.isObject()) if (std::string (*h)(const Value &) = traceStringHook()) return h(v);
+    return v.bytes.str();
+}
+// A clause as PackageClass::traceBack formats it: its line number in 6 columns (more digits: the last 6, the first of
+// them a '?'), the prefix, the indentation (2 a level, at most 20 levels) and its source text.
+inline std::string traceLineNumber(std::size_t line) {
+    std::string number = std::to_string(line);
+    if (number.size() > 6) { number.erase(0, number.size() - 6); number[0] = '?'; }
+    return std::string(6 - number.size(), ' ') + number;
+}
+inline void traceClauseLine(const CommandTrace &c) {
+    const int indent = std::min(20, std::max(0, threadState().traceIndent + c.depth));
+    traceOutput(traceLineNumber(c.line) + " *-* " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + c.text);
+}
+// RexxActivation::traceInstruction (TRACE A, R): the clause about to run; traceLabel (A, R, L): a label reached.
+inline void traceClause(const CommandTrace &c) { if (tracingAll()) traceClauseLine(c); }
+inline void traceLabel(const CommandTrace &c) { if (tracingLabels()) traceClauseLine(c); }
+// traceCommand (C, A, R): a command clause, before its command is evaluated (its value: rx::interpreterCommand).
+inline void traceCommand(const CommandTrace &c) { if (tracingCommands()) traceClauseLine(c); }
+// RexxActivation::traceValue: a result, at the clause's indentation (depth: the clause's in its code), not capped.
+inline void traceValueLine(const Value &v, int depth, const char *prefix = ">>>") {
+    const int indent = std::max(0, threadState().traceIndent + depth);
+    traceOutput(std::string("       ") + prefix + "   " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + traceString(v) + '"');
+}
+inline void traceResult(const Value &v, int depth) { if (tracingResults()) traceValueLine(v, depth); }
+// RexxActivation::traceTaggedValue for traceKeywordResult: >K>   "TO" => "10"
+inline void traceKeywordResult(const char *keyword, const Value &v, int depth) {
+    if (!tracingResults()) return;
+    const int indent = std::max(0, threadState().traceIndent + depth);
+    traceOutput(std::string("       >K>   ") + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + keyword + "\" => \"" + traceString(v) + '"');
+}
+// The trace indentation of a body that can trace (rx2cpp: its clauses are compiled with depth 0) follows the
+// interpreter's settings.traceIndent step by step: indent / unindent (not below 0) / unindentTwice (only above 1, as
+// RexxActivation does: THEN and ELSE indent twice, their END unindents twice), and a block's own indentation
+// (DoBlock::getIndent) set back when it ends; a loop that ends by its own test after a second pass is one less
+// (RexxInstructionBaseLoop::endLoop: popBlockInstruction, then unindent).
+inline void traceIndent() { ++threadState().traceIndent; }
+inline void traceUnindent() { int &a = threadState().traceIndent; if (a > 0) --a; }
+inline void traceUnindentTwice() { int &a = threadState().traceIndent; if (a > 1) a -= 2; }
+inline int traceIndentNow() { return threadState().traceIndent; }
+inline void traceIndentSet(int a) { threadState().traceIndent = a; }
+inline void traceLoopEnd(int saved, bool again) { traceIndentSet(saved); if (again) traceUnindent(); }
+// An instruction whose results compiled code does not trace yet, run while TRACE R is in effect: refused.
+inline void traceNotYet(const char *keyword) {
+    if (tracingResults()) throw std::runtime_error(std::string(keyword) + " while TRACE R is in effect is not supported in compiled programs");
+}
+// The same, for a value used where it is traced: the value itself.
+inline Value tracedResult(Value v, int depth) { traceResult(v, depth); return v; }
+// CALL's result (RexxInstructionCall): RESULT, when the call set it (it drops RESULT otherwise).
+inline const Value *lookup(const Variables &vars, const std::string &name);
+inline void traceCallResult(const Variables &vars, int depth) {
+    if (!tracingResults()) return;
+    if (const Value *r = lookup(vars, "RESULT")) traceValueLine(*r, depth);
+}
+inline Value tracedKeyword(const char *keyword, Value v, int depth) { traceKeywordResult(keyword, v, depth); return v; }
+// The result of a condition list (RexxExpressionLogical: .true / .false), as IF and WHEN (>>>) or WHILE and UNTIL (>K>)
+// trace it.
+inline bool tracedTruth(bool b, int depth) { if (tracingResults()) traceValueLine(Value::string(b ? "1" : "0"), depth); return b; }
+inline bool tracedKeywordTruth(const char *keyword, bool b, int depth) { traceKeywordResult(keyword, Value::string(b ? "1" : "0"), depth); return b; }
 // ADDRESS env (no command) makes env current and the previous one the alternate; a bare ADDRESS swaps them.
 inline std::string &alternateEnvironment() { return threadState().alternate; }
 inline Value requestString(const Value &v);
@@ -2401,6 +2484,20 @@ inline void say(const std::vector<Value> &items) {
         std::cout << (item.isObject() ? item.object->display() : item.bytes.str());
     }
     std::cout << '\n';
+}
+// SAY in a traced body: TRACE R traces the line it says (RexxInstructionSay: evaluateStringExpression) before it is said.
+inline void sayTraced(const std::vector<Value> &items, int depth) {
+    if (!tracingResults()) { say(items); return; }
+    std::string line;
+    bool first = true;
+    for (const auto &item : items) {
+        if (!first) line += ' ';
+        first = false;
+        line += item.isObject() ? item.object->display() : item.bytes.str();
+    }
+    const Value said = Value::string(line);
+    traceValueLine(said, depth);
+    say({said});
 }
 } // namespace rx
 #endif

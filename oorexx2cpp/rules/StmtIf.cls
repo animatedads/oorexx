@@ -8,22 +8,37 @@
 ::method emit
   use arg ctx, depth
   s = ctx~stream
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  ifToken = s~peek
   s~expect('IF')
   cond = .RxConditionList~parse(ctx, 'IF')
+  /* TRACE A, R: the IF clause (to the THEN on its line, or to its end), then THEN and its instruction: THEN indents,
+     is traced, indents again (RexxInstructionThen), its END unindents twice (RexxInstructionEndIf); ELSE as THEN */
+  if traced then do
+    if s~is('THEN') then ctx~line(depth, ctx~traceCall('traceClause', ctx~traceText(ifToken, s~peek~line, s~peek~col - 1)))
+    else ctx~line(depth, ctx~traceClauseCode('traceClause', ifToken, s~previous, s~peek))
+  end
   s~skipSeparators   /* THEN may start the next line (IF x <newline> THEN ...) */
+  thenToken = s~peek
   s~expect('THEN')
   s~skipSeparators   /* THEN may be followed by a line break before its instruction */
   ctx~line(depth, 'if (' || cond || ') {')
+  if traced then ctx~line(depth + 1, 'rx::traceIndent();' ctx~traceKeywordCode(thenToken) 'rx::traceIndent();')
   if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
   self~branch(ctx, depth + 1, 'THEN')
   if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
+  if traced then ctx~line(depth + 1, 'rx::traceUnindentTwice();')
   ctx~line(depth, '}')
+  elseToken = s~peek
   if s~accept('ELSE') then do
     s~skipSeparators
     ctx~line(depth, 'else {')
+    if traced then ctx~line(depth + 1, 'rx::traceIndent();' ctx~traceKeywordCode(elseToken) 'rx::traceIndent();')
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
     self~branch(ctx, depth + 1, 'ELSE')
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
+    if traced then ctx~line(depth + 1, 'rx::traceUnindentTwice();')
     ctx~line(depth, '}')
   end
 ::method branch private
@@ -41,9 +56,14 @@
   /* Only a bare DO followed by a clause boundary is an IF block.
      DO UNTIL and DO var=... are complete registered statement rules. */
   if s~is('DO') & s~lookAheadText(1) == '<sep>' & \s~blockClausesAhead then do
+    doToken = s~peek
     s~expect('DO')
+    /* (TRACE A, R: the DO clause; its END is traced by the block) */
+    /* (a simple DO: it indents, its END unindents: addBlockInstruction / removeBlockInstruction) */
+    if ctx~hasMethod('TRACED') then if ctx~traced then
+      ctx~line(depth, ctx~traceClauseCode('traceClause', doToken, doToken, s~peek) 'rx::traceIndent();')
     s~separator
-    ctx~block(depth, .true)
+    ctx~block(depth, .true, '', .false, 'rx::traceUnindent();')
   end
   else ctx~statement(depth)
 ::requires 'rules/ConditionList.cls'

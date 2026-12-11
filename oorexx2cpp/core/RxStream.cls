@@ -264,6 +264,33 @@
     n = n + 1
   end
   return .false
+/* The body can turn tracing on: a TRACE instruction (but TRACE O, N, F, E, OFF, NORMAL... written as such: they trace
+   no clause), TRACE() with an argument, or INTERPRET (its string can). Its clauses are then traced (TRACE A, R, L). */
+::method methodBodyTrace
+  n = 0
+  do while self~lookAheadKind(n) \= 'EOF'
+    if n > 0 then if self~lookAheadKind(n - 1) == 'SEP' then
+      if self~lookAheadKind(n) == 'OP' & self~lookAheadText(n) == '::' then leave
+    if self~lookAheadKind(n) == 'IDENT' then do
+      word = self~lookAheadText(n)
+      atClause = n == 0
+      if n > 0 then atClause = self~lookAheadKind(n - 1) == 'SEP' | wordpos(self~lookAheadText(n - 1), 'THEN ELSE OTHERWISE') > 0
+      if word == 'INTERPRET' & atClause & wordpos(self~lookAheadText(n + 1), '= ~ :') == 0 then return .true
+      if word == 'TRACE' & atClause & wordpos(self~lookAheadText(n + 1), '= ~ : ~~ [') == 0 then do
+        quiet = .false
+        if wordpos(self~lookAheadKind(n + 2), 'SEP EOF') > 0 then do
+          setting = self~lookAheadText(n + 1)~strip('L', '?')~left(1)~upper
+          quiet = wordpos(self~lookAheadKind(n + 1), 'IDENT STRING') > 0 & wordpos(setting, 'O N F E') > 0 & left(self~lookAheadText(n + 1), 1) \== '?'
+        end
+        if wordpos(self~lookAheadKind(n + 1), 'SEP EOF') > 0 then quiet = .true
+        if \quiet then return .true
+      end
+      if word == 'TRACE' & self~lookAheadText(n + 1) == '(' & self~lookAheadKind(n + 1) == 'OP' & self~lookAheadText(n + 2) \== ')' then return .true
+      if word == 'TRACE' & n > 0 then if self~lookAheadText(n - 1) == 'CALL' & wordpos(self~lookAheadKind(n + 1), 'SEP EOF') == 0 then return .true
+    end
+    n = n + 1
+  end
+  return .false
 /* The body has a REPLY clause (RETURN and EXIT then check for a value after the reply). */
 ::method methodBodyReply
   n = 0

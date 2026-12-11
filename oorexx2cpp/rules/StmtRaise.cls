@@ -73,6 +73,17 @@
   end
   s~separator
   arrayItems = items~strip('T', ' ')~strip('T', ',')
+  /* TRACE R (RexxInstructionRaise): the code (keyword: the condition), DESCRIPTION, ARRAY (the array) or ADDITIONAL,
+     RESULT, each as a keyword result, in that order */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  if traced then do
+    d = ctx~traceDepth
+    if rc \== '' then rc = 'rx::tracedKeyword(' || .RxQuote~cpp(condition) || ', ' || rc || ', ' || d || ')'
+    if description \== '' then description = 'rx::tracedKeyword("DESCRIPTION", ' || description || ', ' || d || ')'
+    if additional \== '' then additional = 'rx::tracedKeyword("ADDITIONAL", ' || additional || ', ' || d || ')'
+    if hasResult then raiseResult = 'rx::tracedKeyword("RESULT", ' || raiseResult || ', ' || d || ')'
+  end
   if condition == 'SYNTAX' then do
     if isArray then args = 'std::vector<rx::Value>{' || arrayItems || '}'
     else if additional \== '' then args = 'rx::additionalItems(' || additional || ')'
@@ -80,6 +91,14 @@
     /* (the RAISE's line: a RAISE without RETURN in an internal routine is taken at the top level, POSITION is still here) */
     raiseLine = .local['RX2CPP.CLAUSELINE']
     if raiseLine == .nil then raiseLine = 0
+    if traced then do
+      /* (in order: the code, then the additional information) */
+      arrayTrace = ''
+      if isArray then arrayTrace = ' rx::traceKeywordResult("ARRAY", rx::Value::string("an Array"), ' || ctx~traceDepth || ');'
+      ctx~line(depth, '{ const rx::Value _rxRc = ' || rc || '; auto _rxArgs = ' || args || ';' || arrayTrace || -
+        ' rx::raiseSyntaxCode(_rxRc, std::move(_rxArgs), ' || word('true false', returnForm + 1) || ', ' || raiseLine || '); }')
+      return
+    end
     ctx~line(depth, 'rx::raiseSyntaxCode(' || rc || ', ' || args || ', ' || word('true false', returnForm + 1) || ', ' || raiseLine || ');')
     return
   end
@@ -87,7 +106,10 @@
   code = '{ rx::RaiseToCaller _rxRaise; _rxRaise.name = ' || .RxQuote~cpp(condition) || '; '
   if rc \== '' then code = code || '_rxRaise.rc = ' || rc || '; '
   if description \== '' then code = code || '_rxRaise.description = ' || description || '; '
-  if isArray then code = code || '_rxRaise.additional = rx::messageValue(rx::nativeArrayClass(), "OF", std::vector<rx::Value>{' || arrayItems || '}, false); '
+  if isArray then do
+    code = code || '_rxRaise.additional = rx::messageValue(rx::nativeArrayClass(), "OF", std::vector<rx::Value>{' || arrayItems || '}, false); '
+    if traced then code = code || 'rx::traceKeywordResult("ARRAY", _rxRaise.additional, ' || ctx~traceDepth || '); '
+  end
   else if additional \== '' then code = code || '_rxRaise.additional = ' || additional || '; '
   if hasResult then code = code || '_rxRaise.result = ' || raiseResult || '; '
   /* without RETURN the raise is an EXIT: from an internal routine it ends the method or routine (raiseExit) */

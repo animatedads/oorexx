@@ -2389,6 +2389,105 @@ inline void lostDigitsOption(const Value &operand) {
     if (a && a->traps && a->traps->lostDigitsOn) raiseLostDigits(operand);
 }
 inline const bool lostDigitsOptionInstalled = (lostDigitsHook() = &lostDigitsOption, true);
+// A trace line of compiled code (rx::traceOutput), as Activity::traceOutput writes one: a TraceObject
+// (RexxActivation::createTraceObject: TRACELINE; INTERPRETER and THREAD, the instance's and the activity's numbers, from a
+// helper's context, once a thread; INVOCATION 0 and no STACKFRAME, as compiled code has no activation of its own), given
+// to .TraceObject~notify, then to the .TRACEOUTPUT target's LINEOUT; with no target, to the console.
+inline void traceLineOut(const std::string &line) {
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    RexxObjectPtr text = temps((RexxObjectPtr)t->NewString(line.data(), line.size()));
+    RexxObjectPtr item = text;
+    static thread_local RexxObjectPtr interpreterId = NULLOBJECT, threadId = NULLOBJECT;
+    if (threadId == NULLOBJECT) {
+        if (RexxObjectPtr routine = rxobj::callerContextRoutine(t)) {
+            RexxObjectPtr context = temps(t->SendMessage0(routine, "CALL"));
+            if (!t->CheckCondition() && context != NULLOBJECT) {
+                interpreterId = rxobj::pinRef(t, t->SendMessage0(context, "INTERPRETER"));
+                threadId = rxobj::pinRef(t, t->SendMessage0(context, "THREAD"));
+            }
+            if (t->CheckCondition()) t->ClearCondition();
+        }
+        if (threadId == NULLOBJECT) { interpreterId = rxobj::pinRef(t, t->WholeNumberToObject(0)); threadId = rxobj::pinRef(t, t->WholeNumberToObject(0)); }
+    }
+    RexxClassObject cls = t->FindClass("TRACEOBJECT");
+    if (t->CheckCondition()) { t->ClearCondition(); cls = NULLOBJECT; }
+    if (cls != NULLOBJECT) {
+        temps((RexxObjectPtr)cls);
+        RexxObjectPtr o = temps(t->SendMessage0(cls, "NEW"));
+        if (!t->CheckCondition() && o != NULLOBJECT) {
+            auto put = [&](const char *name, RexxObjectPtr value) {
+                t->SendMessage2(o, "PUT", value, temps((RexxObjectPtr)t->NewStringFromAsciiz(name)));
+            };
+            put("TRACELINE", text);
+            put("INTERPRETER", interpreterId);
+            put("THREAD", threadId);
+            put("INVOCATION", temps(t->WholeNumberToObject(0)));
+            put("STACKFRAME", t->Nil());
+            RexxObjectPtr notify = temps(t->SendMessage0(cls, "NOTIFY"));
+            if (notify != NULLOBJECT && notify != t->Nil()) t->SendMessage1(notify, "APPEND", o);
+            if (!t->CheckCondition()) item = o;
+        }
+        if (t->CheckCondition()) t->ClearCondition();
+    }
+    RexxObjectPtr out = t->DirectoryAt((RexxDirectoryObject)temps((RexxObjectPtr)t->GetLocalEnvironment()), "TRACEOUTPUT");
+    if (out != NULLOBJECT && out != t->Nil()) t->SendMessage1(out, "LINEOUT", item);
+    else std::fprintf(stderr, "%s\n", line.c_str());
+    if (t->CheckCondition()) t->ClearCondition();
+}
+inline const bool traceLineInstalled = (traceLineHook() = &traceLineOut, true);
+// A traced object's characters (RexxObject::stringValue): its OBJECTNAME when that is a string, else its default name.
+inline std::string traceObjectString(const Value &v) {
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    std::vector<rxobj::Arg> conv;
+    EnvObject::convert({v}, conv);
+    RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
+    if (t->IsString(o)) return t->ObjectToStringValue(o);
+    RexxObjectPtr name = temps(t->SendMessage0(o, "OBJECTNAME"));
+    if (t->CheckCondition()) { t->ClearCondition(); name = NULLOBJECT; }
+    if (name != NULLOBJECT && t->IsString(name)) return t->ObjectToStringValue(name);
+    RexxObjectPtr fallback = temps(t->SendMessage0(o, "DEFAULTNAME"));
+    if (t->CheckCondition()) { t->ClearCondition(); return std::string(); }
+    return fallback != NULLOBJECT ? std::string(t->ObjectToStringValue(fallback)) : std::string();
+}
+inline const bool traceStringInstalled = (traceStringHook() = &traceObjectString, true);
+// The entry and end of a method or routine as TRACE shows them (RexxActivation::traceEntry, termination:
+// traceEntryOrExit): >I> when its first instruction (after EXPOSE) turned TRACE A, I, L or R on, then <I< when it ends
+// (an error too), if the setting then still traces labels. scope: the method's class; nullptr for a routine.
+struct InvocationTrace {
+    const char *name;
+    const char *scope;
+    bool entered = false;
+    InvocationTrace(const char *n, const char *s) : name(n), scope(s) {}
+    InvocationTrace(const InvocationTrace &) = delete;
+    InvocationTrace &operator=(const InvocationTrace &) = delete;
+    void enter() {
+        if (entered || !tracingLabels()) return;
+        entered = true;
+        line(">I>");
+    }
+    ~InvocationTrace() {
+        if (!entered) return;
+        try { if (tracingLabels()) line("<I<"); } catch (...) {}
+    }
+    void line(const char *prefix) const {
+        std::string package;
+        {
+            RexxThreadContext *t = rxobj::need();
+            rxobj::LocalRefs temps(t);
+            if (rxobj::libraryPackage() != NULLOBJECT) {
+                RexxObjectPtr n = temps(t->SendMessage0(rxobj::libraryPackage(), "NAME"));
+                if (t->CheckCondition()) t->ClearCondition();
+                else if (n != NULLOBJECT) package = t->ObjectToStringValue(n);
+            }
+        }
+        // (Message_Translations_routine_invocation / method_invocation)
+        std::string message = scope ? "Method \"" + std::string(name) + "\" with scope \"" + scope + "\" in package \"" + package + "\"."
+                                    : "Routine \"" + std::string(name) + "\" in package \"" + package + "\".";
+        traceOutput(std::string("       ") + prefix + " " + message);
+    }
+};
 // The error that an untrapped HALT / NOMETHOD becomes (RexxActivation::raise): 4.1; 97.1 for a NOMETHOD with the object
 // and message (ADDITIONAL, DESCRIPTION), else 97.5.
 [[noreturn]] inline void untrappedRaiseError(const RaiseToCaller &r) {
@@ -4198,9 +4297,17 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
             t->ArrayPut(arr, o, 5 + k);
         }
     std::size_t index = 0;
-    const char tracing = traceSetting().empty() ? 'N' : traceSetting()[0];
-    const bool traceHere = traced && (tracing == 'N' || tracing == 'F' || tracing == 'E');
+    // TRACE: a command clause of compiled code is traced here (the helper's own clauses never are: its TRACE is O).
+    // C, A and R trace it before it runs, with its value (RexxInstructionCommand::execute); E an ERROR, N, E and F a
+    // FAILURE after it (RexxActivation::command), then its RC when it is a number other than 0 and the clause was traced.
+    const char tracing = traceLetter();
+    const bool traceHere = traced != nullptr;
     const Value trace = Value::string(traceHere ? std::string("O") : traceSetting());
+    bool instructionTraced = false;
+    if (traceHere && tracingCommands()) {   // (the clause: rx::traceCommand, before the command was evaluated)
+        traceValueLine(command, traced->depth);
+        instructionTraced = true;
+    }
     for (const Value *v : {&environment, &command, &trace}) {
         conv.clear(); EnvObject::convert({*v}, conv);
         RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
@@ -4231,28 +4338,16 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
         if (!t->ObjectToInt64(status, &returnStatus)) returnStatus = 0;
         else if (ActivationScope *a = ActivationScope::current()) a->returnStatus = static_cast<int>(returnStatus);
     }
-    // TRACE: a FAILURE under N, F or E, an ERROR under E (RexxActivation::command; before the condition is raised)
-    if (traceHere && (returnStatus == -1 || (returnStatus == 1 && tracing == 'E'))) {
-        const std::size_t indent = static_cast<std::size_t>(std::max(0, threadState().traceIndent + traced->depth)) * 2;
-        auto clean = [](std::string text) {   // (RexxString::stringTrace)
-            for (char &ch : text) { const unsigned char u = static_cast<unsigned char>(ch); if (u < ' ' && u != '\t' && u != '\r' && u != '\n') ch = '?'; }
-            return text;
-        };
-        std::string number = std::to_string(traced->line);
-        if (number.size() > 6) { number.erase(0, number.size() - 6); number[0] = '?'; }
-        std::vector<std::string> lines;
-        lines.push_back(clean(std::string(6 - number.size(), ' ') + number + " *-* " + std::string(indent, ' ') + traced->text));
-        lines.push_back(clean("       >>>   " + std::string(indent, ' ') + "\"" + command.bytes.str() + "\""));
-        const std::string rcText(t->StringData(rs), t->StringLength(rs));
-        std::int64_t rcNumber = 0;
-        if (t->ObjectToInt64(rc, &rcNumber) && rcNumber != 0)
-            lines.push_back(clean("       +++   " + std::string(indent, ' ') + "\"RC(" + rcText + ")\""));
-        RexxObjectPtr out = t->DirectoryAt((RexxDirectoryObject)temps((RexxObjectPtr)t->GetLocalEnvironment()), "TRACEOUTPUT");
-        for (const std::string &line : lines) {
-            if (out != NULLOBJECT && out != t->Nil()) t->SendMessage1(out, "LINEOUT", temps((RexxObjectPtr)t->NewString(line.data(), line.size())));
-            else std::fprintf(stderr, "%s\n", line.c_str());
-            if (t->CheckCondition()) t->ClearCondition();
+    // (before the condition is raised)
+    if (traceHere) {
+        if ((returnStatus == 1 && tracing == 'E') || (returnStatus == -1 && (tracing == 'N' || tracing == 'E' || tracing == 'F'))) {
+            traceClauseLine(*traced);
+            traceValueLine(command, traced->depth);
+            instructionTraced = true;
         }
+        std::int64_t rcNumber = 0;
+        if (instructionTraced && t->ObjectToInt64(rc, &rcNumber) && rcNumber != 0)
+            traceValueLine(Value::string("RC(" + std::string(t->StringData(rs), t->StringLength(rs)) + ")"), traced->depth, "+++");
     }
     // the variables the handler left: set, dropped, new stems copied in (stems carried in were shared: already changed)
     if (carry) if (RexxObjectPtr left = t->ArrayAt((RexxArrayObject)r, 4)) if (t->IsDirectory(left)) {
@@ -4951,6 +5046,64 @@ struct InterpretExit {
 // an INTERPRET is the code that interprets); SIGNAL to a label (a stub, run in BODY). A FINALLY clause running in the
 // caller of the level (ActivationScope::finallyRunning) is one around the CALL: findFinallyExit then finds it for an
 // EXIT or RAISE ... EXIT of the string (98.953) and not for its RETURN, as in the interpreter.
+// Can an INTERPRET string turn tracing on? A TRACE clause (but TRACE alone and TRACE O, N, F, E written as such: they
+// trace no clause), TRACE() with an argument, CALL TRACE. Read from the string's text: its quoted strings and comments
+// are skipped.
+inline bool interpretCanTrace(const std::string &code) {
+    const std::size_t n = code.size();
+    std::size_t i = 0;
+    std::string previous;           // the token before (";" at a clause boundary)
+    bool atClause = true;
+    auto symbolChar = [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '_' || c == '!' || c == '?'; };
+    auto skipBlanks = [&](std::size_t k) {
+        while (k < n) {
+            if (code[k] == ' ' || code[k] == '\t') { ++k; continue; }
+            if (code.compare(k, 2, "/*") == 0) { std::size_t e = code.find("*/", k + 2); k = e == std::string::npos ? n : e + 2; continue; }
+            break;
+        }
+        return k;
+    };
+    while (i < n) {
+        const unsigned char c = static_cast<unsigned char>(code[i]);
+        if (c == '\'' || c == '"') {
+            std::size_t e = i + 1;
+            while (e < n && !(code[e] == static_cast<char>(c) && !(e + 1 < n && code[e + 1] == static_cast<char>(c)))) e += (code[e] == static_cast<char>(c)) ? 2 : 1;
+            i = e + 1; previous = "'"; atClause = false; continue;
+        }
+        if (code.compare(i, 2, "/*") == 0) { std::size_t e = code.find("*/", i + 2); i = e == std::string::npos ? n : e + 2; continue; }
+        if (code.compare(i, 2, "--") == 0) { std::size_t e = code.find('\n', i); i = e == std::string::npos ? n : e; continue; }
+        if (c == ';' || c == '\n' || c == '\r') { ++i; atClause = true; previous = ";"; continue; }
+        if (c == ' ' || c == '\t') { ++i; continue; }
+        if (!symbolChar(c)) { ++i; previous = std::string(1, static_cast<char>(c)); atClause = c == ':'; continue; }
+        std::size_t e = i;
+        while (e < n && symbolChar(static_cast<unsigned char>(code[e]))) ++e;
+        std::string word = code.substr(i, e - i);
+        for (char &ch : word) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (word == "TRACE") {
+            const std::size_t k = skipBlanks(e);
+            if (k < n && code[k] == '(') { if (skipBlanks(k + 1) < n && code[skipBlanks(k + 1)] != ')') return true; }
+            else if (previous == "CALL") return true;
+            else if (atClause && !(k < n && (code[k] == '=' || code[k] == '~' || code[k] == '['))) {
+                if (k >= n || code[k] == ';' || code[k] == '\n' || code[k] == '\r') { i = e; previous = word; atClause = false; continue; }
+                // the setting: one symbol or string, then the clause's end
+                std::size_t a = k, b = k;
+                std::string setting;
+                if (code[a] == '\'' || code[a] == '"') { b = code.find(code[a], a + 1); if (b == std::string::npos) return true; setting = code.substr(a + 1, b - a - 1); ++b; }
+                else { while (b < n && symbolChar(static_cast<unsigned char>(code[b]))) ++b; setting = code.substr(a, b - a); }
+                const std::size_t after = skipBlanks(b);
+                const bool alone = after >= n || code[after] == ';' || code[after] == '\n' || code[after] == '\r';
+                std::size_t q = 0;
+                while (q < setting.size() && (setting[q] == ' ' || std::isdigit(static_cast<unsigned char>(setting[q])))) ++q;
+                const char letter = q < setting.size() ? static_cast<char>(std::toupper(static_cast<unsigned char>(setting[q]))) : 'N';
+                if (!alone || setting.find('?') != std::string::npos || (letter != 'O' && letter != 'N' && letter != 'F' && letter != 'E')) return true;
+            }
+        }
+        previous = word;
+        atClause = (word == "THEN" || word == "ELSE" || word == "OTHERWISE") ? true : false;
+        i = e;
+    }
+    return false;
+}
 inline std::optional<Value> interpretInActivation(Variables &vars, const Value &code,
                                                  const std::vector<std::optional<Value>> &arguments,
                                                  const InterpretLabels *labels = nullptr,
@@ -4960,6 +5113,15 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                                                  std::size_t sourceLine = 0, int traceDepth = 0) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
+    // TRACE A, C, L, R in an INTERPRET string: its clauses (and the helper's) would be traced by the interpreter, which
+    // compiled code cannot yet keep apart; refused, rather than other trace output
+    {
+        const char letter = traceLetter();
+        if (letter == 'A' || letter == 'C' || letter == 'I' || letter == 'L' || letter == 'R')
+            throw std::runtime_error(std::string("INTERPRET while TRACE ") + letter + " is in effect is not supported in compiled programs");
+        if (interpretCanTrace(code.bytes.str()))
+            throw std::runtime_error("INTERPRET of a string that can turn TRACE on is not supported in compiled programs");
+    }
     RexxThreadContext *t = rxobj::need();
     rxobj::LocalRefs temps(t);
     // the visible variables: this pool's, then exposed ones (a stem by its stem object)

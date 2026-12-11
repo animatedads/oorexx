@@ -45,4 +45,6 @@
   ctx~current~setGuards(.true)
   flag = word('false true', 1 + on)
   if test == '' then ctx~current~addRaw('rx::guardInstruction(' || flag || ');')
-  else ctx~current~addRaw('rx::guardWhen(' || flag || ', [&]() -> bool { return rx::condition(' || test || ', rx::Truth::Guard); });')
+  /* (TRACE R, RexxInstructionGuard: WHEN's value as a keyword result, each time it is evaluated) */
+  if test \== '' & ctx~traced then test = 'rx::tracedKeyword("WHEN", ' || test || ', ' || ctx~traceDepth || ')'
+  if test \== '' then ctx~current~addRaw('rx::guardWhen(' || flag || ', [&]() -> bool { return rx::condition(' || test || ', rx::Truth::Guard); });')

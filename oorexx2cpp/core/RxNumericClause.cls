@@ -11,13 +11,19 @@
   s = ctx~stream
   s~expect('NUMERIC')
   mode = s~next~text
+  /* TRACE R (RexxInstructionNumeric): the value of DIGITS, FUZZ, FORM VALUE as a keyword result */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
   select
     when mode == 'DIGITS' | mode == 'FUZZ' then do
       if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then do
         if mode == 'DIGITS' then expr = 'rx::Value::number("9")'
         else expr = 'rx::Value::number("0")'
       end
-      else expr = self~expression(ctx)
+      else do
+        expr = self~expression(ctx)
+        if traced then expr = 'rx::tracedKeyword("' || mode || '", ' || expr || ', ' || ctx~traceDepth || ')'
+      end
       if mode == 'DIGITS' then action = 'setNumericDigits'
       else action = 'setNumericFuzz'
       self~append(ctx, depth, 'rx::' || action || '(vars.numeric, ' || expr || ');')
@@ -30,7 +36,9 @@
            clause is parsed, 25.11, as interpreted). */
         if \s~accept('VALUE') & s~peek~kind == 'IDENT' then
           s~fail('NUMERIC FORM must be followed by one of the keywords SCIENTIFIC or ENGINEERING; found "' || s~peek~text || '"')
-        self~append(ctx, depth, 'rx::setNumericFormValue(vars.numeric, ' || self~expression(ctx) || ');')
+        expr = self~expression(ctx)
+        if traced then expr = 'rx::tracedKeyword("FORM", ' || expr || ', ' || ctx~traceDepth || ')'
+        self~append(ctx, depth, 'rx::setNumericFormValue(vars.numeric, ' || expr || ');')
         return
       end
       self~append(ctx, depth, 'rx::setNumericForm(vars.numeric, ' || engineering || ');')

@@ -32,6 +32,7 @@
   first = s~peek
   command = ctx~logicalExpr~parse(ctx)
   /* (the clause as TRACE shows it when the command fails: rx::CommandTrace) */
-  ctx~current~addRaw('{ static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; rx::interpreterCommand(vars, rx::Value::string(rx::addressEnvironment()), ' || command || ', nullptr, &_rxCT); }')
+  /* (TRACE C, A, R: the clause before its command is evaluated, RexxInstructionCommand: rx::traceCommand) */
+  ctx~current~addRaw('{ static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; rx::traceCommand(_rxCT); rx::interpreterCommand(vars, rx::Value::string(rx::addressEnvironment()), ' || command || ', nullptr, &_rxCT); }')
   s~separator
 ::requires 'rules/CompoundAssignmentOps.cls'

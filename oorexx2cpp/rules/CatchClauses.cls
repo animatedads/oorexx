@@ -33,6 +33,9 @@
   offset = 0
   if ctx~hasMethod('LINEOFFSET') then offset = ctx~lineOffset
   state~line = state~line + offset
+  /* TRACE: the block's indentation (DoBlock::getIndent), for its clauses and its END */
+  state~indentVar = '_rxTI' || id
+  if self~traced(ctx) then ctx~line(depth, 'const int ' || state~indentVar || ' = rx::traceIndentNow();')
   if finallyLine > 0 then do
     state~finallyLine = finallyLine + offset
     /* the block and its CATCH clauses go here, once its FINALLY clause is compiled before them (close) */
@@ -86,17 +89,44 @@
   id = state~id
   if state~hasCatch then self~catchClauses(ctx, depth, state, label, isLoop)
   if state~finallyLine > 0 then self~finallyClause(ctx, depth, state)
+  endToken = s~peek
   s~expect('END')
   if s~peek~kind == 'IDENT' then do
     suffix = s~next~text
     if label == '' | suffix \= label then s~fail('END control name mismatch: ' || suffix)
   end
+  /* TRACE A, R (RexxInstructionCatch, RexxInstructionFinally, RexxActivation::endFinally): the END, at the block's depth,
+     when the body has run (a loop: after each pass; a DO or SELECT: unless the FINALLY clause runs then), when a CATCH
+     clause's code has run (unless the FINALLY clause runs then), and when the FINALLY clause's code has run */
+  if self~traced(ctx) then do
+    endCode = 'rx::traceIndentSet(' || state~indentVar || ');' ctx~traceClauseCode('traceClause', endToken, s~previous, s~peek)
+    code = ctx~current~instructions
+    do i = 1 to code~items
+      select
+        when code[i] == '/*RX2CPP:ENDTRACE-BODY*/' then do
+          if isLoop | state~finallyLine = 0 then code[i] = endCode
+          else code[i] = ''
+        end
+        when code[i] == '/*RX2CPP:ENDTRACE-CLAUSE*/' then do
+          if state~finallyLine = 0 then code[i] = endCode
+          else code[i] = ''
+        end
+        when code[i] == '/*RX2CPP:ENDTRACE*/' then code[i] = endCode
+        otherwise nop
+      end
+    end
+  end
   s~separator
   if state~finallyLine > 0 then ctx~line(depth, '}')
 /* The CATCH clauses: the try closed, the condition taken, each clause run when it took it. */
+::method traced class private
+  use arg ctx
+  if \ctx~hasMethod('TRACED') then return .false
+  return ctx~traced
 ::method catchClauses class private
   use arg ctx, depth, state, label, isLoop
   s = ctx~stream
+  traced = self~traced(ctx)
   id = state~id
   ctx~line(depth, '} catch (const rx::SignalJump &) { throw; } catch (const rx::MethodExit &) { throw; } catch (...) {')
   ctx~line(depth + 1, '_rxCaught' || id || ' = _rxCatch' || id || '.take(std::current_exception(), _rxLine, _rxCatchObj' || id || ');')
@@ -107,7 +137,7 @@
   ctx~pushLoop(label, 'ERROR 28.7' state~line, 'ERROR 28.6' state~line, isLoop)
   clause = 0
   do while s~atCatch
-    s~next
+    catchToken = s~next
     variable = ''
     if (s~peek~kind == 'IDENT' | s~peek~kind == 'NUMBER' | s~is('.')) & s~lookAheadKind(1) == 'OP' & s~lookAheadText(1) == '=' then do
       t = s~next
@@ -135,8 +165,12 @@
       if \(s~peek~kind == 'OP' & s~peek~text == ',') then leave
       s~next
     end
+    catchTrace = ''
+    if traced then catchTrace = ctx~traceClauseCode('traceClause', catchToken, s~previous, s~peek)
     s~separator
     ctx~line(depth, 'if (_rxCaught' || id || ' == ' || clause || ') {')
+    /* (TRACE A, R: the clause that took the condition, before its variable is set: RexxActivation, catch) */
+    if traced then ctx~line(depth + 1, 'rx::traceIndentSet(' || state~indentVar || ');' catchTrace 'rx::traceIndentSet(' || state~indentVar || ' + 1);')
     if variable \== '' then
       ctx~line(depth + 1, .RxCompoundSymbols~store(variable, 'rx::CatchBlock::copyOf(_rxCatchObj' || id || ')') .RxNative~invalidate(variable))
     s~skipSeparators
@@ -146,6 +180,7 @@
       s~skipSeparators
     end
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
+    if traced then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE-CLAUSE*/')
     ctx~line(depth, '}')
     clause = clause + 1
   end
@@ -162,10 +197,18 @@
   /* a FORWARD without CONTINUE ends the method at once: not in a block with a FINALLY clause (99.952) */
   forward = ctx~forwardSince(state~blockAt)
   if forward \= 0 then s~fail('Error 99.952: FORWARD without CONTINUE on line' forward 'must not be in a block with a FINALLY clause.')
-  s~next
+  finallyToken = s~next
+  /* (TRACE A, R: the clause when its code starts, RexxActivation::startFinally; the END when that code has run) */
+  traced = self~traced(ctx)
+  if traced then do
+    /* (an instruction on its line follows a separator the lexer put after FINALLY: the keyword alone) */
+    if s~lookAheadToken(1)~line == finallyToken~line & s~lookAheadKind(1) \== 'SEP' then finallyTrace = ctx~traceKeywordCode(finallyToken)
+    else finallyTrace = ctx~traceClauseCode('traceClause', finallyToken, finallyToken, s~peek)
+  end
   s~skipSeparators
   block = ctx~current~takeInstructions(state~mark)
   ctx~line(depth, 'auto _rxFinallyCode' || id || ' = [&]() -> std::optional<rx::Value> {')
+  if traced then ctx~line(depth + 1, 'rx::traceIndentSet(' || state~indentVar || ');' finallyTrace 'rx::traceIndentSet(' || state~indentVar || ' + 1);')
   ctx~enterFinally(line)
   do while s~peek~kind \= 'EOF' & \s~atEnd & \s~is('::')
     if s~atBlockClause then s~fail('Error 10.15: A CATCH or FINALLY clause must not follow the FINALLY clause on line' line || '.')
@@ -175,6 +218,7 @@
     s~skipSeparators
   end
   ctx~leaveFinally
+  if traced then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE*/')
   ctx~line(depth, 'return std::nullopt; };')
   ctx~line(depth, 'rx::FinallyClause<decltype(_rxFinallyCode' || id || ')> _rxFinally' || id || '(_rxFinallyCode' || id || ', ' || line || ', &_rxTrap, _rxLine);')
   ctx~line(depth, 'try {')

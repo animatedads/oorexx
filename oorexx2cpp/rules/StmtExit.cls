@@ -11,6 +11,8 @@
   if ctx~hasMethod('CHECKFINALLYEXIT') then ctx~checkFinallyExit('EXIT')
   hasValue = \(s~peek~kind == 'SEP' | s~peek~kind == 'EOF')
   if hasValue then code = ctx~logicalExpr~parse(ctx)
+  /* (TRACE R: the value, RexxInstructionExit: evaluateExpression) */
+  if hasValue then if ctx~hasMethod('TRACED') then if ctx~traced then code = 'rx::tracedResult(' || code || ', ' || ctx~traceDepth || ')'
   /* A method of a native library: EXIT leaves the method like RETURN (bare EXIT: no result), as interpreted. */
   if ctx~hasMethod('CURRENT') then if ctx~current~hasMethod('BRANCHRETURNVALUE') then do
     /* after a REPLY, EXIT has no caller for a value (98.937) */

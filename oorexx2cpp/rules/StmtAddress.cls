@@ -15,21 +15,31 @@
   use arg ctx, depth
   s = ctx~stream
   first = s~peek
+  /* TRACE (RexxInstructionAddress): A and R trace the clause (and ADDRESS VALUE's environment, R); the command form
+     traces as a command clause does (C, A, R: rx::traceCommand, then its value, rx::interpreterCommand) */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
   s~expect('ADDRESS')
   /* a bare ADDRESS swaps the current and the alternate environment */
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then do
+    if traced then ctx~line(depth, ctx~traceClauseCode('traceClause', first, s~previous, s~peek))
     ctx~line(depth, 'rx::addressToggle();')
     s~separator
     return
   end
   /* WITH ends an ADDRESS expression (the interpreter's sub-keyword) */
   .local['RX2CPP.CLAUSEWORDS'] = 'WITH'
-  if s~accept('VALUE') then arg = ctx~logicalExpr~parse(ctx)
+  valueForm = s~accept('VALUE')
+  if valueForm then arg = ctx~logicalExpr~parse(ctx)
   else if s~peek~kind == 'IDENT' | s~peek~kind == 'STRING' then arg = 'rx::Value::string(' || .RxQuote~cpp(s~next~text) || ')'
   /* ADDRESS (expr): anything else than a symbol or string starts the VALUE form's expression (addressNew) */
   else do
     value = ctx~logicalExpr~parse(ctx)
     if s~is('WITH') then s~fail('ADDRESS ... WITH without a command (a permanent redirection) is not supported in compiled programs')
+    if traced then do
+      ctx~line(depth, ctx~traceClauseCode('traceClause', first, s~previous, s~peek))
+      value = 'rx::tracedResult(rx::requestString(' || value || '), ' || ctx~traceDepth || ')'
+    end
     ctx~line(depth, '(void)rx::addressSet(' || value || ');')
     s~separator
     return
@@ -38,26 +48,34 @@
     if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then s~fail('ADDRESS environment command is not supported in compiled programs')
     command = ctx~logicalExpr~parse(ctx)
     /* (the clause as TRACE shows it when the command fails: rx::CommandTrace) */
-    traced = 'nullptr'
+    tracePtr = 'nullptr'
     declare = ''
     if s~accept('WITH') then do
       io = self~withOptions(ctx)
-      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; '; traced = '&_rxCT'; end
+      /* (TRACE R: the redirections' keyword results, CommandIOConfiguration, are not traced yet: refused then) */
+      if traced then ctx~line(depth, 'rx::traceNotYet("ADDRESS ... WITH");')
+      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; rx::traceCommand(_rxCT); '; tracePtr = '&_rxCT'; end
       ctx~line(depth, '{ ' || declare || 'rx::CommandIo _rxIo[3];')
       do line over io
         ctx~line(depth + 1, line)
       end
-      ctx~line(depth + 1, 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', _rxIo, ' || traced || '); }')
+      ctx~line(depth + 1, 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', _rxIo, ' || tracePtr || '); }')
     end
     else do
-      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; '; traced = '&_rxCT'; end
-      ctx~line(depth, '{ ' || declare || 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', nullptr, ' || traced || '); }')
+      if ctx~hasMethod('COMMANDTRACE') then do; declare = 'static const rx::CommandTrace _rxCT = ' || ctx~commandTrace(first) || '; rx::traceCommand(_rxCT); '; tracePtr = '&_rxCT'; end
+      ctx~line(depth, '{ ' || declare || 'rx::interpreterCommand(vars, ' || arg || ', ' || command || ', nullptr, ' || tracePtr || '); }')
     end
   end
   /* ADDRESS environment WITH ...: a permanent redirection of the environment, applied by later commands to it (also
      those sent by ADDRESS environment command): not yet, refused rather than compiled otherwise */
   else if s~is('WITH') then s~fail('ADDRESS ... WITH without a command (a permanent redirection) is not supported in compiled programs')
-  else ctx~line(depth, '(void)rx::addressSet(' || arg || ');')
+  else do
+    if traced then do
+      ctx~line(depth, ctx~traceClauseCode('traceClause', first, s~previous, s~peek))
+      if valueForm then arg = 'rx::tracedResult(rx::requestString(' || arg || '), ' || ctx~traceDepth || ')'
+    end
+    ctx~line(depth, '(void)rx::addressSet(' || arg || ');')
+  end
   s~separator
 /* WITH INPUT | OUTPUT | ERROR redirections, as the interpreter takes them: INPUT NORMAL | STEM stem | STREAM stream |
    USING expr; OUTPUT and ERROR [REPLACE | APPEND] then the same; each at most once. A stream or USING operand is a

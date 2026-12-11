@@ -11,6 +11,8 @@
   bare = s~peek~kind == 'SEP' | s~peek~kind == 'EOF'
   if bare then value = 'rx::noResult()'   /* no result for the caller, as interpreted (RESULT dropped) */
   else value = .RxExprList~parse(ctx)
+  /* (TRACE R: the value, RexxInstructionReturn: evaluateExpression) */
+  if \bare & ctx~traced then value = 'rx::tracedResult(' || value || ', ' || ctx~traceDepth || ')'
   /* INIT's RETURN value is evaluated and ignored, as by the interpreter (NEW answers the new object); the RETURN of an
      internal routine of INIT answers its value to its caller (end = FindEnd(): Rexx Parser, Message.Term). */
   if ctx~current~selector == 'INIT' & \bare then do

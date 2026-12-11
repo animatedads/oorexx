@@ -178,7 +178,11 @@
   return controlDepth
 /* The trace indentation of the clause being compiled, relative to its routine's (RexxActivation's traceIndent: a DO,
    LOOP or SELECT block 1, the instruction of THEN / ELSE 2 more, OTHERWISE 1; CATCH and FINALLY clauses as the block). */
-::attribute traceDepth get
+::method traceDepth
+  expose traceDepth
+  /* (a body that can trace: its clauses' depth is 0, the indentation is kept at run time, rx::traceIndent...) */
+  if self~traced then return 0
+  return traceDepth
 ::method traceBy
   expose traceDepth
   use arg n
@@ -187,16 +191,25 @@
    text is the source from the first token to the clause's end as ProgramSource::extract gives it: through the ';' that
    ends it, or to the end of the line (a comment there included); the lines of a continued clause joined as they are. */
 ::method commandTrace
-  expose sourceLines traceDepth lineOffset
   use arg first
   s = self~stream
-  sep = s~peek
-  last = s~previous
-  l1 = first~line; c1 = first~col
+  return self~clauseTrace(first, s~previous, s~peek)
+/* A clause as TRACE shows it (rx::CommandTrace), from its first token to its last, ended by the separator sep: through
+   the ';' that ends it, or to the end of its last line (a comment there included). extra: its trace depth beyond the
+   current one. */
+::method clauseTrace
+  expose sourceLines
+  use arg first, last, sep, extra = 0
   semicolon = .false
   if sep~kind == 'SEP' then if sep~line <= sourceLines~items then semicolon = sourceLines[sep~line]~subchar(sep~col) == ';'
-  if semicolon then do; l2 = sep~line; c2 = sep~col; end
-  else do; l2 = last~endLine; c2 = sourceLines[l2]~length; end
+  if semicolon then return self~traceText(first, sep~line, sep~col, extra)
+  return self~traceText(first, last~endLine, sourceLines[last~endLine]~length, extra)
+/* The source from token first to line l2, column c2 (included), as ProgramSource::extract gives it, as an
+   rx::CommandTrace at the current trace depth (+ extra). */
+::method traceText
+  expose sourceLines lineOffset
+  use arg first, l2, c2, extra = 0
+  l1 = first~line; c1 = first~col
   if l1 >= l2 then text = sourceLines[l1]~substr(c1, max(c2 - c1 + 1, 0))
   else do
     text = sourceLines[l1]~substr(c1)
@@ -207,7 +220,35 @@
   end
   offset = 0
   if var('LINEOFFSET') then offset = lineOffset
-  return 'rx::CommandTrace{' || (l1 + offset) || ', ' || .RxQuote~cpp(text) || ', ' || traceDepth || '}'
+  return 'rx::CommandTrace{' || (l1 + offset) || ', ' || .RxQuote~cpp(text) || ', ' || (self~traceDepth + extra) || '}'
+/* The code of a traced clause, label or result in a body that can turn tracing on (RxStream~methodBodyTrace):
+   traceClause, traceLabel... with the clause given (an rx::CommandTrace initializer), '' in any other body. */
+::method traced
+  if \self~current~hasMethod('TRACED') then return .false
+  return self~current~traced
+::method traceCall
+  use arg function, clause
+  if \self~traced then return ''
+  return '{ static const rx::CommandTrace _rxTC = ' || clause || '; rx::' || function || '(_rxTC); }'
+/* the clause of tokens first .. last, ended by sep */
+::method traceClauseCode
+  use arg function, first, last, sep, extra = 0
+  if \self~traced then return ''
+  return self~traceCall(function, self~clauseTrace(first, last, sep, extra))
+/* a keyword alone (THEN, ELSE, OTHERWISE, END...): its own characters */
+::method traceKeywordCode
+  use arg token, extra = 0
+  if \self~traced then return ''
+  return self~traceCall('traceClause', self~traceText(token, token~endLine, token~endCol - 1, extra))
+/* a result (RexxActivation::traceResult): the C++ value expression, at the clause's depth (+ extra) */
+::method traceResultCode
+  use arg value, extra = 0
+  if \self~traced then return ''
+  return 'rx::traceResult(' || value || ', ' || (self~traceDepth + extra) || ');'
+::method traceKeywordResultCode
+  use arg keyword, value, extra = 0
+  if \self~traced then return ''
+  return 'rx::traceKeywordResult(' || .RxQuote~cpp(keyword) || ', ' || value || ', ' || (self~traceDepth + extra) || ');'
 ::method enterControl
   expose controlDepth
   controlDepth += 1
@@ -340,11 +381,32 @@
     s~fail('expected executable statement')
   rule = rules~find(self)
   if rule == .nil then s~fail('unsupported class method instruction')
-  rule~emit(self)
-  /* Native registers (RxNative): an instruction that may write variables the registers do not see clears them all.
-     Assignments, IF, DO, SELECT, SAY... keep them (their own writes and calls are handled where they are compiled). */
   inner = rule
   if rule~hasMethod('INNER') then inner = rule~inner
+  /* TRACE A, R (RexxActivation::traceInstruction): the clause, before it runs. IF, DO, SELECT trace their own clauses
+     (THEN, ELSE, END...), a command and ADDRESS with a command theirs (traceCommand, rx::interpreterCommand). */
+  ownTrace = wordpos(inner~class~id~upper, 'RXSTMTIF RXSTMTDO RXSTMTSELECT RXHYBRIDCOMMAND RXSTMTADDRESS') > 0
+  traceAt = 0
+  /* (CALL: its result, RexxInstructionCall: RESULT when the call set it) */
+  tracedCall = self~traced & inner~class~id~upper == 'RXSTMTCALL' & \(wordpos(s~lookAheadText(1), 'ON OFF') > 0 & s~lookAheadKind(2) == 'IDENT')
+  if self~traced & \ownTrace then do
+    traceAt = s~cursorIndex
+    traceSlot = self~current~instructions~items
+  end
+  rule~emit(self)
+  if traceAt > 0 then do
+    tokens = s~tokens
+    k = traceAt
+    do while k < tokens~items & wordpos(tokens[k]~kind, 'SEP EOF') == 0
+      k += 1
+    end
+    code = self~traceClauseCode('traceClause', tokens[traceAt], tokens[max(k - 1, traceAt)], tokens[k])
+    if traceSlot == 0 then self~current~instructions~insert(code, .nil)
+    else self~current~instructions~insert(code, traceSlot)
+  end
+  if tracedCall then self~current~addInstruction('rx::traceCallResult(vars, ' || self~traceDepth || ');')
+  /* Native registers (RxNative): an instruction that may write variables the registers do not see clears them all.
+     Assignments, IF, DO, SELECT, SAY... keep them (their own writes and calls are handled where they are compiled). */
   if wordpos(inner~class~id~upper, 'RXSTMTASSIGN RXSTMTIF RXSTMTDO RXSTMTSELECT RXSTMTLEAVEITERATE RXSTMTNOP RXSTMTSAY' -
              'RXSTMTTRACE RXSTMTEXIT RXHYBRIDNUMERIC RXHYBRIDRETURN') == 0 then do
     clear = .RxNative~invalidateAll
@@ -362,7 +424,7 @@
   self~emitStatement(depth)
   self~leaveControl
 ::method block
-  use arg depth, hasEnd, expectedName, stopAtCatch = .false
+  use arg depth, hasEnd, expectedName, stopAtCatch = .false, endCode = ''
   if arg(3, 'O') then expectedName = ''
   s = self~stream
   s~skipSeparators
@@ -380,12 +442,19 @@
   end
   self~traceBy(-1)
   self~leaveControl
-  if stopAtCatch & s~atBlockClause then return 'CATCH'   /* the clauses and END are the block rule's (RxCatchClauses) */
+  if stopAtCatch & s~atBlockClause then do
+    /* (TRACE: the END when the body has run, as the block's clauses decide: RxCatchClauses~close) */
+    if self~traced then self~current~addInstruction('/*RX2CPP:ENDTRACE-BODY*/')
+    return 'CATCH'   /* the clauses and END are the block rule's (RxCatchClauses) */
+  end
+  endToken = s~peek
   s~expect('END')
   if s~peek~kind == 'IDENT' then do
     suffix = s~next~text
     if expectedName == '' | suffix \= expectedName then s~fail('END control name mismatch: ' || suffix)
   end
+  /* TRACE A, R: the END, at the block's own depth, when the block's code has run (a loop's: before the next pass) */
+  if self~traced then self~current~addInstruction(endCode self~traceClauseCode('traceClause', endToken, s~previous, s~peek))
   s~separator
 ::method pushLoop
   expose loopScopes
@@ -583,6 +652,10 @@
     internalCalls = s~methodBodyCalls(bodyLabels)
     current~setInternalCalls(internalCalls)
     current~setCallOn(callOn)
+    /* TRACE A, R, L: the clauses and results of a body that can turn tracing on are traced (no native registers there:
+       a traced value is the variable's) */
+    current~setTraced(s~methodBodyTrace)
+    .local['RX2CPP.TRACEDBODY'] = current~traced
     callOnSlot = 0
     current~setReplies(s~methodBodyReply & className \== 'RX2CPP_ROUTINE_IMPL')
     /* SELF as a variable (set here, in the method's own pool); a routine's SELF is an ordinary variable, unset */
@@ -612,11 +685,16 @@
       current~addRaw('_rxSignal: for (;;) { try { switch (_rxAt) { case 0: { if (false) goto _rxSignal;' .RxNative~invalidateAll)
     end
     afterLabel = .false
+    entryChecked = .false
     do while s~peek~kind \= 'EOF' & \s~is('::')
       if current~trapped & s~atLabel then do
-        labelName = s~next~text
+        labelToken = s~next
+        labelName = labelToken~text
+        colon = s~peek
         s~expect(':')
         current~addRaw('} [[fallthrough]]; case ' || current~labels[labelName] || ': {')
+        /* TRACE A, R, L (RexxActivation::traceLabel): the label, its name and colon */
+        if current~traced then current~addRaw(self~traceCall('traceLabel', self~traceText(labelToken, colon~line, colon~col)))
         /* entered by SIGNAL, a trapped condition or an internal routine call: the native registers start empty */
         clear = .RxNative~invalidateAll
         if clear \== '' then current~addRaw(clear)
@@ -626,7 +704,12 @@
       end
       if current~hasReturn & \current~trapped then s~fail('statement after RETURN')
       if current~isAbstract then s~fail('an ABSTRACT method has no body')
+      /* TRACE A, R, L, I turned on by the first instruction of a method or routine (after EXPOSE): its entry is traced
+         (RexxActivation::traceEntry: >I>), and its end (<I<, rx::InvocationTrace) */
+      entryCheck = current~traced & \entryChecked & \afterLabel & \(className == 'RX2CPP_ROUTINE_IMPL' & methodName == 'RX2CPP_MAIN') & \s~is('EXPOSE')
+      if current~traced & \s~is('EXPOSE') then entryChecked = .true
       self~emitStatement
+      if entryCheck then current~addRaw('_rxInvocation.enter();')
       s~skipSeparators
     end
     /* the routine handlers of CALL ON, now that the body named them all */

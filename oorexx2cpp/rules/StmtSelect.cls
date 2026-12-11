@@ -11,11 +11,26 @@
   use arg ctx, depth
   s = ctx~stream
   catchState = .RxCatchClauses~open(ctx, depth)   /* CATCH clauses (RFE #31): .nil when the block has none */
+  /* TRACE A, R: the SELECT clause (its CASE value a keyword result), each WHEN clause tried (its value; a CASE WHEN each
+     value and the comparison's result) one deeper (the block), THEN as IF's, OTHERWISE one deeper, and the END after
+     OTHERWISE or when no WHEN was true (a WHEN's instruction leaves without it: RexxInstructionEndIf); the block's
+     indentation (in _rxTI) is set back when it ends */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  selectToken = s~peek
   s~expect('SELECT')
   /* SELECT [LABEL name]: LEAVE name leaves the SELECT (a labeled block, not a loop) */
   label = ''
   if s~is('LABEL') & s~lookAheadKind(1) == 'IDENT' then do; s~next; label = s~next~text; end
   exitLabel = '_rx_exit_' || ctx~label
+  indentVar = ''
+  if traced then do
+    if catchState \== .nil then indentVar = catchState~indentVar
+    else do
+      indentVar = '_rxTI' || ctx~label
+      ctx~line(depth, 'const int ' || indentVar || ' = rx::traceIndentNow();')
+    end
+  end
   ctx~line(depth, '{')
   ctx~line(depth, 'if (false) { goto ' || exitLabel || '; }')
   ctx~pushLoop(label, '', exitLabel, .false)
@@ -23,21 +38,30 @@
   caseVar = ''
   if s~accept('CASE') then do
     caseExpr = ctx~logicalExpr~parse(ctx)
+    if traced then caseExpr = 'rx::tracedKeyword("CASE", ' || caseExpr || ', 0)'
     caseVar = '_rxCase' || ctx~label
+    if traced then ctx~line(depth, ctx~traceClauseCode('traceClause', selectToken, s~previous, s~peek))
     ctx~line(depth, '{')
     ctx~line(depth, 'const rx::Value ' || caseVar || ' = ' || caseExpr || ';')
   end
+  else if traced then ctx~line(depth, ctx~traceClauseCode('traceClause', selectToken, s~previous, s~peek))
+  if traced then ctx~line(depth, 'rx::traceIndent();')
   s~separator
   s~skipSeparators
   if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)   /* the SELECT block; WHEN ... THEN 2 more, OTHERWISE 1 */
   if \s~is('WHEN') then s~fail('SELECT requires at least one WHEN')
   count = 0
-  do while s~accept('WHEN')
+  do while s~is('WHEN')
+    whenToken = s~next
     if caseVar \== '' then do
       condition = ''
       do forever
         .local['RX2CPP.CLAUSEWORDS'] = 'THEN'
-        test = 'rx::cmpTest(' || caseVar || ', rx::CmpOp::StrictEq, "==", ' || ctx~logicalExpr~parse(ctx) || ', vars.numeric, rx::Truth::Case)'
+        value = ctx~logicalExpr~parse(ctx)
+        if traced then
+          test = 'rx::tracedTruth(rx::cmpTest(' || caseVar || ', rx::CmpOp::StrictEq, "==", rx::tracedResult(' || value || -
+            ', 0), vars.numeric, rx::Truth::Case), 0)'
+        else test = 'rx::cmpTest(' || caseVar || ', rx::CmpOp::StrictEq, "==", ' || value || ', vars.numeric, rx::Truth::Case)'
         if condition == '' then condition = test
         else condition = condition || ' || ' || test
         if \s~accept(',') then leave
@@ -45,7 +69,13 @@
       condition = '(' || condition || ')'
     end
     else condition = .RxConditionList~parse(ctx, 'WHEN')
+    if traced then do
+      if s~is('THEN') then whenTrace = ctx~traceCall('traceClause', ctx~traceText(whenToken, s~peek~line, s~peek~col - 1))
+      else whenTrace = ctx~traceClauseCode('traceClause', whenToken, s~previous, s~peek)
+      condition = '([&]() -> bool { ' || whenTrace || ' return ' || condition || '; }())'
+    end
     s~skipSeparators
+    thenToken = s~peek
     s~expect('THEN')
     s~skipSeparators
     if s~atCatch then s~fail('Error 10.9: CATCH must not immediately follow THEN')
@@ -53,15 +83,19 @@
     if count == 0 then keyword = 'if'
     else keyword = 'else if'
     ctx~line(depth, keyword || ' (' || condition || ') {')
+    if traced then ctx~line(depth + 1, 'rx::traceIndent();' ctx~traceKeywordCode(thenToken) 'rx::traceIndent();')
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(2)
     self~whenBody(ctx, depth + 1)
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(-2)
+    if traced then ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth, '}')
     count = count + 1
     s~skipSeparators
   end
+  otherwiseToken = s~peek
   if s~accept('OTHERWISE') then do
     ctx~line(depth, 'else {')
+    if traced then ctx~line(depth + 1, ctx~traceKeywordCode(otherwiseToken) 'rx::traceIndent();')
     s~skipSeparators
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(1)
     /* OTHERWISE permits a sequence of instructions and standalone DO
@@ -69,18 +103,25 @@
     do while s~peek~kind \= 'EOF' & \s~atEnd & \(catchState \== .nil & s~atBlockClause)
       if s~is('WHEN') | s~is('OTHERWISE') then s~fail('WHEN or OTHERWISE after OTHERWISE')
       if s~is('DO') & s~lookAheadText(1) == '<sep>' & \s~blockClausesAhead then do
+        doToken = s~peek
         s~expect('DO')
+        if traced then ctx~line(depth + 1, ctx~traceClauseCode('traceClause', doToken, doToken, s~peek) 'rx::traceIndent();')
         s~separator
-        ctx~block(depth + 1, .true)
+        ctx~block(depth + 1, .true, '', .false, 'rx::traceUnindent();')
       end
       else ctx~statement(depth + 1)
       s~skipSeparators
     end
     if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
+    if traced & catchState == .nil then ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');' self~endTrace(ctx))
+    /* (with CATCH or FINALLY clauses: as the clauses decide, RxCatchClauses~close) */
+    if traced & catchState \== .nil then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE-BODY*/')
     ctx~line(depth, '}')
   end
   else do
     ctx~line(depth, 'else {')
+    if traced & catchState == .nil then ctx~line(depth + 1, 'rx::traceUnindent();' self~endTrace(ctx))
+    if traced & catchState \== .nil then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE*/')
     ctx~line(depth + 1, 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
     ctx~line(depth, '}')
   end
@@ -89,6 +130,7 @@
     if caseVar \== '' then ctx~line(depth, '}')
     ctx~popLoop
     ctx~line(depth, exitLabel || ':;')
+    if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth, '}')
     .RxCatchClauses~close(ctx, depth, catchState, label, .false)
     return
@@ -101,15 +143,25 @@
   if caseVar \== '' then ctx~line(depth, '}')
   ctx~popLoop
   ctx~line(depth, exitLabel || ':;')
+  if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
   ctx~line(depth, '}')
   s~separator
+/* the END clause ahead (END [name]) */
+::method endTrace private
+  use arg ctx
+  s = ctx~stream
+  last = 0
+  if s~lookAheadKind(1) == 'IDENT' then last = 1
+  return ctx~traceClauseCode('traceClause', s~peek, s~lookAheadToken(last), s~lookAheadToken(last + 1))
 ::method whenBody private
   use arg ctx, depth
   s = ctx~stream
   if s~is('DO') & s~lookAheadText(1) == '<sep>' & \s~blockClausesAhead then do
+    doToken = s~peek
     s~expect('DO')
+    if ctx~hasMethod('TRACED') then if ctx~traced then ctx~line(depth, ctx~traceClauseCode('traceClause', doToken, doToken, s~peek) 'rx::traceIndent();')
     s~separator
-    ctx~block(depth, .true)
+    ctx~block(depth, .true, '', .false, 'rx::traceUnindent();')
   end
   else ctx~statement(depth)
 ::requires 'rules/ConditionList.cls'

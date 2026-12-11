@@ -121,7 +121,10 @@
         s~expect(')')
         if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \= '' then arrayClass = 'rx::nativeArrayClass()'
         else arrayClass = 'rx::arrayClass()'
-        return 'rx::messageValue(' || arrayClass || ', "OF", std::vector<rx::Value>{' || items || '}, false)'
+        list = 'rx::messageValue(' || arrayClass || ', "OF", std::vector<rx::Value>{' || items || '}, false)'
+        /* (TRACE R: the array, RexxExpressionList::evaluate) */
+        if ctx~hasMethod('TRACED') then if ctx~traced then list = 'rx::tracedResult(' || list || ', ' || ctx~traceDepth || ')'
+        return list
       end
       s~expect(')')
       return value
