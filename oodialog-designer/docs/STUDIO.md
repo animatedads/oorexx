@@ -1,4 +1,4 @@
-# OodStudio: the native designer, phase 1
+# OodStudio: the native designer, phases 1 and 2
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5).
 
@@ -38,9 +38,43 @@ and Qt:
 
 The program then prints the design and the saved file read back.
 
-## Not in phase 1
+## Phase 2: code (v0.38)
 
-- Event code (double click on a control): phase 2, with OodRichEdit.
+Below the form, a tree and the code editor:
+
+- **The tree** lists the form and each control, with their events under
+  them, then the form's own methods and "(new method)". An event with code
+  is marked `*`. The marks come up to date when the tree is built again
+  (after a control is added, removed or renamed, after Open or New).
+- **Opening code.** Choosing an event opens its code in the editor and
+  selects its control on the form. A double click on a control on the form
+  opens its first event. "(new method)" asks for a name (an InputBox) and
+  opens an empty method.
+- **The editor** is OodRichEdit with ooRexx (`oodUseRexx`): colours,
+  completion and tooltips. Its scope is read from the design's generated
+  program, so completion knows the form's methods and accessors. The status
+  line shows the method's line (`::method on_btn1_clicked`) and the
+  arguments ooDialog passes it.
+- **Keeping the code.** It goes back to the design (`setEventCode`,
+  `setMethod`) when another event or method is opened, and on Save. The
+  design cleans it as the page does (trailing blanks, a line starting with
+  `::` refused with the design's reason).
+- Escape goes to the editor first (its list, tooltip or find bar), then the
+  canvas and the grid.
+
+`tests/ood/st02_code` covers it:
+- choose CLICKED in the tree;
+- click in the editor and type a line;
+- File, Save; File, Exit.
+
+It checks that the tree had 11 nodes, and that the code and an existing
+method read back from the saved file.
+
+## Not done yet
+
+- The tree's `*` marks are not refreshed while typing.
+- Boston Crab findings in the editor (the page shows them); the event
+  thread setting (background) is not in the studio yet.
 - Run and trace: phase 3.
 - Libraries, Plugins, Strings, source control and the bound-data settings:
   phase 4.

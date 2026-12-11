@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.37.0
+# ooDialog Designer — v0.38.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,19 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.38.0)
+
+v0.38, **the native designer, phase 2: code** (`docs/STUDIO.md`). The
+studio has a tree of the form, its controls, their events and the form's
+methods, and the code editor (OodRichEdit with ooRexx colours, completion
+and tooltips). Its completion knows the design's own methods.
+- Choosing an event (or double-clicking a control) opens its code.
+- "(new method)" adds a method.
+- Code goes back to the design through `setEventCode` and `setMethod`.
+
+`tests/ood/st02_code` passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with
+one set of steps.
 
 ## State (2026-12-11, v0.37.0)
 

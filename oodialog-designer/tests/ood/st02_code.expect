@@ -1,0 +1,4 @@
+tree has 11 nodes; open: EVENT btn1 CLICKED
+read back: btn1 CLICKED [say 'clicked']
+read back: method total [return 42]
+st02 ended

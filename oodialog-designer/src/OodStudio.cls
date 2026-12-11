@@ -53,9 +53,11 @@
 ::requires "ooDialog.cls"
 ::requires "OodSurfaceDlg.cls"
 ::requires "OodStudioBridge.cls"
+::requires "OodRichEditDlg.cls"
+::requires "OodEditRexx.cls"
 
 /* ---- the main window ---- */
-::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost
+::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost
 ::attribute design
 ::attribute bridge
 ::attribute canvas
@@ -64,6 +66,11 @@
 ::attribute path                          -- the file the design was read from and is saved to ("" new)
 ::attribute dirty
 ::attribute kinds                         -- the palette's types, in its order
+::attribute editor                        -- the code editor (OodRichEdit), phase 2
+::attribute codeTarget                    -- what the editor holds: .nil, or .array("EVENT", control, event) / .array("METHOD", name)
+::attribute treeMap                       -- a tree node's handle -> .array(what, name, event)
+::constant IDTREE  140
+::constant IDCODE  150
 ::constant IDPAL   200
 ::constant IDSTAT  130
 ::method init
@@ -73,7 +80,7 @@
   if path \== "" then self~design = self~readDesign(path)
   if self~design == .nil then do; self~design = .OodDesign~new; self~path = ""; end
   self~bridge = .OodStudioBridge~new(self~design)
-  self~create(10, 10, 420, 250, "ooDialog Designer", "CENTER THICKFRAME")
+  self~create(10, 10, 480, 320, "ooDialog Designer", "CENTER THICKFRAME")
 ::method readDesign private               -- the design in a designer program, or .nil
   use strict arg p
   signal on notready name unread
@@ -91,7 +98,11 @@ unread:
   self~definePropertyGrid(110, 0, 0, 10, 10, 111, 112, 113, 114, "grid")
   self~defineSplitBar(120, "bar1")
   self~defineSplitBar(121, "bar2")
-  self~createStaticText(self~IDSTAT, 4, 238, 400, 10, "", "")
+  self~defineSplitBar(122, "bar3")
+  self~defineSplitBar(123, "bar4")
+  self~createTreeView(self~IDTREE, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
+  self~defineRichEdit(self~IDCODE, 151, 0, 0, 40, 30, "code", 152, 153)
+  self~createStaticText(self~IDSTAT, 4, 308, 400, 10, "", "")
 ::method initDialog
   self~buildMenu
   self~kinds = self~bridge~paletteKinds
@@ -105,10 +116,21 @@ unread:
   self~grid~listener = self
   self~attachSurface(100, self~canvas, 101)
   self~attachPropertyGrid(110, self~grid)
+  self~editor = self~richEdit(self~IDCODE, 151, 152, 153)
+  self~scopeCode
+  self~treeMap = .table~new
+  self~connectTreeViewEvent(self~IDTREE, "SELCHANGED", "onTree")
+  self~fillTree
   pal = .OodSplitPane~new("palette"); pal~fill(lb, 2)
   cv = .OodSplitPane~new("canvas"); cv~fill(self~newPushButton(100), 2)
   gp = .OodSplitPane~new("grid"); gp~fill(.OodStudioGridBox~new(self, 110, 114), 2)
-  inner = .OodSplit~new("V", cv, gp, 0.62, 121)
+  tp = .OodSplitPane~new("tree"); tp~fill(self~newTreeView(self~IDTREE), 2)
+  ep = .OodSplitPane~new("code"); ep~fill(.OodStudioCodeBox~new(self, self~IDCODE, 152, 153), 2)
+  code = .OodSplit~new("V", tp, ep, 150, 123)
+  code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
+  centre = .OodSplit~new("H", cv, code, 0.55, 122)
+  centre~minFirst = 80; centre~minSecond = 80
+  inner = .OodSplit~new("V", centre, gp, 0.66, 121)
   inner~keep = "SECOND"; inner~minSecond = 140
   outer = .OodSplit~new("V", pal, inner, 120, 120)
   outer~keep = "FIRST"; outer~minFirst = 80
@@ -164,10 +186,12 @@ unread:
   if self~path \== "" then t = t "-" filespec("name", self~path)
   if self~dirty then t = t "*"
   self~setTitle(t)
-::method changed unguarded private        -- the design changed: the canvas follows, the title shows it
+::method changed unguarded private        -- the design changed: the canvas and the tree follow, the title shows it
+  use strict arg treeToo = .true
   self~dirty = .true
   self~bridge~syncModel(self~canvas~model)
   self~canvas~refresh
+  if treeToo then self~fillTree
   self~showTitle
 
 /* ---- the palette ---- */
@@ -220,7 +244,7 @@ refused:
     r = c[3]
     self~design~setGeometry(c[1]~id, r[1], r[2], r[3], r[4])
   end
-  self~changed
+  self~changed(.false)
   sel = self~canvas~selection
   if sel~items = 1 then self~showProperties(sel[1]~id)
   else self~showProperties("form")
@@ -238,9 +262,12 @@ refused:
   self~changed
   self~showProperties("form")
   self~status(.OodUi~text("studio.deleted", items~items))
-::method canvasOpen unguarded             -- the code of the control's first event: phase 2
+::method canvasOpen unguarded             -- the code of the control's first event, in the editor
   use arg cv, item
-  self~status(.OodUi~text("studio.codeLater", item~id))
+  evs = self~design~eventNames(item~id)
+  if evs == "" then do; self~status(.OodUi~text("studio.noEvents", item~id)); return; end
+  self~openCode(.array~of("EVENT", item~id, evs~word(1)))
+  self~editor~proxy~focus
 ::method showProperties unguarded
   use strict arg name
   self~grid~setProperties(self~bridge~properties(name))
@@ -264,13 +291,136 @@ refused:
   if \name~caselessEquals("form") then self~grid~selectName(prop~name)
   self~status(.OodUi~text("studio.set", prop~name, name))
 
+/* ---- code (phase 2): the tree of the form, its controls, their events and
+   the form's methods; the editor holds one event's or method's code ---- */
+::method fillTree unguarded               -- the tree built again from the design; its marks: * has code
+  tv = self~newTreeView(self~IDTREE)
+  tv~deleteAll
+  self~treeMap = .table~new
+  d = self~design
+  self~treeOwner("form", .OodUi~text("studio.tree.form", d~getProp("form", "name")))
+  do c over d~controls
+    self~treeOwner(c~name, c~name "("self~bridge~kindLabel(c~type)")")
+  end
+  top = tv~add(.OodUi~text("studio.tree.methods"), , , "EXPANDED")
+  self~treeMap[top] = .array~of("METHODS", "", "")
+  do m over d~methodNames~makeArray(" ")
+    if m == "" then iterate
+    h = tv~add( , m)
+    self~treeMap[h] = .array~of("METHOD", m, "")
+  end
+  h = tv~add( , .OodUi~text("studio.tree.newMethod"))
+  self~treeMap[h] = .array~of("NEWMETHOD", "", "")
+::method treeOwner private
+  use strict arg name, label
+  tv = self~newTreeView(self~IDTREE)
+  d = self~design
+  evs = d~eventNames(name)
+  flags = ""
+  if evs \== "" then flags = "EXPANDED"
+  top = tv~add(label, , , flags)
+  self~treeMap[top] = .array~of("OWNER", name, "")
+  do ev over evs~makeArray(" ")
+    if ev == "" then iterate
+    t = ev
+    if d~getEventCode(name, ev) \== "" then t = "*" ev
+    h = tv~add( , t)
+    self~treeMap[h] = .array~of("EVENT", name, ev)
+  end
+::method onTree unguarded
+  use arg id, old, oldData, new
+  w = self~treeMap[new]
+  if w == .nil then return 0
+  select
+    when w[1] == "EVENT" then do            -- its control selected on the form too (the grid shows it)
+      it = self~canvas~model~item(w[2])
+      if it \== .nil then self~canvas~select(it)
+      self~openCode(.array~of("EVENT", w[2], w[3]))
+    end
+    when w[1] == "METHOD" then self~openCode(.array~of("METHOD", w[2]))
+    when w[1] == "OWNER" then do
+      if w[2]~caselessEquals("form") then self~canvas~select(.nil)
+      else do
+        it = self~canvas~model~item(w[2])
+        if it \== .nil then self~canvas~select(it)
+        else self~showProperties(w[2])
+      end
+    end
+    when w[1] == "NEWMETHOD" then self~newMethod
+    otherwise nop
+  end
+  return 0
+::method newMethod unguarded              -- a name asked for, then its (empty) code opened
+  name = .InputBox~new(.OodUi~text("studio.newMethodPrompt"), .OodUi~text("studio.tree.newMethod"))~execute
+  if name == "" | name == .nil then return
+  name = name~strip
+  signal on syntax name refused
+  self~design~setMethod(name, "return")
+  self~changed
+  self~openCode(.array~of("METHOD", name))
+  return
+refused:
+  self~status(condition("O")~message)
+::method openCode unguarded               -- the editor holds this event's or method's code (the one before kept)
+  use strict arg target
+  self~commitCode
+  d = self~design
+  if target[1] == "EVENT" then do
+    code = d~getEventCode(target[2], target[3])
+    args = d~eventArgs(target[2], target[3])
+    head = "::method" d~methodName(target[2], target[3])
+    if args \== "" then head = head "-- use arg" args
+  end
+  else do
+    code = d~getMethod(target[2])
+    head = "::method" target[2]
+  end
+  self~codeTarget = target
+  self~editor~setText(code)
+  self~editor~after
+  self~status(head)
+::method commitCode unguarded             -- what the editor holds, kept in the design: .true if kept
+  t = self~codeTarget
+  if t == .nil then return .true
+  code = self~editor~text
+  d = self~design
+  signal on syntax name refused
+  if t[1] == "EVENT" then do
+    if code == d~getEventCode(t[2], t[3]) then return .true
+    d~setEventCode(t[2], t[3], code)
+  end
+  else do
+    if code == d~getMethod(t[2]) then return .true
+    d~setMethod(t[2], code)
+  end
+  self~dirty = .true
+  self~showTitle
+  return .true
+refused:
+  self~status(condition("O")~message)
+  return .false
+::method closeCode unguarded              -- the editor emptied, nothing open (a new or another design)
+  self~commitCode
+  self~codeTarget = .nil
+  self~editor~setText("")
+  self~editor~after
+::method scopeCode unguarded private      -- the editor knows ooRexx, and the form's own methods for completion
+  expose codeScope
+  codeScope = oodUseRexx(self~editor)
+  signal on syntax name noScope
+  codeScope~read(self~design~generate)
+noScope:
+  return
+
 /* ---- the menu ---- */
 ::method onNew unguarded
+  self~closeCode
   self~design = .OodDesign~new
   self~bridge~design = self~design
   self~path = ""; self~dirty = .false
   self~canvas~setModel(self~bridge~canvasModel)
   self~showProperties("form")
+  self~fillTree
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
 ::method onOpen unguarded
@@ -281,17 +431,21 @@ refused:
   use strict arg f
   d = self~readDesign(f)
   if d == .nil then do; self~status(.OodUi~text("studio.notDesign", f)); return .false; end
+  self~closeCode
   self~design = d; self~bridge~design = d
   self~path = f; self~dirty = .false
   self~canvas~setModel(self~bridge~canvasModel)
   self~showProperties("form")
+  self~fillTree
   self~showTitle
   self~status(.OodUi~text("studio.opened", f))
   return .true
 ::method onSave unguarded
+  self~commitCode
   if self~path == "" then return self~onSaveAs
   return self~saveTo(self~path)
 ::method onSaveAs unguarded
+  self~commitCode
   f = fileNameDialog(self~design~getProp("form", "name")".rex", self~hwnd, "Rexx programs (*.rex)'0'*.rex'0'", "SAVE")
   if f == "" | f == 0 then return .false
   return self~saveTo(f)
@@ -311,7 +465,8 @@ refused:
 unsaved:
   self~status(.OodUi~text("studio.notSaved", f))
   return .false
-::method cancel unguarded                 -- Escape: the canvas or the grid first (an editor, a drag, a selection)
+::method cancel unguarded                 -- Escape: the code editor, the canvas or the grid first (a list, an editor, a drag, a selection)
+  if self~richEditTookEscape then return 0
   if self~surfaceTookEscape then return 0
   forward class (super)
 ::method onExit unguarded
@@ -348,6 +503,24 @@ noCheck:
   self~canvas~redraw
 ::method onAbout unguarded
   call infoDialog .OodUi~text("studio.aboutText", .OodDesign~module_version)
+
+/* the code editor, its proxy and scroll bars placed as one item */
+::class OodStudioCodeBox public
+::method init
+  expose dlg id vbarId hbarId
+  use arg dlg, id, vbarId, hbarId
+::method placeAt
+  expose dlg id vbarId hbarId
+  use arg x, y, w, h
+  sb = 14
+  v = dlg~newPushButton(id); v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
+  b = dlg~newScrollBar(vbarId); b~moveTo(x + w - sb, y); b~resizeTo(sb, h - sb)
+  b = dlg~newScrollBar(hbarId); b~moveTo(x, y + h - sb); b~resizeTo(w - sb, sb)
+  ed = dlg~editor
+  if ed \== .nil then do
+    ed~view~syncBars(.true)
+    ed~view~paintAll
+  end
 
 /* the grid and its scroll bar placed as one item */
 ::class OodStudioGridBox public
