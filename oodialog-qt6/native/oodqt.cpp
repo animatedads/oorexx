@@ -2159,6 +2159,12 @@ void stbRender(Stb &s) {
         else { part(p.text, p.tip, std::max(0, p.edge - left), (int)i, p.icon); left = p.edge; }
     }
 }
+// QObject helpers without Q_OBJECT must use RTTI, not QObject::findChild<T>.
+template<typename T> T *findDirectHelper(QObject *parent) {
+    for (QObject *child : parent->children())
+        if (auto *typed = dynamic_cast<T *>(child)) return typed;
+    return nullptr;
+}
 class StbDock : public QObject {                          // keeps the bar along the bottom as the client area changes size
 public:
     QWidget *bar; Stb *s;
@@ -2201,7 +2207,7 @@ QString stbOp(Stb &s, const QString &name, const QString &a, const QString &b) {
         const int right = part->edge < 0 ? s.bar->width() : part->edge;
         return QString("%1 %2 %3 %4").arg(left).arg(0).arg(std::max(left, right)).arg(s.height);
     }
-    if (name == "minHeight") { s.height = std::max(s.height, a.toInt()); if (auto *dock = s.bar->findChild<StbDock *>()) dock->dock(); return "1"; }
+    if (name == "minHeight") { s.height = std::max(s.height, a.toInt()); if (auto *dock = findDirectHelper<StbDock>(s.bar)) dock->dock(); return "1"; }
     if (name == "bk") {
         const QString old = s.bar->property("oodBk").toString();
         s.bar->setProperty("oodBk", a);
@@ -2241,7 +2247,7 @@ class BtnPics : public QObject {
 public:
     QPushButton *pb; std::vector<IconCell> cells; bool hot = false;
     static void on(QPushButton *pb, const std::vector<IconCell> &cells) {
-        BtnPics *bp = pb->findChild<BtnPics *>(QString(), Qt::FindDirectChildrenOnly);
+        BtnPics *bp = findDirectHelper<BtnPics>(pb);
         if (cells.empty()) { delete bp; pb->setProperty("oodIconAt", QVariant()); pb->setProperty("oodIconState", QVariant()); pb->update(); return; }
         if (!bp) { bp = new BtnPics(pb); pb->installEventFilter(bp); qApp->installEventFilter(bp); }
         bp->cells = cells; pb->setIcon(QIcon()); bp->state(); pb->update();
@@ -5602,7 +5608,8 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         QStringList v;
         if (top) for (QPushButton *b : top->findChildren<QPushButton *>()) {
             if (!b->property("oodIconState").isValid()) continue;
-            BtnPics *bp = b->findChild<BtnPics *>(QString(), Qt::FindDirectChildrenOnly);
+            BtnPics *bp = findDirectHelper<BtnPics>(b);
+            if (!bp) continue;
             const IconCell &ic = bp->cells[b->property("oodIconState").toInt()];
             v << plain(b->text()) + ":" + b->property("oodIconState").toString() + " " + QString::number(ic.w) + "x" + QString::number(ic.h) + " fits " + (b->height() >= ic.h ? "true" : "false");
         }
