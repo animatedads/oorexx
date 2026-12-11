@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.36.0"
+  return "0.37.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -106,9 +106,9 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.36.0"
+  return "0.37.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute rexxSelf unguarded
 ::attribute isBar unguarded
 ::attribute wID unguarded
@@ -135,9 +135,9 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.36.0"
+  return "0.37.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::attribute dlg unguarded             -- its dialog's OodDlg
 ::attribute id unguarded
 ::attribute kind unguarded
@@ -153,9 +153,9 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.36.0"
+  return "0.37.0"
 ::method module_lastChanged class
-  return "2026-12-10"
+  return "2026-12-11"
 ::method module_version unguarded
   return self~class~module_version
 ::method module_lastChanged unguarded
@@ -234,7 +234,30 @@
   end
   if title == "" then title = name
   return self~web~deliver(name, mime, bytes~c2x, title)
-::method web                       -- the page's __ood, loading the runtime the first time
+/* Drawing calls are batched (v0.37.0).  A GDI call that answers nothing (line, rectangle,
+   arc, pixel, flood, fillRect, text) is queued; the queue goes to the page in one call
+   (gdiBatch) before any other call to the page, at freeDC, after each page event, in the
+   pump and sleep loops, and at 500 calls.  So drawing keeps its order with everything else,
+   and a frame drawn between getDC and freeDC appears at once, not one shape at a time.
+   Each call crossed from the worker to the page by itself before (about 0.45 ms). */
+::method web unguarded             -- the page's __ood; what was drawn and is still queued goes first
+  if self~gdiQueue~items > 0 then self~gdiFlush
+  return self~webRaw
+::method gdiQueue unguarded
+  expose gdiQueue
+  if \var("GDIQUEUE") then gdiQueue = .OodGdiQueue~new
+  return gdiQueue
+::method gdiBatching unguarded     -- does the renderer take gdiBatch?  (one written before v0.37.0 need not)
+  expose gdiBatching
+  if var("GDIBATCHING") then return gdiBatching
+  gdiBatching = .false
+  signal on syntax name noBatch
+  if self~webRaw~typeof("gdiBatch") == "function" then gdiBatching = .true
+noBatch:
+  return gdiBatching
+::method gdiFlush unguarded        -- send what is queued, in one call (the queue keeps its lock while it sends)
+  self~gdiQueue~flush(self~webRaw, 500)
+::method webRaw                    -- the page's __ood, loading the runtime the first time
   expose web
   if var("WEB") then return web
   page = .js~page
@@ -678,8 +701,12 @@ syntax:
 ::method pumpUntilFinished unguarded
   use arg dlg
   do while \dlg~finished
+    self~gdiFlush                     -- (drawing of a thread that keeps its DC is shown within 0.2 s)
     event = .js~nextEvent(0.2)
-    if event \== .nil then event~dispatch
+    if event \== .nil then do
+      event~dispatch
+      self~gdiFlush
+    end
   end
 
 /*---- symbolic IDs ------------------------------------------------------------*/
@@ -5517,9 +5544,16 @@ noPackage:
   if brush \== .nil then fill = brush[2]
   return pen[4] || sep || pen[2] || sep || pen[3] || sep || fill || sep || self~gdiFontCss(dc~font) || sep || -
          dc~textColor || sep || dc~bkMode || sep || dc~bkColor || sep || dc~align
-::method gdiCall unguarded         -- one drawing call on a DC
+::method gdiCall unguarded         -- one drawing call on a DC; one that answers nothing is queued
   use arg dc, verb, values
-  return self~ctlOp(dc~d, dc~id, "gdi", verb, values~makeString("L", self~sep), self~gdiStyle(dc))
+  joined = values~makeString("L", self~sep)
+  style = self~gdiStyle(dc)
+  if "line rect arc pixel flood fillRect text"~caselessWordPos(verb) > 0 then
+    if dc~d~live then if self~gdiBatching then if (joined || style)~verify("1d1e"x, "M") == 0 then do
+      if self~gdiQueue~add(dc~d~key || "1d"x || dc~id || "1d"x || verb || "1d"x || joined || "1d"x || style) >= 500 then self~gdiFlush
+      return 1
+    end
+  return self~ctlOp(dc~d, dc~id, "gdi", verb, joined, style)
 ::method gdiInt unguarded
   use arg v
   if v~isA(.String) then if v~datatype("N") then return v~format(, 0) + 0
@@ -5537,6 +5571,7 @@ noPackage:
   return 1
 ::method winex_freeDC unguarded
   use arg self_, msg, a
+  self~gdiFlush                       -- (the frame drawn on this DC appears now, whole)
   if a~hasIndex(1) then self~gdiDrop(a[1])
   return 1
 ::method winex_createPen unguarded -- createPen(width, style, colour)
@@ -8985,6 +9020,7 @@ noPackage:
   -- An event method that is still looping after the last dialog has gone (the
   -- user closed it meanwhile) has nothing to wait for: on Windows it would run on
   -- its own thread beside the program's end; here the program ends only when it returns.
+  self~gdiFlush                       -- (what was drawn before a sleep is seen during it)
   if self~handlerOutlivedDialogs then return 0
   -- Only the thread that takes the page's events may take them here.  A thread the
   -- program started itself (an animation) just sleeps: were it to run an event method
@@ -8998,7 +9034,10 @@ noPackage:
     left = (until - time("F")) / 1000000
     if left <= 0 then leave
     event = .js~nextEvent(min(left, 0.05))
-    if event \== .nil then event~dispatch
+    if event \== .nil then do
+      event~dispatch
+      self~gdiFlush
+    end
   end
   return 0
 
@@ -10318,6 +10357,35 @@ noPackage:
 ::END
 
 /* Orders for the sorts of a list-view's rows.  A pair is (key, uid). */
+/* The queue of drawing calls (see gdiCall).  Its methods are guarded: two threads may
+   draw at once, and a flush takes the calls in the order they were made. */
+::class OodGdiQueue
+::method init
+  expose calls
+  calls = .array~new
+::method add                           -- the number of calls queued
+  expose calls
+  use arg call
+  calls~append(call)
+  return calls~items
+::method items
+  expose calls
+  return calls~items
+::method flush                         -- every queued call to web~gdiBatch, n at a time
+  expose calls
+  use arg web, n
+  do while calls~items > 0
+    if calls~items <= n then do
+      batch = calls~makeString("L", "1e"x)
+      calls = .array~new
+    end
+    else do
+      batch = calls~section(1, n)~makeString("L", "1e"x)
+      calls = calls~section(n + 1)
+    end
+    web~gdiBatch(batch)
+  end
+
 ::class OodPairOrder
 ::method init
   expose ascending

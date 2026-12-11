@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27
+- Port v0.37.0: batched drawing (gdiBatch). Renderer contract: two optional calls, typeof and gdiBatch. State and release notes brought to v0.37.0.
+- Written by Claude (Opus 5.5).
+
 ## 0.26
 - New article ops.oodialog-wasm.demo-oopaint: ooPaint v0.1.0 (demos/oopaint), a natural-media paint program in plain ooDialog, its tests t42 and t43, and the mouse capture timing it met.
 - Written by Claude (Opus 5.5).

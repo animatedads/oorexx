@@ -1979,6 +1979,20 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return '';
   }
 
+  /* gdiBatch(calls): drawing calls queued by the native layer, in order.  Calls are
+     separated by \x1e; the fields of one call (key, id, verb, values, style) by \x1d.  Each is
+     done as op(key, id, 'gdi', verb, values, style); a call to a dialog that has gone is
+     skipped. */
+  ood.typeof = function (name) { return typeof ood[String(name)]; };   // (lets the native layer ask what this renderer has)
+  ood.gdiBatch = function (batch) {
+    let n = 0;
+    for (const call of String(batch).split('\x1e')) {
+      const f = call.split('\x1d'); if (f.length < 5) continue;
+      if (!ood.dialogs.has(Number(f[0]))) continue;
+      ood.op(Number(f[0]), Number(f[1]), 'gdi', f[2], f[3], f[4]); n++;
+    }
+    return String(n);
+  };
   ood.op = function (key, id, name, a, b, c2) {
     const dlg = ood.dialogs.get(Number(key)); if (!dlg) return '';
     id = Number(id);

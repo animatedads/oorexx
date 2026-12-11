@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.36.0
+# ooDialog for ooRexx/WASM — v0.37.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -79,11 +79,16 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-10 (v0.36.0)
+## State on 2026-12-11 (v0.37.0)
+
+- v0.37.0 (Claude (Opus 5.5)) batches drawing calls: a frame drawn between getDC and freeDC reaches the page in one call and appears whole. ooPaint's full repaint (44 commands, 12,161 marks) went from 11.3 s to 5.9 s; 4,000 drawing calls from 1.76 s to 0.45 s. See "Batched drawing".
+- ooPaint v0.1.0 (Claude (Opus 5.5), the Linux renderer's chat) is in `demos/oopaint`, with tests t42 and t43; `tools/oodsuite.sh` now runs them with their own directory.
 
 - v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1".
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.35.0). v0.36.0 added none: it
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.36.0). v0.37.0 added none: it
+  changes how drawing reaches the page, not what ooDialog offers (see "Batched
+  drawing"). v0.36.0 added none: it
   is a pass of real use over upstream's examples (see "Real-use pass"), which
   made two natives that answered nothing do their work. v0.35.0 added none: it
   produces the dialog's last unproduced events and finishes image lists (see
@@ -119,8 +124,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 82 of 82 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t41` with expected
-  output, the binary resource tests `tests/res/t07_resdialog_binary` and
+- Tests: 85 of 85 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t41` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -243,6 +247,35 @@ its sprite with them), getBitmapSize (from the file's header), drawBitmap,
 scrollButton, scroll, scrollBitmapFromTo, resizeControl, moveControl and
 winTimer. Not done: dimBitmap and the bitmap of a button that came from a
 binary resource.
+
+## Batched drawing (v0.37.0)
+
+Every drawing call used to cross from the worker to the page by itself (about
+0.45 ms each). A drawing call that answers nothing (drawLine, rectangle, the arcs
+and pies, drawPixel, fillDrawing, fillRect, write and writeDirect) is now queued,
+and the queue goes to the page in one call, `gdiBatch`:
+
+- before any other call to the page, so drawing keeps its order with everything
+  else (a getPixel, getTextExtent or drawAngleArc, which answer, see what was
+  drawn before them);
+- at freeDC, so a frame drawn between getDC and freeDC appears whole (before,
+  a game's frame could be seen half drawn);
+- after each event the program handles, in the event loop every 0.2 s (a thread
+  that keeps its DC is seen to draw) and at msSleep;
+- at 500 calls.
+
+The queue is one object with guarded methods: two threads may draw at once, and
+it keeps its lock while it sends, so their batches cannot overtake each other.
+A renderer that has no `gdiBatch` (one written before v0.37.0) is asked once,
+with `typeof("gdiBatch")`, and then gets one call each as before.
+
+Measured on Chromium, ooRexx/WASM 0.2.5: `tests/t44_gdibatch` draws 3,000
+rectangles and 1,000 lines in 0.45 s (1.76 s at v0.36.0; 2.2 s with batching
+turned off in the renderer); ooPaint's full repaint, 44 commands and 12,161
+marks, in 5.9 s (11.3 s at v0.36.0). What is left is Rexx: the natives and the
+painting model, not the crossing. The pictures are the same: two runs of one
+build differ as much as runs of the two builds (ooPaint's wet paint depends on
+the clock).
 
 ## ResizingAdmin
 
