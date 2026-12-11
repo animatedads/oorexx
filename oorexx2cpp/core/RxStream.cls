@@ -243,12 +243,19 @@
     n = n + 1
   end
   return .false
-/* Does this method body have a CALL ON instruction (its handlers are called at clause boundaries)? */
+/* Does this method body have a CALL ON instruction (its handlers are called at clause boundaries)? An INTERPRET counts:
+   a CALL ON in its string is the activation's trap (RexxActivation::trapOn), kept after the string
+   (rx::applyInterpretTraps). */
 ::method methodBodyCallOn
   n = 0
   do while self~lookAheadKind(n) \= 'EOF'
     if n > 0 then if self~lookAheadKind(n - 1) == 'SEP' then
       if self~lookAheadKind(n) == 'OP' & self~lookAheadText(n) == '::' then leave
+    if self~lookAheadKind(n) == 'IDENT' & self~lookAheadText(n) == 'INTERPRET' & wordpos(self~lookAheadText(n + 1), '= ~ :') == 0 then do
+      atClause = n == 0
+      if n > 0 then atClause = self~lookAheadKind(n - 1) == 'SEP' | wordpos(self~lookAheadText(n - 1), 'THEN ELSE OTHERWISE') > 0
+      if atClause then return .true
+    end
     if self~lookAheadKind(n) == 'IDENT' & self~lookAheadText(n) == 'CALL' & self~lookAheadText(n + 1) == 'ON' then do
       atClause = n == 0
       if n > 0 then atClause = self~lookAheadKind(n - 1) == 'SEP' | wordpos(self~lookAheadText(n - 1), 'THEN ELSE OTHERWISE') > 0
