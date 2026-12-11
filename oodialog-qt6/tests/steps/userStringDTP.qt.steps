@@ -1,0 +1,27 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up13/userStringDTP.steps (v0.34.0): upstream's userStringDTP.rex, unchanged.
+wait .ood-dtp
+sleep 800
+click .ood-dtp
+press F2
+wait .ood-dtp-parse
+press Control+A
+type 12/25/2026 11:45:12
+press Enter
+sleep 800
+expect dtpText 0 ==> Today is: Friday December 25, 2026 at 11:45:12 AM
+expect editValues 2 4 ==> 12/25/2026 11:45:12
+press F2
+wait .ood-dtp-parse
+press Control+A
+type nonsense
+press Enter
+sleep 600
+expect dlgHas Invalid shortcut string: nonsense ==> True
+expect dtpText 0 ==> Today is: Friday December 25, 2026 at 11:45:12 AM
+output count native function ==> 0
+output count Error ==> 0
+shot userstringdtp
+click .ood-dlg >> text=Cancel

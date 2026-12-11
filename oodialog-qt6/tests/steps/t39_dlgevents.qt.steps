@@ -1,0 +1,30 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t39_dlgevents.steps (v0.35.0).  The clicks that should move the
+# focus or activate a dialog are mouse presses (a click step presses the button without the pointer).
+wait .ood-dlg >> text=set
+sleep 300
+mouse down .ood-dlg input @ 4 4
+mouse up .ood-dlg input @ 4 4
+press F1
+sleep 300
+mouse down .ood-dlg >> text=Second @ 4 4
+mouse up .ood-dlg >> text=Second @ 4 4
+wait .ood-dlg >> text=Done
+sleep 400
+mouse down .ood-dlg >> nth=0 >> input @ 4 4
+mouse up .ood-dlg >> nth=0 >> input @ 4 4
+sleep 300
+mouse down .ood-dlg >> nth=1 >> .ood-title @ 20 10
+mouse up .ood-dlg >> nth=1 >> .ood-title @ 20 10
+sleep 300
+mouse down .ood-dlg >> nth=1 >> text=Done @ 4 4
+mouse up .ood-dlg >> nth=1 >> text=Done @ 4 4
+sleep 500
+# the user sizes Main far to the right: the handler holds the whole window at 460 pixels wide
+resize .ood-dlg => 700 200
+sleep 500
+expect frameSize ==> 460 *
+shot dlgevents
+click .ood-dlg >> text=Close

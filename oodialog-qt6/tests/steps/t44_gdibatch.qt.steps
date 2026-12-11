@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t44_gdibatch.steps (v0.37.0): 3,000 rectangles and 1,000 lines between one
+# getDC and its freeDC, batched (gdiBatch); getPixel before freeDC sees the queued drawing.
+# gdiPixels X,Y ...: r,g,b of points of the static control's drawing layer.
+wait .ood-dlg >> text=/drew 4000 in \d+ ms/
+expect dlgHas last pixel 16711680 ==> True
+expect gdiPixels 9,3 3,3 100,155 ==> 255,0,0 0,0,255 0,0,0
+shot t44_gdibatch
+click .ood-dlg >> text=Close

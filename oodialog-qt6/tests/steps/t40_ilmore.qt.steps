@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t40_ilmore.steps (v0.35.0).
+# lvIcons: each row's picture; tbLists: each tool bar button's text, the list its picture is from, its place.
+wait .ood-dlg >> text=set
+sleep 300
+expect lvIcons ==> zero:none | two:none
+click .ood-dlg >> text=Add
+wait .ood-dlg >> text=added
+sleep 300
+expect lvIcons ==> zero:0px 0px | two:-32px 0px
+click .ood-dlg >> text=Remove
+wait .ood-dlg >> text=removed
+sleep 300
+expect lvIcons ==> zero:-16px 0px | two:none
+expect tbLists ==> Go NORMAL 0px 0px | Off DISABLED -16px 0px
+mouse move .ood-tb >> text=Go @ 8 8
+sleep 200
+expect tbLists ==> Go HOT 0px 0px | Off DISABLED -16px 0px
+mouse move .ood-dlg >> text=removed @ 2 2
+sleep 200
+expect tbLists ==> Go NORMAL 0px 0px | Off DISABLED -16px 0px
+shot ilmore
+click .ood-dlg >> text=Close

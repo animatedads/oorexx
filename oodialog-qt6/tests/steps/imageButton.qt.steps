@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up15/imageButton.steps (v0.36.0): two push buttons draw from an image
+# list of six pictures, one for each state.  btnPics: each picture button's text:state WxH, and whether it fits.
+wait .ood-dlg >> text=View Pictures
+sleep 800
+expect dlgHas image list loaded ==> True
+expect btnPics ==> View Pictures:4 61x46 fits true | Add Pictures:0 61x46 fits true
+mouse move .ood-dlg >> text=Add Pictures @ 10 10
+sleep 200
+expect btnPics ==> View Pictures:4 61x46 fits true | Add Pictures:1 61x46 fits true
+mouse move .ood-dlg >> text=OK @ 5 5
+sleep 200
+expect btnPics ==> View Pictures:4 61x46 fits true | Add Pictures:0 61x46 fits true
+shot imagebutton
+click .ood-dlg >> text=Cancel
