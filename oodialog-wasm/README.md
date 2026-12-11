@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.37.0
+# ooDialog for ooRexx/WASM — v0.38.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -22,7 +22,7 @@ Rexx **unchanged** and replaces only the DLL:
 | Page runtime | `src/oodialog-web.js` | Dialogs and controls as DOM, a subset of Win32 control messages, WM_COMMAND events; embedded into `oodWeb.cls` by the build |
 | Shapes | `src/ooShapes.cls` | `.Point`, `.Size`, `.Rect` in Rexx (native on Windows) |
 | Additions | `src/oodExtras.cls` | Classes of the port that need ooDialog's own classes (the file dialog); appended to the generated `ooDialog.cls` |
-| Patches | `src/patches.txt` | 18 members replaced, 3 dropped: only what must run in the class's own scope |
+| Patches | `src/patches.txt` | 19 members replaced, 4 dropped: only what must run in the class's own scope; and the port's additions to upstream classes (`--@add`: connectDropFiles) |
 
 Existing programs keep `::requires "ooDialog.cls"`. Three files go into the
 interpreter's file system: `ooDialog.cls`, `oodWeb.cls`, `ooShapes.cls`.
@@ -33,7 +33,7 @@ so event methods run on it; nested modal dialogs nest the loop.
 
 ## Demo page
 
-`site/oodialog.html` runs eighteen samples (five of them upstream's unchanged; seven are the tests of v0.24 to v0.30)
+`site/oodialog.html` runs twenty-five samples (five of them upstream's unchanged; seven are the tests of v0.24 to v0.30)
 in the browser. "Calculator with keys" is upstream's calculator plus one block
 of connectKeyPress calls: upstream's own has no keyboard code and a read-only
 display, so typing into it does nothing. Enter presses the default button "=",
@@ -79,14 +79,18 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-11 (v0.37.0)
+## State on 2026-12-11 (v0.38.0)
+
+- v0.38.0 (Claude (Opus 5.5)) takes files dropped from the desktop: `connectDropFiles`, an addition (upstream ooDialog has no file drop). See "Files dropped from the desktop". Demo page sample "Drop files from the desktop".
 
 - v0.37.0 (Claude (Opus 5.5)) batches drawing calls: a frame drawn between getDC and freeDC reaches the page in one call and appears whole. ooPaint's full repaint (44 commands, 12,161 marks) went from 11.3 s to 5.9 s; 4,000 drawing calls from 1.76 s to 0.45 s. See "Batched drawing".
 - ooPaint v0.1.0 (Claude (Opus 5.5), the Linux renderer's chat) is in `demos/oopaint`, with tests t42 and t43; `tools/oodsuite.sh` now runs them with their own directory.
 
 - v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1".
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.36.0). v0.37.0 added none: it
+- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.37.0). v0.38.0 added none: its
+  two methods are additions that upstream does not have, so they are not among the
+  1,182. v0.37.0 added none: it
   changes how drawing reaches the page, not what ooDialog offers (see "Batched
   drawing"). v0.36.0 added none: it
   is a pass of real use over upstream's examples (see "Real-use pass"), which
@@ -124,7 +128,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 85 of 85 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35` and `t37`..`t41` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
+- Tests: 86 of 86 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41` and `t45` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -276,6 +280,43 @@ marks, in 5.9 s (11.3 s at v0.36.0). What is left is Rexx: the natives and the
 painting model, not the crossing. The pictures are the same: two runs of one
 build differ as much as runs of the two builds (ooPaint's wet paint depends on
 the clock).
+
+## Files dropped from the desktop (v0.38.0, an addition)
+
+Upstream ooDialog cannot take a file dragged from the desktop: the DLL never calls
+`DragAcceptFiles` and has no handler for `WM_DROPFILES`. The port adds two methods to
+`EventNotification`, so every dialog has them:
+
+```
+self~connectDropFiles("onDrop")     -- the method; "onDropFiles" if left out
+self~disconnectDropFiles
+
+::method onDrop unguarded
+  use arg files, point, id          -- .array of file names, .Point, control ID
+```
+
+- `files`: the names of the files dropped, in the order given. In the browser a page
+  cannot learn a file's real path, so each file is copied into ooRexx's file system as
+  `/drop/N/name` (N counts the drops) and the copy's name is given. The copies stay
+  there until the program deletes them. A folder dropped is left out.
+- `point`: where the drop was, in the dialog's client area, in pixels.
+- `id`: the control under the point, or 0 for the dialog's own area.
+
+The drop goes to the innermost connected dialog under the pointer (a control dialog
+in a tab takes it before its parent, as Windows gives WM_DROPFILES to the window that
+accepts files). Files held over any other part of the page are refused, so the
+browser does not open them in place of the page. The bytes cross to Rexx in pieces of
+768 KiB; t45 drops a file of 2,000,000 bytes and checks every byte.
+
+For a renderer: op `dropFiles` (1 on, 0 off); the event `("DROP", id, n, "x y count")`;
+the calls `dropName`, `dropSize`, `dropFile(n, i, at, len)` (base64) and `dropFree(n)`.
+A renderer whose files are on a real disk (Qt) may also answer `dropPath(n, i)`: then the
+file's own name is given and nothing is copied. See the renderer contract in the sphere.
+
+The same two methods are proposed for upstream (the Designer's lane is writing the
+feature request and the Windows change); if the request settles on other names or
+arguments, the port follows it. Not tested here: a real drag from a desktop (the
+tests dispatch DragEvents with a DataTransfer in Chromium).
 
 ## ResizingAdmin
 
