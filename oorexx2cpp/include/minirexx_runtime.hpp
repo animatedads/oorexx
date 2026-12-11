@@ -1464,6 +1464,8 @@ struct SyntaxCondition : std::runtime_error {
     std::vector<Value> substitutions;   // RAISE SYNTAX ... ARRAY/ADDITIONAL values, kept for the interpreter's message
     std::shared_ptr<ObjectDispatch> conditionObject;   // the interpreter's condition object, when it raised the error
     bool ported = false;   // raised by a ported built-in with the interpreter's code and substitutions: not re-run there
+    std::size_t line = 0;  // the line of the clause that raised it, when that is not where it is taken (a RAISE without
+                           // RETURN in an internal routine: its POSITION is the RAISE's, trunk r13900, bug #2214)
     SyntaxCondition(std::string c, const std::string &text, bool skip)
         : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip) {}
 };
@@ -1552,7 +1554,7 @@ struct ThrownCondition {
 // RAISE SYNTAX expr: Interpreter::messageNumber - major 1..99, minor 0..999 (else 33.904); the code is major.minor.
 // exitForm (no RETURN): from an internal routine the error is raised in the method / routine / program (raiseExit),
 // so only that level's trap sees it.
-[[noreturn]] inline void raiseSyntaxCode(const Value &code, const std::vector<Value> &args, bool exitForm = false) {
+[[noreturn]] inline void raiseSyntaxCode(const Value &code, const std::vector<Value> &args, bool exitForm = false, std::size_t line = 0) {
     auto bad = []() { throw SyntaxCondition("33.904", "Incorrect expression result following SYNTAX keyword of RAISE instruction", false); };
     if (code.isObject()) bad();
     const std::string c = code.bytes.str();
@@ -1570,6 +1572,7 @@ struct ThrownCondition {
     if (dot != std::string::npos && (!whole(c.substr(dot + 1), minor) || minor < 0 || minor >= 1000)) bad();
     SyntaxCondition condition(std::to_string(major) + "." + std::to_string(minor), std::string(), exitForm);
     condition.substitutions = args;
+    condition.line = line;
     throw condition;
 }
 [[noreturn]] inline void raiseSyntax(const std::string &code, const std::vector<Value> &args, bool localTrap) {

@@ -1398,6 +1398,7 @@ struct RaisedCondition {
     std::string code;
     std::vector<Value> substitutions;
     std::shared_ptr<ObjectDispatch> object;
+    std::size_t line = 0;   // (SyntaxCondition::line)
 };
 inline bool numericCode(const std::string &c) {
     return !c.empty() && c.find('.') != std::string::npos && c.find_first_not_of("0123456789.") == std::string::npos;
@@ -1497,6 +1498,7 @@ inline bool describeRaised(std::exception_ptr e, RaisedCondition &out) {
     try { std::rethrow_exception(e); }
     catch (const SyntaxCondition &c) {
         out.object = c.conditionObject;
+        out.line = c.line;
         if (numericCode(c.code)) { out.code = c.code; out.substitutions = c.substitutions; }
         else { out.code = "98.900"; out.substitutions = {Value::string(c.what())}; }
         return true;
@@ -1674,6 +1676,8 @@ struct MethodTraps {
     std::string instruction;                   // SIGNAL or CALL
     std::shared_ptr<ObjectDispatch> object;
     struct Queued { int slot; std::string name; std::shared_ptr<ObjectDispatch> object; };
+    // SIGNAL ON SYNTAX (or ANY) is on in this activation (for INTERPRET)
+    bool syntaxSignalled() const { return (on[SYNTAX] && !callMode[SYNTAX]) || (on[ANY] && !callMode[ANY]); }
     std::vector<Queued> queue;                 // CALL ON conditions waiting for the clause boundary (processTraps)
     MethodTraps *saved = nullptr;
     bool internal = false;                     // an internal routine's activation (inherited from its caller)
@@ -1900,7 +1904,7 @@ struct MethodTraps {
             std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
             raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
             // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
+            raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
         }
         notePropagated(e, this, false);
         has = true;
@@ -1931,6 +1935,20 @@ struct MethodTraps {
         o->sendMessage("PUT", {Value::string("CALL"), Value::string("INSTRUCTION")});
         m.queue.push_back({use, c, o});
         return true;
+    }
+    // processTraps puts the queue in the order the handlers are called (RexxActivation::orderTraps, trunk r13917, bug
+    // #2212, ANSI 8.2.4): HALT, FAILURE, ERROR, NOTREADY, then the others (USER...) - each group in the order raised.
+    // (A SIGNAL ON trap is taken at once and never queued here.)
+    static int trapGroup(const std::string &name) {
+        if (name == "HALT") return 1;
+        if (name == "FAILURE") return 2;
+        if (name == "ERROR") return 3;
+        if (name == "NOTREADY") return 4;
+        return 5;
+    }
+    void orderTraps() {
+        if (queue.size() < 2) return;
+        std::stable_sort(queue.begin(), queue.end(), [](const Queued &a, const Queued &b) { return trapGroup(a.name) < trapGroup(b.name); });
     }
     // processTraps: a queued condition whose trap is not delayed, if any (its handler is called next).
     bool ready() const {
@@ -2127,6 +2145,11 @@ struct CatchBlock {
     // A condition reached the block (its C++ catch): the clause to run, with the condition information set as a trap
     // sets it but CONDITION('I') = CATCH, and the block ended; or -1 (not this block's: rethrow it).
     int take(std::exception_ptr e, std::size_t line, std::shared_ptr<ObjectDispatch> &object) {
+        // a RAISE SYNTAX without RETURN in an internal routine is for the top level only: RexxActivation::raiseExit
+        // unwinds the internal routines without looking at their CATCH clauses, as their traps (MethodTraps::fire)
+        if (traps.internal) {
+            try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { if (c.skipInternalTraps) return -1; } catch (...) {}
+        }
         RaisedCondition raised;
         if (!describeRaised(e, raised)) return -1;
         const int clause = clauseFor(raised.name, CatchKey::of(raised));
@@ -2137,7 +2160,7 @@ struct CatchBlock {
             std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
             raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
             // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
+            raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
         }
         raised.object->sendMessage("PUT", {Value::string("CATCH"), Value::string("INSTRUCTION")});
         traps.has = true;
@@ -4733,6 +4756,8 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     }
     catch (const MethodExit &e) { frame->exit.emplace(e.value); answer = "E"; }
     catch (const RaiseToCaller &) { frame->pending = std::current_exception(); answer = "E"; }
+    // a RAISE SYNTAX without RETURN in the routine: it ends the string's level too (raiseExit), past BODY's CATCH clause
+    catch (const SyntaxCondition &c) { if (!c.skipInternalTraps) throw; frame->pending = std::current_exception(); answer = "E"; }
     // the routine's changes to the variables, back in the string's pool
     const std::vector<std::string> now = interpretVisibleNames(vars);
     std::unordered_set<std::string> kept(now.begin(), now.end());
@@ -4830,10 +4855,21 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         "if rx2cppIn~hasIndex('RESULT') then result = rx2cppIn~at('RESULT')\nelse drop result\n"
         "if rx2cppIn~hasIndex('SIGL') then sigl = rx2cppIn~at('SIGL')\nelse drop sigl\n"
         "drop rx2cppIn rx2cppName\n" + numericClauses;
+    {   // the level's ADDRESS environments (the alternate first) and TRACE setting
+        auto quoted = [](const std::string &v) { std::string q = "'"; for (char ch : v) { q += ch; if (ch == '\'') q += ch; } return q + "'"; };
+        prelude += "address value " + quoted(alternateEnvironment()) + "; address value " + quoted(addressEnvironment()) +
+                   "; trace value " + quoted(traceSetting()) + "\n";
+    }
     // the activation's condition traps apply to the string too: a trapped condition comes back to this activation
     // (a CALL ON trap: the string's handler hands the condition over at the string's clause boundary, or queues it)
     const std::vector<std::pair<std::string, bool>> armed = MethodTraps::armedConditions();
     bool signalArmed = false, callArmed = false;
+    // SIGNAL ON SYNTAX of the level: trapped in BODY too, so that the INTERPRET hands its ADDRESS and TRACE back as on
+    // the interpreter's SIGNAL ON path (RexxActivation::unwindTrap); the error goes on as an error (syntaxConditionOf)
+    if (interpreterHasFinally(t)) if (const ActivationScope *sa = ActivationScope::current()) if (sa->traps && sa->traps->syntaxSignalled()) {
+        prelude += "signal on syntax name rx2cppTrapped\n";
+        signalArmed = true;
+    }
     for (const auto &c : armed) {
         if (c.second) { prelude += "call on " + c.first + " name rx2cppQueued\n"; callArmed = true; }
         else { prelude += "signal on " + c.first + " name rx2cppTrapped\n"; signalArmed = true; }
@@ -4841,11 +4877,36 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     const std::string queueKey = key + ".Q";
     if (callArmed) t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), queueKey.c_str());
     const std::string caught = interpretCatchConditions();
+    const ActivationScope *levelScope = ActivationScope::current();
+    const bool internalLevel = levelScope && levelScope->traps && levelScope->traps->internal;
+    // In an internal routine an error in the string comes back through a SIGNAL ON SYNTAX trap of the level (BODY), so
+    // that a SYNTAX error that reaches compiled code as an error is one that a RAISE without RETURN ended the level by
+    // (RexxActivation::raiseExit unwinds the internal routines without looking at their CATCH clauses or traps): it is
+    // for the top level only (SyntaxCondition::skipInternalTraps). A trap, not a CATCH clause: a block would add to the
+    // trace indentation of a clause of the string. (A SIGNAL OFF SYNTAX in the string lets an ordinary error through as
+    // that form: not distinguished.)
+    if (internalLevel && interpreterHasFinally(t) && !signalArmed) {
+        prelude += "signal on syntax name rx2cppTrapped\n";
+        signalArmed = true;
+    }
+    // does a CATCH clause of the level take a SYNTAX condition? (Then it comes back as the condition it caught.)
+    bool levelTakesSyntax = false;
+    {
+        std::string upper = caught;
+        for (char &ch : upper) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (upper.find("SYNTAX") != std::string::npos || upper.find("ANY") != std::string::npos) levelTakesSyntax = true;
+    }
     // An interpreter with FINALLY (trunk r13519+): the trampoline. Its main level's FINALLY clause leaves the variables in
     // .local[key.S] whichever door the string leaves by (RETURN, EXIT, a condition), before anything of the helper
     // touches RESULT or SIGL (the level is called as a function: a CALL would set RESULT).
     const bool stash = interpreterHasFinally(t);
     const std::string stashKey = key + ".S";
+    const std::string settingsKey = key + ".T";
+    // RC and SIGL as the string left them, before a trap or CATCH clause of BODY set them (.local[key.P]: a FINALLY clause
+    // round the INTERPRET, which runs before them, RexxActivation::finallyBeforeTrap): what a condition that comes back
+    // to this level leaves in them, as the level's own trap or CATCH clause sets them itself
+    const std::string priorKey = key + ".P";
+    const bool capture = stash && (signalArmed || !caught.empty());
     // the FINALLY clause the string must not leave: the one the INTERPRET is written in (finallyLine: RETURN counts
     // too), or one running in a caller of this level (EXIT and RAISE ... EXIT only)
     std::size_t outerLine = 0;
@@ -4859,6 +4920,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         const std::string text = code.bytes.str();
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), stashKey.c_str());
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), valueKey.c_str());
+        t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), settingsKey.c_str());
+        if (capture) t->DirectoryPut(local, temps((RexxObjectPtr)t->NewArray(0)), priorKey.c_str());
         t->DirectoryPut(local, temps((RexxObjectPtr)t->NewString(text.data(), text.size())), codeKey.c_str());
         std::string call = "RX2CPP_BODY(";
         std::size_t last = arguments.size();
@@ -4878,7 +4941,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             // the level: SIGNAL sets its trace indentation to 0 (RexxActivation::signalTo); DO blocks then give the
             // string the indentation its clause has in the compiled code, for the trace of a command that fails in it
             "RX2CPP_BODY: signal RX2CPP_GO\nRX2CPP_GO: " + prelude;
-        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0);
+        // The string's ADDRESS and TRACE are kept (.local[key.T], applied by compiled code: finallyLeft) at each door
+        // the level goes on after, as the interpreter hands them to the code that runs the INTERPRET: at its normal end
+        // (BODY's last clauses), on a SIGNAL ON trap (rx2cppTrapped), and since trunk r13909, bug #2215, when a CATCH
+        // clause outside or a RAISE ends it (a FINALLY clause of BODY's outermost block, when it has one: a block of
+        // its own would add to the trace indentation of a command in the string; the block that keeps RC and SIGL
+        // (capture) is the one a trap path needs)
+        const int nesting = (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (capture ? 1 : 0);
         const int want = std::max(0, threadState().traceIndent + traceDepth);
         int padding = 0;
         for (int k = nesting; k < want && padding < 64; ++k) { head += "do\n"; ++padding; }
@@ -4886,7 +4955,10 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         // An INTERPRET in a FINALLY clause runs in one here: the interpreter's own rule (RexxActivation::
         // checkFinallyExit) raises 98.953 for the RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL that would leave it,
         // where the string's traps see it; it is raised again below with the compiled clause's line
+        // (the trap of an internal routine, rx2cppTrapped, leaves that clause by the SIGNAL of the trap, which the rule
+        // lets through: a RETURN in it would be 99.951)
         if (finallyLine) head += "do\nnop\nfinally\n";
+        if (capture) head += "do\n";
         // all of that on line 1, then the string's INTERPRET on the line the compiled INTERPRET has: TRACE shows a
         // clause of the string with that line number (the string is data: never pasted, so its DO and END cannot
         // meet the helper's)
@@ -4894,9 +4966,22 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         source = head;
         if (sourceLine > 1) source += std::string(sourceLine - 1, '\n');
         source += "interpret RX2CPP_TAKE('" + codeKey + "')";
+        const std::string kept = "RX2CPP_TAKE('" + settingsKey + "', 'K')~append";
+        const std::string keep = "if " + kept + "(address()) > 0 then nop\naddress\nif " + kept + "(address()) > 0 then nop\naddress\n"
+                                 "if " + kept + "(trace()) > 0 then nop";
+        // the closing of each block, innermost first; the outermost CATCH or DO block gets the FINALLY clause
+        std::vector<std::string> closings;
+        if (!caught.empty()) closings.push_back("\ncatch " + caught + "\nreturn " + state + ", condition('O'))");
+        for (int k = 0; k < padding; ++k) closings.push_back("");
+        if (capture) {
+            const std::string prior = "RX2CPP_TAKE('" + priorKey + "', 'K')~append";
+            source += "\nfinally\nif " + prior + "(symbol('RC') symbol('SIGL')) > 0 then nop\nif symbol('RC') == 'VAR' then if " +
+                      prior + "(rc) > 0 then nop\nif symbol('SIGL') == 'VAR' then if " + prior + "(sigl) > 0 then nop\nend";
+        }
         if (finallyLine) source += "\nend";
-        if (!caught.empty()) source += "\ncatch " + caught + "\nreturn " + state + ", condition('O'))\nend";
-        for (int k = 0; k < padding; ++k) source += "\nend";
+        for (std::size_t k = 0; k < closings.size(); ++k)
+            source += closings[k] + (k + 1 == closings.size() ? "\nfinally\n" + keep : std::string()) + "\nend";
+        source += "\n" + keep;   // (the normal end)
     }
     else {   // an interpreter without FINALLY: one activation, the string pasted (EXIT is taken for RETURN there)
         source = prelude;
@@ -4905,7 +4990,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         if (!caught.empty()) source += "\ncatch " + caught + "\nreturn " + state + ", condition('O'))\nend";
     }
     source += "\nreturn " + state + ")\n";
-    if (signalArmed) source += "rx2cppTrapped: return " + state + ", condition('O'))\n";
+    if (signalArmed) {   // (a SIGNAL ON trap: the INTERPRET hands its settings back after BODY's FINALLY clause ran,
+                         // RexxActivation::unwindTrap; kept again here)
+        source += "rx2cppTrapped:";
+        if (stash) {
+            const std::string kept = "RX2CPP_TAKE('" + settingsKey + "', 'K')~append";
+            source += " if " + kept + "(address()) > 0 then nop; address; if " + kept + "(address()) > 0 then nop; address; if " +
+                      kept + "(trace()) > 0 then nop;";
+        }
+        source += " return " + state + ", condition('O'))\n";
+    }
     const bool immediate = boundary && callArmed && stash;
     if (immediate) source += "rx2cppQueued: if RX2CPP_ICALL('" + key + "', '01'x) == 'E' then exit\nreturn\n";
     else if (callArmed) source += "rx2cppQueued: if RX2CPP_TAKE('" + queueKey + "', 'K')~append(condition('O')) > 0 then nop\nreturn\n";
@@ -5032,7 +5126,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
     }
     // the code's variables and NUMERIC settings (an array: key, variables, digits, fuzz, form) given back to the activation
+    // (a condition that a trap or CATCH clause of BODY took, to be raised in this level: RC and SIGL as that trap or
+    // clause set them are not this level's yet - a FINALLY clause on the way to the level's own trap or CATCH sees them
+    // as they were, as finallyBeforeTrap runs before the interpreter sets them; the level's trap sets them itself)
     auto applyState = [&](RexxArrayObject result) {
+        const bool trapped = capture && t->ArraySize(result) >= 6 && temps(t->ArrayAt(result, 6)) != NULLOBJECT &&
+                             temps(t->ArrayAt(result, 6)) != t->Nil();
+        auto kept = [&](const std::string &n) { return trapped && (n == "RC" || n == "SIGL"); };
         RexxObjectPtr after = temps(t->ArrayAt(result, 2));
         std::unordered_set<std::string> seen;
         RexxObjectPtr indexes = temps(t->SendMessage0(after, "ALLINDEXES"));
@@ -5040,6 +5140,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         for (std::size_t i = 1; i <= count; ++i) {
             RexxObjectPtr nameObj = temps(t->ArrayAt((RexxArrayObject)indexes, i));
             const std::string name = t->ObjectToStringValue(nameObj);
+            if (kept(name)) continue;
             RexxObjectPtr item = temps(t->SendMessage1(after, "AT", nameObj));
             // (the bytes, not a C string: a value may hold '00'x)
             Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
@@ -5049,7 +5150,26 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             if (!name.empty() && name.back() == '.') assignStem(vars, name, std::move(v));
             else set(vars, name, std::move(v));
         }
-        for (const std::string &n : names) if (!seen.count(n)) drop(vars, n);
+        for (const std::string &n : names) if (!seen.count(n) && !kept(n)) drop(vars, n);
+        if (trapped) {   // (RC and SIGL from .local[key.P]: SYMBOL() of each, then the value of each that was a variable)
+            RexxObjectPtr p = temps(t->DirectoryAt(local, priorKey.c_str()));
+            if (p != NULLOBJECT && t->IsArray(p) && t->ArrayItems((RexxArrayObject)p) >= 1) {
+                const std::string states = t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)p, 1)));
+                std::size_t at = 2;
+                const char *which[] = {"RC", "SIGL"};
+                for (int w = 0; w < 2; ++w) {
+                    std::string sym = states.substr(0, states.find(' '));
+                    if (w == 1) sym = states.substr(states.find(' ') + 1);
+                    if (sym != "VAR") { drop(vars, which[w]); continue; }
+                    RexxObjectPtr item = temps(t->ArrayAt((RexxArrayObject)p, at++));
+                    if (item == NULLOBJECT) continue;
+                    Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
+                                                                    return Value::string(std::string(t->StringData(so), t->StringLength(so))); }()
+                                                             : EnvObject::adopt((void *)rxobj::pinRef(t, item));
+                    set(vars, which[w], std::move(v));
+                }
+            }
+        }
         vars.numeric.digits = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 3))));
         vars.numeric.fuzz = std::stoul(t->ObjectToStringValue(temps(t->ArrayAt(result, 4))));
         vars.numeric.engineering = std::string(t->ObjectToStringValue(temps(t->ArrayAt(result, 5)))) == "ENGINEERING";
@@ -5063,12 +5183,23 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         applyState((RexxArrayObject)temps(t->ArrayAt((RexxArrayObject)q, t->ArrayItems((RexxArrayObject)q))));
     };
     // what the helper may not have taken from .local (the string, the level's value)
+    // (and the string's ADDRESS environments and TRACE setting, which BODY's FINALLY clause kept: given to this level)
     auto finallyLeft = [&]() {
         if (!stash) return;
-        for (const char *suffix : {".C", ".V"}) {
+        for (const char *suffix : {".C", ".V", ".P"}) {
             temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String((key + suffix).c_str()))));
             if (t->CheckCondition()) t->ClearCondition();
         }
+        RexxObjectPtr kept = temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", temps((RexxObjectPtr)t->String(settingsKey.c_str()))));
+        if (t->CheckCondition()) { t->ClearCondition(); return; }
+        if (kept == NULLOBJECT || !t->IsArray(kept) || t->ArrayItems((RexxArrayObject)kept) < 3) return;
+        const std::size_t last = t->ArrayItems((RexxArrayObject)kept);   // (the last three: kept last)
+        const std::string current = t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)kept, last - 2)));
+        const std::string alternate = t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)kept, last - 1)));
+        const std::string trace = t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)kept, last)));
+        addressEnvironment() = current;
+        alternateEnvironment() = alternate;
+        if (trace != traceSetting()) { try { (void)traceSet(Value::string(trace)); } catch (...) {} }
     };
     // 98.953 raised by the helper's FINALLY clause for the string: the compiled clause's line in it
     auto finallyRuleError = [&](const std::string &keyword) { return finallyExitError(keyword.c_str(), ruleLine); };
@@ -5135,13 +5266,16 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
         if (!hasValue) { applyStash(); deliverQueued(); (void)finallyLeft(); return Value(noResult()); }   // RETURN / EXIT without a value
         outcome = toValue(item);
-    } catch (const SyntaxCondition &e) {
+    } catch (const SyntaxCondition &raisedError) {
+        SyntaxCondition e = raisedError;
+        if (stash && internalLevel) e.skipInternalTraps = true;   // (a RAISE without RETURN ended the level: see above)
         temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
         if (callArmed) temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(queueKey.c_str())));
         if (t->CheckCondition()) t->ClearCondition();
         applyStash(); (void)finallyLeft();
         if (ruleLine && e.code == "98.953" && !e.substitutions.empty() && !e.substitutions[0].isObject())
             throw finallyRuleError(e.substitutions[0].bytes.str());
+        if (e.skipInternalTraps != raisedError.skipInternalTraps) throw e;
         throw;
     } catch (...) {
         temps(t->SendMessage1((RexxObjectPtr)local, "REMOVE", (RexxObjectPtr)t->String(key.c_str())));
@@ -5177,6 +5311,10 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                 t->IsArray(additional) && t->ArrayItems((RexxArrayObject)additional) >= 1)
                 throw finallyRuleError(t->ObjectToStringValue(temps(t->ArrayAt((RexxArrayObject)additional, 1))));
         }
+        // an error in the string that BODY's own CATCH clause (an internal routine) or SIGNAL ON trap took, and no
+        // CATCH clause of the level: an error, as it would be without them
+        if (conditionName == "SYNTAX" && !levelTakesSyntax)
+            throw syntaxConditionOf(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
         throw NotReadyCondition(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)), conditionName);
     }
     return std::nullopt;
