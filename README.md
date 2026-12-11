@@ -12,7 +12,7 @@ Architecture: Tom Dyer. This repository contains independent ooRexx porting, com
 | Run existing Windows ooDialog programs on Windows | Upstream ooRexx and its native Windows ooDialog | Use the upstream distribution, not the Linux or WASM renderer |
 | Compile ooRexx programs to C++ on Linux | [ooRexx2Cpp](oorexx2cpp/README.md) | Compiler and runtime development |
 | Explore the MVS 3.8j-compatible ooRexx port | [ooRexx-MVS](oorexx-mvs/README.md) | Mainframe port development |
-| Design forms visually and generate ooDialog programs | [ooDialog Designer](oodialog-designer/README.md) | Integrated, v0.33.0 |
+| Design forms visually and generate ooDialog programs | [ooDialog Designer](oodialog-designer/README.md) | Integrated, v0.34.0 |
 | Inspect and edit ooRexx classes, methods and libraries | [ooRexx Object Editor](object-editor/README.md) | Integrated, v0.8.1 |
 
 ## ooDialog: one compatibility layer, two active renderers
@@ -54,7 +54,7 @@ These are compatibility projects, not a guarantee that every Windows-specific AP
 
 ## Source, compatibility and licences
 
-Start from `main` for the integrated Qt6/WASM projects, Designer and Object Editor. The current integrated baselines are WASM v0.37.0, Qt6 v0.21.0, Designer v0.33.0 and Object Editor v0.8.1; older versioned branches remain historical snapshots. See each component's README and licence notices rather than assuming a repository-wide licence or production qualification. The ooDialog ports use CPL 1.0, with third-party parts identified in their notices.
+Start from `main` for the integrated Qt6/WASM projects, Designer and Object Editor. The current integrated baselines are WASM v0.37.0, Qt6 v0.21.0, Designer v0.34.0 and Object Editor v0.8.1; older versioned branches remain historical snapshots. See each component's README and licence notices rather than assuming a repository-wide licence or production qualification. The ooDialog ports use CPL 1.0, with third-party parts identified in their notices.
 
 Clone the repository with:
 
