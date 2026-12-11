@@ -1,0 +1,161 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* OodStudioBridge.cls -- the design (OodDesign) as the native designer's
+   canvas and property grid see it, and their changes back as the design's
+   own calls.  No dialog: tested by t18_studio.rex.
+
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                        */
+
+::requires "OodDesigner.cls"
+::requires "OodUi.cls"
+::requires "OodPropertyGrid.cls"
+::requires "OodFormCanvas.cls"
+
+::class OodStudioBridge public
+::attribute design
+::method init
+  use strict arg design
+  self~design = design
+::method boolKeys class                   -- properties that are 0 or 1
+  return "checked groupstart resizable erase enabled grayed"
+::method label                            -- a property's label: the designer's own text, or the key
+  use strict arg key
+  t = .OodUi~text("prop."key)
+  if t == "<prop."key">" then return key
+  return t
+::method kindLabel
+  use strict arg type
+  t = .OodUi~text("kind."type)
+  if t~left(1) == "<" then return .OodCatalog~kind(type)~label
+  return t
+::method paletteKinds                     -- .array of types, the palette's order
+  out = .array~new
+  do t over .OodCatalog~order
+    out~append(t)
+  end
+  return out
+::method canvasModel                      -- a new OodCanvasModel of the design's visual controls
+  d = self~design
+  m = .OodCanvasModel~new(d~getProp("form", "w"), d~getProp("form", "h"), d~getProp("form", "title"))
+  do c over d~controls
+    if c~kind~nonvisual then iterate
+    m~add(self~itemFor(c))
+  end
+  return m
+::method itemFor
+  use strict arg c
+  it = .OodCanvasItem~new(c~name, c~type, c~x, c~y, c~w, c~h, self~shownText(c))
+  it~data = c~name
+  return it
+::method shownText private
+  use strict arg c
+  if c~kind~props~wordPos("text") > 0 then return c~prop("text")~changeStr("&", "")
+  return ""
+::method syncModel                        -- the canvas model brought in line with the design (places, texts, added, gone)
+  use strict arg m
+  d = self~design
+  m~formW = d~getProp("form", "w"); m~formH = d~getProp("form", "h"); m~title = d~getProp("form", "title")
+  keep = .set~new
+  do c over d~controls
+    if c~kind~nonvisual then iterate
+    keep~put(c~name~upper)
+    it = m~item(c~name)
+    if it == .nil then do; m~add(self~itemFor(c)); iterate; end
+    it~kind = c~type; it~x = c~x; it~y = c~y; it~w = c~w; it~h = c~h; it~text = self~shownText(c)
+  end
+  gone = .array~new
+  do it over m~items
+    if \keep~hasIndex(it~id~upper) then gone~append(it)
+  end
+  do it over gone; m~remove(it); end
+  return m
+::method properties                       -- an OodPropertySet for a control's name, or "form"
+  use strict arg name
+  d = self~design
+  ps = .OodPropertySet~new
+  isForm = name~caselessEquals("form")
+  do key over d~propNames(name)~makeArray(" ")
+    v = d~getProp(name, key)
+    kind = "TEXT"; choices = .nil
+    select
+      when wordPos(key, "x y w h") > 0 then kind = "NUMBER"
+      when wordPos(key, .OodStudioBridge~boolKeys) > 0 then do
+        kind = "BOOL"
+        v = (v == 1)
+      end
+      when key == "role" then do
+        kind = "CHOICE"
+        choices = .array~of("=(none)", "OK=" || .OodUi~text("prop.role.ok"), "CANCEL=" || .OodUi~text("prop.role.cancel"))
+      end
+      otherwise nop
+    end
+    cat = .OodUi~text("prop.form")
+    if \isForm then select
+      when wordPos(key, "name") > 0 then cat = "1"
+      when wordPos(key, "x y w h") > 0 then cat = "2"
+      otherwise cat = "3"
+    end
+    p = ps~add(.OodProperty~new(key, self~label(key), kind, v, "", choices))
+    p~data = name
+    if kind == "NUMBER" then p~min = 0
+    if key == "opts" & \isForm then p~help = .OodCatalog~kind(d~getProp(name, "type"))~opts
+    if key == "anchor" then p~help = "LEFT TOP RIGHT BOTTOM"
+  end
+  if \isForm then do                      -- its kind, shown, not edited
+    t = ps~add(.OodProperty~new("type", .OodUi~text("studio.kind"), "TEXT", self~kindLabel(d~getProp(name, "type"))))
+    t~readOnly = .true; t~data = name
+  end
+  return ps
+::method apply                            -- a property set in the design: "" or why it was refused
+  use strict arg name, key, value
+  if value == .true then value = 1
+  else if value == .false then value = 0
+  signal on syntax name refused
+  if wordPos(key, "x y w h") > 0 then do
+    c = self~design~control(name)
+    r = .array~of(c~x, c~y, c~w, c~h)
+    r[wordPos(key, "x y w h")] = value
+    self~design~setGeometry(name, r[1], r[2], r[3], r[4])
+  end
+  else self~design~setProp(name, key, value)
+  return ""
+refused:
+  m = condition("O")~message
+  if m == .nil then m = condition("O")~errortext
+  return m
+

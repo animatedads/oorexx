@@ -189,6 +189,8 @@
   use strict arg s, w, fontKey = "NORMAL"
   if self~textSize(s, fontKey)[1] <= w then return s
   do n = s~length - 1 to 0 by -1
+    nx = s~substr(n + 1, 1)~c2d
+    if nx >= 128 & nx < 192 then iterate  -- (not in the middle of a UTF-8 character)
     t = s~left(n)"..."
     if self~textSize(t, fontKey)[1] <= w then return t
   end

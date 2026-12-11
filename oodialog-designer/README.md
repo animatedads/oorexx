@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.36.0
+# ooDialog Designer — v0.37.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,39 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.37.0)
+
+v0.37, **the native designer, phase 1** (`docs/STUDIO.md`):
+```
+rexx oodstudio.rex [designer program]
+```
+A main window in ooDialog editing the same design as the page through the
+same model. It has:
+- a menu bar (File, Edit, Layout, Help);
+- the palette;
+- the form (OodFormCanvas), whose changes go through the model's
+  `setGeometry`;
+- the properties (OodPropertyGrid), whose changes go through `setProp`, with
+  the model's refusals shown;
+- splitters and a status line.
+
+Save writes the same program the page writes.
+
+**Tests:** `t18_studio` (17 checks) tests the bridge. The `st01_studio`
+dialog test (palette, place, edit, move, save, exit, read back) passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
+
+**Changed:** a dialog's Escape. The object-level `cancel` that OodRichEditDlg
+and OodSurfaceDlg gave the dialog (v0.34–v0.36) ran the class's `cancel`
+with `run()`, and that hung in ooRexx/WASM. A dialog now says so itself:
+
+```
+if self~richEditTookEscape then return 0
+forward class (super)
+```
+
+`surfaceTookEscape` does the same for the kit's controls.
 
 ## State (2026-12-11, v0.36.0)
 

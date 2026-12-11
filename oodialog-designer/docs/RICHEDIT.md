@@ -321,11 +321,20 @@ puts it in the field after. In the page, though, Tab moves the browser focus
 to the next control before the editor brings it back: keys typed in that
 moment go there, as they would after Tab in a Windows dialog.
 
-**Escape and the dialog.** Escape in the proxy is also the dialog's IDCANCEL.
-`richEdit` gives the dialog object a `cancel` of its own (`setMethod`): if an
-editor had a list, a tooltip, the find bar or a drag open, it takes the
-Escape and the dialog stays; otherwise the class's own `cancel` runs. (A
-method of the mixin cannot do it: ooRexx finds it after UserDialog's.)
+**Escape and the dialog.** Escape in the proxy is also the dialog's
+IDCANCEL. A dialog whose editors should take Escape first (a list, a tooltip,
+the find bar or a drag open) says so in its own `cancel`:
+
+```rexx
+::method cancel unguarded
+  if self~richEditTookEscape then return 0
+  forward class (super)
+```
+
+A method of the mixin is found after UserDialog's `cancel`. In v0.34–v0.36
+the dialog object was given a `cancel` of its own (`setMethod`), which ran
+the class's `cancel` with `run()`. That hung in ooRexx/WASM (designer v0.37
+found it), so it is now the dialog's own three lines.
 
 ## Drop targets (v0.3)
 

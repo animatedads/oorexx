@@ -51,10 +51,12 @@ has changed, and `link~capture` when a drag starts.
   the mouse on every button release. It does not capture the mouse on a
   press: a control captures it only when a drag begins (a bar does so at
   once).
-- **Escape.** Escape in a key proxy is also the dialog's IDCANCEL. As with
-  OodRichEdit, the dialog gets a `cancel` of its own. That `cancel` first
-  asks each control's `takeEscape` (an open editor, a drag, a selection) and
-  keeps the dialog open if one took it.
+- **Escape.** Escape in a key proxy is also the dialog's IDCANCEL. A dialog
+  whose controls should take Escape first says so in its own `cancel`:
+  `if self~surfaceTookEscape then return 0` then `forward class (super)`.
+  `surfaceTookEscape` asks each control's `takeEscape` (an open editor, a
+  drag, a selection). A menu's Exit calls `cancelNow`, which goes past the
+  controls.
 - **Unguarded methods.** Every method of these controls is unguarded, as the
   flow chart's are. With guarded methods, a paint that arrived while another
   handler held the object's lock deadlocked in the page.

@@ -92,7 +92,6 @@
     self~connectEditEvent(proxyId, "GOTFOCUS", "oodsf_focus")
     self~connectEditEvent(proxyId, "LOSTFOCUS", "oodsf_blur")
     e~connectKeyPress("oodsf_key", "ALL")
-    self~oodsfGuardCancel
   end
   control~attach(link)
   return link
@@ -111,17 +110,21 @@
   link = self~oodsfTable["S"id]
   if link == .nil then return .nil
   return link~control
--- Escape in a key proxy is also the dialog's IDCANCEL: as OodRichEditDlg,
--- the dialog object gets a cancel of its own that asks the controls first.
-::method oodsfGuardCancel private unguarded
-  expose oodsfCancelSet
-  if var("OODSFCANCELSET") then return
-  oodsfCancelSet = .true
-  self~oodsfTable["-CANCEL"] = self~instanceMethod("CANCEL")
-  self~setMethod("CANCEL", .array~of("if self~surfaceTookEscape then return 0", -
-    "self~run(self~oodsfTable['-CANCEL'], 'A', arg(1, 'A'))", "if var('RESULT') then return result"), "OBJECT")
+-- Escape in a key proxy is also the dialog's IDCANCEL.  A dialog whose
+-- controls should take Escape first (an open editor, a drag, a selection)
+-- says so in its own cancel:
+--     ::method cancel unguarded
+--       if self~surfaceTookEscape then return 0
+--       forward class (super)
+-- (A mixin method is found after UserDialog's cancel, and an object-level
+-- cancel that ran the class's one with run() hung ooRexx/WASM: so it is the
+-- dialog's own line.)  A menu's Exit calls cancelNow, past the controls.
+::method cancelNow unguarded
+  self~oodsfTable["-CLOSING"] = .true
+  return self~cancel
 ::method surfaceTookEscape unguarded
   t = self~oodsfTable
+  if t["-CLOSING"] == .true then return .false
   do i over t~allIndexes
     if i~left(1) \== "S" then iterate
     if t[i]~control~takeEscape then return .true   -- (each control knows whether it had anything open)

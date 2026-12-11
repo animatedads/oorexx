@@ -271,6 +271,7 @@
 ::attribute comboControl                  -- the in-place ComboBox
 ::attribute scrollBar                     -- a ScrollBar, or .nil
 ::attribute dialog                        -- the dialog, for placing the in-place controls
+::attribute clientOrigin                  -- .array(x, y): the surface's top left in the dialog's client pixels, set by whoever places it (.nil: asked of the dialog)
 ::attribute folded get                    -- categories folded away
 ::method init unguarded
   expose properties editors selected editing message topRow divider folded rowH lastW lastH dragDiv
@@ -285,7 +286,7 @@
   selected = .nil; editing = .nil; message = ""; topRow = 1; divider = .nil
   folded = .set~new; rowH = 20; lastW = 200; lastH = 200; dragDiv = .false
   self~listener = .nil; self~editControl = .nil; self~comboControl = .nil; self~scrollBar = .nil
-  self~dialog = .nil
+  self~dialog = .nil; self~clientOrigin = .nil
 ::method setEditor unguarded
   expose editors
   use strict arg kind, editor
@@ -618,6 +619,7 @@ noPlace:
   return h
 ::method toDialog unguarded                         -- surface pixels to the dialog's client pixels
   use strict arg x, y
+  if self~clientOrigin \== .nil then return .array~of(self~clientOrigin[1] + x, self~clientOrigin[2] + y)
   if self~dialog == .nil | self~link == .nil then return .array~of(x, y)
   return self~dialog~surfaceToClient(self~link~surface, x, y)   -- (OodSurfaceHost: it can make a .Point)
 ::method showEdit unguarded                         -- (editors) the Edit over the cell, holding text

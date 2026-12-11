@@ -239,6 +239,7 @@
 ::attribute showGrid
 ::attribute mode get                      -- what the mouse is doing: NONE MOVE RESIZE BAND FORM
 ::attribute band get                      -- .array(x1, y1, x2, y2) pixels, while banding
+::attribute placeKind                     -- a kind to place: the next click on the form drops it there ("" none)
 ::method init unguarded
   expose model painters selection mode band
   use strict arg model
@@ -250,7 +251,7 @@
   self~unitX = 1.5; self~unitY = 1.625      -- MS Shell Dlg 8 at 96 dots an inch
   self~originX = 10; self~originY = 30      -- room for a title bar
   self~grid = 4; self~showGrid = .true
-  self~listener = .nil
+  self~listener = .nil; self~placeKind = ""
 ::method setPainter unguarded
   expose painters
   use strict arg kind, painter
@@ -403,6 +404,13 @@
   expose model selection mode band downX downY before handle
   use strict arg x, y, keys = ""
   downX = x; downY = y
+  if self~placeKind \== "" then do       -- placing: a click on the form drops the kind there
+    k = self~placeKind
+    self~placeKind = ""
+    mode = "NONE"
+    if self~ux(x) >= 0 & self~uy(y) >= 0 & self~ux(x) < model~formW & self~uy(y) < model~formH then self~dropKind(k, x, y)
+    return
+  end
   if self~onFormHandle(x, y) then do
     mode = "FORM"; before = .array~of(model~formW, model~formH)
     return
@@ -442,7 +450,8 @@
   use strict arg x, y, keys = "", down = .false
   if mode == "NONE" then do
     if self~link == .nil then return
-    if self~onFormHandle(x, y) then self~link~setCursor("SIZENWSE")
+    if self~placeKind \== "" then self~link~setCursor("CROSS")
+    else if self~onFormHandle(x, y) then self~link~setCursor("SIZENWSE")
     else do
       h = self~handleAt(x, y)
       select
@@ -668,6 +677,7 @@
   return "0 1"
 ::method takeEscape unguarded
   expose selection mode
+  if self~placeKind \== "" then do; self~placeKind = ""; return .true; end
   if \self~focused then return .false
   if mode \== "NONE" then do; mode = "NONE"; self~redraw; return .true; end
   if selection~items = 0 then return .false

@@ -70,7 +70,6 @@
 -- in initDialog: the editor, its events connected
 ::method richEdit
   use strict arg viewId, proxyId, vbarId = 0, hbarId = 0
-  self~oodreGuardCancel
   self~oodreConnectDropFiles
   surface = self~newPushButton(viewId)
   edit = self~newEdit(proxyId)
@@ -119,31 +118,20 @@
     if t[i] == mouse then return t["V"i~substr(2)]
   end
   return .nil
--- Escape in the proxy is also the dialog's IDCANCEL.  A method of the
--- mixin is found after the dialog's superclass's (UserDialog's cancel wins),
--- so richEdit gives this dialog object a cancel of its own (once): an editor that had a list,
--- a tooltip, the find bar or a drag open takes the Escape, and the dialog
--- stays; otherwise the dialog's class cancel runs as before.
+-- Escape in the proxy is also the dialog's IDCANCEL.  A dialog whose
+-- editors should take Escape first (a list, a tooltip, the find bar or a drag
+-- open) says so in its own cancel:
+--     ::method cancel unguarded
+--       if self~richEditTookEscape then return 0
+--       forward class (super)
+-- (A mixin method is found after UserDialog's cancel, and an object-level
+-- cancel that ran the class's one with run() hung ooRexx/WASM.)
 ::method richEditTookEscape
   t = self~oodreTable
   do i over t~allIndexes
     if i~left(1) == "V" then if t[i]~takeEscape then return .true
   end
   return .false
-::method oodreGuardCancel private
-  expose oodreCancelSet
-  if var("OODRECANCELSET") then return
-  oodreCancelSet = .true
-  self~oodreTable["-CANCEL"] = self~instanceMethod("CANCEL")   -- the one it had: run when no editor takes the Escape
-  self~setMethod("CANCEL", .array~of("if self~richEditTookEscape then return 0", -
-    "self~run(self~oodreTable['-CANCEL'], 'A', arg(1, 'A'))", "if var('RESULT') then return result"), "OBJECT")
--- Files dropped from the desktop.  Upstream ooDialog has no such event
--- yet: connectDropFiles is proposed to RexxLA (upstream/ in this package,
--- with the Windows patch), and asked of ooDialog/WASM and the Qt renderer.
--- Where the dialog has it, richEdit connects it once; files dropped on an
--- editor go to its drop handlers, others to the dialog's own onDropFiles,
--- if it has one.  A dialog that connects connectDropFiles itself (its
--- connection is found first) passes them on with richEditDropFiles.
 ::method oodreConnectDropFiles private
   expose oodreDropsSet
   if var("OODREDROPSSET") then return

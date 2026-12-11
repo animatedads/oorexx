@@ -16,6 +16,9 @@ say "ns01 ended"
 ::attribute canvas
 ::attribute grid
 ::attribute splitter
+::method cancel unguarded              -- Escape: the editors first
+  if self~surfaceTookEscape then return 0
+  forward class (super)
 ::method init
   forward class (super) continue
   self~create(10, 10, 340, 210, "Native designer: canvas, grid, splitter", "CENTER")
@@ -110,4 +113,6 @@ say "ns01 ended"
   expose dlg id barId
   use arg x, y, w, h
   g = dlg~newPushButton(id); g~moveTo(x, y); g~resizeTo(w - 14, h)
+  grid = dlg~surfaceControl(id)
+  if grid \== .nil then grid~clientOrigin = .array~of(x, y)
   b = dlg~newScrollBar(barId); b~moveTo(x + w - 14, y); b~resizeTo(14, h)
