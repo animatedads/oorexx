@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.34.0
+# ooDialog Designer — v0.35.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,24 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.35.0)
+
+v0.35, **OodFlowChart v0.1.0 taken in as a common control**, beside OodRichEdit
+(Tom Dyer's decision). It was written by the ooDialog/WASM chat (PR #8 of
+animatedads/oorexx, 2db0d89); `docs/FLOWCHART.md` is its README.
+- The six classes are in `src/` (`OodFlowChart`, `OodFlowView`,
+  `OodFlowLayout`, `OodFlowMermaid`, `OodFlowModel`, `OodFlowSources`), with
+  the demos `flowdemo.rex` and `slamwatch.rex`.
+- **It runs on Qt6.** Its PR said it had not been run there. Under the Qt6
+  renderer v0.17.0 (offscreen) it draws and behaves as in the page: the
+  three dialog tests `tests/ood/fc01_chart`, `fc02_flowdemo` and
+  `fc03_slamwatch` pass on ooDialog/WASM v0.36.0 and on Qt6 with one set of
+  steps. The PR's own page tests could not run under Qt because their steps
+  check pixels with JavaScript and use selectors only the page knows.
+- `tests/t16_flowchart.rex` (its model test, 18 checks) is in `run_all`.
+- The rich editor's dialog host also gained `connectDropFiles` support
+  (files from the desktop), for the ooDialog feature proposed to RexxLA.
 
 ## State (2026-12-11, v0.34.0)
 

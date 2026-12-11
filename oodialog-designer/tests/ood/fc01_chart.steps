@@ -1,0 +1,21 @@
+# OodFlowChart: one set of steps for the page and Qt.
+wait .ood-dlg >> text=probes:
+sleep 300
+shot fc01_start
+# R is at 320 84 on the page and 280 74 on Qt (dialog units come out at different pixel sizes): 300 79 is inside it on both
+mouse down .ood-gdi >> nth=0 @ 300 79
+mouse up .ood-gdi >> nth=0 @ 300 79
+wait .ood-dlg >> text=CLICK R
+click .ood-dlg >> button:text-is("Run")
+wait .ood-dlg >> text=PAUSED P
+sleep 300
+shot fc01_paused
+click .ood-dlg >> button:text-is("Menu on P")
+click .ood-menu >> text=Continue
+wait .ood-dlg >> text=DONE
+click .ood-dlg >> button:text-is("Menu on F")
+click .ood-menu >> text=Set breakpoint
+wait .ood-dlg >> text=COMMAND F break
+sleep 300
+shot fc01_end
+click .ood-dlg >> button:text-is("Close")

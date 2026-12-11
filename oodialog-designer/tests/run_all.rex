@@ -78,7 +78,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end

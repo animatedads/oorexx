@@ -1,0 +1,13 @@
+# The ooDialog/WASM chat's fc03 steps, in the selectors both runners take.
+wait .ood-dlg >> text=Right button on a node
+sleep 500
+shot fc03_drawn
+click .ood-dlg >> button:text-is("Live: off")
+wait .ood-dlg >> text=Live: on
+sleep 2600
+click .ood-dlg >> button:text-is("Run task")
+wait .ood-dlg >> text=Task ended.
+shot fc03_task
+click .ood-dlg >> button:text-is("Live: on")
+wait .ood-dlg >> text=Live: off
+click .ood-dlg >> button:text-is("Close")

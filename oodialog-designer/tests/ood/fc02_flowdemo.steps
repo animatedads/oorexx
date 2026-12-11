@@ -1,0 +1,14 @@
+# The ooDialog/WASM chat's fc02 steps, in the selectors both runners take.
+wait .ood-dlg >> text=Right button on a node
+sleep 500
+shot fc02_drawn
+click .ood-dlg >> button:text-is("Run")
+# the run takes a random way out at each decision: it may pause at the
+# breakpoint or end first (the Qt runner has no /a|b/ text match: a sleep)
+sleep 1500
+shot fc02_paused
+click .ood-dlg >> button:text-is("Stop")
+wait .ood-dlg >> text=steps.
+click .ood-dlg >> button:text-is("Draw")
+wait .ood-dlg >> text=10 nodes, 12 edges.
+click .ood-dlg >> button:text-is("Close")
