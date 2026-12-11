@@ -1,0 +1,55 @@
+{
+  "kind": "article",
+  "id": "ops.oodialog-wasm.flowchart",
+  "version": "0.29",
+  "sphere": "oodialog-wasm",
+  "title": "OodFlowChart: a flow chart control made of plain ooDialog calls",
+  "summary": "oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
+  "authority": "implementation-record",
+  "section": "operations",
+  "topics": [
+    "control",
+    "flowchart",
+    "slam",
+    "drawing",
+    "mouse"
+  ],
+  "facts": [
+    "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0. Files: OodFlowModel, OodFlowMermaid, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex.",
+    "ooDialog calls used: an owner-drawn push button with connectDraw, getDC/freeDC, createPen, createBrush, objectToDC, drawLine, rectangle, drawPie, createFontEx, fontToDC, fontColor, transparentText, writeDirect, getTextExtent, clientRect, client2screen, screen2client, .Mouse connectEvent and capture, .PopupMenu insertItem and track.",
+    "Layout: layered (Sugiyama): back edges from a depth-first walk, ranks by the longest way, a waypoint in each rank an edge crosses, ordering by the mean place of neighbours, then placing. Back edges run round the right.",
+    "A dialog inherits OodFlowChartHost: defineFlowChart(id, x, y, cx, cy) in defineDialog, flowChart(id, graph) in initDialog.",
+    "reached(id) must be called from the watched program's own thread, never the dialog's event thread: the event thread delivers the Continue that opens the gate.",
+    "OodFlowSlamSource asks a store for successors, entriesInto and canonOf, as ooRexx_slam's SlamStore answers; edges are as thick as their score, dark when TESTED, grey when PRIOR. refresh changes the graph in place, so breakpoints and marks stay.",
+    "Stopping SLAM itself at a breakpoint needs SLAM's task loop to call reached once per turn: a change to SLAM, not made by this control."
+  ],
+  "procedure": [
+    "Run it on the demo page: the samples Flow chart control (site/samples/OodFlow*.cls, flowdemo.rex and slamwatch.rex are links to ../oodialog-flowchart).",
+    "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02, fc03). The model alone, from oodialog-flowchart: rexx tests/model.rex.",
+    "A plug-in: subclass OodFlowInspector (clicked, menuItems, perform) and put it first in chart~inspectors with insert(x, .nil)."
+  ],
+  "invariants": [
+    "A change of state (CURRENT, VISITED, a breakpoint) counts up graph~version only; a change of nodes, edges, kind or text counts up graph~structure too, and only that lays the chart out again.",
+    "In ooDialog a control's data attribute is put into it after initDialog: text set into an edit with setText in initDialog is lost. Set the attribute instead (flowdemo.rex does)."
+  ],
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-2db0d89.zip",
+      "sha256": "8420376a7254c39ed66ffcbaad8db481b3e17b2f14d4a40eb506674547d0c844",
+      "member": "oodialog-flowchart/README.md",
+      "line_start": 22,
+      "line_end": 35,
+      "claim": "The control's layers; only OodFlowChart.cls needs ooDialog.",
+      "note": "git archive of animatedads/oorexx commit 2db0d89 (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-2db0d89.zip",
+      "sha256": "8420376a7254c39ed66ffcbaad8db481b3e17b2f14d4a40eb506674547d0c844",
+      "member": "oodialog-flowchart/README.md",
+      "line_start": 120,
+      "line_end": 139,
+      "claim": "The SLAM source, refresh in place, and what pausing SLAM itself would need.",
+      "note": "git archive of animatedads/oorexx commit 2db0d89 (branch oodialog-wasm)"
+    }
+  ]
+}
