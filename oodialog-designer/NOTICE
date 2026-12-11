@@ -1,0 +1,42 @@
+ooDialog Designer
+Copyright (c) 2026 Tom Dyer. All rights reserved.
+
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5), Anthropic, except where a
+file names another author.
+
+The designer's own files are made available under the terms of the Common
+Public License v1.0 (CPLv1.0.txt, beside this file), the licence of ooRexx.
+Each of them carries the notice at its top (tools/licence.rex puts it there;
+"rexx tools/licence.rex . check" says which files lack it).
+
+Parts made by others, under their own terms:
+
+- The Database Lab (site/database-lab.css, site/database-lab.js,
+  tools/database.rex, and the package oorexx_oodialog_database_lab it
+  stages): code by ChatGPT (GPT-6), architecture Tom Dyer.  Its terms are
+  stated by that package.
+- The ooRexx/WASM runtime the page is built with (site/: ooRexx.js,
+  ooRexx-worker.js, rexx.js, rexx.wasm, rexx.data, js-realm.js,
+  polygon-clipping.umd.min.js, serve.mjs): Josep Maria Blasco's port of
+  ooRexx.  ooRexx is under the Common Public License v1.0; the port's other
+  parts are under the Apache License 2.0 (its CPLv1.0.txt and
+  LICENSE-Apache-2.0.txt are copied beside them).  The Rexx Parser the graph
+  and the Object Editor use is part of ooRexx (parser.cls) since trunk
+  r13591, in that runtime's library.
+- ooDialog/WASM (site/ood/): code by Claude (Fable 5.2), architecture Tom
+  Dyer; under the Common Public License v1.0 since its v0.29.0, as ooDialog
+  (its NOTICE.md says which file is under what).  Its 20 icons from KDE's
+  Breeze icon set (https://github.com/KDE/breeze-icons), base64 encoded, are
+  in site/ood/oodKdeIcons.txt (a file of their own since ooDialog/WASM
+  v0.31.0), under the GNU LGPL version 3 or later: their licence text and
+  origin are copied beside it (site/ood/COPYING-ICONS, site/ood/SOURCE.txt).
+- The Object Editor's files the build copies into site/ (ObjectEditor.cls,
+  LibraryProviders.cls, OxUi.cls, OxDocs.cls, libraries.js, libraries.css):
+  code by Claude (Opus 5.5), architecture Tom Dyer; under the Common Public
+  License v1.0 too, copyright Tom Dyer, since the Object Editor's v0.8.0
+  (see its NOTICE).
+- The plugins' estate files (Boston Crab's PitfallChecker.cls and the AI,
+  secret broker, crypto and objects packages they require): under the terms
+  of their own packages.
+
+Programs the designer generates belong to whoever designs them.

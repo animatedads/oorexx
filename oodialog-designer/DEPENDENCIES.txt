@@ -1,0 +1,70 @@
+ooDialog Designer v0.34 -- dependencies
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+
+Model, generator, graph and language support (src/, the Autobuild tests):
+- The rich editor's search (OodEditSearch.cls): rxregexp.cls, part of ooRexx.
+- ooRexx 5.3.0, native or ooRexx/WASM (Josep Maria Blasco).
+- The graph (OodGraph.cls, t02): the Rexx Parser, part of ooRexx since trunk
+  r13591 (parser.cls, with its parser/ folder, in ooRexx's own library).
+  ooRexx/WASM 0.2.5 has it (the parser from before its 1.0); ooRexx trunk
+  from 2026-11-26 has 1.0.  OodGraph reads both.  On an ooRexx without it
+  (5.3.0 r13196, and every release so far) t02 is skipped, and says so; the
+  rest runs.  Autobuild runs ooRexx 5.3.0 beta r13762 since 2026-12-03, which
+  has it.  v0.25: vendor/rexx-parser (the Apache 2.0 release) is gone.
+
+The programs it writes:
+- ooDialog (upstream, Windows) or ooDialog/WASM v0.23.0 (Claude (Fable 5.2); resizable forms need v0.17+ of it;
+  the up-down, month calendar, tool tips and track bar events need v0.16+,
+  v0.18+ and v0.8+ of it)
+- nothing else: the language support (OodNls) is copied into each program
+
+The page (site/) and its browser tests (tools/dztest.py), not run by Autobuild:
+- ooRexx/WASM 0.2.5 web release or later (0.2.4 no longer: the graph needs
+  the runtime's parser.cls), ooDialog/WASM dist/ v0.31.0 or later (five files:
+  ooDialog.cls, oodWeb.cls, ooShapes.cls, oodPrint.cls, oodKdeIcons.txt), the Object Editor
+  (object-editor/ of animatedads/oorexx, branch oodialog-designer, v0.6.0+:
+  it reads ooRexxDoc with the same parser.cls), Python Playwright with Chromium; tools/build.rex
+  assembles site/.
+
+The plugins (plugins/, optional, none loaded until switched on):
+- Boston Crab and code assistance: oorexx_slam_bostoncrab v0.26
+  (tests/PitfallChecker.cls)
+- code assistance, git and ssc: oorexx_secret_broker v0.2 (with
+  alchemy_objects v0.8 and oorexx_crypto v0.1); code assistance also
+  oorexx_ai_access v0.6, oorexx_ai_provider_anthropic v0.5 (its fetch
+  client) and oorexx_ai_provider_openai_compat v0.6 (its fetch transport)
+- ooRexx/WASM's fetch.cls and json.cls for every call out; git's cli way
+  needs git and ooRexx outside a browser
+- their tests (t07-t09) need node for the stand-in servers in tests/fixtures/
+
+OodRichEdit's dialog tests (tests/ood/re01_editor.rex, re02_assist.rex; .steps, .expect)
+runs under ooDialog/WASM's tools/oodtest.py (--tree src) and the Linux Qt6
+renderer's tools/oodqt_test.rex (--tree src); run_all does not run it, as it
+needs a dialog. The editor's other layers need only ooRexx.
+
+The Platformer example and src/OodGame.cls: ChatGPT's game core,
+oorexx_game_core v0.1-dev3 (GameCore.cls, Platform.cls, Input.cls), installed
+by the user with Libraries…; the program finds it itself (oodGameLoad). Not
+carried by this package. t11_game runs against it when ESTATE_PACKAGES has
+it, and skips those checks when not.
+
+Bound dialogs (a design whose form names an object): the program needs
+oorexx_mapped_objects v0.1 (MappedObjects.cls) and what it requires:
+nosqlserver_v0.92-dev1 (NoSQLServer.cls), alchemy_objects v0.8 (AlchemyObject,
+AlchemySecurity, AlchemyLockedMethod, AlchemyEvidence) and oorexx_crypto v0.1
+(crypto.cls). tools/data.rex lays them out for the page (site/data).
+
+The Database Lab (ChatGPT's): oorexx_oodialog_database_lab v0.1.3 (its
+graphLines and addRelationship for graph drag-to-connect; v0.1.2 is still
+accepted for graph viewing by tools/database.rex)
+with nosqlserver_v0.92-dev1, alchemy_objects v0.8 and oorexx_crypto v0.1.
+The object lines of a bound design (src/OodBoundGraph.cls) use the same
+oorexx_mapped_objects v0.1 closure as a bound run. tests/database_lab_dom.cjs
+needs jsdom 27 (npm install --no-save jsdom@27).
+
+tests/wincheck.rex needs Windows ooDialog; tests/catchcheck.rex needs an
+ooRexx r13514 or later for its CATCH checks.  Both are for CODEX-PC (testing
+only, with Tom Dyer's approval).
+
+Licence: the designer's own files, the Common Public License v1.0
+(CPLv1.0.txt); NOTICE says which parts are others' and under what terms.

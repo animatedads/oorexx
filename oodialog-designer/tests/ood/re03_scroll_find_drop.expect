@@ -1,0 +1,4 @@
+probe: last line in view 40 bar in step 1
+code: first [] new 3 old 0
+notes: [first line here] DROP:text
+bar at the end: top 1 bar 0

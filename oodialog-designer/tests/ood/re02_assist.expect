@@ -1,0 +1,2 @@
+text: This = .String~new
+tooltip: variable This:

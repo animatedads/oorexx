@@ -1,0 +1,1171 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Tom Dyer. All rights reserved.
+#
+# This program and the accompanying materials are made available under
+# the terms of the Common Public License v1.0 which accompanies this
+# distribution. A copy is also available at the following address:
+# https://www.oorexx.org/license.html
+#
+# Redistribution and use in source and binary forms, with or
+# without modification, are permitted provided that the following
+# conditions are met:
+#
+# Redistributions of source code must retain the above copyright
+# notice, this list of conditions and the following disclaimer.
+# Redistributions in binary form must reproduce the above copyright
+# notice, this list of conditions and the following disclaimer in
+# the documentation and/or other materials provided with the distribution.
+#
+# Neither the name of Tom Dyer nor the names of the contributors
+# may be used to endorse or promote products derived from this
+# software without specific prior written permission.
+#
+# THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+# "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+# LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+# FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+# OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+# SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+# TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+# OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+# OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+# NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+# SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+"""dztest.py -- drive the ooDialog Designer page in headless Chromium.
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+
+usage: python3 tools/dztest.py [scenario ...]     (after rexx tools/build.rex)
+Scenarios: hand, calculator, threads, refuse, saveopen, views, gadgets, libraries, graph, trace, languages, ui_de, plugins, assist, source, bound (default: all).
+Python is used here only because this tool drives a browser (Playwright);
+the designer's model, generator and reader are ooRexx (src/OodDesigner.cls)
+and are tested without a browser by tests/t01_model.rex.  Progress is logged
+per step so a run is never a black box."""
+import subprocess, sys, time, pathlib, re
+from playwright.sync_api import sync_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SITE = ROOT / 'site'
+SHOTS = ROOT / 'shots'
+PORT = 8032
+GHMOCK = 8978                # tests/fixtures/github_mock_server.mjs, for the source scenario
+MOCK = 8974                 # tests/fixtures/assist_mock_server.mjs, for the assist scenario
+def log(*a): print('dztest:', *a, flush=True)
+
+class Fail(Exception): pass
+def expect(what, got, want):
+    if got != want: raise Fail(f'{what}: expected {want!r}, got {got!r}')
+    log('  ok', what)
+def expect_in(what, part, whole):
+    if part not in whole: raise Fail(f'{what}: {part!r} not in {whole[:300]!r}')
+    log('  ok', what)
+
+def ready(pg):
+    pg.goto(f'http://localhost:{PORT}/designer.html')
+    pg.wait_for_function("window.oodDesigner && window.oodDesigner.ready === true", timeout=60000)   # in any language
+def snap(pg):
+    return pg.evaluate('window.oodDesigner.snap')
+def status(pg): return pg.inner_text('#status')
+def settle(pg, ms=400): time.sleep(ms / 1000)
+def drop_kind(pg, label, x, y):
+    pg.drag_and_drop(f'#kinds div:text-is("{label}")', '#client', target_position={'x': x, 'y': y}); settle(pg)
+def set_prop(pg, prop, value):
+    i = pg.locator(f'#props [data-prop="{prop}"]'); i.fill(str(value)); i.press('Enter'); settle(pg)
+def pick_event(pg, ctl, ev):
+    # the tree starts closed: open the control first if its events are hidden
+    if not pg.locator(f'#tree [data-ev="{ctl}.{ev}"]').count():
+        pg.click(f'#tree [data-toggle="{ctl}"]'); settle(pg, 200)
+    pg.click(f'#tree [data-ev="{ctl}.{ev}"]'); settle(pg)
+def type_code(pg, code):
+    pg.fill('#code', code); pg.click('#formTitle'); settle(pg, 700)
+def run(pg):
+    pg.click('#btnRun'); pg.wait_for_selector('.ood-dlg', timeout=60000); settle(pg, 500)
+def wait_end(pg):
+    pg.wait_for_function('window.oodDone !== null', timeout=30000); return pg.evaluate('window.oodDone')
+def press(pg, label, **kw):
+    pg.locator('.ood-dlg button', has_text=re.compile('^' + re.escape(label) + '$')).first.click(**kw)
+def dlg_text(pg): return pg.inner_text('.ood-dlg').replace('\n', ' ')
+def open_example(pg, path):
+    pg.select_option('#example', path)
+    pg.wait_for_function("document.getElementById('status').textContent.startsWith('Opened')", timeout=30000); settle(pg)
+def program_text(pg):
+    pg.click('#btnProgram'); pg.wait_for_selector('#programView:not([hidden])'); t = pg.inner_text('#programText')
+    pg.click('#btnProgramClose'); return t
+
+def sc_hand(pg):
+    """Build a small dialog by hand: drop, rename, style, variable, events, drag an
+    action onto the code, move and resize with the mouse, then run it."""
+    ready(pg)
+    drop_kind(pg, 'Entry field', 40, 30); expect('entry dropped', snap(pg)['controls'][0]['name'], 'txt1')
+    set_prop(pg, 'name', 'who')
+    drop_kind(pg, 'Push button', 40, 70); set_prop(pg, 'name', 'btnHello'); set_prop(pg, 'text', '&Hello')
+    drop_kind(pg, 'Text', 40, 110); set_prop(pg, 'name', 'lblOut'); set_prop(pg, 'w', 150)
+    drop_kind(pg, 'Push button', 200, 70); set_prop(pg, 'text', 'OK'); pg.select_option('#props [data-prop="role"]', 'OK'); settle(pg)
+    names = [c['name'] for c in snap(pg)['controls']]; expect('four controls named', names, ['who', 'btnHello', 'lblOut', 'btn1'])
+    # a variable: an attribute of the dialog
+    pg.fill('#newVarName', 'count'); pg.fill('#newVarValue', '0'); pg.click('#btnAddVar'); settle(pg)
+    expect('variable added', [v['name'] for v in snap(pg)['vars']], ['count'])
+    # an event, and VisPro's drag a control onto the code
+    pick_event(pg, 'btnHello', 'CLICKED')
+    pg.fill('#code', 'self~count = self~count + 1\n'); pg.click('#code'); pg.keyboard.press('Control+End')
+    pg.drag_and_drop('#tree .name[data-ctl="lblOut"]', '#code'); pg.wait_for_selector('#menu:not([hidden])')
+    pg.click('#menu [data-action="Set its text"]'); settle(pg, 800)
+    expect_in('action inserted', 'self~lblOut~setText("text")', pg.input_value('#code'))
+    type_code(pg, 'self~count = self~count + 1\nself~lblOut~setText("Hello," self~who~getText "(" || self~count || ")")')
+    pick_event(pg, 'form', 'INIT')
+    type_code(pg, 'self~who~setText("Tom")')
+    evs = [(e['control'], e['event']) for e in snap(pg)['events']]
+    expect('events in the design', evs, [('form', 'INIT'), ('btnHello', 'CLICKED')])
+    # move with the mouse: lblOut by +20 DU across
+    st = pg.evaluate('[window.oodDesigner.fx, window.oodDesigner.fy]')
+    before = [c for c in snap(pg)['controls'] if c['name'] == 'lblOut'][0]
+    box = pg.locator('#client .dz[data-name="lblOut"]').bounding_box()
+    pg.mouse.move(box['x'] + 10, box['y'] + 4); pg.mouse.down(); pg.mouse.move(box['x'] + 10 + 20 * st[0], box['y'] + 4, steps=6); pg.mouse.up(); settle(pg, 600)
+    after = [c for c in snap(pg)['controls'] if c['name'] == 'lblOut'][0]
+    expect('moved 20 DU right', int(after['x']) - int(before['x']), 20)
+    # resize the button with its corner handle
+    pg.click('#client .dz[data-name="btnHello"]'); settle(pg)
+    h = pg.locator('#client .dz[data-name="btnHello"] .h.se').bounding_box()
+    pg.mouse.move(h['x'] + 4, h['y'] + 4); pg.mouse.down(); pg.mouse.move(h['x'] + 4 + 10 * st[0], h['y'] + 4, steps=5); pg.mouse.up(); settle(pg, 600)
+    b = [c for c in snap(pg)['controls'] if c['name'] == 'btnHello'][0]
+    expect('button 10 DU wider', b['w'], '60')
+    SHOTS.mkdir(exist_ok=True); pg.screenshot(path=str(SHOTS / 'hand_design.png'))
+    src = program_text(pg)
+    expect_in('program is a UserDialog', '::class MyDialog subclass UserDialog', src)
+    expect_in('program connects the event', 'self~connectButtonEvent(101, "CLICKED", "on_btnHello_clicked")', src)
+    run(pg)
+    expect('INIT ran', pg.input_value('.ood-dlg input'), 'Tom')
+    pg.fill('.ood-dlg input', 'Josep Maria')
+    press(pg, 'Hello'); press(pg, 'Hello'); settle(pg, 500)
+    expect_in('event code ran with the variable', 'Hello, Josep Maria (2)', dlg_text(pg))
+    pg.screenshot(path=str(SHOTS / 'hand_run.png'))
+    press(pg, 'OK')
+    expect('ended with OK', wait_end(pg)['rc'], 1)
+
+def sc_calculator(pg):
+    """The EDM2 DrDialog review's RPN calculator: open it (read back from its own
+    ::RESOURCE), check the round trip in the browser, run it, do sums."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    src = program_text(pg)
+    expect('round trip in the browser is byte-identical', src, (SITE / 'examples/Calculator.rex').read_text())
+    pg.screenshot(path=str(SHOTS / 'calculator_design.png'))
+    run(pg)
+    for k in ['1', '2', 'Enter', '3', '0', '+']: press(pg, f'{k}')
+    settle(pg); expect('12 Enter 30 +', pg.input_value('.ood-dlg input'), '42')
+    for k in ['6', '*']: press(pg, f'{k}')
+    settle(pg); expect('then 6 *', pg.input_value('.ood-dlg input'), '252')
+    pg.screenshot(path=str(SHOTS / 'calculator_run.png'))
+    press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
+
+def sc_threads(pg):
+    """Threads: a background event works while the dialog still answers clicks,
+    and a timer ticks on its own thread."""
+    ready(pg); open_example(pg, 'examples/Threads.rex')
+    run(pg); settle(pg, 900)
+    expect_in('timer thread ticks', 'Time', dlg_text(pg))
+    press(pg, 'Start work'); settle(pg, 400)
+    for _ in range(3): press(pg, 'Ping'); settle(pg, 150)
+    mid = dlg_text(pg)
+    expect_in('dialog answered while the job ran', 'pings: 3', mid)
+    pg.screenshot(path=str(SHOTS / 'threads_run.png'))
+    pg.wait_for_function("document.querySelector('.ood-dlg').innerText.includes('Done')", timeout=20000)
+    expect_in('job finished on its thread', 'Pings while working: 3', dlg_text(pg))
+    press(pg, 'Close'); expect('closed', wait_end(pg)['rc'], 2)
+
+def sc_refuse(pg):
+    """The design refuses what would break the program, and says why."""
+    ready(pg); drop_kind(pg, 'Push button', 30, 30)
+    set_prop(pg, 'name', 'execute')
+    expect_in('a UserDialog method is refused', 'already a method of UserDialog', status(pg))
+    expect('name unchanged', snap(pg)['controls'][0]['name'], 'btn1')
+    pick_event(pg, 'btn1', 'CLICKED'); type_code(pg, '::method sneaky')
+    expect_in('a directive in code is refused', 'cannot start with ::', status(pg))
+
+def sc_saveopen(pg):
+    """Save downloads the program; opening it gives the same design back."""
+    ready(pg); open_example(pg, 'examples/Threads.rex')
+    with pg.expect_download() as dl: pg.click('#btnSave')
+    path = dl.value.path(); text = pathlib.Path(path).read_text()
+    expect('saved file is the program', text, (SITE / 'examples/Threads.rex').read_text())
+    pg.select_option('#example', ''); settle(pg, 600)
+    pg.set_input_files('#file', path)
+    pg.wait_for_function("document.getElementById('status').textContent.startsWith('Opened')", timeout=30000)
+    expect('reopened design', snap(pg)['form']['name'], 'Threads')
+
+def sc_views(pg):
+    """Tabs, list view and menu: pages while designing, the page property, then
+    run: the page swaps, the list view's event, the menu adds a row and exits."""
+    ready(pg); open_example(pg, 'examples/Contacts.rex')
+    expect('round trip in the browser is byte-identical', program_text(pg), (SITE / 'examples/Contacts.rex').read_text())
+    shown = lambda: [e.get_attribute('data-name') for e in pg.query_selector_all('#client .dz')]
+    expect('page 1 while designing', 'txtNotes' in shown(), False)
+    pg.click('#client .dz[data-name="tabMain"] [data-page="2"]'); settle(pg)
+    expect('page 2 while designing', ('txtNotes' in shown(), 'lvPeople' in shown()), (True, False))
+    expect('menu bar drawn', pg.inner_text('#formMenu').split(), ['People', 'View'])
+    pg.click('#client .dz[data-name="lblInfo"]'); settle(pg)
+    pg.select_option('#props [data-prop="page"]', 'tabMain:2'); settle(pg)
+    expect('page property set', [c['page'] for c in snap(pg)['controls'] if c['name'] == 'lblInfo'], ['tabMain:2'])
+    pg.select_option('#props [data-prop="page"]', ''); settle(pg)
+    pg.screenshot(path=str(SHOTS / 'views_design.png'))
+    run(pg)
+    expect('four rows', pg.evaluate("document.querySelectorAll('.ood-dlg .ood-lv tbody tr').length"), 4)
+    pg.click('.ood-dlg >> text=Mark Miesfeld'); settle(pg)
+    expect_in('list view event', 'Mark Miesfeld -- ooDialog', dlg_text(pg))
+    pg.click('.ood-dlg .ood-tabbtn >> text=Notes'); settle(pg)
+    expect('notes page shown', pg.evaluate("document.querySelector('.ood-dlg textarea').offsetParent !== null"), True)
+    pg.click('.ood-dlg .ood-tabbtn >> text=People'); settle(pg)
+    pg.click('.ood-menubar >> text=People'); pg.click('.ood-menu >> text=Add a Rexx person'); settle(pg)
+    expect('menu item added a row', pg.evaluate("document.querySelectorAll('.ood-dlg .ood-lv tbody tr').length"), 5)
+    pg.screenshot(path=str(SHOTS / 'views_run.png'))
+    pg.click('.ood-menubar >> text=People'); pg.click('.ood-menu >> text=Exit')
+    expect('Exit cancels', wait_end(pg)['rc'], 2)
+
+def sc_gadgets(pg):
+    """Tree view, track bar, date picker: drawn while designing, then run: the
+    tree's SELCHANGED and the track bar's position."""
+    ready(pg); open_example(pg, 'examples/Gadgets.rex')
+    expect('round trip in the browser is byte-identical', program_text(pg), (SITE / 'examples/Gadgets.rex').read_text())
+    expect_in('tree drawn', 'RxSock', pg.inner_text('#client .dz[data-name="tvRexx"]'))
+    pg.screenshot(path=str(SHOTS / 'gadgets_design.png'))
+    run(pg)
+    pg.click('.ood-dlg .ood-tv >> text=RxSock'); settle(pg)
+    expect_in('tree event', 'Node: RxSock', dlg_text(pg))
+    press(pg, 'Read the level'); settle(pg)
+    expect_in('track bar position', 'Level: 30', dlg_text(pg))
+    pg.screenshot(path=str(SHOTS / 'gadgets_run.png'))
+    press(pg, 'Close'); expect('closed', wait_end(pg)['rc'], 2)
+
+def sc_libraries(pg):
+    """Libraries: connect to Alchemy, install the logging framework, use it, put a
+    LogService in the shared scope, reach it from an event with expose sharedScope, run."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.fill('#lpFilter', 'oorexx_logging'); pg.wait_for_timeout(1500)
+    pg.click('#lpList .lp-lib[data-lib="alchemy:oorexx_logging"]'); pg.wait_for_selector('#lpDetail h3', timeout=60000)
+    pg.click('#lpInstall'); pg.wait_for_selector('#lpGoodies details', timeout=90000)
+    pg.click('#lpUse'); pg.wait_for_function("document.getElementById('libPanel').hidden", timeout=30000); settle(pg, 700)
+    expect('::requires in the design', snap(pg)['requires'], ['lib/alchemy/LoggingCore.cls'])
+    pg.fill('#newSharedName', 'logging'); pg.fill('#newSharedValue', '.LogService~new("calculator")'); pg.click('#btnAddShared'); settle(pg, 700)
+    expect('shared scope entry', [(e['name'], e['value']) for e in snap(pg)['shared']], [('logging', '.LogService~new("calculator")')])
+    pick_event(pg, 'form', 'INIT')
+    type_code(pg, 'expose sharedScope\nL = sharedScope["logging"]\nself~status~setText("Logging service:" L~serviceId)')
+    src = program_text(pg)
+    expect_in('program requires the library', '::requires "lib/alchemy/LoggingCore.cls"', src)
+    expect_in('program makes the shared scope', 'self~sharedScope["logging"] = .LogService~new("calculator")', src)
+    pg.screenshot(path=str(SHOTS / 'libraries_design.png'))
+    run(pg)
+    expect_in('the event reached the library through the shared scope', 'Logging service: calculator', dlg_text(pg))
+    pg.screenshot(path=str(SHOTS / 'libraries_run.png'))
+    press(pg, 'Close'); expect('closed', wait_end(pg)['rc'], 2)
+
+def wait_graph(pg):
+    settle(pg, 150); pg.wait_for_function("document.getElementById('graph').dataset.ready === '1'", timeout=20000); settle(pg, 150)
+def js_drag(pg, src, dst):
+    """HTML5 drag and drop by events, for a target out of view: Playwright's
+    mouse drag scrolls the target into view after pressing the mouse, so the
+    drag would start on whatever block has scrolled under the pointer."""
+    pg.evaluate("""([src, dst]) => {
+        const a = document.querySelector(src), b = document.querySelector(dst), dt = new DataTransfer();
+        a.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }));
+        b.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        b.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        a.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }));
+    }""", [src, dst])
+def pick_method(pg, name):
+    pg.click(f'#tree [data-method="{name}"]'); wait_graph(pg)
+def code_lines(pg): return pg.input_value('#code').split('\n')
+def blocks(pg, kind): return pg.locator(f'#graph .gb.k-{kind}').count()
+def block_with(pg, kind, text):
+    return pg.locator(f'#graph .gb.k-{kind} > .gh', has_text=text).last   # its own header, not a block inside it
+
+def sc_graph(pg):
+    """The graph beside the code: the calculator's operate method drawn as
+    blocks; drag a block from the palette in, change it, move it, delete it,
+    wrap a THEN in do...end; the caret lights its block; bad code is shown."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pick_method(pg, 'operate')
+    original = pg.input_value('#code')
+    expect('three IFs drawn', blocks(pg, 'if'), 3)
+    expect('a SELECT with three WHENs and an OTHERWISE', [blocks(pg, 'select'), blocks(pg, 'when'), blocks(pg, 'otherwise')], [1, 3, 1])
+    SHOTS.mkdir(exist_ok=True); pg.screenshot(path=str(SHOTS / 'graph_operate.png'))
+    # a block selects its code
+    block_with(pg, 'select', 'select').click(); settle(pg)
+    sel = pg.evaluate("(() => { const c = document.getElementById('code'); return c.value.slice(c.selectionStart, c.selectionEnd); })()")
+    expect('the select block selects its code', sel.split('\n')[0].strip(), 'select')
+    expect_in('it explains itself', 'SELECT', pg.inner_text('#gExplain'))
+    # drag a SAY from the palette in after USE STRICT ARG (top level, place 2)
+    pg.drag_and_drop('#gPalette .gpal:text-is("say")', '#graph .gdrop[data-parent="0"][data-index="2"]'); wait_graph(pg)
+    expect('say inserted as line 2', code_lines(pg)[1].strip(), 'say "text"')
+    # double-click it to change it
+    block_with(pg, 'say', 'say "text"').dblclick(); pg.fill('#graph .gedit', 'say "op is" op'); pg.keyboard.press('Enter'); wait_graph(pg)
+    expect('say changed', code_lines(pg)[1].strip(), 'say "op is" op')
+    # move it down, past the first two IFs
+    js_drag(pg, '#graph .gb.k-say', '#graph > .gslot > .gdrop[data-index="5"]'); wait_graph(pg)
+    lines = [l.strip() for l in code_lines(pg)]
+    expect('moved: second line is the first IF again', lines[1], 'if self~entry \\== "" then self~enter')
+    expect('and it sits just before b = ...', lines[lines.index('b = self~stack~pull') - 1], 'say "op is" op')
+    # delete it: back to the original
+    pg.click('#graph .gb.k-say > .gh'); pg.click('#gDelete'); wait_graph(pg)
+    expect('deleted: the code is as it was', pg.input_value('#code').rstrip('\n'), original.rstrip('\n'))
+    # the caret lights the innermost block
+    pg.evaluate("(() => { const c = document.getElementById('code'); const i = c.value.indexOf('answer = a + b'); c.focus(); c.setSelectionRange(i, i); c.dispatchEvent(new KeyboardEvent('keyup')); })()"); settle(pg)
+    expect_in('caret lights the assignment', 'answer = a + b', pg.inner_text('#graph .gb.sel > .gh'))
+    # wrap the THEN of the first IF in do...end
+    block_with(pg, 'message', 'self~enter').click(); settle(pg)
+    expect('wrap offered for a THEN', pg.is_enabled('#gWrap'), True)
+    pg.click('#gWrap'); wait_graph(pg)
+    expect_in('wrapped', 'then do', pg.input_value('#code'))
+    expect_in('the design took it', 'then do', program_text(pg))
+    # code that does not parse: shown, graph left as it was
+    pg.fill('#code', original.rstrip('\n') + '\nif then\n'); settle(pg, 1200)
+    expect('parse error shown', pg.is_visible('#gError'), True)
+    pg.screenshot(path=str(SHOTS / 'graph_error.png'))
+    pg.fill('#code', original); settle(pg, 1200)
+    expect('error gone when mended', pg.is_visible('#gError'), False)
+    # Code | Graph | Both
+    pg.click('#views [data-view="code"]'); expect('code only', pg.is_visible('#graph'), False)
+    pg.click('#views [data-view="graph"]'); expect('graph only', pg.is_visible('#code'), False)
+    pg.click('#views [data-view="both"]'); expect('both', [pg.is_visible('#code'), pg.is_visible('#graph')], [True, True])
+
+def sc_trace(pg):
+    """The trace run: run the calculator with probes, do 1 Enter 2 +, and walk the
+    steps: the method shown, the block lit, the variables and what changed."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pg.click('#btnTrace'); pg.wait_for_selector('.ood-dlg', timeout=60000); settle(pg, 500)
+    for k in ['1', 'Enter', '2', '+']: press(pg, k); settle(pg, 300)
+    settle(pg, 800)
+    expect('the traced program still sums', pg.input_value('.ood-dlg input'), '3')
+    n = pg.evaluate("+document.getElementById('tStep').max") + 1
+    if n < 10: raise Fail(f'only {n} steps recorded')
+    log('  ok', n, 'steps recorded')
+    expect_in('following: the last step is in operate', 'operate', pg.inner_text('#tWhere'))
+    expect_in('operate is shown', 'method operate', pg.inner_text('#codeTitle'))
+    expect('a block is lit', pg.locator('#graph .gb.run').count(), 1)
+    expect_in('variables shown', 'ANSWER', pg.inner_text('#tVars'))
+    vars = dict(r.split('\t', 1) for r in pg.inner_text('#tVars tbody').split('\n') if '\t' in r)
+    expect('ANSWER is 3', vars.get('ANSWER'), '3')
+    pg.screenshot(path=str(SHOTS / 'trace_operate.png'))
+    # the first step: the INIT event
+    pg.evaluate("(() => { const s = document.getElementById('tStep'); s.value = 0; s.dispatchEvent(new Event('input')); })()"); settle(pg, 900)
+    expect_in('step 1 is the INIT event', 'on_form_init', pg.inner_text('#tWhere'))
+    expect_in('its event is shown', 'form · INIT', pg.inner_text('#codeTitle'))
+    press(pg, 'Close'); expect('closed', wait_end(pg)['rc'], 2)
+    pg.click('#tNext'); settle(pg, 900)
+    expect_in('step 2, after the run', 'step 2 of', pg.inner_text('#tWhere'))
+    pg.click('#tClose'); expect('trace closed', pg.is_visible('#traceBar'), False)
+
+def s_cell(pg, key, lang):
+    return pg.locator(f'#sTable tr[data-key="{key}"] input[data-lang="{lang}"]')
+def s_set(pg, key, lang, text):
+    c = s_cell(pg, key, lang); c.fill(text); c.press('Enter'); settle(pg, 700)
+
+def sc_languages(pg):
+    """Contacts into German: make it translatable, add de, translate in the
+    Strings grid, an event string with %1, a translator's file out and back,
+    the design shown in German with a too-long text marked, then run in German."""
+    ready(pg); open_example(pg, 'examples/Contacts.rex')
+    pg.click('#btnStrings'); pg.wait_for_selector('#stringsView:not([hidden])')
+    pg.fill('#sBase', 'en'); pg.click('#sOn'); settle(pg, 700)
+    expect('translatable: base en', snap(pg)['languages'], ['en'])
+    expect('a key per text (not the separator)', pg.locator('#sTable tbody tr').count(), 10)
+    pg.fill('#sNewLang', 'de'); pg.click('#sAddLang'); settle(pg, 700)
+    expect('German column', pg.locator('#sTable th[data-lang="de"]').count(), 1)
+    expect_in('all to do', '10 to do', pg.inner_text('#sTable th[data-lang="de"]'))
+    s_set(pg, 'form.title', 'de', 'Kontakte')
+    s_set(pg, 'tabMain.tabs', 'de', 'Personen|Notizen')
+    s_set(pg, 'lvPeople.columns', 'de', 'Name:80|Rolle:84|Seit:30')
+    s_set(pg, 'btnClose.text', 'de', 'Schließen und beenden')
+    s_set(pg, 'mnuAdd.popup', 'de', '&Personen')
+    s_set(pg, 'mnuAdd.text', 'de', 'Rexx-Person &hinzufügen')
+    s_set(pg, 'mnuExit.text', 'de', '&Beenden')
+    expect_in('three left to do', '3 to do', pg.inner_text('#sTable th[data-lang="de"]'))
+    # an event string, with %1
+    pg.fill('#sNewKey', 'msg.count'); pg.fill('#sNewText', '%1 people'); pg.click('#sAddKey'); settle(pg, 700)
+    s_set(pg, 'msg.count', 'de', '%1 Personen')
+    # the translator's file: out, one more text, back
+    with pg.expect_download() as dl: pg.click('#sTable th[data-lang="de"] button[title^="Download"]')
+    text = pathlib.Path(dl.value.path()).read_text(encoding='utf-8')
+    expect_in('export: key = text with the base above', '-- en: Close\nbtnClose.text = Schließen und beenden', text)
+    expect_in('export: untranslated is empty', '\nmnuGrid.text =\n', text)
+    text = text.replace('mnuGrid.text =\n', 'mnuGrid.text = &Gitterlinien\n')
+    pg.evaluate("window.oodDesigner.importLang = 'de'")   # what the ⇧ button sets before it opens the file dialog
+    pg.set_input_files('#sFile', files=[{'name': 'Contacts.de.txt', 'mimeType': 'text/plain', 'buffer': text.encode('utf-8')}]); settle(pg, 900)
+    expect_in('import reported', '9 strings set in de', status(pg))
+    expect('import set the text', s_cell(pg, 'mnuGrid.text', 'de').input_value(), '&Gitterlinien')
+    pg.screenshot(path=str(SHOTS / 'languages_strings.png'))
+    pg.click('#sClose')
+    # the event uses the string
+    pick_event(pg, 'mnuAdd', 'CLICKED')
+    type_code(pg, 'self~lvPeople~addRow( , , "Rony Flatscher", "BSF4ooRexx", 2000)\nself~lblInfo~setText(self~nls("msg.count", self~lvPeople~items))')
+    # the design in German
+    pg.select_option('#lang', 'de'); settle(pg, 900)
+    expect('title in German', pg.inner_text('#formTitle'), 'Kontakte')
+    expect('tabs in German', pg.inner_text('#client .dz[data-name="tabMain"] > div:first-child').split(), ['Personen', 'Notizen'])
+    expect('menu bar in German (View has no German yet: English)', pg.inner_text('#formMenu').split(), ['Personen', 'View'])
+    expect('too long in German: marked', pg.locator('#client .dz.overflow[data-name="btnClose"]').count(), 1)
+    expect_in('and named in the status', 'btnClose', status(pg))
+    expect('properties keep the base text', pg.evaluate("window.oodDesigner.snap.controls.find(c => c.name === 'btnClose').text"), 'Close')
+    pg.screenshot(path=str(SHOTS / 'languages_design_de.png'))
+    src = program_text(pg)
+    expect_in('a ::RESOURCE per language', '::resource strings.de\nform.title = Kontakte\n', src)
+    # run in German
+    run(pg)
+    expect_in('runs in German: the title', 'Kontakte', pg.inner_text('.ood-dlg'))
+    expect_in('umlauts and ß come through', 'Schließen und beenden', dlg_text(pg))
+    pg.click('.ood-menubar >> text=Personen'); pg.click('.ood-menu >> text=Rexx-Person hinzufügen'); settle(pg)
+    expect_in('event string with %1, in German', '5 Personen', dlg_text(pg))
+    pg.screenshot(path=str(SHOTS / 'languages_run_de.png'))
+    pg.click('.ood-menubar >> text=Personen'); pg.click('.ood-menu >> text=Beenden')
+    expect('Beenden cancels', wait_end(pg)['rc'], 2)
+    # and in the base language
+    pg.select_option('#lang', 'en'); settle(pg, 900)
+    expect('title back in English', pg.inner_text('#formTitle'), 'Contacts')
+    # saved and opened again: the languages come back
+    pg.evaluate("(src) => window.oodDesigner.openSource(src, 'again')", src); settle(pg, 900)
+    expect('reopened with its languages', snap(pg)['languages'], ['en', 'de'])
+    expect('round trip byte-identical', program_text(pg), src)
+
+def sc_ui_de(pg):
+    """The designer itself in German, from its ::RESOURCE strings.de: the bar,
+    palette, properties, events, graph, a refusal from the Rexx model, the
+    Strings panel; kept over a reload; then back to English."""
+    ready(pg)
+    pg.select_option('#uiLang', 'de'); settle(pg, 900)
+    expect_in('it says so', 'Der Designer spricht jetzt de', status(pg))
+    expect('the bar', [pg.inner_text('#btnOpen'), pg.inner_text('#btnRun'), pg.inner_text('#btnStrings')], ['Öffnen…', '▶ Ausführen', 'Texte…'])
+    expect('the palette', pg.inner_text('#kinds div >> nth=0'), 'Schaltfläche')
+    expect('the page language', pg.evaluate('document.documentElement.lang'), 'de')
+    pg.click('#kinds div >> nth=0'); settle(pg, 700)
+    expect_in('a status with %1', 'btn1 hinzugefügt', status(pg))
+    expect_in('the properties title: the control kind', 'Schaltfläche', pg.inner_text('#propTitle'))
+    expect_in('a property label', 'Breite', pg.inner_text('#props'))
+    # the Rexx model refuses in German
+    i = pg.locator('#props [data-prop="name"]'); i.fill('1abc'); i.press('Enter'); settle(pg, 700)
+    expect('a refusal from OodDesigner.cls, in German', status(pg), 'Der Name 1abc muss mit einem Buchstaben oder _ beginnen')
+    # an action menu, the graph
+    pick_event(pg, 'btn1', 'CLICKED')
+    pg.drag_and_drop('#tree .name[data-ctl="btn1"]', '#code'); pg.wait_for_selector('#menu:not([hidden])')
+    expect_in('actions in German', 'Text setzen', pg.inner_text('#menu'))
+    pg.click('#menu [data-action="Set its text"]'); settle(pg, 900); wait_graph(pg)
+    pg.click('#graph .gb > .gh'); settle(pg)
+    expect_in('the graph explains in German', 'Nachricht: schickt einem Objekt eine Nachricht', pg.inner_text('#gExplain'))
+    expect('the block kind in German', pg.inner_text('#graph .gb .gk'), 'NACHRICHT' if pg.evaluate("getComputedStyle(document.querySelector('#graph .gk')).textTransform") == 'uppercase' else 'Nachricht')
+    pg.click('#btnStrings'); pg.wait_for_selector('#stringsView:not([hidden])')
+    expect('the Strings panel', pg.inner_text('#sOn'), 'Übersetzbar machen')
+    pg.click('#sClose')
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel:not([hidden])'); settle(pg, 900)
+    expect('the Libraries panel (OxUi.cls), in German', pg.inner_text('#libPanel .lp-head strong'), 'Bibliotheken')
+    pg.click('#lpClose')
+    pg.screenshot(path=str(SHOTS / 'ui_de.png'))
+    # kept over a reload, then back
+    ready(pg)
+    expect('German after a reload', pg.inner_text('#btnOpen'), 'Öffnen…')
+    pg.select_option('#uiLang', 'en'); settle(pg, 900)
+    expect('back in English', pg.inner_text('#btnOpen'), 'Open…')
+    expect('the palette in English', pg.inner_text('#kinds div >> nth=0'), 'Push button')
+
+def sc_plugins(pg):
+    """Plugins: Boston Crab switched on in the Plugins panel; a P1 trap typed
+    into an event is found, flagged in the graph and fixed with Fix; still on
+    after a reload; its message follows the designer's language; switched off."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    expect_in('the catalogue lists Boston Crab', 'Boston Crab: ooRexx pitfalls', pg.inner_text('#ppList'))
+    expect('off until switched on', pg.is_checked('#pp-bostoncrab'), False)
+    pg.check('#pp-bostoncrab'); settle(pg, 1500)
+    expect_in('switched on', 'switched on', status(pg))
+    pg.click('#ppClose')
+    drop_kind(pg, 'Push button', 40, 30)
+    pick_event(pg, 'btn1', 'CLICKED')
+    pg.fill('#code', "say '\"'(1 + 1)'\"'\nsay 'done'"); settle(pg, 1600); wait_graph(pg); settle(pg, 600)
+    expect('a finding shown', pg.locator('#diag .dg').count(), 1)
+    expect_in('it is P1, on line 1', 'line 1', pg.inner_text('#diag .dg'))
+    expect('the graph flags its block', pg.locator('#graph .gb.flag').count(), 1)
+    pg.screenshot(path=str(SHOTS / 'plugins_finding.png'))
+    pg.click('#diag .dg-fix'); settle(pg, 1600)
+    expect('fixed in the code', pg.input_value('#code').split('\n')[0], "say '\"' || (1 + 1)'\"'")
+    expect('the finding is gone', pg.is_visible('#diag'), False)
+    expect_in('the event code took it', "say '\"' || (1 + 1)", program_text(pg))
+    # kept over a reload, and in the designer's language
+    ready(pg)
+    drop_kind(pg, 'Push button', 40, 30); pick_event(pg, 'btn1', 'CLICKED')
+    pg.fill('#code', "x = 'zz'x"); settle(pg, 1600)
+    expect('still on after a reload: P2 found', pg.get_attribute('#diag .dg', 'data-rule'), 'P2')
+    pg.select_option('#uiLang', 'de'); settle(pg, 1500); pg.evaluate('window.oodDesigner.diagnoseNow()'); settle(pg, 900)
+    expect_in('the message in German', 'Hexadezimal', pg.inner_text('#diag'))
+    pg.select_option('#uiLang', 'en'); settle(pg, 1200)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.uncheck('#pp-bostoncrab'); settle(pg, 1200); pg.click('#ppClose'); settle(pg, 900)
+    expect('switched off: nothing shown', pg.is_visible('#diag'), False)
+
+def sc_assist(pg):
+    """Assist: the code assistance plugin switched on, its key given in its
+    settings (never shown again, never saved), Ask... on an event: a proposal
+    that passes, seen as a diff and as graphs, is applied; one with a Boston
+    Crab pitfall cannot be; German."""
+    mock = subprocess.Popen(['node', str(ROOT / 'tests' / 'fixtures' / 'assist_mock_server.mjs'), str(MOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    try:
+        ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+        expect('no Ask... until a plugin gives code assistance', pg.is_visible('#btnAsk'), False)
+        pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+        expect_in('the catalogue lists code assistance', 'Code assistance (Anthropic, OpenAI)', pg.inner_text('#ppList'))
+        pg.check('#pp-assist'); pg.wait_for_selector('[data-plugin=assist] [data-setting="anthropic.key"]', timeout=60000); settle(pg, 400)
+        expect('the provider is a choice', pg.eval_on_selector('[data-plugin=assist] [data-setting=provider]', 'e => e.tagName + ":" + e.value'), 'SELECT:anthropic')
+        u = pg.locator('[data-plugin=assist] [data-setting="anthropic.url"]'); u.fill(f'http://127.0.0.1:{MOCK}'); u.press('Tab'); settle(pg, 900)
+        k = pg.locator('[data-plugin=assist] [data-setting="anthropic.key"]'); k.fill('FAKE-ANTHROPIC-KEY-51'); k.press('Tab'); settle(pg, 900)
+        k = pg.locator('[data-plugin=assist] [data-setting="anthropic.key"]')
+        expect('the key field is empty again', k.input_value(), '')
+        expect_in('and says a key is set', '(set', k.get_attribute('placeholder'))
+        expect('the key is nowhere in the page', 'FAKE-ANTHROPIC-KEY-51' in pg.content(), False)
+        expect('nor in its storage', 'FAKE-ANTHROPIC' in pg.evaluate('JSON.stringify(Object.assign({}, localStorage))'), False)
+        pg.screenshot(path=str(SHOTS / 'assist_settings.png'))
+        pg.click('#ppClose')
+        drop_kind(pg, 'Push button', 40, 30)
+        pick_event(pg, 'btn1', 'CLICKED')
+        pg.fill('#code', 'say 1'); pg.click('#formTitle'); settle(pg, 900)
+        expect('Ask... is there', pg.is_visible('#btnAsk'), True)
+        pg.click('#btnAsk'); pg.wait_for_selector('#askPanel:not([hidden])')
+        expect_in('it says which code', 'on_btn1_clicked', pg.inner_text('#akWhat'))
+        pg.fill('#akTask', 'GOOD: add up 1 to 10 and show it'); pg.click('#akGo')
+        pg.wait_for_function("document.getElementById('askPanel').dataset.status !== ''", timeout=60000); settle(pg, 300)
+        expect('a proposal that passes', pg.get_attribute('#askPanel', 'data-status'), 'ok')
+        expect_in('with its model and cost', 'claude-haiku-5-5', pg.inner_text('#akInfo')); expect_in('  cost', '$', pg.inner_text('#akInfo'))
+        expect('the old line marked gone', pg.locator('#akOld .ak-del').count(), 1)
+        expect('the new lines marked new', pg.locator('#akNew .ak-add').count(), 6)
+        expect_in('  among them', 'total = total + i', pg.inner_text('#akNew'))
+        expect('Apply can be pressed', pg.is_enabled('#akApply'), True)
+        pg.screenshot(path=str(SHOTS / 'assist_proposal.png'))
+        pg.click('[data-akview=graph]')
+        pg.wait_for_function("document.getElementById('askPanel').dataset.graphReady === '1'", timeout=30000)
+        expect('the proposal as a graph: its loop', pg.locator('#akNew .gb.k-loop, #akNew .gb.k-do').count(), 1)
+        expect('  every block of it new', pg.locator('#akNew .gb.ak-add').count(), pg.locator('#akNew .gb').count())
+        expect('the code now as a graph: one SAY, gone', pg.locator('#akOld .gb.ak-del').count(), 1)
+        pg.screenshot(path=str(SHOTS / 'assist_graph.png'))
+        pg.click('[data-akview=code]'); settle(pg, 300)
+        pg.click('#akApply'); settle(pg, 1200)
+        expect('applied: the code is the proposal', 'total = total + i' in pg.input_value('#code'), True)
+        expect_in('and the program has it', 'total = total + i', program_text(pg))
+        pg.click('#btnAsk'); pg.wait_for_selector('#askPanel:not([hidden])')
+        pg.fill('#akTask', 'TRAP'); pg.click('#akGo')
+        pg.wait_for_function("document.getElementById('askPanel').dataset.status !== ''", timeout=60000); settle(pg, 300)
+        expect('a proposal with a pitfall', pg.get_attribute('#askPanel', 'data-status'), 'refused')
+        expect_in('the reason shown', 'Boston Crab: P1 on line 2', pg.inner_text('#akNotes'))
+        expect('Apply cannot be pressed', pg.is_enabled('#akApply'), False)
+        pg.screenshot(path=str(SHOTS / 'assist_refused.png'))
+        pg.click('#akClose')
+        pg.select_option('#uiLang', 'de'); settle(pg, 1500)
+        pg.click('#btnAsk'); pg.wait_for_selector('#askPanel:not([hidden])')
+        expect_in('the panel in German', 'Um einen Vorschlag bitten', pg.inner_text('#askPanel'))
+        pg.fill('#akTask', 'TRAP'); pg.click('#akGo')
+        pg.wait_for_function("document.getElementById('askPanel').dataset.status !== ''", timeout=60000); settle(pg, 300)
+        expect_in('its reasons in German', 'in Zeile 2', pg.inner_text('#akNotes'))
+        pg.click('#akClose'); pg.select_option('#uiLang', 'en'); settle(pg, 1200)
+    finally:
+        mock.terminate()
+
+def sc_source(pg):
+    """Source: the git plugin over GitHub's API (a stand-in), from the Source
+    panel: the design committed as a new file, changed and committed again
+    (the changes shown first), its history, the first version opened back;
+    a commit after someone else's is refused."""
+    mock = subprocess.Popen(['node', str(ROOT / 'tests' / 'fixtures' / 'github_mock_server.mjs'), str(GHMOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8)
+    def setting(key, value):
+        f = pg.locator(f'[data-plugin=git] [data-setting="{key}"]'); f.fill(value); f.press('Tab'); settle(pg, 700)
+    try:
+        ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+        expect('no Repository... until a plugin does source control', pg.is_visible('#btnScm'), False)
+        pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+        pg.check('#pp-git'); pg.wait_for_selector('[data-plugin=git] [data-setting="token"]', timeout=60000); settle(pg, 300)
+        setting('repo', 'owner/demo'); setting('folder', 'designs'); setting('api', f'http://127.0.0.1:{GHMOCK}'); setting('token', 'FAKE-GITHUB-TOKEN-73')
+        expect('the token is nowhere in the page', 'FAKE-GITHUB-TOKEN-73' in pg.content(), False)
+        pg.click('#ppClose')
+        expect('Repository... is there', pg.is_visible('#btnScm'), True)
+        drop_kind(pg, 'Push button', 40, 30)
+        pg.click('#btnScm'); pg.wait_for_selector('#srcPanel:not([hidden])'); settle(pg, 1500)
+        expect_in('the folder listed', 'designs/Hello.rex', pg.inner_text('#scFiles'))
+        pg.fill('#scPath', 'designs/MyDialog.rex'); pg.click('#scCheck'); settle(pg, 600)
+        expect('a new file', pg.get_attribute('#scState', 'data-state'), 'NEW')
+        pg.fill('#scMsg', 'A dialog with a button'); pg.click('#scCommit')
+        pg.wait_for_function("document.getElementById('srcPanel').dataset.committed", timeout=30000); settle(pg, 600)
+        expect_in('committed', 'Committed', pg.inner_text('#scNotes'))
+        expect('now current', pg.get_attribute('#scState', 'data-state'), 'CURRENT')
+        pg.click('#scClose')
+        pg.click('#formTitle'); settle(pg); set_prop(pg, 'title', 'Greetings')
+        pg.click('#btnScm'); pg.wait_for_selector('#srcPanel:not([hidden])'); settle(pg, 1500)
+        expect_in('the change shown, as it will be committed', 'Greetings', pg.inner_text('#scDiff .ak-add'))
+        pg.screenshot(path=str(SHOTS / 'source_changes.png'))
+        pg.evaluate("document.getElementById('srcPanel').dataset.committed = ''")
+        pg.fill('#scMsg', 'Title: Greetings'); pg.click('#scCommit')
+        pg.wait_for_function("document.getElementById('srcPanel').dataset.committed", timeout=30000); settle(pg, 900)
+        expect('committed again', pg.get_attribute('#srcPanel', 'data-committed'), 'ok')
+        expect('the history: two commits', pg.locator('#scHistory li').count(), 2)
+        expect_in('  newest first', 'Title: Greetings', pg.inner_text('#scHistory li >> nth=0'))
+        pg.click('#scHistory li >> nth=1 >> button'); settle(pg, 900)
+        expect('the first version shown', 'Greetings' in pg.inner_text('#scVerText'), False)
+        pg.screenshot(path=str(SHOTS / 'source_history.png'))
+        pg.click('#scVerOpen'); settle(pg, 1500); pg.click('#scClose')
+        pg.click('#formTitle'); settle(pg)
+        expect('opened back: the title as it was', pg.input_value('#props [data-prop="title"]'), 'My Dialog')
+        pg.click('#btnScm'); pg.wait_for_selector('#srcPanel:not([hidden])'); settle(pg, 1500)
+        pg.evaluate(f"fetch('http://127.0.0.1:{GHMOCK}/move?path=designs/MyDialog.rex')"); settle(pg, 500)
+        pg.click('#scCheck'); settle(pg, 900)
+        expect('someone else committed: moved', pg.get_attribute('#scState', 'data-state'), 'MOVED')
+        pg.evaluate("document.getElementById('srcPanel').dataset.committed = ''")
+        pg.fill('#scMsg', 'Over theirs'); pg.click('#scCommit')
+        pg.wait_for_function("document.getElementById('srcPanel').dataset.committed", timeout=30000); settle(pg, 300)
+        expect('refused', pg.get_attribute('#srcPanel', 'data-committed'), 'refused')
+        expect_in('  saying why', 'moved on', pg.inner_text('#scNotes'))
+        pg.click('#scClose')
+    finally:
+        mock.terminate()
+
+def sc_bound(pg):
+    """Bound: the People example, a dialog bound to one object over five
+    tables (oorexx_mapped_objects on NoSQLServer). It opens Tom's Person,
+    with his phone from per_ext, his employer from com and his addresses
+    through per_addr; Save commits a changed name and phone in one
+    transaction (the SAVED event says so); an emptied name (NOT NULL) is
+    refused in a message, and the dialog stays open. Then (v0.10) another
+    employer is picked, an address removed and one added in the row fields,
+    and the commit holds them all."""
+    ready(pg); open_example(pg, 'examples/People.rex')
+    src = program_text(pg)
+    expect('round trip in the browser is byte-identical', src, (SITE / 'examples/People.rex').read_text())
+    expect('the form names its object', snap(pg)['binding']['object'], 'Person')
+    pg.click('#formTitle'); settle(pg)
+    expect('the binding in the form\'s properties', pg.input_value('#props [data-prop="databases"]'), 'ent=ent')
+    expect_in('SAVED among the form\'s events', 'SAVED', pg.inner_text('#tree'))
+    pg.screenshot(path=str(SHOTS / 'bound_design.png'))
+    run(pg)
+    pg.wait_for_selector('.ood-dlg', timeout=60000); settle(pg, 1500)
+    fields = pg.locator('.ood-dlg input[type="text"], .ood-dlg input:not([type])')
+    expect('the name, from per', fields.nth(0).input_value(), 'Tom Dyer')
+    expect('the phone, from per_ext', fields.nth(1).input_value(), '0141 555 0100')
+    t = dlg_text(pg)
+    expect_in('the employer, through per_company', 'Anduin', t)
+    expect_in('the addresses, through per_addr', 'Byres Road', t)
+    expect_in('  both of them', 'Augasse 2-6', t)
+    pg.screenshot(path=str(SHOTS / 'bound_run.png'))
+    fields.nth(0).fill(''); settle(pg, 200)
+    press(pg, 'Save'); settle(pg, 1500)
+    expect_in('an empty name: refused, in a message', 'NOT NULL', pg.inner_text('body'))
+    pg.screenshot(path=str(SHOTS / 'bound_refused.png'))
+    press(pg, 'OK'); settle(pg, 500)
+    expect('the dialog stays open', pg.locator('.ood-dlg').count() >= 1, True)
+    fields = pg.locator('.ood-dlg input[type="text"], .ood-dlg input:not([type])')
+    fields.nth(0).fill('Tom Dyer (Alchemy)'); fields.nth(1).fill('0141 555 0199'); settle(pg, 200)
+    # v0.10: the reference picker, the selected row's fields, Remove and Add
+    combo = pg.locator('.ood-dlg select').first
+    expect('the employer is chosen in a combo box', combo.evaluate('s => s.options[s.selectedIndex].textContent'), 'Anduin')
+    expect('  it offers none and every company', combo.evaluate('s => [...s.options].map(o => o.textContent)'), ['', 'Anduin', 'WU Wien'])
+    combo.select_option(label='WU Wien'); settle(pg, 200)
+    rows = pg.locator('.ood-dlg tbody tr')
+    expect('the first address shown in its fields', fields.nth(2).input_value(), 'Byres Road')
+    rows.nth(1).click(); settle(pg, 800)
+    expect('another row selected: its fields', fields.nth(2).input_value() + '|' + fields.nth(3).input_value(), 'Augasse 2-6|Wien')
+    press(pg, 'Remove'); settle(pg, 800)
+    expect('Remove: one row left', rows.count(), 1)
+    expect('  the fields show the row that is left', fields.nth(2).input_value(), 'Byres Road')
+    press(pg, 'Add'); settle(pg, 800)
+    expect('Add: a new row', rows.count(), 2)
+    expect('  its fields empty and open', [fields.nth(2).input_value(), fields.nth(2).is_enabled()], ['', True])
+    fields.nth(2).fill('Great Western Road'); fields.nth(3).fill('Glasgow'); settle(pg, 200)
+    rows.nth(0).click(); settle(pg, 800)
+    expect('  leaving the row writes its cells', ' '.join(rows.nth(1).inner_text().split()), 'Great Western Road Glasgow')
+    pg.screenshot(path=str(SHOTS / 'bound_edit.png'))
+    press(pg, 'Save')
+    r = wait_end(pg)
+    expect('saved: closed with OK', r['rc'], 1)
+    out = pg.inner_text('#out')
+    expect_in('the SAVED event ran after the commit', 'saved: Tom Dyer (Alchemy) (0141 555 0199)', out)
+    expect_in('  the chosen employer was committed', 'employer: WU Wien', out)
+    expect_in('  the kept address', 'address: Byres Road / Glasgow', out)
+    expect_in('  the added address', 'address: Great Western Road / Glasgow', out)
+    expect('  the removed one is gone', 'Augasse' in out, False)
+
+def sc_overview(pg):
+    """Overview (Rony's bird's-eye view): the event tree starts closed with a
+    count of coded events per control; controls with code carry a mark on
+    the form; "With code only" filters; "All code" shows every piece in form
+    order, and a heading opens that piece."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    expect('the tree starts closed: no events of b7 shown', pg.locator('#tree [data-ev="b7.CLICKED"]').count(), 0)
+    expect('  b7 shows one coded event', pg.locator('#tree .obj:has([data-ctl="b7"]) .cnt').inner_text(), '1 ●')
+    expect('  the form is open (it is selected)', pg.locator('#tree [data-ev="form.INIT"]').count(), 1)
+    expect('b7 has a code mark on the form', pg.locator('#client .dz[data-name="b7"] .dz-code').inner_text(), '1')
+    expect('  lcd has none', pg.locator('#client .dz[data-name="lcd"] .dz-code').count(), 0)
+    pg.click('#client .dz[data-name="bAdd"] .dz-code'); settle(pg, 300)
+    expect('a mark opens its control in the tree', pg.locator('#tree [data-ev="bAdd.CLICKED"]').count(), 1)
+    pg.click('#tOpenAll'); settle(pg, 300)
+    expect('Open all shows every control\'s events', pg.locator('#tree [data-ev="b9.CLICKED"]').count(), 1)
+    pg.check('#tCodedOnly'); settle(pg, 300)
+    expect('With code only hides lcd', pg.locator('#tree .name[data-ctl="lcd"]').count(), 0)
+    pg.uncheck('#tCodedOnly'); pg.click('#tCloseAll'); settle(pg, 300)
+    pg.click('#tAllCode'); settle(pg, 600)
+    heads = pg.locator('#allCode h3').all_inner_texts()
+    expect('All code: one heading a piece, form first', heads[0].startswith('form · INIT'), True)
+    expect('  every event and method there', len(heads), pg.evaluate('oodDesigner.snap.events.length + oodDesigner.snap.methods.length'))
+    expect('  the code itself', 'self~digit(7)' in pg.inner_text('#allCode'), True)
+    expect('  methods last', ' '.join(heads[-1].split()), ' '.join(pg.evaluate("OodT('code.method', oodDesigner.snap.methods.slice(-1)[0])").split()))
+    pg.screenshot(path=str(SHOTS / 'overview_allcode.png'))
+    pg.click('#allCode h3[data-piece="bEnter.CLICKED"]'); settle(pg, 600)
+    expect('a heading opens that piece', pg.input_value('#code'), 'self~enter')
+    expect('  and the code pane is back', pg.locator('#allCode').is_hidden(), True)
+
+
+def sc_labgraph(pg):
+    """Database Lab graph (ChatGPT's, merged): the People tables made by SQL in
+    the lab, drawn as boxes with their foreign keys and the link table as a
+    junction; a box selects its table. For the bound People design the
+    designer fills the object lines from ObjectStore~graphLines (Claude's
+    OodBoundGraph.cls), and the graph outlines the Person object; text typed
+    there by the user is kept."""
+    ready(pg); open_example(pg, 'examples/People.rex')
+    pg.click('#btnDatabaseLab'); pg.wait_for_selector('#dbNew', state='visible', timeout=60000); settle(pg, 1500)
+    pg.fill('#dbNew', 'ent'); pg.click('#dbCreate'); settle(pg, 2500)
+    ddl = [l for l in (ROOT / 'data/ent.sql').read_text().splitlines() if l.startswith('CREATE TABLE')]
+    for sql in ddl:
+        pg.fill('#dbSql', sql); pg.click('#dbRun'); settle(pg, 1500)
+    expect('the six tables made in the lab', sorted(pg.evaluate("[...document.querySelectorAll('#dbTables option')].map(o => o.value).filter(Boolean)")),
+           sorted(['com', 'per', 'per_ext', 'addr', 'per_addr', 'note']))
+    pg.wait_for_function('window.oodObjectLines !== undefined', timeout=60000)
+    lines = pg.input_value('#dbObjectLines')
+    expect_in('the bound design\'s object lines filled in', 'OBJECT\tPERSON\tENT.per', lines)
+    expect_in('  with its link part', 'PART\tPERSON\taddresses\tLINK\tENT.addr\tENT.per_addr\tSHARED', lines)
+    pg.click('#dbTabGraph'); settle(pg, 2500)
+    expect('tables drawn as boxes', pg.locator('#dbGraph .db-graph-table').count(), 5)
+    expect('per_addr drawn as a junction', pg.locator('#dbGraph .db-graph-junction[data-table="per_addr"]').count(), 1)
+    expect('the Person object outlined', pg.locator('#dbGraph .db-graph-objects > *').count() > 0, True)
+    expect_in('foreign keys drawn with ON DELETE', pg.evaluate("OodT('db.graphDelete')"), pg.inner_text('#dbGraph'))
+    pg.screenshot(path=str(SHOTS / 'lab_graph.png'))
+    pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_graph_svg.png'))
+    # the title: since the drag-to-connect (PR #3) a column row is a link target
+    pg.locator('#dbGraph .db-graph-table[data-table="addr"] text').first.click(); settle(pg, 1200)
+    expect('a box selects its table', pg.input_value('#dbTables'), 'addr')
+    pg.fill('#dbObjectLines', 'OBJECT\tMINE\tENT.com'); pg.click('#dbClose'); settle(pg, 300)
+    pg.click('#btnDatabaseLab'); settle(pg, 3000)
+    expect('text the user typed is kept', pg.input_value('#dbObjectLines'), 'OBJECT\tMINE\tENT.com')
+
+
+def sc_catch(pg):
+    """CATCH and FINALLY (ooRexx r13514+, Rexx Parser 20261115): a "do … finally"
+    block dragged from the palette is drawn with its CATCH and FINALLY lanes;
+    a block goes into the FINALLY body; the program asks its ooRexx (v0.18: by
+    compiling a lone clause, not by revision).  v0.22: Run asks the page's own
+    ooRexx too.  One that knows neither word (ooRexx/WASM 0.2.4) refuses, saying
+    why; one that knows both (ooRexx/WASM 0.2.5, trunk r13564) runs it, and
+    pressing C runs the FINALLY body."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pick_event(pg, 'bClear', 'CLICKED'); wait_graph(pg)
+    pg.drag_and_drop('#gPalette .gpal:text-is("do … finally")', '#graph .gdrop[data-parent="0"][data-index="1"]'); wait_graph(pg)
+    expect('a DO with a CATCH and a FINALLY drawn', [blocks(pg, 'do'), blocks(pg, 'catch'), blocks(pg, 'finally')], [1, 1, 1])
+    expect_in('  the CATCH shows its condition', 'catch co = syntax', pg.inner_text('#graph .gb.k-catch'))
+    fid = pg.get_attribute('#graph .gb.k-finally', 'data-id')
+    pg.drag_and_drop('#gPalette .gpal:text-is("say")', f'#graph .gdrop[data-parent="{fid}"][data-index="1"]'); wait_graph(pg)
+    lines = [l.strip() for l in code_lines(pg)]
+    expect('a block dropped into the FINALLY body', lines[lines.index('finally') + 1], 'say "text"')
+    pg.locator('#graph .gb.k-catch > .gh').click(); settle(pg)
+    expect_in('  CATCH explains itself', 'CATCH', pg.inner_text('#gExplain'))
+    pg.screenshot(path=str(SHOTS / 'catch_graph.png'))
+    src = program_text(pg)
+    expect_in('the program asks its ooRexx about CATCH', 'oodProbe = .Routine~new("oodProbe", "catch syntax")', src)
+    expect_in('  and about FINALLY', 'oodProbe = .Routine~new("oodProbe", "finally")', src)
+    expect('  not by revision', 'RexxInfo~revision' in src, False)
+    pg.click('#btnRun')
+    pg.wait_for_function("document.querySelector('.ood-dlg') || document.getElementById('status').textContent.includes('CATCH')", timeout=60000); settle(pg, 500)
+    if not pg.locator('.ood-dlg').count():
+        log('  this ooRexx does not know CATCH:', status(pg))
+        expect_in('Run refused on this ooRexx, which does not know CATCH, saying why', 'does not know', status(pg))
+        expect('  and nothing ran', pg.locator('.ood-dlg').count(), 0)
+        return
+    log('  this ooRexx knows CATCH and FINALLY: Run goes ahead')
+    for k in ['4', '2']: press(pg, k)
+    press(pg, 'C'); settle(pg, 800)
+    expect('C still clears', pg.input_value('.ood-dlg input'), '0')
+    expect_in('  and the FINALLY body ran', 'text', pg.inner_text('#out'))
+    pg.screenshot(path=str(SHOTS / 'catch_run.png'))
+    press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
+
+
+def sc_labdrag(pg):
+    """Database Lab graph, drag to connect (ChatGPT's, PR #3, model v0.1.3), on
+    the real ooRexx model: three tables made by SQL with no foreign keys; a
+    key dragged onto a column makes a real NoSQLServer foreign key; after the
+    second, the link table is drawn as a junction; a drag from a column that
+    is not a key makes nothing (silently: reported to ChatGPT)."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pg.click('#btnDatabaseLab'); pg.wait_for_selector('#dbNew', state='visible', timeout=60000); settle(pg, 1500)
+    pg.fill('#dbNew', 'shop'); pg.click('#dbCreate'); settle(pg, 2500)
+    for sql in ['CREATE TABLE customers (id INTEGER PRIMARY KEY, name VARCHAR(40))',
+                'CREATE TABLE sales (id INTEGER PRIMARY KEY, total INTEGER)',
+                'CREATE TABLE customers_sales (customers_id INTEGER NOT NULL, sales_id INTEGER NOT NULL)']:
+        pg.fill('#dbSql', sql); pg.click('#dbRun'); settle(pg, 1500)
+    pg.click('#dbTabGraph'); settle(pg, 2500)
+    expect('three tables, no arrows yet', [pg.locator('#dbGraph .db-graph-table').count(), pg.locator('#dbGraph .db-graph-junction').count()], [3, 0])
+    def drag(a, b):
+        src = pg.locator(f'#dbGraph .db-graph-column[data-db-table="{a[0]}"][data-db-column="{a[1]}"]')
+        dst = pg.locator(f'#dbGraph .db-graph-column[data-db-table="{b[0]}"][data-db-column="{b[1]}"]')
+        src.scroll_into_view_if_needed(); sb = src.bounding_box(); db = dst.bounding_box()
+        pg.mouse.move(sb['x'] + sb['width'] / 2, sb['y'] + sb['height'] / 2); pg.mouse.down()
+        pg.mouse.move(db['x'] + db['width'] / 2, db['y'] + db['height'] / 2, steps=8); pg.mouse.up(); settle(pg, 2500)
+    drag(('customers_sales', 'sales_id'), ('sales', 'id'))
+    expect('a drag from a column that is not a key makes nothing', pg.locator('#dbGraph .db-graph-edges > *, #dbGraph .db-graph-junction').count(), 0)
+    drag(('customers', 'id'), ('customers_sales', 'customers_id'))
+    expect_in('  a key dragged onto a column: a relationship', pg.evaluate("OodT('db.graphLinked')"), pg.inner_text('#dbNotice'))
+    drag(('sales', 'id'), ('customers_sales', 'sales_id'))
+    expect('after two drags the link table is a junction', pg.locator('#dbGraph .db-graph-junction[data-table="customers_sales"]').count(), 1)
+    pg.click('#dbTabSql'); settle(pg, 300)
+    pg.fill('#dbSql', "INSERT INTO customers_sales (customers_id, sales_id) VALUES (1, 1)"); pg.click('#dbRun'); settle(pg, 1500)
+    said = (pg.inner_text('#dbNotice') + ' ' + pg.inner_text('#dbResults')).upper()
+    expect('the foreign keys are real: a row with no parent refused', 'FOREIGN' in said or 'REFERENCE' in said or 'PARENT' in said, True)
+    pg.click('#dbTabGraph'); settle(pg, 1500)
+    pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_drag.png'))
+
+
+def sc_newkinds(pg):
+    """v0.16, on ooDialog/WASM v0.21: an up-down dropped after an entry field
+    takes it as buddy; a month calendar; a tool tip; the track bar's DRAG. Run:
+    the arrow changes the buddy's number, DELTAPOS runs, a day picked runs
+    SELECT, the tip shows on hover."""
+    ready(pg)
+    set_prop(pg, 'w', 270); set_prop(pg, 'h', 180)          # the form: room for a calendar
+    drop_kind(pg, 'Entry field', 20, 30); set_prop(pg, 'name', 'txtCount')
+    set_prop(pg, 'tip', 'How many, 1 to 9')
+    drop_kind(pg, 'Up-down', 190, 30)
+    expect('the up-down took the entry field as buddy', [c for c in snap(pg)['controls'] if c['type'] == 'UPDOWN'][0]['buddy'], 'txtCount')
+    set_prop(pg, 'min', 1); set_prop(pg, 'max', 9); set_prop(pg, 'pos', 3)
+    drop_kind(pg, 'Month calendar', 20, 80); set_prop(pg, 'name', 'calDay')
+    expect('the calendar is drawn on the form', pg.locator('#client .dz[data-name="calDay"] .dz-cal-grid span.today').count(), 1)
+    drop_kind(pg, 'Text', 290, 30); set_prop(pg, 'name', 'lblOut'); set_prop(pg, 'w', 110)
+    drop_kind(pg, 'Push button', 400, 300); set_prop(pg, 'text', 'OK'); pg.select_option('#props [data-prop="role"]', 'OK'); settle(pg)
+    pick_event(pg, 'ud1', 'DELTAPOS')
+    expect_in('the arguments named in the heading', 'pos, delta, id, hwnd, ud', pg.inner_text('#codeTitle') if pg.locator('#codeTitle').count() else pg.inner_text('body'))
+    type_code(pg, 'use arg pos, delta\nself~lblOut~setText("Up-down:" pos + delta)')
+    pick_event(pg, 'calDay', 'SELECT')
+    type_code(pg, 'use arg startDate\nself~lblOut~setText("Picked:" startDate~standardDate)')
+    m = pg.locator('#client .dz[data-name="ud1"] .dz-code')
+    expect('the narrow up-down shows its code mark beside it', m.is_visible() and m.bounding_box()['x'] >= pg.locator('#client .dz[data-name="ud1"]').bounding_box()['x'] + 18, True)
+    src = program_text(pg)
+    expect_in('setBuddy, not AUTOBUDDY', 'self~ud1~setBuddy(self~txtCount)', src)
+    expect_in('the tip in the program', 'tips~addTool(self~txtCount, "How many, 1 to 9")', src)
+    pg.screenshot(path=str(SHOTS / 'newkinds_design.png'))
+    run(pg)
+    expect('the buddy shows the first position', pg.input_value('.ood-dlg input'), '3')
+    pg.locator('.ood-dlg .ood-ud button').first.click(); settle(pg, 600)
+    expect('up: the buddy follows', pg.input_value('.ood-dlg input'), '4')
+    expect_in('DELTAPOS ran with pos and delta', 'Up-down: 4', dlg_text(pg))
+    day = pg.locator('.ood-dlg .ood-mc-day:not(.ood-mc-other)', has_text=re.compile('^15$')).first
+    iso = day.get_attribute('data-date'); day.click(); settle(pg, 600)
+    expect_in('SELECT ran with the day', 'Picked: ' + iso.replace('-', ''), dlg_text(pg))
+    box = pg.locator('.ood-dlg input').first.bounding_box()
+    pg.mouse.move(box['x'] + 8, box['y'] + 5); settle(pg, 1200)
+    expect('the tip shows on hover', pg.evaluate("(() => { const t = document.querySelector('.ood-tip'); return t && !t.hidden ? t.textContent : null })()"), 'How many, 1 to 9')
+    pg.screenshot(path=str(SHOTS / 'newkinds_run.png'))
+    press(pg, 'OK'); expect('ended with OK', wait_end(pg)['rc'], 1)
+
+def sc_resize(pg):
+    """v0.17: a resizable form (ResizingAdmin). Anchors are offered only once
+    the form is resizable; a list anchored to all four edges stretches, a
+    button anchored right and bottom moves and keeps its size, when the
+    running dialog is made 120 px wider and 80 px taller."""
+    ready(pg)
+    drop_kind(pg, 'List box', 20, 20); set_prop(pg, 'name', 'lstItems')
+    expect('no anchor while the form is fixed', pg.locator('#props [data-prop="anchor"]').count(), 0)
+    pg.click('#formTitle'); settle(pg)
+    expect('the form is selected: its resizable box is there', pg.locator('#props [data-prop="resizable"]').count(), 1)
+    pg.check('#props [data-prop="resizable"]'); settle(pg)
+    expect('the form shows a grip', pg.evaluate("document.getElementById('form').classList.contains('dz-resizable')"), True)
+    pg.click('#client .dz[data-name="lstItems"]'); settle(pg)
+    for e in ('RIGHT', 'BOTTOM'): pg.check(f'#props [data-prop="anchor"] input[data-opt="{e}"]'); settle(pg, 300)
+    expect('its anchored edges marked', pg.evaluate("[...document.querySelector('#client .dz[data-name=\"lstItems\"]').classList].filter(c => c.startsWith('anc-')).sort().join(' ')"), 'anc-b anc-l anc-r anc-t')
+    drop_kind(pg, 'Push button', 300, 200); set_prop(pg, 'text', 'OK'); pg.select_option('#props [data-prop="role"]', 'OK'); settle(pg)
+    for e in ('LEFT', 'TOP'): pg.uncheck(f'#props [data-prop="anchor"] input[data-opt="{e}"]'); settle(pg, 300)
+    for e in ('RIGHT', 'BOTTOM'): pg.check(f'#props [data-prop="anchor"] input[data-opt="{e}"]'); settle(pg, 300)
+    src = program_text(pg)
+    expect_in('inherits ResizingAdmin', 'subclass UserDialog inherit ResizingAdmin', src)
+    expect_in('the button moves with the corner', '.array~of("STATIONARY", "RIGHT"), .array~of("STATIONARY", "BOTTOM"), .array~of("MYLEFT", "LEFT"), .array~of("MYTOP", "TOP"))', src)
+    pg.screenshot(path=str(SHOTS / 'resize_design.png'))
+    run(pg)
+    def box(sel): return pg.locator('.ood-dlg ' + sel).first.bounding_box()
+    okb = lambda: pg.locator('.ood-dlg button', has_text=re.compile('^OK$')).first.bounding_box()
+    lst0, ok0 = box('select'), okb()
+    pg.evaluate("(() => { const c = document.querySelector('.ood-client'); c.style.width = (c.clientWidth + 120) + 'px'; c.style.height = (c.clientHeight + 80) + 'px'; })()")
+    settle(pg, 800)
+    lst1, ok1 = box('select'), okb()
+    expect('the list stretched 120 px wide', round(lst1['width'] - lst0['width']), 120)
+    expect('  and 80 px tall', round(lst1['height'] - lst0['height']), 80)
+    expect('  its corner stayed', (round(lst1['x'] - lst0['x']), round(lst1['y'] - lst0['y'])), (0, 0))
+    expect('the button moved 120 px right and 80 px down', (round(ok1['x'] - ok0['x']), round(ok1['y'] - ok0['y'])), (120, 80))
+    expect('  its size kept', (round(ok1['width']), round(ok1['height'])), (round(ok0['width']), round(ok0['height'])))
+    pg.screenshot(path=str(SHOTS / 'resize_run.png'))
+    press(pg, 'OK'); expect('ended with OK', wait_end(pg)['rc'], 1)
+
+def sc_libmulti(pg):
+    """Libraries, several files (v0.22: checkboxes, not a radio group): the
+    main file is ticked at first; tick a second; Install installs both and
+    shows what each offers; Use adds a ::requires for each."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.fill('#lpFilter', 'oorexx_logging'); pg.wait_for_timeout(1500)
+    pg.click('#lpList .lp-lib[data-lib="alchemy:oorexx_logging"]'); pg.wait_for_selector('#lpDetail h3', timeout=60000)
+    boxes = pg.locator('#lpDetail input[name=lpFile]')
+    expect('the files are checkboxes', set(boxes.evaluate_all('xs => xs.map(x => x.type)')), {'checkbox'})
+    expect('  the main file ticked at first', pg.locator('#lpDetail input[name=lpFile]:checked').evaluate_all('xs => xs.map(x => x.value.split("/").pop())'), ['LoggingCore.cls'])
+    pg.uncheck('#lpDetail input[value$="LoggingCore.cls"]')
+    expect('nothing ticked: Install is off', pg.is_disabled('#lpInstall'), True)
+    pg.check('#lpDetail input[value$="LoggingCore.cls"]'); pg.check('#lpDetail input[value$="LoggingControl.cls"]')
+    pg.click('#lpInstall'); pg.wait_for_selector('#lpGoodies .lp-file', timeout=90000)
+    pg.wait_for_function("!document.getElementById('lpUse').disabled", timeout=90000)
+    expect('what each file offers, under its name', pg.locator('#lpGoodies .lp-file').all_inner_texts(), ['LoggingControl.cls', 'LoggingCore.cls'])
+    pg.screenshot(path=str(SHOTS / 'libmulti.png'))
+    pg.click('#lpUse'); pg.wait_for_function("document.getElementById('libPanel').hidden", timeout=30000); settle(pg, 900)
+    expect('a ::requires for each', snap(pg)['requires'], ['lib/alchemy/LoggingControl.cls', 'lib/alchemy/LoggingCore.cls'])
+    src = program_text(pg)
+    expect_in('  in the program', '::requires "lib/alchemy/LoggingControl.cls"', src)
+    expect_in('  both', '::requires "lib/alchemy/LoggingCore.cls"', src)
+
+def sc_msgicon(pg):
+    """ooDialog/WASM v0.31.0 keeps its KDE icons in oodKdeIcons.txt, beside
+    oodWeb.cls, and a host loads five files.  Without that file nothing fails:
+    a message box shows an emoji instead of the icon.  So: set the C button to
+    call infoDialog, run, press C, and look for the KDE icon (v0.27)."""
+    ready(pg); open_example(pg, 'examples/Calculator.rex')
+    pick_event(pg, 'bClear', 'CLICKED'); type_code(pg, 'call infoDialog "Cleared"')
+    run(pg); press(pg, 'C')
+    pg.wait_for_selector('.ood-msgbox', timeout=30000); settle(pg, 400)
+    expect_in('the message box says it', 'Cleared', pg.inner_text('.ood-msgbox .ood-msgtext'))
+    expect('with the KDE icon, not an emoji', pg.locator('.ood-msgbox img.ood-msgicon').count(), 1)
+    expect('  the information icon', pg.get_attribute('.ood-msgbox img.ood-msgicon', 'alt'), 'information')
+    pg.screenshot(path=str(SHOTS / 'msgicon.png'))
+    pg.click('.ood-msgbox button.ood-def'); settle(pg, 500)
+    expect('the message box is gone', pg.locator('.ood-msgbox').count(), 0)
+    press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
+
+def red_left(pg):
+    """The leftmost red pixel on the dialog's drawing canvases (the port's
+    canvas.ood-gdi over a control), -1 when there is none."""
+    return pg.evaluate("""() => {
+      let best = -1;
+      for (const cv of document.querySelectorAll('.ood-dlg canvas.ood-gdi')) {
+        const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+        const off = cv.offsetLeft;
+        for (let i = 0; i < d.length; i += 4)
+          if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60) {
+            const x = off + (i / 4) % cv.width;
+            if (best < 0 || x < best) best = x;
+          }
+      }
+      return best; }""")
+
+def sc_mover(pg):
+    """The Mover example (v0.29): a DRAWAREA its DRAW draws on with a DC, a
+    TIMER that redraws it each tick, and the form's KEYDOWN.  The box is red;
+    its left edge is read from the canvas.  Four right arrows move it right,
+    two left arrows back; Stop ends the run."""
+    ready(pg); open_example(pg, 'examples/Mover.rex')
+    src = program_text(pg)
+    expect_in('KEYDOWN is connected', 'self~connectKeyPress("on_form_keydown", "ALL")', src)
+    expect_in('the area is a white rectangle', 'self~createWhiteRect(', src)
+    expect_in('its _redraw runs its DRAW with a DC', 'self~on_field_draw(dc, area)', src)
+    run(pg); settle(pg, 800)
+    x0 = red_left(pg)
+    expect('the box is drawn', x0 >= 0, True)
+    pg.click('.ood-dlg', position={'x': 20, 'y': 40})
+    for _ in range(4): pg.keyboard.press('ArrowRight'); settle(pg, 120)
+    settle(pg, 500)
+    x1 = red_left(pg)
+    log('  the box\'s left edge:', x0, '->', x1)
+    expect('four right arrows move it right', x1 > x0, True)
+    for _ in range(2): pg.keyboard.press('ArrowLeft'); settle(pg, 120)
+    settle(pg, 500)
+    x2 = red_left(pg)
+    expect('two left arrows move it back, not all the way', x0 < x2 < x1, True)
+    pg.screenshot(path=str(SHOTS / 'mover.png'))
+    # Stop is pressed while the modal dialog's backdrop covers the page: it must
+    # be in reach (v0.29), and the run must leave nothing behind
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    expect('Stop, pressed over the backdrop, ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
+
+def colour_left(pg, test, tries=20):
+    """The leftmost pixel on the dialog's drawing canvases whose r, g, b pass
+    test (a JavaScript expression in r, g, b), -1 when there is none.  A
+    redraw reaches the canvas as several messages from the worker, so a read
+    can fall between the white and the player: read again, up to tries times."""
+    for _ in range(tries):
+        x = colour_left_once(pg, test)
+        if x >= 0: return x
+        settle(pg, 50)
+    return -1
+def colour_left_once(pg, test):
+    return pg.evaluate("""(test) => {
+      const ok = new Function('r', 'g', 'b', 'return ' + test);
+      let best = -1;
+      for (const cv of document.querySelectorAll('.ood-dlg canvas.ood-gdi')) {
+        const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height).data;
+        const off = cv.offsetLeft;
+        for (let i = 0; i < d.length; i += 4)
+          if (ok(d[i], d[i + 1], d[i + 2])) {
+            const x = off + (i / 4) % cv.width;
+            if (best < 0 || x < best) best = x;
+          }
+      }
+      return best; }""", test)
+
+import os
+GAME_CORE = pathlib.Path(os.environ.get('GAME_CORE', '/tmp/gamecore'))
+
+def sc_platformer(pg):
+    """The Platformer example (v0.30), on ChatGPT's game core
+    (oorexx_game_core).  Run first with no core: the program says to install
+    it.  Then hand the core's three files to Libraries (Files from this
+    computer), install Input.cls (its ::requires bring the other two), and run
+    again: the program finds the core itself (oodGameLoad), the level is
+    drawn, and holding the right arrow moves the blue player right."""
+    if not (GAME_CORE / 'Input.cls').exists():
+        log('  SKIP: no game core in', GAME_CORE, '(set GAME_CORE)'); return
+    ready(pg); open_example(pg, 'examples/Platformer.rex')
+    src = program_text(pg)
+    expect_in('the program requires the game pieces', '::requires "OodGame.cls"', src)
+    expect_in('and finds the core itself', 'oodGameLoad(.context~package', src)
+    pg.click('#btnRun')              # the message box comes from INIT, before the dialog shows
+    pg.wait_for_selector('.ood-msgbox', timeout=60000); settle(pg, 300)
+    expect_in('no core: the program says to install it', 'Libraries', pg.inner_text('.ood-msgbox .ood-msgtext'))
+    pg.screenshot(path=str(SHOTS / 'platformer_nocore.png'))
+    pg.click('.ood-msgbox button.ood-def'); settle(pg, 300)
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.set_input_files('#lpFiles', files=[{'name': f, 'mimeType': 'text/plain', 'buffer': (GAME_CORE / f).read_bytes()} for f in ('GameCore.cls', 'Platform.cls', 'Input.cls')])
+    pg.wait_for_selector('#lpList .lp-lib[data-lib^="local:"]', timeout=30000)
+    pg.click('#lpList .lp-lib[data-lib^="local:"]'); pg.wait_for_selector('#lpDetail h3', timeout=30000)
+    for box in pg.locator('#lpDetail input[name=lpFile]:checked').all(): box.uncheck()
+    pg.check('#lpDetail input[value$="Input.cls"]')
+    pg.click('#lpInstall'); pg.wait_for_function("!document.getElementById('lpUse').disabled", timeout=60000); settle(pg, 500)
+    pg.screenshot(path=str(SHOTS / 'platformer_libraries.png'))
+    pg.click('#lpClose'); settle(pg, 300)
+    expect('no ::requires added: the program finds the core itself', snap(pg)['requires'], ['OodGame.cls'])
+    run(pg); settle(pg, 1200)
+    expect('no message box this time', pg.locator('.ood-msgbox').count(), 0)
+    blue = 'b > 200 && r < 60 && g < 60'
+    x0 = colour_left(pg, blue)
+    expect('the player is drawn, blue', x0 >= 0, True)
+    expect('the ground is drawn too', colour_left(pg, 'g > 100 && r < 60 && b < 60') >= 0, True)
+    pg.click('.ood-dlg', position={'x': 20, 'y': 20})
+    pg.keyboard.down('ArrowRight'); settle(pg, 600); pg.keyboard.up('ArrowRight'); settle(pg, 400)
+    x1 = colour_left(pg, blue)
+    log('  the player\'s left edge:', x0, '->', x1)
+    expect('holding the right arrow moves the player right', x1 > x0 + 10, True)
+    pg.screenshot(path=str(SHOTS / 'platformer.png'))
+    # how often a read of the canvas finds no player: a redraw reaches the
+    # canvas as several worker messages, so a read between them can see the
+    # area half drawn.  Before v0.31 (white first, then the drawing) 25-29%
+    # of painted frames lacked the player; with erase off and the renderer's
+    # background each pixel is painted once, and none may.
+    reads = [colour_left_once(pg, blue) for _ in range(200)]
+    log('  canvas reads without the player:', sum(1 for x in reads if x < 0), 'of', len(reads))
+    # the same, read at each animation frame, just before the browser paints:
+    # what the screen shows
+    painted = pg.evaluate("""() => new Promise((done) => {
+      const cv = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(), g = cv.getContext('2d');
+      let frames = 0, missing = 0;
+      const look = () => {
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let seen = false;
+        for (let i = 0; i < d.length && !seen; i += 4) seen = d[i + 2] > 200 && d[i] < 60 && d[i + 1] < 60;
+        frames++; if (!seen) missing++;
+        if (frames < 300) requestAnimationFrame(look); else done([missing, frames]);
+      };
+      requestAnimationFrame(look); })""")
+    log('  frames painted without the player:', painted[0], 'of', painted[1])
+    expect('erase off and a background: no frame without the player (no flicker)', painted[0], 0)
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+    expect('Stop ends the run and leaves nothing', pg.evaluate("() => document.querySelectorAll('body > [class^=\"ood-\"]').length"), 0)
+
+CRATE_DIR = pathlib.Path(os.environ.get('CRATE_DIR', '/tmp/cc'))
+CRATE_GEN = pathlib.Path(os.environ.get('CRATE_GEN', '/tmp/ccgen/CrateCrasher.rex'))
+
+def red_frames(pg, n=300):
+    """Read the drawing canvas at each of n animation frames (what the screen
+    is about to show) and count its red pixels: [counts...]."""
+    return pg.evaluate("""(n) => new Promise((done) => {
+      const cv = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(), g = cv.getContext('2d');
+      const out = [];
+      const look = () => {
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let red = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 60 && d[i + 2] < 60) red++;
+        out.push(red);
+        if (out.length < n) requestAnimationFrame(look); else done(out);
+      };
+      requestAnimationFrame(look); })""", n)
+
+def sc_cratecrasher(pg):
+    """Muse's Crate Crasher (external: CRATE_DIR holds CrateCrasher.cls, CRATE_GEN
+    the program the designer generated from cratecrasher_design.rex), run as a
+    user would: open the program, hand CrateCrasher.cls to Libraries, run.
+    Logs what the panel does; checks only that it runs and draws."""
+    if not (CRATE_DIR / 'CrateCrasher.cls').exists() or not CRATE_GEN.exists():
+        log('  SKIP: no Crate Crasher in', CRATE_DIR, CRATE_GEN); return
+    ready(pg)
+    pg.set_input_files('#file', str(CRATE_GEN)); settle(pg, 800)
+    log('  requires after opening:', snap(pg)['requires'])
+    pg.click('#btnRun'); settle(pg, 4000)
+    log('  first run, CrateCrasher.cls not installed: dialog shown', pg.locator('.ood-dlg').count(), '| output:', pg.inner_text('#out')[-300:].replace('\n', ' / '))
+    if pg.locator('#btnStop:not([disabled])').count(): pg.click('#btnStop')
+    settle(pg, 500)
+    pg.click('#btnLibraries'); pg.wait_for_selector('#libPanel .lp-lib', timeout=60000)
+    pg.set_input_files('#lpFiles', files=[{'name': 'CrateCrasher.cls', 'mimeType': 'text/plain', 'buffer': (CRATE_DIR / 'CrateCrasher.cls').read_bytes()}])
+    pg.wait_for_selector('#lpList .lp-lib[data-lib^="local:"]', timeout=30000)
+    pg.click('#lpList .lp-lib[data-lib^="local:"]'); pg.wait_for_selector('#lpDetail h3', timeout=30000)
+    pg.click('#lpInstall'); pg.wait_for_function("!document.getElementById('lpUse').disabled", timeout=60000); settle(pg, 500)
+    pg.click('#lpUse'); settle(pg, 800)
+    if pg.locator('#libPanel:not([hidden])').count(): pg.click('#lpClose'); settle(pg, 300)
+    log('  requires after Libraries Use:', snap(pg)['requires'])
+    pg.click('#btnRun'); settle(pg, 5000)
+    dl = pg.locator('.ood-dlg').count()
+    log('  second run: dialogs', dl, '| output:', pg.inner_text('#out')[-300:].replace('\n', ' / '))
+    if dl == 0 or pg.locator('.ood-msgbox').count():
+        pg.screenshot(path=str(SHOTS / 'cratecrasher_fail.png'))
+        expect('Crate Crasher runs', dl > 0 and pg.locator('.ood-msgbox').count() == 0, True); return
+    pg.screenshot(path=str(SHOTS / 'cratecrasher_ready.png'))
+    cv = pg.evaluate("() => { const c = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].pop(); return [c.width, c.height]; }")
+    log('  drawing canvas, pixels:', cv)
+    still = red_frames(pg, 120)
+    log('  ready (ball parked), red pixels per frame: min', min(still), 'max', max(still))
+    pg.click('.ood-dlg', position={'x': 20, 'y': 20})
+    t0 = pg.evaluate('performance.now()')
+    pg.keyboard.down('ArrowRight'); settle(pg, 1000); pg.keyboard.up('ArrowRight')
+    log('  right arrow held 1 s')
+    pg.keyboard.press('ArrowUp'); settle(pg, 300)
+    play = red_frames(pg, 300)
+    full = max(play)
+    thin = sum(1 for r in play if r < full * 0.5)
+    log('  playing, red pixels per frame: max', full, '| frames under half of it (the white fill shown):', thin, 'of', len(play))
+    pg.screenshot(path=str(SHOTS / 'cratecrasher.png'))
+    log('  score label:', pg.locator('.ood-dlg').inner_text().replace('\n', ' | ')[:200])
+    expect('Crate Crasher runs and draws', full > 0, True)
+    pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher}
+def main():
+    names = sys.argv[1:] or list(SCENARIOS)
+    srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1.2); failed = []
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            for n in names:
+                pg = b.new_page(viewport={'width': 1280, 'height': 900}, accept_downloads=True)
+                pg.on('pageerror', lambda e: log('PAGEERROR', e))
+                log('RUN', n, '--', SCENARIOS[n].__doc__.split('\n')[0])
+                try: SCENARIOS[n](pg); log('PASS', n)
+                except Exception as e:
+                    log('FAIL', n, '::', ' | '.join(str(e).splitlines()[:14])[:1500]); failed.append(n)
+                    try: log('  status:', status(pg)); log('  output:', pg.inner_text('#out')[:600]); pg.screenshot(path=str(SHOTS / (n + '_fail.png')))
+                    except Exception: pass
+                pg.close()
+            b.close()
+    finally: srv.terminate()
+    log('summary:', len(names) - len(failed), 'passed,', len(failed), 'failed, of', len(names), failed or '')
+    return 1 if failed else 0
+sys.exit(main())

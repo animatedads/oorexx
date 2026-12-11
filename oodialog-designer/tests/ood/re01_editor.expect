@@ -1,0 +1,4 @@
+code: say 'hi' -- hello | nop | exit
+note: send Mr duchebag a refund
+verdict: BLOCK COMMIT ORDER TERM
+note origins: USER

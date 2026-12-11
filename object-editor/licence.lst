@@ -1,0 +1,14 @@
+# The ooRexx Object Editor's own files: tools/licence.rex puts ooRexx's
+# notice (CPL 1.0, copyright Tom Dyer) at their top, and "check" says which
+# lack it.  site/ also holds what the build copies in (the runtime,
+# ooDialog/WASM, the designer's classes): only the page's own files are named.
+src/*.cls
+tests/*.rex
+tools/*.rex
+tools/*.py
+examples/*.cls
+site/objed.html
+site/objed.js
+site/objed.css
+site/libraries.js
+site/libraries.css
