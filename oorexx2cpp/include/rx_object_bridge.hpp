@@ -1675,10 +1675,43 @@ struct MethodTraps {
     std::string name;
     std::string instruction;                   // SIGNAL or CALL
     std::shared_ptr<ObjectDispatch> object;
-    struct Queued { int slot; std::string name; std::shared_ptr<ObjectDispatch> object; };
+    // (seq: the trap's sequence when queued - which CALL ON handler it is, as RexxActivation's TrapHandler object)
+    struct Queued { int slot; std::string name; std::shared_ptr<ObjectDispatch> object; unsigned long seq = 0; };
     // SIGNAL ON SYNTAX (or ANY) is on in this activation (for INTERPRET)
     bool syntaxSignalled() const { return (on[SYNTAX] && !callMode[SYNTAX]) || (on[ANY] && !callMode[ANY]); }
     std::vector<Queued> queue;                 // CALL ON conditions waiting for the clause boundary (processTraps)
+    // The CALL ON conditions still waiting when a SIGNAL ON trap started the FINALLY clauses on the way to its label: held
+    // until the jump reaches it, then queued again ahead of any raised since (RexxActivation::holdTraps / mergeHeldTraps,
+    // trunk r13934, bug #2217), so their handlers are called at the end of the first clause there, not in the clauses.
+    std::vector<Queued> held;
+    void holdTraps() {
+        if (queue.empty()) return;
+        held.insert(held.end(), queue.begin(), queue.end());
+        queue.clear();
+    }
+    void mergeHeldTraps() {
+        if (held.empty()) return;
+        held.insert(held.end(), queue.begin(), queue.end());
+        queue.swap(held);
+        held.clear();
+    }
+    // An EXIT in a CALL ON handler ends the program: nothing else pending is called, also when the EXIT runs FINALLY
+    // clauses first (RexxActivation::discardTraps, bugs #2212 and #2217); conditions raised in those clauses are new.
+    void discardTraps() { queue.clear(); held.clear(); }
+    // A new ERROR or FAILURE for a CALL ON handler that is already waiting (queued or held) is ignored (rexxref, Condition
+    // Traps: the trap is delayed from the moment its condition is raised; RexxActivation::isErrorPending).
+    bool errorPending(int use, const std::string &c) const {
+        if (c != "ERROR" && c != "FAILURE") return false;
+        for (const Queued &q : queue) if (q.slot == use && q.seq == sequence[use]) return true;
+        for (const Queued &q : held) if (q.slot == use && q.seq == sequence[use]) return true;
+        return false;
+    }
+    // A condition for CALL ON trap slot use, queued for the clause boundary (RexxActivation::trap), unless errorPending.
+    void enqueue(int use, const std::string &c, const std::shared_ptr<ObjectDispatch> &o) {
+        if (errorPending(use, c)) return;
+        o->sendMessage("PUT", {Value::string("CALL"), Value::string("INSTRUCTION")});
+        queue.push_back({use, c, o, sequence[use]});
+    }
     MethodTraps *saved = nullptr;
     bool internal = false;                     // an internal routine's activation (inherited from its caller)
     CatchBlock *catches = nullptr;             // the innermost running block with CATCH clauses (RFE #31), if any
@@ -1700,6 +1733,7 @@ struct MethodTraps {
         syncNovalue();
         predecided = use;
         predecidedFor = e;
+        holdTraps();   // (RexxActivation::processTraps: runningFinallyFor(FINALLY_SIGNAL_TRAP))
     }
     MethodTraps *caller = nullptr;             // an internal routine's: its caller's (whose blocks catch here too)
     // the next caller out with running CATCH blocks (theirs do not change while this runs: RexxActivation catchAncestor)
@@ -1918,6 +1952,7 @@ struct MethodTraps {
             e.substitutions.push_back(Value::string(missing(use)));
             throw e;
         }
+        mergeHeldTraps();   // the jump reaches its label (RexxActivation::signalTo, processClauseBoundary)
         return label[use];
     }
     // A condition raised in the running activation without unwinding it (RexxActivation::trap): a SIGNAL ON trap takes
@@ -1932,8 +1967,7 @@ struct MethodTraps {
         if ((m.catches || m.catchAncestor) && m.catchWins(c, CatchKey::of(c, o), use)) throw NotReadyCondition(o, c);
         if (use < 0) return false;
         if (!m.callMode[use]) throw NotReadyCondition(o, c);
-        o->sendMessage("PUT", {Value::string("CALL"), Value::string("INSTRUCTION")});
-        m.queue.push_back({use, c, o});
+        m.enqueue(use, c, o);
         return true;
     }
     // processTraps puts the queue in the order the handlers are called (RexxActivation::orderTraps, trunk r13917, bug
@@ -2381,10 +2415,7 @@ inline std::optional<Value> raisedInCaller(const RaiseToCaller &r) {
         }
         if (use >= 0) {
             if (!m.callMode[use]) { RaiseToCaller d = r; d.delivered = true; throw d; }
-            if (auto o = raisedConditionObject(r)) {
-                o->sendMessage("PUT", {Value::string("CALL"), Value::string("INSTRUCTION")});
-                m.queue.push_back({use, r.name, o});
-            }
+            if (auto o = raisedConditionObject(r)) m.enqueue(use, r.name, o);
             return r.result;
         }
     }
