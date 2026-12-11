@@ -17,7 +17,7 @@ The control runs unchanged on Windows ooDialog, ooDialog/WASM in the browser and
 
 It is built the same way as OodRichEdit. Diamonds and parallelograms are filled row by row with lines, because ooDialog has no polygon call.
 
-Tested here only in ooDialog/WASM, in headless Chromium. It has not been run on Windows or under Qt6.
+It has been tested in ooDialog/WASM (headless Chromium) and on the Qt6 renderer (v0.21.0, Qt 6.4.2, offscreen, ooRexx 5.3.0 built from GitHub's ooRexx/ooRexx). It has not been run on Windows.
 
 ## Layers
 
@@ -154,7 +154,11 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - VISITED and PAUSED fills;
   - Continue from the pop-up menu;
   - a breakpoint set from the menu is drawn.
-- `fc02_flowdemo` and `fc03_slamwatch` run the demos.
+- `fc02_flowdemo` and `fc03_slamwatch` run the demos. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
+```
+rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex
+```
+- `fc01_chart` reads the drawing's pixels and works out click points with JavaScript in the page, so it runs only in the browser. A Qt run of it would need a Qt dialect file in `oodialog-qt6/tests/steps/`, which is the Qt6 lane's.
 
 ## Not done yet (v0.1)
 
@@ -165,4 +169,4 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
 - A JSON form for charts.
 - Curved edges.
 - Keyboard use.
-- Runs on Windows and Qt6.
+- A run on Windows.
