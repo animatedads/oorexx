@@ -104,5 +104,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-11, 3a5ee9c, **Release interpreter** trunk r13949 | Claude | 3 passes 35.8 s | 3 passes 25.4 s (1.41x) | Release interpreter for both columns |
 | 2026-12-11, ad06df9 (main, merge of 3a5ee9c; oorexx2cpp/ identical to 3a5ee9c, same library) | Claude | dump pass 35.5 s; 3 passes 110.3 s | dump pass 9.1 s; 3 passes 26.9 s (4.10x) | merge gate; Debug r13949; dumps identical over 162,260 elements |
 | 2026-12-11, ad06df9, **Release interpreter** trunk r13949 | Claude | 3 passes 35.1 s | 3 passes 25.1 s (1.40x) | merge gate; Release interpreter for both columns |
+| 2026-12-11, 5918790 (wip; CALL ON set by INTERPRET) | Claude | dump pass 41.3 s; 3 passes 130.5 s | dump pass 10.8 s; 3 passes 33.1 s (3.94x) | dumps identical over 162,260 elements; the machine was slower in this sitting: the 3a5ee9c build, run beside it, took 33.8 s and 32.2 s against 32.4 s and 31.6 s |
+| 2026-12-11, 5918790, **Release interpreter** trunk r13949 | Claude | 3 passes 42.7 s | 3 passes 31.0 s (1.38x) | Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
