@@ -102,8 +102,9 @@ physical source line numbering for diagnostics.
 
 `::CONSTANT` now includes signed scalar numeric literals in this backend.
 `::OPTIONS PROLOG/NOPROLOG` and `TRACE OFF` are accepted only in class packages
-without executable prologs; native C++ method bodies still do not implement
-interpreter clause tracing. Unsupported trace modes, annotation targets,
+without executable prologs. Compiled bodies trace their own clauses and results
+under TRACE A, R, L and C, as the interpreter does; TRACE I, interactive `?`
+tracing and `::OPTIONS TRACE` are refused. Annotation targets,
 namespace forms and calculated constants fail closed. Standalone executable
 compilation is unchanged. See `QUALIFICATION_V0308.md` and
 `native/test_package_extras.sh` for reproducible ooRexx 5.3 differential tests.
