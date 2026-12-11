@@ -1,9 +1,12 @@
-# The native designer, phase 2: the button's CLICKED code, chosen in the
+# The native designer, phase 2: the button's CLICKED code (Click), chosen in the
 # tree.  (A double click on the control on the form opens it too, but the
 # page's steps have no double click on a surface.)
 wait .ood-dlg >> text=Choose a kind
 sleep 800
-click .ood-dlg >> text=CLICKED
+# a control with no code is closed: choosing it opens it
+click .ood-dlg >> .ood-tv >> text=btn1 (Push button)
+wait .ood-dlg >> .ood-tv >> text=Click
+click .ood-dlg >> .ood-tv >> text=Click
 wait .ood-dlg >> text=on_btn1_clicked
 # the keys to the editor: a click in it
 mouse down .ood-dlg >> button:text-is("code") @ 60 6
@@ -11,6 +14,7 @@ mouse up .ood-dlg >> button:text-is("code") @ 60 6
 sleep 800
 type say 'clicked'
 sleep 500
+wait .ood-dlg >> .ood-tv >> text=Click (1 line)
 shot st02_code
 click .ood-menubar >> text=File
 click .ood-menu >> text=Save

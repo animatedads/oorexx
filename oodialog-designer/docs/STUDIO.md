@@ -42,10 +42,16 @@ The program then prints the design and the saved file read back.
 
 Below the form, a tree and the code editor:
 
-- **The tree** lists the form and each control, with their events under
-  them, then the form's own methods and "(new method)". An event with code
-  is marked `*`. The marks come up to date when the tree is built again
-  (after a control is added, removed or renamed, after Open or New).
+- **The tree** lists the form and each control, then the form's own
+  methods and "New method...". Under each, its events in words (Click,
+  Double click, Opening, Key pressed; the ooDialog name is in the status
+  line when one is opened). An event or method with code is **bold**, with
+  its number of lines, "Click (3 lines)"; one with none is plain. The item
+  follows the typing: it turns bold, and its count changes, as code is
+  typed (v0.40). A form or control with code is shown open; one without is
+  closed, and choosing it opens it and selects it on the form. (Until v0.39
+  an event with code was marked `*`, and only when the tree was built
+  again.)
 - **Opening code.** Choosing an event opens its code in the editor and
   selects its control on the form. A double click on a control on the form
   opens its first event. "(new method)" asks for a name (an InputBox) and
@@ -63,8 +69,9 @@ Below the form, a tree and the code editor:
   canvas and the grid.
 
 `tests/ood/st02_code` covers it:
-- choose CLICKED in the tree;
+- choose the button in the tree, which opens it, then Click;
 - click in the editor and type a line;
+- the tree's item becomes "Click (1 line)";
 - File, Save; File, Exit.
 
 It checks that the tree had 11 nodes, and that the code and an existing
@@ -143,7 +150,8 @@ It passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
 
 ## Not done yet
 
-- The tree's `*` marks are not refreshed while typing.
+- The tree has no pictures: an image list in each runtime needs pictures in
+  a form all three can load (Windows ooDialog, ooDialog/WASM, Qt6).
 - Boston Crab findings in the editor (the page shows them); the event
   thread setting (background) is not in the studio yet.
 - Run and trace:

@@ -41,6 +41,8 @@
    same design model the browser page uses (OodDesign, OodDesigner.cls);
    the model does not change.  See docs/NATIVE_PLAN.md and docs/STUDIO.md.
    Phase 2: the tree of events and methods, and the code editor (OodRichEdit).
+   The tree names events in words (Click, not CLICKED); an event or method
+   with code is bold, with its number of lines, and follows the typing.
    Phase 3: the open method's flow chart (OodFlowChart, from OodCodeFlow.cls);
    Run and Trace in this interpreter, on a thread of their own; breakpoints,
    which stop a traced program in a dialog of their own; and the trace's
@@ -138,6 +140,7 @@ unread:
   self~attachSurface(100, self~canvas, 101)
   self~attachPropertyGrid(110, self~grid)
   self~editor = self~richEdit(self~IDCODE, 151, 152, 153)
+  self~editor~buffer~addListener(self)
   self~scopeCode
   self~treeMap = .table~new
   self~connectTreeViewEvent(self~IDTREE, "SELCHANGED", "onTree")
@@ -152,7 +155,7 @@ unread:
   tp = .OodSplitPane~new("tree"); tp~fill(self~newTreeView(self~IDTREE), 2)
   ep = .OodSplitPane~new("code"); ep~fill(.OodStudioCodeBox~new(self, self~IDCODE, 152, 153), 2)
   fp = .OodSplitPane~new("graph"); fp~fill(.OodStudioChartBox~new(self, self~IDGRAPH), 2)
-  edg = .OodSplit~new("V", ep, fp, 0.5, 124)
+  edg = .OodSplit~new("V", ep, fp, 0.6, 124)
   edg~minFirst = 120; edg~minSecond = 80
   code = .OodSplit~new("V", tp, edg, 150, 123)
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
@@ -334,40 +337,89 @@ refused:
 
 /* ---- code (phase 2): the tree of the form, its controls, their events and
    the form's methods; the editor holds one event's or method's code ---- */
-::method fillTree unguarded               -- the tree built again from the design; its marks: * has code
+::method fillTree unguarded               -- the tree built again from the design
+  expose treeItems treeShown
   tv = self~newTreeView(self~IDTREE)
   tv~deleteAll
   self~treeMap = .table~new
+  treeItems = .table~new                  -- "EVENT|CTL|EV" or "METHOD|NAME" -> the item's handle
+  treeShown = .table~new                  -- handle -> the label and weight it shows ("BOLD text")
   d = self~design
   self~treeOwner("form", .OodUi~text("studio.tree.form", d~getProp("form", "name")))
   do c over d~controls
-    self~treeOwner(c~name, c~name "("self~bridge~kindLabel(c~type)")")
+    self~treeOwner(c~name, .OodUi~text("studio.tree.control", c~name, self~bridge~kindLabel(c~type)))
   end
   top = tv~add(.OodUi~text("studio.tree.methods"), , , "EXPANDED")
   self~treeMap[top] = .array~of("METHODS", "", "")
   do m over d~methodNames~makeArray(" ")
     if m == "" then iterate
-    h = tv~add( , m)
+    parse value self~treeLabel(m, d~getMethod(m)) with weight label
+    h = tv~add( , label, , , weight)
     self~treeMap[h] = .array~of("METHOD", m, "")
+    treeItems["METHOD|"m~upper] = h
+    treeShown[h] = weight label
   end
   h = tv~add( , .OodUi~text("studio.tree.newMethod"))
   self~treeMap[h] = .array~of("NEWMETHOD", "", "")
-::method treeOwner private
+::method treeOwner private               -- a form or control, its events under it (opened when one has code)
+  expose treeItems treeShown
   use strict arg name, label
   tv = self~newTreeView(self~IDTREE)
   d = self~design
   evs = d~eventNames(name)
   flags = ""
-  if evs \== "" then flags = "EXPANDED"
+  do ev over evs~makeArray(" ")
+    if ev \== "" then if d~getEventCode(name, ev) \== "" then flags = "EXPANDED"
+  end
   top = tv~add(label, , , flags)
   self~treeMap[top] = .array~of("OWNER", name, "")
   do ev over evs~makeArray(" ")
     if ev == "" then iterate
-    t = ev
-    if d~getEventCode(name, ev) \== "" then t = "*" ev
-    h = tv~add( , t)
+    parse value self~treeLabel(self~eventLabel(ev), d~getEventCode(name, ev)) with weight label
+    h = tv~add( , label, , , weight)
     self~treeMap[h] = .array~of("EVENT", name, ev)
+    treeItems["EVENT|"name~upper"|"ev~upper] = h
+    treeShown[h] = weight label
   end
+::method eventLabel unguarded             -- an event's name in words: Click, not CLICKED
+  use strict arg ev
+  t = .OodUi~text("studio.ev."ev~upper)
+  if t~left(1) == "<" then t = ev~left(1)~upper || ev~substr(2)~lower
+  return t
+::method treeLabel unguarded              -- "BOLD label (n lines)" for code, "NOTBOLD label" for none
+  use strict arg label, code
+  code = code~changeStr("0d0a"x, "0a"x)
+  if code~strip == "" then return "NOTBOLD" label
+  do while code~right(1) == "0a"x
+    code = code~left(code~length - 1)
+  end
+  n = code~countStr("0a"x) + 1
+  if n = 1 then return "BOLD" .OodUi~text("studio.tree.line", label)
+  return "BOLD" .OodUi~text("studio.tree.lines", label, n)
+::method markTree unguarded               -- the open event's or method's item shown as the editor's code is now
+  expose treeItems treeShown
+  t = self~codeTarget
+  if t == .nil | \var("TREEITEMS") then return
+  if t[1] == "EVENT" then do
+    h = treeItems["EVENT|"t[2]~upper"|"t[3]~upper]
+    label = self~eventLabel(t[3])
+  end
+  else do
+    h = treeItems["METHOD|"t[2]~upper]
+    label = t[2]
+  end
+  if h == .nil then return
+  shown = self~treeLabel(label, self~editor~text)
+  if treeShown[h] == shown then return
+  treeShown[h] = shown
+  parse var shown weight text
+  signal on syntax name unmarked
+  self~newTreeView(self~IDTREE)~modify(h, text, , , weight)
+unmarked:
+  return
+::method bufferLoaded unguarded           -- the editor's buffer: a new text (opened)
+::method bufferChanged unguarded          -- the editor's buffer: typed into; the tree follows
+  self~markTree
 ::method onTree unguarded
   use arg id, old, oldData, new
   w = self~treeMap[new]
@@ -379,7 +431,8 @@ refused:
       self~openCode(.array~of("EVENT", w[2], w[3]))
     end
     when w[1] == "METHOD" then self~openCode(.array~of("METHOD", w[2]))
-    when w[1] == "OWNER" then do
+    when w[1] == "OWNER" then do            -- its events shown, and it selected on the form
+      self~newTreeView(self~IDTREE)~expand(new)
       if w[2]~caselessEquals("form") then self~canvas~select(.nil)
       else do
         it = self~canvas~model~item(w[2])
