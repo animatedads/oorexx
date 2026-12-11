@@ -1,0 +1,10 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+wait .ood-dlg textarea
+resize .ood-dlg => 500 300
+sleep 700
+expect size .ood-dlg textarea ==> 476 220
+drag .ood-dlg .ood-track => 30
+sleep 300
+click .ood-dlg >> text=Close

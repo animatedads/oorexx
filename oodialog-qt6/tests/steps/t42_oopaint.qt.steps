@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t42_oopaint.steps (ooPaint v0.1.0): the demo, a stroke, undo.
+wait .ood-dlg >> text=Paint the demo
+sleep 9000
+shot t42_oopaint_demo
+mouse down .ood-dlg .ood-c >> nth=0 @ 60 300
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 270
+mouse move .ood-dlg .ood-c >> nth=0 @ 260 320
+mouse move .ood-dlg .ood-c >> nth=0 @ 360 280
+mouse up .ood-dlg .ood-c >> nth=0 @ 440 300
+sleep 1500
+shot t42_oopaint_stroke
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=/Undone: repainted \d+ commands/
+shot t42_oopaint_undo
+click .ood-dlg >> text=Close

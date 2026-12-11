@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t41_udaccel.steps (v0.36.0).
+wait .ood-dlg >> text=set
+click .ood-ud button:first-child
+sleep 200
+expect value .ood-dlg input ==> 1
+# held for a second and a half: after half a second it steps ten times a second
+mouse down .ood-ud button:first-child @ 3 3
+sleep 1500
+mouse up .ood-ud button:first-child @ 3 3
+sleep 200
+expect value .ood-dlg input ==> 6..14
+click .ood-dlg >> text=Threes
+wait .ood-dlg >> text=threes
+markvalue .ood-dlg input
+click .ood-ud button:first-child
+sleep 200
+expect value .ood-dlg input ==> +3
+click .ood-dlg >> text=Close

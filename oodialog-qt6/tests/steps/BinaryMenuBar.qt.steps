@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up15/BinaryMenuBar.steps (v0.35.1): an empty BinaryMenuBar the program fills.
+wait .ood-menubar >> text=File
+sleep 400
+expect menuBar ==> File Help
+click .ood-menubar >> text=File
+click .ood-menu >> text=Test Item
+sleep 400
+expect dlgHas Test Item ==> True
+shot binarymenubar
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

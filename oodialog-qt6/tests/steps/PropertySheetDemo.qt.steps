@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up12/PropertySheetDemo.steps (v0.33.0).
+# tvRows: the tree's rows shown, a child's with two spaces before it; tvDrop: the drop target.
+wait .ood-dlg
+sleep 1500
+click .ood-tabbtn >> text=Tree View Control
+wait .ood-tv >> text=Hardware
+sleep 300
+expect tvRows ==> Toys|Office Articles|Hardware|Furniture
+# drag Hardware onto Office Articles with the left button: upstream's defTreeDragHandler moves it there
+mouse down .ood-tv >> text=Hardware @ 30 6
+mouse move .ood-tv >> text=Furniture @ 30 6
+mouse move .ood-tv >> text=Office Articles @ 30 6
+sleep 400
+expect tvDrop ==> Office Articles
+mouse up .ood-tv >> text=Office Articles @ 30 6
+sleep 800
+expect tvRows ==> Toys|Office Articles|  Tools|  Books|  Hardware|Furniture
+click .ood-tv >> text=Hardware
+sleep 300
+expect tvDrop ==> none
+# upstream's defTreeDragHandler does REPLY 0 and later RETURN 0: ooRexx raises 98.936, the only error
+output count Error 98.936 ==> 1
+output count native function ==> 0
+shot propertysheetdemo_drag
+click .ood-dlg >> text=OK

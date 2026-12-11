@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t43_oopaint_tools.steps (ooPaint v0.1.0): every tool, pigment against light
+# mixing counted on the canvas, layers, save and open, SVG.  greenPixels X Y: the page's count of green pixels in
+# the 25 x 80 box around X-12, Y-40 of the canvas; the page checks pigment > 40 and light < pigment / 4.
+# Qt's dialog units are 1.75 pixels wide (the page's 2.0), so the palette's swatches are 35 pixels, not 40: the
+# swatches are clicked at their Qt centres (White 17, Cadmium Yellow 52, Ultramarine 192); the canvas points are the page's.
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+# Cadmium Yellow, then a horizontal bristle stroke in oil, mixed as pigment
+mouse down .ood-dlg .ood-c >> nth=1 @ 52 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 52 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
+mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
+mouse move .ood-dlg .ood-c >> nth=0 @ 200 79
+mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
+sleep 700
+# Ultramarine across it while it is wet
+mouse down .ood-dlg .ood-c >> nth=1 @ 192 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 192 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
+mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 110
+mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
+sleep 700
+# the same with light mixing (RGB)
+select .ood-dlg select >> nth=2 => Light (RGB average)
+mouse down .ood-dlg .ood-c >> nth=1 @ 52 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 52 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
+mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
+mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
+mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
+sleep 700
+mouse down .ood-dlg .ood-c >> nth=1 @ 192 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 192 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
+mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
+mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
+mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
+sleep 1500
+# ooPaint keeps each stroke's timing, so how much the blue picks up the wet yellow follows how fast the player's
+# events come, which varies with the machine's load.  Measured (11 Dec 2026, oodialog-wasm 16f76f0, offscreen and xcb):
+# pigment 14 to 91 green pixels in nine runs; light 0 in every run.  The page's bar of 40 is inside that range, so
+# this dialect checks the property itself: pigment makes green, light makes none.
+expect greenPixels 160 100 ==> >4
+expect greenPixels 450 100 ==> 0
+shot t43_mixing
+# watercolour, round brush, the canvas tilted
+select .ood-dlg select >> nth=2 => Pigment (Kubelka-Munk)
+select .ood-dlg select >> nth=0 => Round brush
+select .ood-dlg select >> nth=1 => Watercolour
+click .ood-dlg >> text=Tilt the canvas
+mouse down .ood-dlg .ood-c >> nth=0 @ 40 230
+mouse move .ood-dlg .ood-c >> nth=0 @ 200 225
+mouse move .ood-dlg .ood-c >> nth=0 @ 380 235
+mouse up .ood-dlg .ood-c >> nth=0 @ 560 230
+sleep 700
+# a new layer in white chalk; hide it and show it again; its opacity
+click .ood-dlg >> text="New"
+mouse down .ood-dlg .ood-c >> nth=1 @ 17 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 17 15
+select .ood-dlg select >> nth=1 => Chalk / pastel
+mouse down .ood-dlg .ood-c >> nth=0 @ 60 330
+mouse move .ood-dlg .ood-c >> nth=0 @ 300 320
+mouse up .ood-dlg .ood-c >> nth=0 @ 540 335
+sleep 700
+expect listItems ==> [x] Layer 3 - 100%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-dlg >> text="Show/Hide"
+wait .ood-dlg >> text=/Layer Layer 3 hidden: repainted/
+shot t43_hidden
+click .ood-dlg >> text="Show/Hide"
+wait .ood-dlg >> text=/Layer Layer 3 shown: repainted/
+fill .ood-dlg .ood-track >> nth=1 => 40
+wait .ood-dlg >> text=/Opacity 40%: repainted/
+# the eraser through the chalk
+select .ood-dlg select >> nth=1 => Eraser
+mouse down .ood-dlg .ood-c >> nth=0 @ 300 280
+mouse move .ood-dlg .ood-c >> nth=0 @ 300 320
+mouse up .ood-dlg .ood-c >> nth=0 @ 300 370
+sleep 700
+# the palette knife on the paint layer, through the wet green
+select .ood-dlg select[size] => [x] Paint - 100%
+select .ood-dlg select >> nth=0 => Flat brush (45 degrees)
+select .ood-dlg select >> nth=1 => Palette knife (smear)
+mouse down .ood-dlg .ood-c >> nth=0 @ 120 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 120
+mouse up .ood-dlg .ood-c >> nth=0 @ 220 140
+sleep 1200
+shot t43_tools
+click .ood-dlg >> text="Undo"
+wait .ood-dlg >> text=/Undone: repainted/
+# save, then open what was saved
+click .ood-dlg >> text="Save"
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Saved the record of 7 commands/
+click .ood-dlg >> text="Open"
+wait .ood-dlg >> text=Open a picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.oop
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Repainted 7 commands/
+shot t43_reopened
+click .ood-dlg >> text="SVG"
+wait .ood-deliver
+expect delivered ==> 1
+expect deliveredItem 0 ==> painting.svg|image/svg+xml|ooPaint picture|<?xml
+click .ood-deliver >> text=Close
+click .ood-dlg >> text="Close"

@@ -1,0 +1,6 @@
+drop: 1 file(s) on id 100 (Edit), point inside 1: a.txt
+drop: 2 file(s) on id 101 (ListBox), point inside 1: b.rex c.cls
+drop: 1 file(s) on id 0 (.nil), point inside 1: d.txt
+drop: 1 file(s) on id 0 (.nil), point inside 1: e.txt
+edit holds: []
+t45 ended

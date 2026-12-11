@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of the proposed t45_dropfiles (connectDropFiles).  dropfiles SELECTOR @ dx dy PATH ...: files dropped
+# from the desktop at that point of the selected widget, as Qt delivers a drop.
+wait .ood-dlg >> text=drop files
+dropfiles .ood-dlg textarea @ 20 10 a.txt
+wait .ood-dlg >> text=dropped 1
+dropfiles .ood-dlg select[size] @ 20 10 b.rex c.cls
+wait .ood-dlg >> text=dropped 3
+dropfiles .ood-dlg .ood-client @ 300 230 d.txt
+wait .ood-dlg >> text=dropped 4
+# over the hidden static (102): skipped, as Windows' CWP_SKIPINVISIBLE
+dropfiles .ood-dlg .ood-client @ 30 230 e.txt
+wait .ood-dlg >> text=dropped 5
+shot t45_dropfiles
+click .ood-dlg >> text=OK
