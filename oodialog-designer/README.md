@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.38.0
+# ooDialog Designer — v0.39.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,24 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.39.0)
+
+v0.39, **the native designer, phase 3: run and trace** (`docs/STUDIO.md`).
+- Beside the editor, the open method's flow chart (OodFlowChart, built by
+  the new `OodCodeFlow.cls` from OodGraph's parse).
+- A Run menu:
+  - Run and Trace run the generated program in the studio's own
+    interpreter, on a thread of its own;
+  - breakpoints, set on the chart or on the caret's line, stop a traced
+    program in a dialog of their own (Continue, Run to the end);
+  - after a trace, the steps are walked with each block lit and its
+    variables in the grid.
+- The trace probe now sends its steps to `.local["OOD.TRACE"]` when it is
+  set, else to the page as before.
+
+**Tests:** `t19_codeflow` (22 checks). `tests/ood/st03_trace` passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
 
 ## State (2026-12-11, v0.38.0)
 

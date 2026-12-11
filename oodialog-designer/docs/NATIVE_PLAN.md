@@ -26,5 +26,11 @@ flowchart TD
   Q -->|yes| P5([Phase 5: the page becomes a launcher])
 ```
 
-Done (v0.36): the kit (`COMPONENTS.md`). OodRichEdit (v0.32 to v0.34) and
-OodFlowChart (v0.35) were already in place. Next: phase 1.
+Done:
+- the kit (v0.36; see `COMPONENTS.md`); OodRichEdit (v0.32 to v0.34) and
+  OodFlowChart (v0.35) were already in place;
+- phase 1 (v0.37);
+- phase 2 (v0.38);
+- phase 3 (v0.39).
+
+Next: phase 4.

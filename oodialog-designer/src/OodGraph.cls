@@ -514,7 +514,8 @@ parseFailed:
 
 /* A trace run: OodDesign~generate(.OodTraceFilter~new) writes the program
    with probes in every event and form method, and the routine they call,
-   which hands each step to the page (window.oodTrace). */
+   which hands each step to the page (window.oodTrace), or, in the native
+   designer, to the sink in .local["OOD.TRACE"] (v0.39). */
 ::class OodTraceFilter public inherit OodModule
 ::method filter
   use strict arg methodName, code, thread
@@ -534,7 +535,10 @@ parseFailed:
   t~append("    if s~length > 60 then s = s~left(57)""...""")
   t~append("    text = text || n""="" || s || ""09""x")
   t~append("  end")
-  t~append("  .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
+  t~append("  -- a run in the native designer's own interpreter: its sink (OodCodeFlow.cls)")
+  t~append("  sink = .local[""OOD.TRACE""]")
+  t~append("  if sink \== .nil then sink~step(where, node, thread, text)")
+  t~append("  else .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
   t~append("  if vars~hasIndex(""RESULT"") then return vars[""RESULT""]")
   t~append("  return")
   t~append("")

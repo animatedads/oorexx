@@ -70,12 +70,91 @@ Below the form, a tree and the code editor:
 It checks that the tree had 11 nodes, and that the code and an existing
 method read back from the saved file.
 
+## Phase 3: run, trace, breakpoints and the graph (v0.39)
+
+Beside the editor, the open method's **flow chart** (OodFlowChart). It is
+built from the code by `OodCodeFlow` (`src/OodCodeFlow.cls`, no dialog),
+which reads it with OodGraph (Josep Maria Blasco's Rexx Parser):
+
+- Each block is a node, numbered as OodGraph numbers it, so a trace step's
+  block is a node. `S` is the start (the method's name) and `E` the end.
+- Blocks in a body follow one another.
+- IF is a decision: yes goes to its THEN; no goes to its ELSE, or to what
+  follows.
+- SELECT goes to its first WHEN. Each WHEN is a decision; its no goes to the
+  next WHEN, the OTHERWISE's body, or what follows. The OTHERWISE itself is
+  not drawn.
+- A DO with a repetitor, and LOOP, go into their body ("again"); the body's
+  end goes back to them, and they go out ("done") to what follows. A plain
+  DO is its body.
+- RETURN, EXIT and SIGNAL (not SIGNAL ON or OFF) go to the end.
+- Code that does not parse is one note, with the parser's message.
+
+A click on a node puts the caret on its line. The chart is built again when
+code is opened and before each run.
+
+**The Run menu**
+
+- **Run** generates the program and runs it in the studio's own interpreter,
+  on a thread of its own (`.Routine~new`, then `call`). The status line says
+  when it ends and its result, or its error.
+- **Trace** does the same with the program the page traces
+  (`generate(.OodTraceFilter~new)`): a probe before each statement of every
+  event and form method. The probe's routine now sends each step to the sink
+  in `.local["OOD.TRACE"]` when there is one (an `OodTraceSink`), else to
+  the page as before. While it runs, the open method's block is lit on the
+  chart.
+- **Toggle breakpoint** acts on the node chosen on the chart, else on the
+  block on the caret's line (`OodCodeFlow~blockAt`). Only a body's blocks
+  have a probe, so only they can stop the program. The chart's own
+  right-button menu sets them too. Breakpoints are kept by method and block
+  number, so a change to the code can move them. **Clear breakpoints**
+  removes them all.
+- **At a breakpoint** the traced program's own thread opens a dialog: where
+  it is, and the variables (`*` before those changed since the step before).
+  **Continue** (Enter or Escape) goes on; **Run to the end** passes every
+  breakpoint after it. The dialog is a dialog of its own because on the page
+  the running program is modal, so the studio cannot be used until the
+  program ends.
+- **After a trace** the last step is shown. **Previous step**, **Next step**
+  and the `< Step` and `Step >` buttons walk the steps:
+  - the step's method is opened;
+  - its blocks before the step are marked as visited and its block as
+    current;
+  - the caret goes to its line;
+  - the grid shows the variables, read only, with those that changed first.
+
+  **End the trace** puts the grid back to the form. At most 5000 steps are
+  kept; the status line counts any more.
+
+`tests/t19_codeflow` (22 checks) tests the chart's shape, `blockAt`, and the
+sink fed by a traced method run natively: the steps, the variables, what
+changed, the breakpoints, Run to the end and the limit.
+
+`tests/ood/st03_trace` covers it:
+- a breakpoint on the caret's line;
+- Run, Trace;
+- the program's button, which stops twice in the loop: Continue, then Run to
+  the end;
+- close the program;
+- `< Step`.
+
+It passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
+
 ## Not done yet
 
 - The tree's `*` marks are not refreshed while typing.
 - Boston Crab findings in the editor (the page shows them); the event
   thread setting (background) is not in the studio yet.
-- Run and trace: phase 3.
+- Run and trace:
+  - a program that is still running cannot be stopped from the studio;
+  - the open method's chart is not rebuilt while typing (only on open and
+    run);
+  - in the layout, a loop's back edge can cross the node after the loop;
+  - a bound design's data files are not set up for a run, as the page sets
+    them up;
+  - on the page, the program's window is hidden while the breakpoint dialog
+    is open (ooDialog/WASM's nested modal dialogs).
 - Libraries, Plugins, Strings, source control and the bound-data settings:
   phase 4.
 - A control's styles (`opts`) are edited as text, with the allowed words in

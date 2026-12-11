@@ -1,0 +1,39 @@
+# The native designer, phase 3: a breakpoint on the caret's line (the third:
+# n = n + i), a trace run, Continue at the first stop and Run to the end at
+# the second, then a step back.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> text=CLICKED
+wait .ood-dlg >> text=on_btn1_clicked
+mouse down .ood-dlg >> button:text-is("code") @ 60 6
+mouse up .ood-dlg >> button:text-is("code") @ 60 6
+sleep 800
+press ArrowDown
+press ArrowDown
+sleep 500
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Toggle breakpoint
+wait .ood-dlg >> text=Breakpoint at block 3
+shot st03_break
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Trace
+wait .ood-dlg >> button:text-is("Add")
+sleep 800
+shot st03_running
+click .ood-dlg >> button:text-is("Add")
+wait .ood-dlg >> button:text-is("Continue")
+sleep 500
+shot st03_paused
+click .ood-dlg >> button:text-is("Continue")
+wait .ood-dlg >> button:text-is("Run to the end")
+sleep 800
+click .ood-dlg >> button:text-is("Run to the end")
+sleep 800
+click .ood-dlg >> button:text-is("Close")
+wait .ood-dlg >> text=Sum.rex ended
+sleep 500
+shot st03_trace
+click .ood-dlg >> button:text-is("< Step")
+wait .ood-dlg >> text=Step 5 of 6
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -35,11 +35,16 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* OodStudio.cls -- the designer's native front end, phase 1: a main window in
+/* OodStudio.cls -- the designer's native front end: a main window in
    ooDialog with a menu bar, the palette, the form (OodFormCanvas) and its
    properties (OodPropertyGrid), split by bars (OodSplitter).  It calls the
    same design model the browser page uses (OodDesign, OodDesigner.cls);
    the model does not change.  See docs/NATIVE_PLAN.md and docs/STUDIO.md.
+   Phase 2: the tree of events and methods, and the code editor (OodRichEdit).
+   Phase 3: the open method's flow chart (OodFlowChart, from OodCodeFlow.cls);
+   Run and Trace in this interpreter, on a thread of their own; breakpoints,
+   which stop a traced program in a dialog of their own; and the trace's
+   steps walked afterwards, each lit on the chart, its variables in the grid.
 
      studio = .OodStudio~new(file)          -- file: a designer program, or "" for a new form
      studio~execute("SHOWTOP")
@@ -55,9 +60,11 @@
 ::requires "OodStudioBridge.cls"
 ::requires "OodRichEditDlg.cls"
 ::requires "OodEditRexx.cls"
+::requires "OodCodeFlow.cls"
+::requires "OodFlowChart.cls"
 
 /* ---- the main window ---- */
-::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost
+::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost
 ::attribute design
 ::attribute bridge
 ::attribute canvas
@@ -69,7 +76,16 @@
 ::attribute editor                        -- the code editor (OodRichEdit), phase 2
 ::attribute codeTarget                    -- what the editor holds: .nil, or .array("EVENT", control, event) / .array("METHOD", name)
 ::attribute treeMap                       -- a tree node's handle -> .array(what, name, event)
+::attribute chart                         -- the open method's flow chart (OodFlowChart), phase 3
+::attribute flow                          -- the open method's OodCodeFlow, or .nil
+::attribute sink                          -- the trace run's OodTraceSink: its steps and breakpoints
+::attribute running                       -- .true while a run's program is going
+::attribute traceAt                       -- the trace step shown (0: none)
+::attribute liveNode                      -- the block a running trace is at, on the chart
 ::constant IDTREE  140
+::constant IDGRAPH 160
+::constant IDPREV  131
+::constant IDNEXT  132
 ::constant IDCODE  150
 ::constant IDPAL   200
 ::constant IDSTAT  130
@@ -80,6 +96,7 @@
   if path \== "" then self~design = self~readDesign(path)
   if self~design == .nil then do; self~design = .OodDesign~new; self~path = ""; end
   self~bridge = .OodStudioBridge~new(self~design)
+  self~running = .false; self~traceAt = 0; self~liveNode = .nil
   self~create(10, 10, 480, 320, "ooDialog Designer", "CENTER THICKFRAME")
 ::method readDesign private               -- the design in a designer program, or .nil
   use strict arg p
@@ -100,9 +117,13 @@ unread:
   self~defineSplitBar(121, "bar2")
   self~defineSplitBar(122, "bar3")
   self~defineSplitBar(123, "bar4")
+  self~defineSplitBar(124, "bar5")
+  self~defineFlowChart(self~IDGRAPH, 0, 0, 10, 10)
   self~createTreeView(self~IDTREE, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
   self~defineRichEdit(self~IDCODE, 151, 0, 0, 40, 30, "code", 152, 153)
-  self~createStaticText(self~IDSTAT, 4, 308, 400, 10, "", "")
+  self~createStaticText(self~IDSTAT, 4, 308, 380, 10, "", "")
+  self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
+  self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
 ::method initDialog
   self~buildMenu
   self~kinds = self~bridge~paletteKinds
@@ -121,12 +142,19 @@ unread:
   self~treeMap = .table~new
   self~connectTreeViewEvent(self~IDTREE, "SELCHANGED", "onTree")
   self~fillTree
+  self~chart = self~flowChart(self~IDGRAPH)
+  self~chart~listener = self
+  self~sink = .OodTraceSink~new
+  self~sink~listener = self
   pal = .OodSplitPane~new("palette"); pal~fill(lb, 2)
   cv = .OodSplitPane~new("canvas"); cv~fill(self~newPushButton(100), 2)
   gp = .OodSplitPane~new("grid"); gp~fill(.OodStudioGridBox~new(self, 110, 114), 2)
   tp = .OodSplitPane~new("tree"); tp~fill(self~newTreeView(self~IDTREE), 2)
   ep = .OodSplitPane~new("code"); ep~fill(.OodStudioCodeBox~new(self, self~IDCODE, 152, 153), 2)
-  code = .OodSplit~new("V", tp, ep, 150, 123)
+  fp = .OodSplitPane~new("graph"); fp~fill(.OodStudioChartBox~new(self, self~IDGRAPH), 2)
+  edg = .OodSplit~new("V", ep, fp, 0.5, 124)
+  edg~minFirst = 120; edg~minSecond = 80
+  code = .OodSplit~new("V", tp, edg, 150, 123)
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
   centre = .OodSplit~new("H", cv, code, 0.55, 122)
   centre~minFirst = 80; centre~minSecond = 80
@@ -141,10 +169,13 @@ unread:
   self~placeStatus
   self~showTitle
   self~status(.OodUi~text("studio.ready"))
-::method placeStatus private              -- the status line along the bottom
+::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
+  bw = 64
   s = self~newStatic(self~IDSTAT)
-  s~moveTo(6, r~bottom - 18); s~resizeTo(r~right - 12, 16)
+  s~moveTo(6, r~bottom - 18); s~resizeTo(r~right - 12 - 2 * (bw + 4), 16)
+  b = self~newPushButton(self~IDPREV); b~moveTo(r~right - 2 * (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
+  b = self~newPushButton(self~IDNEXT); b~moveTo(r~right - (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
 ::method onStudioResize unguarded
   self~placeStatus
   return 0
@@ -170,6 +201,16 @@ unread:
   m~addItem(335, T~text("studio.sameHeight"), "", "onSameHeight")
   m~addSeparator(336)
   m~addItem(337, T~text("studio.grid"), "CHECKED END", "onGrid")
+  m~addPopup(305, T~text("studio.menu.run"))
+  m~addItem(350, T~text("studio.run"), "", "onRun")
+  m~addItem(351, T~text("studio.trace"), "", "onTrace")
+  m~addSeparator(352)
+  m~addItem(353, T~text("studio.toggleBreak"), "", "onToggleBreak")
+  m~addItem(354, T~text("studio.clearBreaks"), "", "onClearBreaks")
+  m~addSeparator(355)
+  m~addItem(356, T~text("studio.prevStep"), "", "onTracePrev")
+  m~addItem(357, T~text("studio.nextStep"), "", "onTraceNext")
+  m~addItem(358, T~text("studio.endTrace"), "END", "onTraceEnd")
   m~addPopup(304, T~text("studio.menu.help"), "END")
   m~addItem(340, T~text("studio.about"), "END", "onAbout")
   m~complete
@@ -378,6 +419,7 @@ refused:
   self~codeTarget = target
   self~editor~setText(code)
   self~editor~after
+  self~showFlow
   self~status(head)
 ::method commitCode unguarded             -- what the editor holds, kept in the design: .true if kept
   t = self~codeTarget
@@ -404,6 +446,9 @@ refused:
   self~codeTarget = .nil
   self~editor~setText("")
   self~editor~after
+  self~flow = .nil
+  self~chart~setGraph(.OodFlowGraph~new)
+  self~traceAt = 0
 ::method scopeCode unguarded private      -- the editor knows ooRexx, and the form's own methods for completion
   expose codeScope
   codeScope = oodUseRexx(self~editor)
@@ -411,6 +456,219 @@ refused:
   codeScope~read(self~design~generate)
 noScope:
   return
+
+/* ---- run and trace (phase 3) ---- */
+::method openMethod unguarded             -- the generated method name of what the editor holds, or ""
+  t = self~codeTarget
+  if t == .nil then return ""
+  if t[1] == "EVENT" then return self~design~methodName(t[2], t[3])
+  return t[2]
+::method targetOf unguarded               -- a generated method's name -> what the editor would hold, or .nil
+  use strict arg where
+  d = self~design
+  do c over d~controls
+    do ev over d~eventNames(c~name)~makeArray(" ")
+      if ev \== "" then if d~methodName(c~name, ev)~caselessEquals(where) then return .array~of("EVENT", c~name, ev)
+    end
+  end
+  do ev over d~eventNames("form")~makeArray(" ")
+    if ev \== "" then if d~methodName("form", ev)~caselessEquals(where) then return .array~of("EVENT", "form", ev)
+  end
+  do m over d~methodNames~makeArray(" ")
+    if m~caselessEquals(where) then return .array~of("METHOD", m)
+  end
+  return .nil
+::method showFlow unguarded               -- the chart of the code the editor holds, its breakpoints marked
+  if self~codeTarget == .nil then return
+  m = self~openMethod
+  f = .OodCodeFlow~new(self~editor~text, m)
+  self~flow = f
+  do b over self~sink~breaksIn(m)
+    n = f~graph~node(b)
+    if n \== .nil then if \n~breakpoint then n~toggleBreakpoint
+  end
+  self~liveNode = .nil
+  self~chart~setGraph(f~graph)
+  if f~error \== "" then self~status(f~error)
+::method flowEvent unguarded              -- the chart's listener: a click goes to the block's line; a breakpoint is kept
+  use arg chart, event, node, detail
+  if node == .nil | self~flow == .nil then return
+  if \datatype(node~id, "W") then return
+  select
+    when event == "CLICK" then do
+      line = self~flow~lineOf(node~id)
+      if line > 0 then self~editor~gotoLine(line)
+      self~status(.OodUi~text("studio.block", node~id, line))
+    end
+    when event == "COMMAND" & detail == "break" then do     -- (the chart toggles the node itself after telling)
+      on = self~sink~toggle(self~openMethod, node~id)
+      self~breakStatus(on, node~id)
+    end
+    otherwise nop
+  end
+::method breakStatus private
+  use strict arg on, id
+  line = self~flow~lineOf(id)
+  if on then self~status(.OodUi~text("studio.breakSet", id, line))
+  else self~status(.OodUi~text("studio.breakGone", id, line))
+::method onToggleBreak unguarded           -- the block chosen on the chart, else the one on the caret's line
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  self~commitCode
+  if self~flow == .nil | self~flow~source~code \== self~editor~text then self~showFlow
+  id = 0
+  sel = self~chart~selected
+  if sel \== .nil then if datatype(sel~id, "W") then id = sel~id
+  if id = 0 then do
+    ed = self~editor
+    line = ed~buffer~posOf(ed~sel~caret)[1]
+    id = self~flow~blockAt(line)
+    if id = 0 then do; self~status(.OodUi~text("studio.noBlock", line)); return; end
+  end
+  on = self~sink~toggle(self~openMethod, id)
+  n = self~flow~graph~node(id)
+  if n \== .nil then if n~breakpoint \== on then n~toggleBreakpoint
+  self~chart~redraw
+  self~breakStatus(on, id)
+::method onClearBreaks unguarded
+  self~sink~clearBreaks
+  if self~flow \== .nil then do n over self~flow~graph~nodes
+    if n~breakpoint then n~toggleBreakpoint
+  end
+  self~chart~redraw
+  self~status(.OodUi~text("studio.breaksCleared"))
+::method onRun unguarded
+  self~startRun(.false)
+::method onTrace unguarded
+  self~startRun(.true)
+::method startRun unguarded private        -- the program generated and run here, on a thread of its own
+  use strict arg traced
+  if self~running then do; self~status(.OodUi~text("studio.runGoing")); return; end
+  if \self~commitCode then return
+  d = self~design
+  why = d~catchRefusal
+  if why \== "" then do; self~status(why); return; end
+  signal on syntax name refused
+  if traced then src = d~generate(.OodTraceFilter~new)
+  else src = d~generate
+  name = d~getProp("form", "name")".rex"
+  self~running = .true
+  self~traceEnd
+  self~sink~restart
+  if traced then .local["OOD.TRACE"] = self~sink
+  self~showFlow
+  if traced then self~status(.OodUi~text("studio.tracing", name))
+  else self~status(.OodUi~text("studio.running", name))
+  self~start("runProgram", src, name, traced)
+  return
+refused:
+  self~running = .false
+  self~status(condition("O")~message)
+::method runProgram unguarded             -- on the run's own thread: the program's main code, then what it left
+  use strict arg src, name, traced
+  rc = ""
+  signal on syntax name failed
+  r = .Routine~new(name, src~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
+  rc = r~call
+  if rc == .nil then rc = ""
+  self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc))
+  return
+failed:
+  c = condition("O")
+  msg = c~at("MESSAGE")
+  if msg == .nil then msg = c~at("ERRORTEXT")
+  self~runEnded(name, traced, .OodUi~text("studio.runFailed", name, "Error" c~at("CODE") "line" c~at("POSITION")":" msg))
+::method runEnded unguarded private
+  use strict arg name, traced, text
+  if traced then .local~remove("OOD.TRACE")
+  self~running = .false
+  self~liveNode = .nil
+  if traced & self~sink~count > 0 then do
+    self~showStep(self~sink~count)
+    self~status(text "" self~stepText(self~sink~count))
+  end
+  else self~status(text)
+::method traceStep unguarded              -- the sink, on the program's thread: the block lit on the chart if its method is open
+  use arg sink, n
+  st = sink~steps[n]
+  if \st["WHERE"]~caselessEquals(self~openMethod) then return
+  node = self~chart~graph~node(st["NODE"])
+  if node == .nil then return
+  if self~liveNode \== .nil & self~liveNode \== node then self~liveNode~setState("VISITED")
+  node~setState("CURRENT")
+  self~liveNode = node
+  self~chart~redraw
+::method tracePaused unguarded            -- the sink, at a breakpoint, on the program's thread: it waits for the dialog
+  use arg sink, n
+  self~status(.OodUi~text("studio.paused") self~stepText(n))
+  .OodTraceBreakDlg~new(sink, n, self~stepText(n))~execute("SHOWTOP")
+  self~status(.OodUi~text("studio.resumed"))
+::method stepText unguarded               -- "Step n of m: method, block b (line l)"
+  use strict arg n
+  st = self~sink~steps[n]
+  t = .OodUi~text("studio.step", n, self~sink~count, st["WHERE"], st["NODE"])
+  if st["THREAD"] == "background" then t = t .OodUi~text("studio.ownThread")
+  if self~sink~dropped > 0 then t = t .OodUi~text("studio.dropped", self~sink~dropped)
+  return t
+::method showStep unguarded               -- a step shown: its method opened, its block lit and its line found, its variables in the grid
+  use strict arg n
+  if n < 1 | n > self~sink~count then return
+  self~traceAt = n
+  st = self~sink~steps[n]
+  where = st["WHERE"]
+  if \where~caselessEquals(self~openMethod) then do
+    t = self~targetOf(where)
+    if t \== .nil then self~openCode(t)
+  end
+  g = self~chart~graph
+  g~clearStates
+  if where~caselessEquals(self~openMethod) then do
+    do k = 1 to n - 1
+      s = self~sink~steps[k]
+      if s["WHERE"]~caselessEquals(where) then do
+        node = g~node(s["NODE"])
+        if node \== .nil then node~setState("VISITED")
+      end
+    end
+    node = g~node(st["NODE"])
+    if node \== .nil then node~setState("CURRENT")
+    if self~flow \== .nil then do
+      line = self~flow~lineOf(st["NODE"])
+      if line > 0 then self~editor~gotoLine(line)
+    end
+  end
+  self~chart~redraw
+  ps = .OodPropertySet~new
+  changed = self~sink~changedAt(n)
+  do v over st["VARS"]
+    parse var v name "=" val
+    cat = .OodUi~text("studio.vars")
+    if changed~hasIndex(name) then cat = .OodUi~text("studio.varsChanged")
+    p = .OodProperty~new(name, name, "TEXT", val, cat)
+    p~readOnly = .true
+    p~data = "-TRACE"
+    ps~add(p)
+  end
+  self~grid~setProperties(ps)
+  self~status(self~stepText(n))
+::method onTracePrev unguarded
+  if self~running then return
+  if self~traceAt < 2 then do; self~noTrace; return; end
+  self~showStep(self~traceAt - 1)
+::method onTraceNext unguarded
+  if self~running then return
+  if self~traceAt = 0 | self~traceAt >= self~sink~count then do; self~noTrace; return; end
+  self~showStep(self~traceAt + 1)
+::method noTrace private
+  if self~sink~count = 0 then self~status(.OodUi~text("studio.noTrace"))
+  else self~status(self~stepText(max(1, self~traceAt)))
+::method onTraceEnd unguarded
+  self~traceEnd
+  self~status(.OodUi~text("studio.traceEnded"))
+::method traceEnd unguarded private      -- the steps' marks cleared, the grid back to the form
+  if self~traceAt = 0 then return
+  self~traceAt = 0
+  self~chart~restart
+  self~showProperties("form")
 
 /* ---- the menu ---- */
 ::method onNew unguarded
@@ -521,6 +779,52 @@ noCheck:
     ed~view~syncBars(.true)
     ed~view~paintAll
   end
+
+/* the flow chart placed: moved, fitted and drawn again (the page and Qt do not
+   repaint an owner-drawn control that moved) */
+::class OodStudioChartBox public
+::method init
+  expose dlg id
+  use arg dlg, id
+::method placeAt
+  expose dlg id
+  use arg x, y, w, h
+  b = dlg~newPushButton(id); b~moveTo(x, y); b~resizeTo(w, h)
+  c = dlg~chart
+  if c \== .nil then do
+    c~fit
+    c~redraw
+  end
+
+/* A breakpoint reached: shown by the traced program's own thread, which waits
+   until it closes.  Continue (Enter or Escape), or run to the end with no
+   more stops. */
+::class OodTraceBreakDlg public subclass UserDialog
+::method init
+  expose sink n text
+  use strict arg sink, n, text
+  forward class (super) arguments (.array~new) continue
+  self~create(40, 40, 240, 150, .OodUi~text("studio.breakTitle"), "CENTER")
+::method defineDialog
+  expose text
+  self~createStaticText(10, 6, 6, 228, 18, "", text)
+  self~createListBox(11, 6, 26, 228, 96, "VSCROLL")
+  self~createPushButton(1, 6, 130, 70, 14, "DEFAULT", .OodUi~text("studio.continue"))
+  self~createPushButton(12, 82, 130, 80, 14, "", .OodUi~text("studio.toEnd"), "onToEnd")
+::method initDialog
+  expose sink n
+  lb = self~newListBox(11)
+  changed = sink~changedAt(n)
+  do v over sink~steps[n]["VARS"]
+    parse var v name "=" val
+    mark = "  "
+    if changed~hasIndex(name) then mark = "* "
+    lb~add(mark || name "=" val)
+  end
+::method onToEnd unguarded
+  expose sink
+  sink~runToEnd = .true
+  self~ok
 
 /* the grid and its scroll bar placed as one item */
 ::class OodStudioGridBox public
