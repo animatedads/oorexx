@@ -1,3 +1,5 @@
+> **Superseded — historical implementation.** For new Linux desktop work and migration of existing ooDialog applications, use [ooDialog-Qt6](../oodialog-qt6/README.md). For browsers, use [ooDialog-WASM](../oodialog-wasm/README.md). This earlier CPython/Qt6 prototype is retained for reference only; its native compilation and live Rexx callback qualification were not completed. Do not mix its replacement `ooDialog.cls` with the shared WASM/Qt6 classes.
+
 # ooDialog Linux dev12 — GitHub synchronization and native listener hardening
 
 Target: existing ooDialog applications using `::requires 'ooDialog.cls'` on Linux.
