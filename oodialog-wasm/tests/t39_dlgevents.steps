@@ -1,0 +1,23 @@
+wait .ood-dlg >> text=set
+click .ood-dlg input.ood-edit
+press F1
+sleep 300
+click .ood-dlg >> text=Second
+wait .ood-dlg >> text=Done
+sleep 400
+click .ood-dlg >> nth=0 >> input.ood-edit
+sleep 300
+click .ood-dlg >> nth=1 >> .ood-title
+sleep 300
+click .ood-dlg >> nth=1 >> text=Done
+sleep 500
+# drag the sizing corner of Main far to the right: the handler holds the width at 460
+eval window.w0 = document.querySelector('.ood-dlg').offsetWidth
+mouse down .ood-dlg >> nth=0 >> .ood-client @ -4 -4
+mouse move .ood-dlg >> nth=0 >> .ood-client @ -4 -4
+mouse move .ood-dlg >> nth=0 >> text=Close @ 300 40
+mouse up .ood-dlg >> nth=0 >> text=Close @ 300 40
+sleep 500
+expect (() => { const w = document.querySelector('.ood-dlg').offsetWidth; return (w > window.w0) + ' ' + w; })() ==> true 460
+shot dlgevents
+click .ood-dlg >> text=Close

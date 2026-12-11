@@ -1,0 +1,6 @@
+add strip 0 count 4 again 4 count 8
+null image -1 count 8
+getIcon 1 1 remove 1 7
+lv list 1 1 1
+tree list 23 1
+status icon 1 0

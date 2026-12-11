@@ -1,0 +1,15 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 9000
+shot t42_oopaint_demo
+mouse down .ood-dlg .ood-c >> nth=0 @ 60 300
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 270
+mouse move .ood-dlg .ood-c >> nth=0 @ 260 320
+mouse move .ood-dlg .ood-c >> nth=0 @ 360 280
+mouse up .ood-dlg .ood-c >> nth=0 @ 440 300
+sleep 1500
+shot t42_oopaint_stroke
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=/Undone: repainted \d+ commands/
+eval [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('Undone'))
+shot t42_oopaint_undo
+click .ood-dlg >> text=Close

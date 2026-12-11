@@ -1,0 +1,18 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up14/dlgAreaUDemoThree.steps (v0.35.0): upstream's onResizing handler
+# does not let the dialog go under its first size.  It holds the whole window (frameSize) at pixelCX x pixelCY,
+# the client area's first size, as it would on Windows; the client area is checked where the frame would count.
+wait .ood-dlg
+sleep 800
+marklayout .ood-dlg
+expect size .ood-dlg .ood-client ==> 438 438
+resize .ood-dlg => -116 -86
+sleep 600
+expect frameSize ==> 438 438
+resize .ood-dlg => +30 +20
+sleep 600
+expect size .ood-dlg .ood-client ==> 468 458
+shot dlgareaudemothree
+click .ood-dlg >> text=Ok

@@ -1,0 +1,4 @@
+default 3: 0 1, 2 5, 5 20
+position over 5 1
+setAcceleration 1
+now 1: 0 3 a copy 1

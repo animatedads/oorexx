@@ -1,0 +1,13 @@
+wait .ood-dlg >> text=set
+sleep 400
+expect [...document.querySelectorAll('.ood-lv tr')].filter(r => r.querySelector('td')).map(r => r.textContent + ':' + (r.querySelector('.ood-icon') ? r.querySelector('.ood-icon').style.backgroundPosition : 'none')).join(' | ') ==> first:0px 0px | third picture:-32px 0px | no picture:none | second picture:-16px 0px
+expect [...document.querySelectorAll('.ood-tv .ood-tvrow')].map(r => r.textContent.replace(/[▾▸]/g, '') + ':' + r.querySelector('.ood-icon').style.backgroundPosition + ':' + r.querySelector('.ood-icon').offsetWidth).join(' | ') ==> Root:0px 0px:32 | Child:-64px 0px:32
+click .ood-tv .ood-tvrow >> nth=0
+sleep 300
+expect document.querySelector('.ood-tv .ood-tvrow .ood-icon').style.backgroundPosition ==> -32px 0px
+expect [...document.querySelectorAll('.ood-tabbtn')].map(b => b.textContent + ':' + (b.querySelector('.ood-icon') ? b.querySelector('.ood-icon').style.backgroundPosition : 'none')).join(' | ') ==> One:0px 0px | Two:-48px 0px | Three:-80px 0px | Plain:none
+expect [...document.querySelectorAll('.ood-tbbtn')].map(b => b.textContent + ':' + (b.querySelector('.ood-icon') ? b.querySelector('.ood-icon').style.backgroundPosition : 'none')).join(' | ') ==> Open:0px 0px | :-48px 0px
+expect (() => { const i = document.querySelector('.ood-stbpart img.ood-icon'); return i.parentNode.textContent + ' ' + i.src.startsWith('data:image/svg') + ' ' + (i.naturalWidth > 0); })() ==> ready true true
+expect (() => { const e = document.querySelector('.ood-lv .ood-icon'); const u = e.style.backgroundImage; const im = new Image(); im.src = u.slice(5, -2); return im.width + 'x' + im.height; })() ==> 64x16
+shot icons
+click .ood-dlg >> text=Close

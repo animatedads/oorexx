@@ -1,0 +1,77 @@
+wait .ood-dlg >> text=set
+# list-view 10: row 1 is selected, a click on it again edits it
+click .ood-lv >> nth=0 >> text="row 1"
+sleep 200
+click .ood-lv >> nth=0 >> text="row 1"
+wait .ood-labeledit
+press Control+A
+type first
+press Enter
+sleep 300
+# F2 on row 2: the BEGINEDIT handler says no, the input goes
+click .ood-lv >> nth=0 >> text="row 2"
+press F2
+sleep 600
+expect document.querySelectorAll('.ood-labeledit').length ==> 0
+# row 3: "bad" is refused by ENDEDIT, Escape cancels
+click .ood-lv >> nth=0 >> text="row 3"
+press F2
+wait .ood-labeledit
+press Control+A
+type bad
+press Enter
+sleep 300
+press F2
+wait .ood-labeledit
+press Escape
+sleep 300
+# scroll
+eval document.querySelectorAll('.ood-lv')[0].scrollTop = 40
+sleep 500
+# drag: left, then right button
+mouse down .ood-lv >> nth=0 >> text="row 5" @ 10 5
+mouse move .ood-lv >> nth=0 >> text="row 5" @ 30 25
+mouse up .ood-lv >> nth=0 >> text="row 5" @ 30 25
+sleep 300
+eval (() => { const r = document.querySelectorAll(".ood-lv")[0].querySelector("tbody tr:nth-child(7)").getBoundingClientRect(); const o = { bubbles: true, clientX: r.left + 10, clientY: r.top + 5, button: 2, buttons: 2, pointerId: 1 }; const el = document.querySelectorAll(".ood-lv")[0].querySelector("tbody tr:nth-child(7) td"); el.dispatchEvent(new PointerEvent("pointerdown", o)); el.dispatchEvent(new PointerEvent("pointermove", { ...o, clientX: r.left + 30, clientY: r.top + 25 })); el.dispatchEvent(new PointerEvent("pointerup", { ...o, buttons: 0 })); return "rdrag"; })()
+sleep 300
+# info tip of a row
+mouse move .ood-lv >> nth=0 >> text="row 6" @ 8 4
+wait .ood-tip >> text="Tip for row 6"
+mouse move .ood-dlg >> text=set @ 2 2
+# list-view 11, DEFAULTEDIT: the text is kept
+click .ood-lv >> nth=1 >> text="plain one"
+press F2
+wait .ood-labeledit
+press Control+A
+type kept
+press Enter
+sleep 300
+# tree-view 12
+click .ood-tv >> nth=0 >> text=Root
+press ArrowDown
+sleep 200
+press ArrowUp
+press F2
+wait .ood-labeledit
+press Control+A
+type Renamed
+press Enter
+sleep 300
+mouse down .ood-tv >> nth=0 >> text=Other @ 5 5
+mouse move .ood-tv >> nth=0 >> text=Other @ 25 30
+mouse up .ood-tv >> nth=0 >> text=Other @ 25 30
+sleep 300
+# tree-view 13, DEFAULTEDIT
+click .ood-tv >> nth=1 >> text=Alpha
+press F2
+wait .ood-labeledit
+press Control+A
+type Gamma
+press Enter
+sleep 300
+click .ood-dlg >> text=Drop
+wait .ood-dlg >> text=dropped
+expect [...document.querySelectorAll('.ood-tv')[0].querySelectorAll('.ood-drop')].length ==> 0
+shot lvtvevents
+click .ood-dlg >> text=Close

@@ -1,0 +1,6 @@
+wait .ood-dlg >> text=/drew 4000 in \d+ ms/
+expect [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('drew')).replace(/\d+ ms/, 'N ms') ==> drew 4000 in N ms; last pixel 16711680
+eval [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('drew'))
+expect (() => { const c = document.querySelector('.ood-dlg canvas'); if (!c) return 'no canvas'; const g = c.getContext('2d'); const r = c.width / c.getBoundingClientRect().width; const px = (x, y) => [...g.getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(','); return 'first ' + px(9, 3) + ' second ' + px(3, 3) + ' line ' + px(100, 155); })() ==> first 255,0,0 second 0,0,255 line 0,0,0
+shot t44_gdibatch
+click .ood-dlg button >> text=Close

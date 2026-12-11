@@ -1,0 +1,7 @@
+main activate ACTIVE nobody edit 0
+help 10 WINDOW 1 1 0 Edit
+main activate INACTIVE second none 0
+main activate CLICKACTIVE second none 0
+main activate INACTIVE second edit 0
+main activate ACTIVE nobody none 0
+resizing BOTTOMRIGHT Rect wide 1

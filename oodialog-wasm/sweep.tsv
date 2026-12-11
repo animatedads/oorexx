@@ -1,0 +1,140 @@
+AnimalGame.rex	error:Error 98.900 The ResourceImage object is null: it was released, or its file was not found.
+GUI_Template.rex	shows
+calculator.rex	shows
+controls/ComboBox/comboBoxTypes.rex	shows
+controls/ListBox/incrementalSearch.rex	shows
+controls/ListView/columnClickListView.rex	shows
+controls/ListView/columnIcons.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+controls/ListView/customDrawListview.rex	shows
+controls/ListView/subitem.editing/dropDownComboBox.rex	shows
+controls/ListView/subitem.editing/dropDownListComboBox.rex	shows
+controls/ListView/subitem.editing/editControl.rex	shows
+controls/ListView/subitem.editing/importList.rex	message:Could not locate the default importer file list directory.  Do you wish to pick an alterna
+controls/PaidHolidays.rex	shows
+controls/ToolBar/customizeToolBar.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+controls/ToolBar/toolBar.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+controls/ToolTip/comboBoxToolTip.rex	shows
+controls/ToolTip/customPositionToolTip.rex	shows
+controls/ToolTip/manageControlTool.rex	shows
+controls/ToolTip/toolTip.rex	shows
+controls/TreeView/treeViewCustomDraw.rex	shows
+controls/fiscalReports.rex	shows
+controls/upDown.rex	shows
+controls/userStringDTP.rex	shows
+editrex.rex	outside:winsystm.cls
+examples/addManyRows.rex	shows
+examples/browsePrinters.rex	shows
+examples/fileNameDialog_demo.rex	message:REMEMBER, FileNameDialog does NOT actually open or save your specified file, it simply pro
+examples/genGUID.rex	shows
+examples/imageButton.rex	shows
+examples/openSaveFileDemo.rex	shows
+examples/publicRoutines_demo.rex	shows
+examples/saveFileWithFilter.rex	shows
+examples/simpleFolderBrowse.rex	shows
+examples/stopWatch.rex	outside:winSystm.cls
+examples/useTools.rex	shows
+ftyperex.rex	outside:winsystm.cls
+menus/BinaryMenuBar.rex	error:Error 98.900 ooDialog/WASM: a BinaryMenuBar needs a reader of binary Windows resources; set .oodn~resourceProv
+menus/ContextMenu.rex	shows
+menus/ScriptMenuBar.rex	shows
+menus/UserMenuBar.rex	shows
+mouse/dragNdrop.rex	shows
+mouse/mouseWheel.rex	shows
+oleinfo/oleinfo.rex	outside:WINSYSTM.CLS
+ooRexxTry/ooRexxTry.rex	outside:winsystm.cls
+oobandit.rex	shows
+oobmpvu.rex	shows
+oodStandardDialogs.rex	shows
+oodStandardRoutines.rex	shows
+oodpbar.rex	shows
+oodraw.rex	shows
+oograph.rex	shows
+oophil.rex	shows
+oovideo.rex	error:Error 6.1 Unmatched comment delimiter ("/*") on line 44.
+oowalk2.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+oowalker.rex	shows
+propertySheet.tabControls/PropertySheetDemo.rex	shows
+propertySheet.tabControls/TabDemo.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+propertySheet.tabControls/TabOwnerDemo.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+propertySheet.tabControls/UserTabDemo.rex	shows
+propertySheet.tabControls/oodListViews.rex	shows
+propertySheet.tabControls/ticketWizard.rex	shows
+resizableDialogs/DialogAreaU/dlgAreaUDemo.rex	shows
+resizableDialogs/DialogAreaU/dlgAreaUDemoThree.rex	shows
+resizableDialogs/DialogAreaU/dlgAreaUDemoTwo.rex	shows
+resizableDialogs/ResizingAdmin/PropertySheetDemo.rex	shows
+resizableDialogs/ResizingAdmin/TabDemo.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+resizableDialogs/ResizingAdmin/augmentedResize.rex	shows
+resizableDialogs/ResizingAdmin/basicResize.rex	shows
+resizableDialogs/ResizingAdmin/gbStationary.rex	shows
+sample.rex	shows
+samplesSetup.rex	ended
+simple/ChangeFont.rex	shows
+simple/SimpleMonthCalendar.rex	shows
+simple/SimpleUpDown.rex	shows
+sysinfo/sysinfo.rex	shows +error
+tutorial/drawing1.rex	shows
+tutorial/drawing2.rex	shows
+tutorial/drawing3.rex	shows
+tutorial/drawing4.rex	shows
+tutorial/drawing5.rex	shows
+tutorial/employe1.rex	shows
+tutorial/employe2.rex	shows
+tutorial/employe3.rex	shows
+tutorial/employe4.rex	shows
+tutorial/employe4validate.rex	shows
+tutorial/employe5.rex	shows
+tutorial/employe6.rex	shows
+tutorial/employe7.rex	shows
+tutorial/employe8.rex	shows
+tutorial/employe9.rex	shows
+tutorial/employe9menuDyn.rex	error:Error 98.900 ooDialog/WASM: a BinaryMenuBar needs a reader of binary Windows resources; set .oodn~resourceProv
+tutorial/employee10menuRc.rex	shows
+tutorial/employee11tab.rex	shows
+tutorial/textScroll.rex	shows
+userGuide/exercises/Exercise02/HelloWorld.rex	shows
+userGuide/exercises/Exercise02/WoW.rex	shows
+userGuide/exercises/Exercise02/WoW2.rex	shows
+userGuide/exercises/Exercise03/Wow3.rex	shows
+userGuide/exercises/Exercise03/WowView.rex	ended
+userGuide/exercises/Exercise04/CustomerView.rex	ended
+userGuide/exercises/Exercise04/Extras/DlgData/ASimpleDialog.rex	shows
+userGuide/exercises/Exercise04/Extras/DlgData/ASimpleDialog2.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
+userGuide/exercises/Exercise05/ProductView.rex	outside:winsystm.cls
+userGuide/exercises/Exercise06/Customer/CustomerListView.rex	component:Error 43.901 Could not find file "customer\customerview.rex" for ::REQUIRES.
+userGuide/exercises/Exercise06/Customer/CustomerView.rex	message:Unable to find header file "Customer\CustomerView.h"
+userGuide/exercises/Exercise06/Extras/Popups/OffsetPopups.rex	shows
+userGuide/exercises/Exercise06/Extras/Popups/Popups.rex	shows
+userGuide/exercises/Exercise06/Order/OrderFormView.rex	message:Unable to find header file "Order\OrderFormView.h"
+userGuide/exercises/Exercise06/Order/OrderListView.rex	component:Error 43.901 Could not find file "Order\OrderView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise06/Order/OrderView.rex	component:Error 43.901 Could not find file "Order\OrderModelData.rex" for ::REQUIRES.
+userGuide/exercises/Exercise06/OrderMgr/OrderMgrView.rex	message:Unable to find header file "OrderMgr\OrderMgrView.h"
+userGuide/exercises/Exercise06/Product/ProductListView.rex	component:Error 43.901 Could not find file "Product\ProductView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise06/Product/ProductView.rex	component:Error 43.901 Could not find file "Support\NumberOnlyEditEx.cls" for ::REQUIRES.
+userGuide/exercises/Exercise07/Customer/CustomerListView.rex	component:Error 43.901 Could not find file "customer\customerview.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Customer/CustomerView.rex	component:Error 43.901 Could not find file "support\RcView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Extras/Person/PersonView.rex	component:Error 43.901 Could not find file "Support\RcView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Extras/Wow4/WowView.rex	component:Error 43.901 Could not find file "..\Exercise07\Support\UdView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Order/OrderFormView.rex	component:Error 43.901 Could not find file "support\RcView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Order/OrderListView.rex	component:Error 43.901 Could not find file "Order\OrderView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Order/OrderView.rex	component:Error 43.901 Could not find file "Order\OrderModelsData.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/OrderMgr/OrderMgrView.rex	message:Unable to find header file "OrderMgr\OrderMgrView.h"
+userGuide/exercises/Exercise07/Product/ProductListView.rex	component:Error 43.901 Could not find file "Product\ProductView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise07/Product/ProductView.rex	component:Error 43.901 Could not find file "Support\NumberOnlyEditEx.cls" for ::REQUIRES.
+userGuide/exercises/Exercise07/Support/MessageSender.rex	message:Unable to find header file "..\Exercise07\Support\MessageSender.h"
+userGuide/exercises/Exercise07/Support/Model.rex	ended
+userGuide/exercises/Exercise07/Support/RcView.rex	ended
+userGuide/exercises/Exercise07/Support/ResView.rex	ended
+userGuide/exercises/Exercise07/Support/UdView.rex	ended
+userGuide/exercises/Exercise08/Customer/CustomerListView.rex	component:Error 43.901 Could not find file "customer\customerview.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Customer/CustomerView.rex	component:Error 43.901 Could not find file "support\View.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Extras/Person/PersonView.rex	component:Error 43.901 Could not find file "Support\View.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Order/OrderFormView.rex	component:Error 43.901 Could not find file "support\View.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Order/OrderListView.rex	component:Error 43.901 Could not find file "Order\OrderView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Order/OrderView.rex	component:Error 43.901 Could not find file "Order\OrderModelsData.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/OrderMgr/OrderMgrView.rex	component:Error 43.901 Could not find file "Support\Component.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Product/ProductListView.rex	component:Error 43.901 Could not find file "Product\ProductView.rex" for ::REQUIRES.
+userGuide/exercises/Exercise08/Product/ProductView.rex	component:Error 43.901 Could not find file "Support\NumberOnlyEditEx.cls" for ::REQUIRES.
+userGuide/exercises/Exercise08/Support/MessageSender.rex	message:Unable to find header file "..\Exercise08\Support\MessageSender.h"
+userGuide/exercises/Exercise08/Support/View.rex	component:Error 43.901 Could not find file "support\Component" for ::REQUIRES.
+winsystem/deskicon.rex	outside:winsystm.cls

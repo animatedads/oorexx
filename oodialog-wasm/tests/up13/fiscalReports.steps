@@ -1,0 +1,23 @@
+# upstream's fiscalReports.rex, unchanged: three callback fields (XX XXX XXXX) answered by its FORMATQUERY, FORMAT and KEYDOWN handlers
+wait .ood-dtp [data-cb="XXXX"]
+sleep 800
+expect [...document.querySelectorAll('.ood-dtp [data-cb]')].map(e => e.dataset.cb + (parseFloat(e.style.minWidth) > 20 ? ' sized' : ' unsized')).join(', ') ==> XX sized, XXX sized, XXXX sized
+expect document.querySelector('.ood-dtp [data-cb="XXX"]').textContent + ' ' + document.querySelector('.ood-dtp [data-cb="XXXX"]').textContent ==> quarter balance
+# a report type: the program sets a new date, the DTP asks FORMAT again
+click .ood-dlg >> text=Cash Flow
+sleep 600
+expect document.querySelector('.ood-dtp [data-cb="XXXX"]').textContent ==> cash flow
+# Up in the period field (XXX): quarter -> half; the KEYDOWN handler answers a new date
+click .ood-dtp [data-cb="XXX"]
+press ArrowUp
+sleep 600
+expect document.querySelector('.ood-dtp [data-cb="XXX"]').textContent ==> half
+eval window.before = document.querySelector('.ood-dtp [data-cb="XX"]').textContent
+# Up in the number field (XX): the next half; First <-> Second
+click .ood-dtp [data-cb="XX"]
+press ArrowUp
+sleep 600
+expect (() => { const a = window.before, b = document.querySelector('.ood-dtp [data-cb="XX"]').textContent; return ['First', 'Second'].includes(a) && ['First', 'Second'].includes(b) && a !== b; })() ==> True
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
+shot fiscalreports
+click .ood-dlg >> text=Done

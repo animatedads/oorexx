@@ -1,0 +1,7 @@
+# upstream's employe9menuDyn.rex, unchanged: BinaryMenuBar~new(.nil, 300), filled by the program (v0.35.1)
+wait .ood-menubar >> text=Employees
+sleep 400
+expect document.querySelector('.ood-menubar').innerText.replace(/\s+/g, ' ').trim() ==> Control Employees
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
+shot employe9menudyn
+click .ood-dlg >> text=Cancel

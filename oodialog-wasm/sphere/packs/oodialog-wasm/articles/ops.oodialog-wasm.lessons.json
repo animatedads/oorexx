@@ -1,0 +1,63 @@
+{
+  "kind": "article",
+  "id": "ops.oodialog-wasm.lessons",
+  "version": "0.27",
+  "sphere": "oodialog-wasm",
+  "title": "Lessons from the port: faults made and how each is now prevented",
+  "summary": "Each lesson is a fault that happened in this work, its cause, and the rule that prevents it. They are here so that the next task does not repeat them.",
+  "authority": "implementation-record",
+  "section": "operations",
+  "topics": [
+    "lessons",
+    "faults",
+    "method"
+  ],
+  "lessons": [
+    "The generated ooDialog.cls left out ooDialog's licence header and put three lines of the port's own in its place, from the first release to v0.28.2. The Common Public License asks that the notices stay in the code. Nobody had read the top of the generated file with that question. Rule: a tool that copies or generates from licensed source writes the source's notice word for word, and the release check reads the top of every shipped file.",
+    "The first tab owner test used small pages in a large window, and passed. Upstream's own example is larger than the window, so the page scaled it, and two faults of scaled dialogs showed in the screenshot at once. Rule: test each feature once with upstream's example, not only with a test written for the port.",
+    "The demo page had seventeen samples and the checker ran five. One of the other twelve had never worked on the page: its entry did not list its files. Two more faults needed a second run or a press of Stop to show. Josep Maria Blasco found all three in his first session with a real browser. Rule: the checker runs every sample of the page, presses Stop while the dialog is open, and counts what is left on the page.",
+    "A field of a directory was named items, and before that index and start. Each is a method of every Directory, so entry~items answered a count, not the field. Rule: read a field whose name could be a method with entry[NAME], or choose another name.",
+    "The fix for that was one sed over the whole file. It also changed three lines where entry was an array and items was right; three key tests failed. The full suite caught it before the commit. Rule: after a rename over a whole file, list every changed line and read it.",
+    "A build was pushed with a failing test. Cause: the last run's result was not read. Rule: read every summary line on the final build before the commit.",
+    "A test passed once and was taken as done; on the final build it failed two runs in three. The page drew a 1,000-row list again for every row added, and the time depended on the machine's load. Rule: a new test with waits in it is run three times before it counts; a fill of 1,000 rows is a case every list control gets.",
+    "Native coverage went 643, 686, 688, 688, 689 over four releases while samples, printing and the sphere took the time. The architect named it. Whole families were cheap: plain data classes and one-line calls on operations the page already had. Rule: every release states the native count next to the last one, and a release that adds none says why.",
+    "A source file was corrected and the test was run without a build. The test ran the old file from dist and showed nothing, because an error in an event method is a message box, not a line of output. Half an hour went on the wrong cause. Rule: build before every test run; when an event method seems to do nothing, look at the page for a message box first.",
+    "The probe was not run for three releases. In that time four faults sat in examples the sweep called shows; one put a tab control's pages at the dialog's corner. Rule: run the probe on every release, not only the sweep.",
+    "A test of this project called calcDisplayRect with an empty rectangle. Windows programs give it the tab's windowRect. The test passed and the Windows idiom failed. Rule: a test of this project uses the calls in the form the upstream examples use.",
+    "A person with a real browser found in five minutes that the menu sample showed nothing when its items were chosen, and that typing into the calculator did nothing. The second is upstream's own behaviour: calculator.rex has no keyboard code and a read-only display. Rule: a sample must show the result of every action it offers; and when a report differs from upstream's code, read upstream's code before changing the port.",
+    "msSleep was changed to handle events on any thread. An event method that waits for an animation thread could then run inside that thread's own sleep and wait for ever. Rule: only the thread that takes the page's events may handle events while it sleeps.",
+    "The harness ignored a step it did not know, so a misspelt step passed. Rule: an unknown step fails.",
+    "The first sweep counted message boxes as dialogs and ran examples from the wrong directory. Rule: each example runs from its own directory; a message box has its own verdict.",
+    "Three of four \"does not end\" results were faults of the probe, not of the port. Rule: before reporting a fault found by a tool, reproduce it by hand.",
+    "Two \"problems\" were parts of a larger program started alone. Rule: read how the example is meant to be started before fixing it.",
+    "A test used today's date and would have failed next month. Rule: compute dates in the step.",
+    "Plain grep skipped a C++ file that is not plain ASCII. Rule: grep -a on upstream's C++.",
+    "Rexx traps met: \"a\"x is a hex literal, so write \"a\" || x; a name directly followed by ( is a function call; LABEL is a keyword in DO; d2x fails on a negative number; arithmetic above 9 digits needs NUMERIC DIGITS; one EXPOSE line only; a~last of an empty array is .nil.",
+    "The other tasks could not know what had changed, because the state was only in this chat, the README and mailbox messages. Rule: this sphere is kept current, and each release is announced in the lane with the new ops and events.",
+    "Version 0.1 of this sphere listed ResizingAdmin as done. It was not ported at all: its examples showed a dialog, the sweep said \"shows\", and the claim was written from that. Rule: a feature is listed as done only when a test with assertions covers it; \"shows\" is not \"works\".",
+    "A Rexx string that begins with a quoted word, written as three double quotes, does not parse the way it reads. Rule: put a text with double quotes inside single quotes: '\"'name'\" is not an edge'."
+  ],
+  "invariants": [
+    "A lesson is added when a fault is found, in the same change that fixes it."
+  ],
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-886b1ac.zip",
+      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "member": "oodialog-wasm/src/oodWeb.cls",
+      "line_start": 685,
+      "line_end": 690,
+      "claim": "onPumpThread: the rule that came from the msSleep race.",
+      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-886b1ac.zip",
+      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 280,
+      "line_end": 295,
+      "claim": "ResizingAdmin was not ported until v0.17.0.",
+      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+    }
+  ]
+}
