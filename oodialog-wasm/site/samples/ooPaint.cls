@@ -1,0 +1,1 @@
+../../demos/oopaint/ooPaint.cls

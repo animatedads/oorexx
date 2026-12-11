@@ -1,0 +1,102 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+# Cadmium Yellow, then a horizontal bristle stroke in oil, mixed as pigment
+mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
+mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
+mouse move .ood-dlg .ood-c >> nth=0 @ 200 79
+mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
+sleep 700
+# Ultramarine across it while it is wet
+mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
+mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 110
+mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
+sleep 700
+# the same with light mixing (RGB)
+select .ood-dlg select >> nth=2 => Light (RGB average)
+mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
+mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
+mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
+mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
+sleep 700
+mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
+mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
+mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
+mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
+sleep 700
+sleep 800
+eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.width >= 500); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 8 && d[i + 1] > d[i + 2] + 8) n++; return n; }, 'ready'
+eval 'green pixels where blue crossed wet yellow: pigment ' + window.oopaintGreen(160, 100) + ', light ' + window.oopaintGreen(450, 100)
+expect window.oopaintGreen(160, 100) > 40 ==> True
+expect window.oopaintGreen(450, 100) < window.oopaintGreen(160, 100) / 4 ==> True
+shot t43_mixing
+# watercolour, round brush, the canvas tilted
+select .ood-dlg select >> nth=2 => Pigment (Kubelka-Munk)
+select .ood-dlg select >> nth=0 => Round brush
+select .ood-dlg select >> nth=1 => Watercolour
+click .ood-dlg >> text=Tilt the canvas
+mouse down .ood-dlg .ood-c >> nth=0 @ 40 230
+mouse move .ood-dlg .ood-c >> nth=0 @ 200 225
+mouse move .ood-dlg .ood-c >> nth=0 @ 380 235
+mouse up .ood-dlg .ood-c >> nth=0 @ 560 230
+sleep 700
+# a new layer in white chalk; hide it and show it again; its opacity
+click .ood-dlg button >> text="New"
+mouse down .ood-dlg .ood-c >> nth=1 @ 20 15
+mouse up .ood-dlg .ood-c >> nth=1 @ 20 15
+select .ood-dlg select >> nth=1 => Chalk / pastel
+mouse down .ood-dlg .ood-c >> nth=0 @ 60 330
+mouse move .ood-dlg .ood-c >> nth=0 @ 300 320
+mouse up .ood-dlg .ood-c >> nth=0 @ 540 335
+sleep 700
+expect [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join('|') ==> [x] Layer 3 - 100%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-dlg button >> text="Show/Hide"
+wait .ood-dlg >> text=/Layer Layer 3 hidden: repainted/
+shot t43_hidden
+click .ood-dlg button >> text="Show/Hide"
+wait .ood-dlg >> text=/Layer Layer 3 shown: repainted/
+eval (() => { const t = document.querySelectorAll('.ood-track')[1]; t.value = 40; t.dispatchEvent(new Event('input', {bubbles: true})); t.dispatchEvent(new Event('change', {bubbles: true})); return t.value; })()
+wait .ood-dlg >> text=/Opacity 40%: repainted/
+# the eraser through the chalk
+select .ood-dlg select >> nth=1 => Eraser
+mouse down .ood-dlg .ood-c >> nth=0 @ 300 280
+mouse move .ood-dlg .ood-c >> nth=0 @ 300 320
+mouse up .ood-dlg .ood-c >> nth=0 @ 300 370
+sleep 700
+# the palette knife on the paint layer, through the wet green
+select .ood-dlg select[size] => [x] Paint - 100%
+select .ood-dlg select >> nth=0 => Flat brush (45 degrees)
+select .ood-dlg select >> nth=1 => Palette knife (smear)
+mouse down .ood-dlg .ood-c >> nth=0 @ 120 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 120
+mouse up .ood-dlg .ood-c >> nth=0 @ 220 140
+sleep 700
+sleep 500
+shot t43_tools
+click .ood-dlg button >> text="Undo"
+wait .ood-dlg >> text=/Undone: repainted/
+# save, then open what was saved
+click .ood-dlg button >> text="Save"
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Saved the record of 7 commands/
+click .ood-dlg button >> text="Open"
+wait .ood-dlg >> text=Open a picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.oop
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Repainted 7 commands/
+shot t43_reopened
+click .ood-dlg button >> text="SVG"
+wait .ood-deliver
+expect window.__ood.delivered.map(d => d.name + ' ' + d.mime).join() ==> painting.svg image/svg+xml
+click .ood-deliver >> text=Close
+click .ood-dlg button >> text="Close"
