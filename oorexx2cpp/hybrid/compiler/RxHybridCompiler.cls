@@ -246,6 +246,8 @@
   end
   code = code || 'default: rx::MethodTraps::inheritNext() = nullptr; rx::MethodTraps::handing() = rx::MethodTraps::Handing(); '
   code = code || 'if (_rxTrap.label[_rxQ.slot] <= -2) { _rxCallOnRoutine(-2 - _rxTrap.label[_rxQ.slot], _rxQa); break; } '
+  /* (-1: a CALL ON an INTERPRET string set, with no label of that name: called by name, MethodTraps::setCallNamed) */
+  code = code || 'if (_rxTrap.label[_rxQ.slot] == -1) { _rxCallOnNamed(_rxTrap.missing(_rxQ.slot), _rxQa); break; } '
   code = code || 'throw std::runtime_error("CALL ON handler is not an internal routine of this method"); } '
   /* an EXIT in a handler ends the program: the other pending handlers are dropped, also when the EXIT runs FINALLY
      clauses first (RexxActivation::processTraps, discardTraps: bugs #2212, #2217) */
@@ -267,7 +269,25 @@
     end
     else code = code || 'case ' || (k - 1) || ': (void)rx::interpreterCall(vars, ' || .RxQuote~cpp(name) || ', _rxA); break; '
   end
-  return code || 'default: break; } };'
+  code = code || 'default: break; } }; '
+  /* a handler by name (a CALL ON of an INTERPRET string): a package ::ROUTINE compiled, any other through the interpreter */
+  code = code || 'auto _rxCallOnNamed = [&](const std::string &_rxN, const std::vector<std::optional<rx::Value>> &_rxA) { '
+  do name over self~packageRoutineNames
+    invoke = 'rx2cpp::makeGeneratedObject_RX2CPP_ROUTINE_IMPL()->invokeValues(' || .RxQuote~cpp(name) || ', _rxA)'
+    code = code || 'if (_rxN == ' || .RxQuote~cpp(name~upper) || ') { rx::pendingCallType() = "SUBROUTINE"; (void)rx::runRaising([&] { return ' || invoke || '; }); return; } '
+  end
+  return code || '(void)rx::interpreterCall(vars, _rxN, _rxA); }; (void)_rxCallOnNamed;'
+/* The routines of this package, compiled (CALL name finds them before an external one) */
+::method packageRoutineNames
+  names = .array~new
+  if self~className == 'RX2CPP_ROUTINE_IMPL' then list = self~localRoutines
+  else list = .local~rx2cpp.localroutines
+  if \list~isA(.array) then return names
+  if .RxBuiltinRules~externalEnabled then do name over list; names~append(name); end
+  else do name over list
+    if \.RxBuiltinRules~isBuiltinName(name) then names~append(name)
+  end
+  return names
 ::method emitStatement
   expose scopes lineOffset
   use arg depth

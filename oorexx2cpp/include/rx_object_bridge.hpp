@@ -1766,7 +1766,7 @@ struct MethodTraps {
     // An internal routine (CALL label, label(...), a CALL ON handler) starts with a copy of its caller's trap settings
     // and condition information (RexxActivation INTERNALCALL); the caller sets inheritNext just before entering it.
     static MethodTraps *&inheritNext() { static thread_local MethodTraps *p = nullptr; return p; }
-    struct Handing { std::string name; std::shared_ptr<ObjectDispatch> object; bool active = false; };
+    struct Handing { std::string name; std::shared_ptr<ObjectDispatch> object; bool active = false; std::string instruction = "CALL"; };
     static Handing &handing() { static thread_local Handing h; return h; }   // a CALL ON handler's condition
     // The running activation's traps are known to the stream built-ins (NOTREADY), through its ActivationScope.
     MethodTraps() : MethodTraps(threadState()) {}
@@ -1784,7 +1784,7 @@ struct MethodTraps {
         }
         entrySequence = trapSequence();
         Handing &h = handing();
-        if (h.active) { has = true; name = h.name; instruction = "CALL"; object = h.object; h = Handing(); }
+        if (h.active) { has = true; name = h.name; instruction = h.instruction; object = h.object; h = Handing(); }
         if (ActivationScope *a = t.scope) { saved = a->traps; a->traps = this; }
         t.novalueArmed = &novalueOn;
         t.lostDigitsArmed = &lostDigitsOn;
@@ -1911,6 +1911,9 @@ struct MethodTraps {
     void set(const char *c, int target) { optionTrap(c, true); const int k = slotOf(c, true); on[k] = true; sequence[k] = ++trapSequence(); callMode[k] = false; label[k] = target; if (names_) names_->missing[k].clear(); syncNovalue(); }
     void setMissing(const char *c, const std::string &name) { optionTrap(c, true); const int k = slotOf(c, true); on[k] = true; sequence[k] = ++trapSequence(); callMode[k] = false; label[k] = -1; names().missing[k] = name; syncNovalue(); }
     void setCall(const char *c, int target) { optionTrap(c, false); const int k = slotOf(c, true); on[k] = true; sequence[k] = ++trapSequence(); callMode[k] = true; delayed[k] = false; label[k] = target; if (names_) names_->missing[k].clear(); syncNovalue(); }
+    // CALL ON c NAME name set by an INTERPRET string, name not a label of the method: the handler is called as CALL name
+    // is (a routine of the package, else external), by name (label -1, the name in names_->missing)
+    void setCallNamed(const char *c, const std::string &name) { optionTrap(c, false); const int k = slotOf(c, true); on[k] = true; sequence[k] = ++trapSequence(); callMode[k] = true; delayed[k] = false; label[k] = -1; names().missing[k] = name; syncNovalue(); }
     // SIGNAL OFF c (signal) or CALL OFF c
     void clear(const char *c, bool signal = true) { optionTrap(c, signal); const int k = slotOf(c, true); on[k] = false; callMode[k] = false; syncNovalue(); }
     // An exception reached the activation: the label to continue at (the trap is turned off), or -1 to let it go on.
@@ -4664,7 +4667,9 @@ inline bool interpreterHasFinally(RexxThreadContext *t) {
 // string runs in a helper here, so they are read from its clauses and applied when it has run (applyInterpretTraps).
 // A clause is found at its start (after ';', a line end that does not continue, THEN, ELSE, OTHERWISE or a label;
 // a THEN, ELSE or OTHERWISE that is a variable's name is taken as the keyword: a SIGNAL clause after it is still found).
-// CALL ON is not taken: its handler must be an internal routine the method calls (MethodTraps::setCall's target).
+// CALL ON too: its handler is a label of the method (every label of a method with INTERPRET is an internal routine,
+// RxStream~methodBodyCalls, and every such method dispatches CALL ON handlers, methodBodyCallOn), else a routine called
+// by name (MethodTraps::setCallNamed). Read from the text: a trap clause in a branch the string did not run is applied too.
 struct InterpretTrapClause { bool signal, on; std::string condition, label; };
 inline std::vector<InterpretTrapClause> interpretTrapClauses(std::string_view src) {
     std::vector<InterpretTrapClause> out;
@@ -4740,9 +4745,13 @@ inline void applyInterpretTraps(std::string_view src, const InterpretLabels *lab
     if (!m) return;
     for (const InterpretTrapClause &c : interpretTrapClauses(src)) {
         if (!c.on) { m->clear(c.condition.c_str(), c.signal); continue; }
-        if (!c.signal) continue;
         int target = -1;
         if (labels) for (const auto &l : *labels) if (l.first == c.label) { target = l.second; break; }
+        if (!c.signal) {
+            if (target >= 0) m->setCall(c.condition.c_str(), target);
+            else m->setCallNamed(c.condition.c_str(), c.label);
+            continue;
+        }
         if (target >= 0) m->set(c.condition.c_str(), target);
         else m->setMissing(c.condition.c_str(), c.label);
     }
@@ -4876,6 +4885,23 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
             answer = "0";
         }
         else {
+            // a handler of a CALL ON trap of the string's (its stub's activation has the trap's condition): the routine
+            // gets it as its condition information (RexxActivation::processTraps), so does a CALL after a condition the
+            // string trapped (an internal call inherits its caller's conditionObj); otherwise the level's
+            RexxObjectPtr cond = temps(t->SendMessage0(caller, "CONDITION"));
+            if (t->CheckCondition()) t->ClearCondition();
+            else if (cond != NULLOBJECT && cond != t->Nil() && t->IsDirectory(cond)) {
+                RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+                RexxObjectPtr how = t->DirectoryAt((RexxDirectoryObject)cond, "INSTRUCTION");
+                if (nameObj != NULLOBJECT && t->IsString(nameObj)) {
+                    MethodTraps::Handing h;
+                    h.name = t->ObjectToStringValue(nameObj);
+                    h.object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
+                    h.active = true;
+                    if (how != NULLOBJECT && t->IsString(how)) h.instruction = t->ObjectToStringValue(how);
+                    MethodTraps::handing() = std::move(h);
+                }
+            }
             result = (*frame->call)(entry, args); answer = result ? "1" : "0";
             // (a condition the routine raised to this level, RAISE ... RETURN, waits for the clause boundary: the
             // string's CALL has ended, so it is here)
