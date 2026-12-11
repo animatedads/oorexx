@@ -1,7 +1,7 @@
-# Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and from v0.23; Claude (Opus 5.5) v0.21 and v0.22.
+# Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.25"           # the sphere's version; raise it for a material change
+VERSION = "0.26"           # the sphere's version; raise it for a material change
 PORT = "0.36.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -313,6 +313,31 @@ art("ops.oodialog-wasm.lessons",
     invariants=[
         "A lesson is added when a fault is found, in the same change that fixes it.",
     ]),
+art("ops.oodialog-wasm.demo-oopaint",
+    "ooPaint: a natural-media paint program in plain ooDialog",
+    "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, "
+    "bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export. "
+    "Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
+    "operations", ["demo", "drawing", "mouse", "gdi"],
+    facts=[
+        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0, commit 19a4445 on branch oodialog-wasm.",
+        "ooDialog calls used: UserDialog, owner-drawn push buttons with connectDraw (canvas and palette), .Mouse with capture and connectEvent, getDC/freeDC, createPen, createBrush, objectToDC, drawPie (a whole ellipse: start and end radials the same), drawLine, rectangle with FILL, writeDirect, combo boxes, a list box, track bars, a check box, FileNameDialog. On the port, .oodn~deliver hands the SVG to the user.",
+        "The picture is a record of commands: a stroke keeps its tool, colour, seed and the pointer's points with their timing, and replays to the same marks. Each layer has a PigmentGrid (colour, wetness and thickness for each 3-pixel cell) on which the physics runs.",
+        "Brushes, media, mixers, renderers and commands are classes registered by name in PaintRegistry; the dialog fills its lists from the registry.",
+        "KubelkaMunkMixer mixes as pigment: blue over wet yellow gives green. In t43 the canvas has 585 green pixels at that crossing with it and 0 with RgbMixer.",
+        "A repaint redraws only the commands whose boxes meet the changed region, grown until no other command meets it. tests/regiontest.rex checks that the grids then equal a full replay.",
+        "Each GDI call on the port crosses from the worker to the page: the demo picture, 6,075 marks, repaints in 4.8 s, of which about 1.6 s is Rexx.",
+    ],
+    procedure=[
+        "Run it on the demo page (site/oodialog.html, first sample; site/samples/ooPaint.* are links to demos/oopaint), or: rexx ooPaint.rex demo.",
+        "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex.",
+        "A new brush, medium or mixer: subclass PaintBrush, PaintMedium or PigmentMixer, then one register call at the top of ooPaint.cls.",
+    ],
+    invariants=[
+        "The mouse handlers are connected with willReply, so that strokes come in order on Windows. They send no window message.",
+        "A stroke is played the same way live and in a replay. Anything random comes from the stroke's seed.",
+        "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN.",
+    ]),
 ]
 
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
@@ -341,4 +366,7 @@ EVIDENCE = [
     ("ref.oodialog-wasm.state", "README.md", "## State on", 50, "The state section with counts."),
     ("ops.oodialog-wasm.lessons", "src/oodWeb.cls", "::method onPumpThread unguarded", 6, "onPumpThread: the rule that came from the msSleep race."),
     ("ops.oodialog-wasm.lessons", "README.md", "## ResizingAdmin", 16, "ResizingAdmin was not ported until v0.17.0."),
+    ("ops.oodialog-wasm.demo-oopaint", "demos/oopaint/README.md", "## How it is built", 22, "The record of commands, the pigment grid and the registered families."),
+    ("ops.oodialog-wasm.demo-oopaint", "demos/oopaint/README.md", "## Layers and repainting", 12, "The region repaint and its check."),
+    ("ops.oodialog-wasm.demo-oopaint", "demos/oopaint/README.md", "## Measured on ooDialog/WASM", 12, "The measured repaint time and the cost of a GDI call."),
 ]

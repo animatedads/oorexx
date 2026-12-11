@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26
+- New article ops.oodialog-wasm.demo-oopaint: ooPaint v0.1.0 (demos/oopaint), a natural-media paint program in plain ooDialog, its tests t42 and t43, and the mouse capture timing it met.
+- Written by Claude (Opus 5.5).
+
 ## 0.25
 - Replaces 0.24, which was submitted before port v0.36.0 was rebased on v0.35.1 (the Linux renderer's chat). Adds v0.35.1 to the state; tests 82 of 82.
 - Written by Claude (Fable 5.2).
