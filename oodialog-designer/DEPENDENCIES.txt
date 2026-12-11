@@ -1,7 +1,8 @@
-ooDialog Designer v0.33 -- dependencies
+ooDialog Designer v0.34 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
+- The rich editor's search (OodEditSearch.cls): rxregexp.cls, part of ooRexx.
 - ooRexx 5.3.0, native or ooRexx/WASM (Josep Maria Blasco).
 - The graph (OodGraph.cls, t02): the Rexx Parser, part of ooRexx since trunk
   r13591 (parser.cls, with its parser/ folder, in ooRexx's own library).

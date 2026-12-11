@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.33.0
+# ooDialog Designer — v0.34.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,29 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.34.0)
+
+v0.34, **OodRichEdit v0.3.0: scrolling, search and replace, drop targets**
+(sections of the same names in `docs/RICHEDIT.md`):
+- **Scrolling**: scroll bars kept in step, their events, the wheel (Shift:
+  sideways), Ctrl+Up/Down, dragging past an edge, the caret only with the
+  focus, matching brackets.
+- **Search and replace**, on unless `searchEnabled` is turned off: a find
+  bar drawn on the editor (Ctrl+F, Ctrl+H, F3, Alt+A, regex/case/word
+  toggles). Done by a pluggable `OodSearchHandler`; the default,
+  `OodRexxSearch`, uses ooRexx's own `rxregexp.cls`.
+- **Drop targets**, pluggable `OodDropHandler`s: text, objects, file names,
+  and for ooRexx a dropped `.cls`/`.rex` becomes a `::requires`. The
+  selection can be dragged within an editor and between editors; other
+  controls can drop through the host's `richEditDropAt`.
+- **Fixed on the way**: Escape in an editor closed the whole dialog (it is
+  also IDCANCEL); keys typed straight after Ctrl+H were lost.
+- **Tests**: t14_search (37 checks), t15_scroll_drop (35), and
+  tests/ood/re03_scroll_find_drop (scroll to the end, replace `old` with
+  `new` from the bar, drag a line into the other editor), which passes on
+  ooDialog/WASM v0.36.0 and on the Linux Qt6 renderer v0.17.0 with the same
+  steps; re01 and re02 still pass on both.
 
 ## State (2026-12-11, v0.33.0)
 

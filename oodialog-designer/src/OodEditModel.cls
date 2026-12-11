@@ -87,6 +87,7 @@
   spans = .array~new
   if text \== "" then spans~append(.array~of(1, text~length, origin))
   starts = .nil
+  self~forgetMaxLen
   do l over self~listenersCopy
     l~bufferLoaded(self)
   end
@@ -97,6 +98,9 @@
   expose listeners
   use strict arg l
   listeners~append(l)
+::method forgetMaxLen private
+  expose maxLen
+  maxLen = .nil
 ::method lineCount
   expose lines
   return lines~items
@@ -108,6 +112,14 @@
 ::method text
   expose lines
   return lines~makeString("L", "0a"x)
+::method maxLineLength                 -- the longest line's length (for the horizontal scroll bar)
+  expose lines maxLen
+  if var("MAXLEN") then if maxLen \== .nil then return maxLen
+  maxLen = 0
+  do l over lines
+    maxLen = max(maxLen, l~length)
+  end
+  return maxLen
 ::method length                        -- characters, line ends counted
   expose lines
   n = lines~items - 1
@@ -168,6 +180,7 @@
     lines~insert(middle[i], after)
   end
   starts = .nil
+  self~forgetMaxLen
   change = .OodTextChange~new(a, old, newText, origin)
   self~provenanceAfter(change)
   do l over self~listenersCopy
@@ -265,13 +278,34 @@
    and not just after a word ended with a space.  Anything else closes it. */
 ::class OodUndoStack public
 ::method init
-  expose done undone open
-  done = .array~new; undone = .array~new; open = .false
+  expose done undone open grouping
+  done = .array~new; undone = .array~new; open = .false; grouping = .false
+-- a group: every change recorded until closeGroup is one step (Replace All, a drag's move)
+::method openGroup
+  expose done undone open grouping
+  use strict arg before
+  step = .directory~new
+  step["CHANGES"] = .array~new
+  step["BEFORE"] = before~copy
+  step["AFTER"] = before~copy
+  done~append(step)
+  undone = .array~new
+  grouping = .true; open = .false
+::method closeGroup
+  expose done grouping
+  grouping = .false
+  if done~items > 0 then if done[done~items]["CHANGES"]~items = 0 then done~delete(done~items)
 ::method record                        -- a change, and the selections around it
-  expose done undone open
+  expose done undone open grouping
   use strict arg change, before, after, typing = .false
   if change == .nil then return
   undone = .array~new
+  if grouping == .true then do
+    step = done[done~items]
+    step["CHANGES"]~append(change)
+    step["AFTER"] = after~copy
+    return
+  end
   if typing & open & done~items > 0 then do
     step = done[done~items]
     last = step["CHANGES"][step["CHANGES"]~items]

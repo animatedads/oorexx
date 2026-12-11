@@ -250,15 +250,134 @@ default.
     command. It takes the focus back, and a tab that also arrives through the
     proxy (as on Windows) is let go.
 
-## What it does not do yet (v0.2)
+## Scrolling (v0.3)
+
+- **Scroll bars.** `defineRichEdit(viewId, proxyId, x, y, cx, cy, name, vbarId,
+  hbarId)` puts a vertical and a horizontal ScrollBar (9 dialog units thick)
+  against the surface; `richEdit` connects them. Either id may be 0 (none).
+  The vertical bar runs 0 to lines - rows; the horizontal one to the longest
+  line + 1 - columns (`maxLineLength`, kept by the buffer and worked out
+  again only when the longest line changes). `syncBars` sends a bar only what
+  changed.
+- **Bar events** (`scrollEvent(which, code, pos)`, SB_ codes): line, page
+  (a page less one line), thumb tracking and thumb released, top and bottom.
+  The page and Qt put the thumb back unless the program calls setPos, so the
+  editor always sets it.
+- **The wheel**: 3 lines a notch; with Shift, 4 columns.
+- **Keys**: Ctrl+Up and Ctrl+Down move the view, not the caret
+  (`scrollLineUp`, `scrollLineDown`); `gotoLine(n)`.
+- **Dragging past an edge** scrolls a line or a column at a time and carries
+  the selection with it.
+- **Focus**: the caret is drawn only while the editor has the keyboard
+  (`setFocused`, from the proxy's GOTFOCUS and LOSTFOCUS).
+- **Matching brackets**: at a bracket of the language's `pairs` the pair is
+  framed; one with no partner is framed red.
+
+## Search and replace (v0.3)
+
+On by default; `searchEnabled = .false` turns it off (the keys then do
+nothing, and the bar cannot open). Ctrl+F opens the bar, Ctrl+H opens it with
+a Replace field. A one-line selection becomes the pattern, which is selected,
+so typing replaces it. In the bar:
+
+| key | does |
+|---|---|
+| Enter | find next (in Replace: replace this one, find the next) |
+| Shift+Enter, Shift+F3 | find back |
+| F3 | find next |
+| Tab | the other field |
+| Alt+A | replace all, one undo step, "n replaced" |
+| Alt+R, Alt+C, Alt+W | regex, match case, whole word on and off |
+| Esc | close the bar |
+
+The bar is drawn on the editor's own surface, like the completion list. Its
+fields take the keys through the same proxy; a click on a field moves the
+keys there, a click in the text gives them back with the bar left open.
+
+**The handler.** Finding and replacing are done by an `OodSearchHandler`
+(`OodEditSearch.cls`), the editor's `searcher`:
+
+```rexx
+::method find         -- (text, options, from, backwards): an OodSearchMatch or .nil
+::method replacementFor  -- (match, options): the text that replaces the match
+::method check        -- (options): "" or why the pattern cannot be used
+::method findAll      -- (text, options): every match, for "n found" and Replace All
+```
+
+`OodRexxSearch`, the default, uses ooRexx's own regular expressions
+(`rxregexp.cls`, `.RegularExpression~new(pattern, "MAXIMAL")`). That class
+has no case-blind mode, so with match case off the pattern and the text are
+both lower-cased. It has no groups either, so the default replacement is the
+replacement text as it is. A program that wants `\1`, a template, a
+confirmation, or a search over something other than the editor's text
+subclasses `OodRexxSearch` (or writes its own handler) and sets
+`editor~searcher`. Every replacement still goes through the buffer's one
+change path, so the guards see it and undo takes it back.
+
+**Type-ahead.** Keys pressed straight after Ctrl+F, Ctrl+H or Tab can be in
+the proxy before the handler of the key that opened the bar has run; that
+handler writes the proxy. `typeAhead` takes out what was typed and `typeIn`
+puts it in the field after. In the page, though, Tab moves the browser focus
+to the next control before the editor brings it back: keys typed in that
+moment go there, as they would after Tab in a Windows dialog.
+
+**Escape and the dialog.** Escape in the proxy is also the dialog's IDCANCEL.
+`richEdit` gives the dialog object a `cancel` of its own (`setMethod`): if an
+editor had a list, a tooltip, the find bar or a drag open, it takes the
+Escape and the dialog stays; otherwise the class's own `cancel` runs. (A
+method of the mixin cannot do it: ooRexx finds it after UserDialog's.)
+
+## Drop targets (v0.3)
+
+What is dropped is an `OodDropPayload`: a kind (`TEXT`, `FILES` or `OBJECT`),
+the data, where it came from, the source editor and range when it is an
+editor's selection, and `copy`. Handlers (`OodDropHandler`, in
+`OodEditDrop.cls`) are asked in order; the first whose `accepts(editor,
+payload, offset)` answers .true gets `drop(editor, payload, offset)`.
+
+Defaults, in order:
+- `OodTextDrop`: text goes in at the offset, origin `DROP:text`, and is
+  selected. The editor's own selection dropped on itself is moved in one undo
+  step (copied with Ctrl); dropped inside itself, nothing happens.
+- `OodObjectDrop`: an object's `dropText`, else its string.
+- `OodFileDrop`: file names, one to a line.
+
+`addDropHandler(handler, first = .true)` adds one. `oodUseRexx` adds
+`OodRexxRequiresDrop`: a `.cls` or `.rex` file dropped on an ooRexx editor
+becomes a `::requires` after the last one there, unless it is already
+required. A read-only editor takes no drop.
+
+While something is held over the editor, `dragOver(x, y, payload)` shows
+where it would go (a blue bar) and answers whether it may; `dragLeave` takes
+the mark away; `dropAt(x, y, payload)` drops.
+
+**Dragging the selection.** A button pressed in the selection starts nothing
+until the pointer moves 4 pixels; then the selection is dragged. Let go in
+the same editor: moved (copied with Ctrl). Let go over another rich editor of
+the dialog: dropped there, and taken out of the first unless Ctrl was down.
+Pressed and let go without moving: a click there.
+
+**From other controls.** A program that drags something of its own (as
+upstream's `dragNdrop` sample drags a list-view row) calls
+`richEditDragOver(control, x, y, payload)`, `richEditDragLeave` and
+`richEditDropAt(control, x, y, payload)` with the pointer in that control's
+client coordinates; the host finds the editor under it with
+`mapWindowPoints`.
+
+**Files from the desktop.** Upstream ooDialog has no drop-files support
+(no WM_DROPFILES, no `DragAcceptFiles`), so neither the page nor Qt has an
+event to give. When a renderer gives one, it calls `dropAt` with a `FILES`
+payload; nothing else changes.
+
+## What it does not do yet (v0.3)
 
 - Proportional fonts, word wrap, bidirectional text, and folding.
 - More than one caret.
-- A caret that blinks (it is drawn steady), and a caret shown only in the
-  editor that has the focus.
+- A caret that blinks (it is drawn steady).
 - A tooltip delay: the pointer's tooltip follows it at once.
 - Completion inside strings and comments is not turned off.
-- Scroll bars (the wheel and the keys scroll).
+- Groups in replacements (`rxregexp` has none): a handler's job.
+- Files dropped from the desktop (no upstream API; see above).
 - In the page, text over a coloured run (selection, a mark) is drawn over its
   fill in a second call. That can show for a frame; batching a DC's calls is
   the ooDialog/WASM lane's (REQ-00010131).

@@ -117,6 +117,9 @@
 ::method selectAll
   expose allSelected
   allSelected = .true
+::method caretToEnd
+  expose allSelected
+  allSelected = .false
 ::method getText
   expose text
   return text

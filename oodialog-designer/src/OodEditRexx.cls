@@ -493,6 +493,45 @@ host:
   use strict arg a, b
   return a["NAME"]~caselessCompareTo(b["NAME"])
 
+/* OodRexxRequiresDrop: a .cls or .rex file dropped on an ooRexx editor
+   becomes a ::requires of it, after the last ::requires there is (or at the
+   end), unless the text requires it already.  Other files: not this one's. */
+::class OodRexxRequiresDrop public subclass OodDropHandler
+::method id
+  return "rexx-requires"
+::method accepts
+  use strict arg editor, payload, offset
+  if payload~kind \== "FILES" | editor~lang~name \== "rexx" then return .false
+  do f over payload~data
+    if wordPos(filespec("EXTENSION", f)~lower, "cls rex") > 0 then return .true
+  end
+  return .false
+::method drop
+  use strict arg editor, payload, offset
+  buf = editor~buffer
+  added = 0
+  do f over payload~data
+    if wordPos(filespec("EXTENSION", f)~lower, "cls rex") = 0 then iterate
+    name = filespec("NAME", f~changeStr("\", "/"))
+    line = '::requires "'name'"'
+    last = 0; have = .false
+    do i = 1 to buf~lineCount
+      t = buf~line(i)~strip
+      if t~lower~left(10) == "::requires" then do
+        last = i
+        if t~caselessPos('"'name'"') > 0 | t~caselessPos("'"name"'") > 0 then have = .true
+      end
+    end
+    if have then iterate
+    if last > 0 then at = buf~offsetOf(last, buf~line(last)~length + 1)
+    else at = buf~length + 1
+    lead = "0a"x
+    if last = 0 & buf~length = 0 then lead = ""
+    editor~edit(at, at, lead || line, "DROP:"self~id)
+    added += 1
+  end
+  return added > 0
+
 /* oodUseRexx: an editor made an ooRexx one: the language, completion first
    in its list, hover; one scope shared, to which the host may add classes.
    Answers the scope. */
@@ -501,7 +540,9 @@ host:
   editor~lang = .OodRexxLanguage~new
   editor~broker~addFirst(.OodRexxCompletion~new(scope))
   editor~hovers~add(.OodRexxHover~new(scope))
+  editor~addDropHandler(.OodRexxRequiresDrop~new)
   return scope
 
 ::requires "OodEditAssist.cls"
 ::requires "OodEditLang.cls"
+::requires "OodEditDrop.cls"

@@ -57,6 +57,13 @@
    virtual key code.  Keys that change the proxy's text (letters, Tab,
    Enter, Ctrl+V, Ctrl+X) are not here: they arrive as text. */
 ::class OodEditKeyMap public
+::method empty class                    -- a key map with nothing bound
+  m = self~new
+  m~clear
+  return m
+::method clear
+  expose map
+  map = .directory~new
 ::method init
   expose map
   map = .directory~new
@@ -80,6 +87,12 @@
   self~bind("65+C", "selectAll")
   self~bind("32+C", "assist")
   self~bind("112", "showTip")
+  self~bind("38+C", "scrollLineUp")
+  self~bind("40+C", "scrollLineDown")
+  self~bind("70+C", "find")
+  self~bind("72+C", "replace")
+  self~bind("114", "findNext")
+  self~bind("114+S", "findPrevious")
   self~bind("27", "cancelAssist")
 ::method spec                           -- the map's key for a press
   use strict arg code, shift = .false, control = .false, alt = .false
@@ -239,6 +252,35 @@
 ::method popupDown;     use arg ed; ed~movePopup(1)
 ::method popupPageUp;   use arg ed; ed~movePopup(-ed~popupRows)
 ::method popupPageDown; use arg ed; ed~movePopup(ed~popupRows)
+-- search and replace (when the editor's searchEnabled is on): Ctrl+F opens
+-- the find bar, Ctrl+H the find and replace bar; F3 and Shift+F3 find the
+-- next and the previous.  In the bar: Enter finds (in the replace field it
+-- replaces the match and finds the next), Shift+Enter finds back, Tab goes
+-- to the other field, Alt+A replaces all, Alt+R regex, Alt+C match case,
+-- Alt+W whole word, Esc back to the text.  How a match is found and what
+-- replaces it are the editor's searcher's (an OodSearchHandler).
+::method find;            use arg ed; ed~openFind(.false)
+::method replace;         use arg ed; ed~openFind(.true)
+::method findNext;        use arg ed; ed~findNext(.false)
+::method findPrevious;    use arg ed; ed~findNext(.true)
+::method replaceOne;      use arg ed; ed~replaceOne
+::method replaceAll;      use arg ed; ed~replaceAll
+::method toggleRegex;     use arg ed; ed~toggleSearch("REGEX")
+::method toggleCase;      use arg ed; ed~toggleSearch("CASE")
+::method toggleWord;      use arg ed; ed~toggleSearch("WORD")
+::method closeFind;       use arg ed; ed~closeFind
+::method switchField
+  use arg ed
+  ed~expectTab
+  ed~switchFindField
+  if ed~proxy \== .nil then ed~proxy~focus
+-- scrolling without moving the caret: Ctrl+Up, Ctrl+Down
+::method scrollLineUp
+  use arg ed
+  ed~scrollView(-1, 0)
+::method scrollLineDown
+  use arg ed
+  ed~scrollView(1, 0)
 -- tooltips: F1 shows what the hover providers say about the caret's place
 ::method showTip
   use arg ed
@@ -246,16 +288,21 @@
 ::method acceptAssist
   use arg ed
   ed~acceptProposal
-::method cancelAssist
+::method cancelAssist                      -- Escape: the list, else the tooltip, else a dragged selection
   use arg ed
-  ed~dropProposal
+  select
+    when ed~proposal \== .nil then ed~dropProposal
+    when ed~tip \== .nil then ed~hideTip
+    when ed~draggingSelection then ed~endDragOutside(.false)
+    otherwise nop
+  end
 
 /* OodEditor: the editor itself, with no ooDialog in it.  surface: the
    control it paints on (getDC and the other drawing calls of an ooDialog
    control), or .nil for none.  proxy: the input proxy (setText, selectAll,
    getText, focus), or .nil. */
 ::class OodEditor public
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::attribute buffer get
 ::attribute sel get
 ::attribute undoStack get
@@ -277,9 +324,20 @@
 ::attribute tip get                      -- the tooltip shown: an OodHover, or .nil
 ::attribute tipX get                     -- where it points, in pixels
 ::attribute tipY get
+::attribute focused get                  -- the editor has the keyboard (its caret is drawn only then)
+::attribute dropHandlers get             -- OodDropHandler objects, asked in order
+::attribute dropMark get                 -- where a drop would go now (0: none)
+::attribute dragging get                 -- .true while the mouse button is down in the text
+::attribute bracketPair get               -- the offsets of the bracket at the caret and its partner, or .nil
+::attribute searchEnabled               -- the find bar and its keys: on or off
+::attribute searcher                     -- an OodSearchHandler: how a match is found, what replaces it
+::attribute search get                   -- the OodSearchOptions in use
+::attribute findField get                -- "": the text has the keys; FIND or REPLACE: that field of the bar has them
+::attribute findBar get                  -- "": closed; FIND; REPLACE (both fields)
+::attribute findStatus get               -- "2 of 7", "no match", or why the pattern cannot be used
 ::attribute readOnly
 ::method init
-  expose hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
+  expose dropHandlers dropMark dragging pendingDrag draggingSel downX downY focused keepView bracketPair searchEnabled searcher search findField findBar findStatus findAnchor prevPending barKeys hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
   use strict arg surface = .nil, proxy = .nil
   buffer = .OodTextBuffer~new("")
   sel = .OodSelection~new(1)
@@ -295,6 +353,18 @@
   commands = .OodEditCommands~new
   findings = .array~new
   proposal = .nil; proposals = .array~new; proposalAt = 0
+  focused = .true; keepView = .false; bracketPair = .nil
+  dropHandlers = .array~of(.OodTextDrop~new, .OodObjectDrop~new, .OodFileDrop~new)
+  dropMark = 0; dragging = .false; pendingDrag = .false; draggingSel = .false; downX = 0; downY = 0
+  searchEnabled = .true
+  searcher = .OodRexxSearch~new
+  search = .OodSearchOptions~new
+  findField = ""; findBar = ""; findStatus = ""; findAnchor = 1; prevPending = .false
+  barKeys = .OodEditKeyMap~empty
+  barKeys~bind("27", "closeFind");  barKeys~bind("114", "findNext");  barKeys~bind("114+S", "findPrevious")
+  barKeys~bind("65+A", "replaceAll"); barKeys~bind("82+A", "toggleRegex"); barKeys~bind("67+A", "toggleCase")
+  barKeys~bind("87+A", "toggleWord"); barKeys~bind("9", "switchField"); barKeys~bind("70+C", "find")
+  barKeys~bind("72+C", "replace")
   hovers = .OodHoverBroker~new
   hovers~add(.OodFindingHover~new)
   tip = .nil; tipX = 0; tipY = 0; tipKey = ""
@@ -536,14 +606,305 @@
   if view == .nil then return
   r = view~overlayLines
   if r \== .nil then self~dirty(r[1], r[2])
+-- dropping: a handler for what is dropped, a mark where it would go
+::method addDropHandler                    -- first: asked before the others
+  expose dropHandlers
+  use strict arg handler, first = .true
+  if first then dropHandlers~insert(handler, .nil)
+  else dropHandlers~append(handler)
+::method handlerFor private
+  expose dropHandlers readOnly
+  use strict arg payload, offset
+  if readOnly then return .nil
+  do h over dropHandlers
+    if h~accepts(self, payload, offset) then return h
+  end
+  return .nil
+::method dragOver                          -- the pointer, with something, over (x, y): answers whether it may drop here
+  expose view dropMark buffer
+  use strict arg x, y, payload
+  if view == .nil then return .false
+  o = view~hit(x, y)
+  h = self~handlerFor(payload, o)
+  new = 0; if h \== .nil then new = o
+  if new \= dropMark then do
+    if dropMark > 0 then self~dirty(buffer~posOf(dropMark)[1])
+    dropMark = new
+    if dropMark > 0 then self~dirty(buffer~posOf(dropMark)[1])
+    self~after(.false)
+  end
+  return h \== .nil
+::method dragLeave
+  expose dropMark buffer
+  if dropMark = 0 then return
+  self~dirty(buffer~posOf(dropMark)[1])
+  dropMark = 0
+  self~after(.false)
+::method dropAt                              -- dropped at (x, y): .true if a handler took it
+  expose view
+  use strict arg x, y, payload
+  if view == .nil then return .false
+  return self~dropAtOffset(view~hit(x, y), payload)
+::method dropAtOffset
+  use strict arg offset, payload
+  self~dragLeave
+  h = self~handlerFor(payload, offset)
+  if h == .nil then return .false
+  done = h~drop(self, payload, offset)
+  self~after
+  return done
+::method selectionPayload                    -- the selection, as something to drag
+  expose sel
+  return .OodDropPayload~new("TEXT", self~selectedText, "editor", self, .array~of(sel~start, sel~end), .false)
+::method draggingSelection
+  expose draggingSel
+  return draggingSel == .true
+-- scrolling and focus
+::method scrollView                       -- by lines and columns; the caret stays where it is
+  expose view keepView
+  use strict arg lines, cols = 0
+  if view == .nil then return
+  view~scrollBy(lines, cols)
+  keepView = .true
+::method scrollTo                         -- the line at the top
+  expose view keepView
+  use strict arg line
+  if view == .nil then return
+  view~scrollBy(line - view~topLine, 0)
+  keepView = .true
+::method gotoLine                         -- the caret to a line's start, in sight
+  expose buffer
+  use strict arg n
+  self~moveTo(buffer~offsetOf(max(1, min(n, buffer~lineCount)), 1))
+  self~after
+::method setScrollBars                    -- the bars the view keeps in step: objects with setRange(min, max), setPos(pos); or .nil
+  expose view
+  use strict arg vbar = .nil, hbar = .nil
+  if view \== .nil then view~setBars(vbar, hbar)
+::method scrollEvent                      -- a scroll bar's event: which (V or H), Windows' SB_ code, the thumb's position
+  expose view keepView
+  use strict arg which, code, pos = 0
+  if view == .nil then return
+  page = view~rows - 1
+  if which == "H" then page = view~cols - 1
+  select
+    when code = 0 then n = -1
+    when code = 1 then n = 1
+    when code = 2 then n = -page
+    when code = 3 then n = page
+    when code = 4 | code = 5 then do
+      if which == "V" then n = pos + 1 - view~topLine
+      else n = pos + 1 - view~leftCol
+    end
+    when code = 6 then n = -999999999
+    when code = 7 then n = 999999999
+    otherwise do; view~syncBars(.true); return; end   -- the end of a scroll: the thumb where the view is
+  end
+  if which == "V" then view~scrollBy(n, 0)
+  else view~scrollBy(0, n)
+  view~syncBars(.true)                     -- the page puts the thumb back where the program says
+  keepView = .true
+::method setFocused                        -- the keyboard came or went
+  expose focused
+  use strict arg has
+  if focused == has then return
+  focused = has
+  self~markSel
+  self~after(.false)
+::method matchBracket private              -- the bracket at or before the caret and its partner, or .nil
+  expose buffer sel lang
+  text = buffer~text
+  pairs = lang~pairs
+  do o over .array~of(sel~caret - 1, sel~caret)
+    if o < 1 | o > text~length then iterate
+    c = text~substr(o, 1)
+    k = pairs~pos(c)
+    if k = 0 then iterate
+    if k // 2 = 1 then do; open = c; close = pairs~substr(k + 1, 1); step = 1; end
+    else do; close = c; open = pairs~substr(k - 1, 1); step = -1; end
+    depth = 0
+    i = o
+    do 20000 while i >= 1 & i <= text~length
+      ch = text~substr(i, 1)
+      if ch == open then depth += step
+      else if ch == close then depth -= step
+      if depth = 0 then return .array~of(o, i)
+      i += step
+    end
+    return .array~of(o, 0)                 -- no partner: marked as unmatched
+  end
+  return .nil
+-- search and replace
+::method fieldText
+  expose search
+  use strict arg field
+  if field == "FIND" then return search~pattern
+  return search~replacement
+::method openFind                         -- the bar open, the find field with the keys; withReplace: both fields
+  expose findBar findField findAnchor sel search searchEnabled
+  use strict arg withReplace = .false
+  if \searchEnabled then return
+  ahead = self~typeAhead
+  self~overlayChanging
+  if withReplace then findBar = "REPLACE"
+  else if findBar == "" then findBar = "FIND"
+  findField = "FIND"
+  findAnchor = sel~start
+  t = self~selectedText                   -- a one-line selection becomes what to find
+  if t \== "" & t~pos("0a"x) = 0 then search~pattern = t
+  self~dropProposal
+  self~hideTip
+  self~syncProxy(.true)
+  if self~proxy \== .nil & search~pattern \== "" then self~proxy~selectAll   -- typing replaces what was there
+  self~countMatches
+  if ahead \== "" then self~typeIn(ahead, search~pattern \== "")
+::method closeFind                        -- the bar closed, the keys back to the text
+  expose findBar findField
+  ahead = self~typeAhead
+  self~overlayChanging
+  findBar = ""; findField = ""
+  self~syncProxy(.true)
+  if self~proxy \== .nil then self~proxy~focus
+  if ahead \== "" then self~typeIn(ahead)
+::method focusField
+  expose findField findBar
+  use strict arg field
+  if findBar == "" then return
+  if field == "REPLACE" & findBar \== "REPLACE" then return
+  ahead = self~typeAhead
+  self~overlayChanging
+  findField = field
+  self~syncProxy(.true)
+  if ahead \== "" then self~typeIn(ahead)
+::method focusText                        -- the bar stays open; the keys go back to the text
+  expose findField
+  ahead = self~typeAhead
+  self~overlayChanging
+  findField = ""
+  self~syncProxy(.true)
+  if ahead \== "" then self~typeIn(ahead)
+::method switchFindField
+  expose findBar findField
+  if findBar \== "REPLACE" then return
+  ahead = self~typeAhead
+  self~overlayChanging
+  if findField == "FIND" then findField = "REPLACE"
+  else findField = "FIND"
+  self~syncProxy(.true)
+  if self~proxy \== .nil then self~proxy~focus   -- the page's Tab moves the focus on: back to the proxy
+  if ahead \== "" then self~typeIn(ahead)
+::method toggleSearch
+  expose search
+  use strict arg what
+  self~overlayChanging
+  select
+    when what == "REGEX" then search~regex = \search~regex
+    when what == "CASE" then search~matchCase = \search~matchCase
+    otherwise search~wholeWord = \search~wholeWord
+  end
+  self~countMatches
+::method barKey private                   -- a key while the bar has them: its own map; others to the field
+  expose barKeys prevPending
+  use strict arg code, shift, control, alt
+  if code = 13 & shift then prevPending = .true   -- Shift+Enter: the line end in the field finds back
+  name = barKeys~commandFor(code, shift, control, alt)
+  if name == .nil then return .false
+  self~run(name)
+  return .true
+::method barTyped private                 -- the proxy's text while the bar has the keys
+  expose findField search lastProxy prevPending findAnchor sel
+  use strict arg now
+  run = ""
+  if now~pos("0a"x) > 0 then do           -- Enter: find, or in the replace field replace and find
+    now = now~changeStr("0a"x, "")
+    run = "FIND"; if findField == "REPLACE" then run = "REPLACE"
+  end
+  if now~pos("09"x) > 0 then do; now = now~changeStr("09"x, ""); if run == "" then run = "SWITCH"; end
+  self~overlayChanging
+  -- Enter or Tab over the field's selected text (as after Ctrl+F) replaced it
+  -- in the proxy: the keys do not edit the field, so it keeps its text
+  if run \== "" & now == "" then now = self~fieldText(findField)
+  if findField == "FIND" then search~pattern = now
+  else search~replacement = now
+  lastProxy = now
+  if run \== "" then lastProxy = "?"       -- the proxy still holds the line end or tab: set it again
+  select
+    when run == "FIND" then do; self~findNext(prevPending == .true); prevPending = .false; end
+    when run == "REPLACE" then self~replaceOne
+    when run == "SWITCH" then self~switchFindField
+    when findField == "FIND" then self~findFrom(findAnchor, .false)   -- as you type: from where the search began
+    otherwise nop
+  end
+  return run \== ""                       -- a line end or tab was taken out: the proxy is set again
+::method countMatches private
+  expose searcher search findStatus buffer
+  why = searcher~check(search)
+  if why \== "" then do; findStatus = why; return 0; end
+  n = searcher~findAll(buffer~text, search)~items
+  if n = 0 then findStatus = "no match"
+  else findStatus = n "found"
+  return n
+::method findNext                         -- the next match after the selection (backwards: before it)
+  expose sel
+  use strict arg backwards = .false
+  if backwards then self~findFrom(sel~start, .true)
+  else self~findFrom(sel~end, .false)
+::method findFrom                          -- selects the match found from an offset, wrapping if the options say
+  expose searcher search buffer findStatus findAnchor
+  use strict arg from, backwards = .false
+  self~overlayChanging
+  total = self~countMatches
+  if total = 0 then return .nil
+  text = buffer~text
+  m = searcher~find(text, search, from, backwards)
+  if m == .nil & search~wrap then do
+    if backwards then m = searcher~find(text, search, text~length + 1, .true)
+    else m = searcher~find(text, search, 1, .false)
+  end
+  if m == .nil then do; findStatus = "no match"; return .nil; end
+  all = searcher~findAll(text, search)
+  k = 0
+  do i = 1 to all~items
+    if all[i]~start = m~start then do; k = i; leave; end
+  end
+  if k > 0 then findStatus = k "of" total
+  self~select(m~start, m~end)
+  return m
+::method replaceOne                        -- the selection, if it is a match: replaced; then the next
+  expose searcher search sel buffer
+  m = searcher~find(buffer~text, search, sel~start, .false)
+  if m \== .nil then if m~start = sel~start & m~end = sel~end then do
+    r = searcher~replacementFor(m, search)
+    self~edit(m~start, m~end, r, "USER", .false)
+    sel~set(m~start + r~length)
+  end
+  self~findFrom(sel~caret, .false)
+::method replaceAll                         -- every match, last first, as one undo step; answers how many
+  expose searcher search buffer undoStack sel findStatus
+  if searcher~check(search) \== "" then return 0
+  all = searcher~findAll(buffer~text, search)
+  if all~items = 0 then do; findStatus = "no match"; return 0; end
+  self~overlayChanging
+  undoStack~openGroup(sel)
+  do i = all~items to 1 by -1
+    m = all[i]
+    self~edit(m~start, m~end, searcher~replacementFor(m, search), "USER", .false)
+  end
+  undoStack~closeGroup
+  findStatus = all~items "replaced"
+  return all~items
 -- input: a key press (returns .true if a command ran), the proxy's text, the mouse
 ::method key
-  expose keyMap commands sel lastProxy pastePending
+  expose keyMap commands sel lastProxy pastePending escapeUsed
   use strict arg code, shift = .false, control = .false, alt = .false
+  escapeUsed = .false
+  if code = 27 then escapeUsed = self~escapeWanted
   -- Ctrl+V and Shift+Insert: the next change of the proxy is a paste
   if (code = 86 & control) | (code = 45 & shift) then pastePending = .true
+  if self~findField \== "" then return self~barKey(code, shift, control, alt)
   name = keyMap~commandFor(code, shift, control, alt)
   if name == .nil then return .false
+  if \self~searchEnabled & wordPos(name, "find replace findNext findPrevious") > 0 then return .false
   -- with the list open, the moving keys move in it
   if self~proposal \== .nil then do
     nav = .directory~of(("UP", "popupUp"), ("DOWN", "popupDown"), ("PAGEUP", "popupPageUp"), ("PAGEDOWN", "popupPageDown"))
@@ -558,6 +919,21 @@
   -- the proxy's own undo, if it ran, is not ours: its change is dropped by the reset
   if name == "undo" | name == "redo" then self~syncProxy(.true)
   return .true
+-- Escape: in a dialog the platform also turns it into IDCANCEL, which would
+-- close the dialog.  The host asks takeEscape first: .true when this editor
+-- had something for Escape to close (or has just closed it) and so the
+-- dialog stays.
+::method escapeWanted
+  return self~proposal \== .nil | self~tip \== .nil | self~findField \== "" | self~draggingSelection
+::method takeEscape
+  expose escapeUsed
+  if self~escapeWanted then do
+    self~key(27)
+    escapeUsed = .false
+    return .true
+  end
+  if escapeUsed == .true then do; escapeUsed = .false; return .true; end
+  return .false
 ::method run                              -- a command by name, then the screen and the proxy
   expose commands
   use strict arg name, arg2 = .nil
@@ -585,6 +961,7 @@
   use strict arg now
   now = now~changeStr("0d0a"x, "0a"x)
   if now == lastProxy then return .false  -- the echo of our own setText, or nothing new
+  if self~findField \== "" then return self~barTyped(now)
   old = lastProxy
   p = 0                                   -- common head
   do while p < min(old~length, now~length)
@@ -635,20 +1012,75 @@
   use strict arg name
   commands~send(name, self)
 ::method after                            -- after anything: scroll to the caret, repaint what changed, the proxy
-  expose view dirtyFrom dirtyTo
+  expose view dirtyFrom dirtyTo keepView bracketPair buffer
   use strict arg resetProxy = .true
   if view \== .nil then do
     r = view~overlayLines                 -- the overlays as drawn and as they are now
     if r \== .nil then self~dirty(r[1], r[2])
-    if view~ensureVisible then dirtyFrom = -1
+    old = bracketPair                     -- the brackets marked before and now: their lines repainted
+    bracketPair = self~matchBracket
+    do pair over .array~of(old, bracketPair)
+      if pair == .nil then iterate
+      do o over pair
+        if o > 0 then self~dirty(buffer~posOf(o)[1])
+      end
+    end
+    if keepView then keepView = .false
+    else if view~ensureVisible then dirtyFrom = -1
     if dirtyFrom = -1 then view~paintAll
     else if dirtyFrom > 0 then view~paintLines(dirtyFrom, dirtyTo)
   end
   dirtyFrom = 0; dirtyTo = 0
+  if view \== .nil then view~syncBars
   if resetProxy then self~syncProxy
+-- Type-ahead.  A command that writes the proxy (the find bar opened or
+-- closed, its field changed) would wipe typing already in it whose CHANGE
+-- has not been handled: keys pressed straight after Ctrl+F or Tab.  That
+-- typing came after the command's key, so it belongs where the keys go
+-- now: typeAhead takes it out before the write, typeIn puts it there after.
+-- (The one place the proxy is read ahead; the CHANGEs that follow then find
+-- nothing new.)  A line end or tab in it is left out: their keys are
+-- commands of their own.
+::method typeAhead private
+  expose proxy lastProxy
+  if proxy == .nil then return ""
+  now = proxy~getText~changeStr("0d0a"x, "0a"x)
+  if now == lastProxy then return ""
+  old = lastProxy
+  p = 0
+  do while p < min(old~length, now~length)
+    if old~substr(p + 1, 1) \== now~substr(p + 1, 1) then leave
+    p += 1
+  end
+  q = 0
+  do while q < min(old~length, now~length) - p
+    if old~substr(old~length - q, 1) \== now~substr(now~length - q, 1) then leave
+    q += 1
+  end
+  return now~substr(p + 1, now~length - p - q)~changeStr("0a"x, "")~changeStr("09"x, "")
+::method typeIn private                   -- whole: the field's text was selected, so the typing replaces it
+  expose proxy lastProxy findField
+  use strict arg text, whole = .false
+  if findField \== "" then do
+    t = text
+    if \whole then t = self~fieldText(findField) || text
+    if proxy \== .nil then do; proxy~setText(t); proxy~caretToEnd; end
+    self~barTyped(t)
+    self~after
+    return
+  end
+  self~run("insertText", text)
+  self~syncProxy(.true)
 ::method syncProxy                        -- the proxy after a command: moved if it can be, else written
-  expose proxy lastProxy proxyBase sel holdsSel
+  expose proxy lastProxy proxyBase sel holdsSel findField
   use strict arg force = .false
+  if findField \== "" then do            -- the bar has the keys: the proxy holds its field, caret at the end
+    t = self~fieldText(findField)
+    if \force & t == lastProxy then return
+    lastProxy = t; holdsSel = .false
+    if proxy \== .nil then do; proxy~setText(t); proxy~caretToEnd; end
+    return
+  end
   if \force then do
     if sel~isEmpty & holdsSel \== .true then do
       if lastProxy == "" then do; proxyBase = sel~caret; return; end
@@ -664,9 +1096,24 @@
   proxy~setText(t~changeStr("0a"x, "0d0a"x))
   proxy~selectAll
 ::method mouseDown
-  expose view sel dragging
+  expose view sel dragging pendingDrag draggingSel downX downY
   use strict arg x, y, shift = .false
   if view == .nil then return
+  field = view~barFieldAt(x, y)
+  if field \== .nil then do               -- a click on the find bar: its field takes the keys
+    if field \== "" then self~focusField(field)
+    self~after
+    return
+  end
+  if self~findField \== "" then self~focusText
+  if \shift & \sel~isEmpty then do        -- down in the selection: perhaps the start of dragging it
+    o = view~hit(x, y, .true)
+    if o \== .nil then if o >= sel~start & o < sel~end then do
+      pendingDrag = .true; downX = x; downY = y
+      dragging = .false
+      return
+    end
+  end
   row = view~popupRowAt(x, y)
   if row > 0 then do                     -- a click on the list: that one, accepted
     self~choose(row)
@@ -679,16 +1126,55 @@
   self~moveTo(o, shift)
   dragging = .true
   self~after
-::method mouseMove
-  expose view dragging
+::method mouseMove                        -- a drag: the selection follows; past an edge the view scrolls
+  expose view dragging buffer pendingDrag draggingSel downX downY
   use strict arg x, y
-  if view == .nil | \var("DRAGGING") then return
+  if view == .nil then return
+  if pendingDrag == .true then do          -- dragging the selection: once it has moved a few pixels
+    if abs(x - downX) + abs(y - downY) >= 4 then do; draggingSel = .true; pendingDrag = .false; end
+    else return
+  end
+  if draggingSel == .true then do
+    self~dragOver(x, y, self~selectionPayload)
+    return
+  end
   if \dragging then return
-  self~moveTo(view~hit(x, y), .true)
+  sz = view~clientSize
+  line = view~topLine + max(0, min(y, sz[2] - 1)) % view~cellH
+  if y < 0 then line = view~topLine - 1
+  if y >= sz[2] then line = view~topLine + view~rows
+  col = view~leftCol + max(0, format((x - view~textX) / view~cellW, , 0))
+  if x >= sz[1] then col = view~leftCol + view~cols
+  line = max(1, min(line, buffer~lineCount))
+  self~moveTo(buffer~offsetOf(line, max(1, col)), .true)
   self~after
-::method mouseUp
-  expose dragging
+::method mouseUp                           -- copy: Ctrl was down (a dragged selection is copied, not moved)
+  expose dragging pendingDrag draggingSel view
+  use strict arg x = (-1), y = (-1), copy = .false
   dragging = .false
+  if pendingDrag == .true then do          -- down in the selection and up without moving: a click
+    pendingDrag = .false
+    if view \== .nil & x >= 0 then do; self~moveTo(view~hit(x, y)); self~after; end
+    return
+  end
+  if draggingSel == .true then do
+    draggingSel = .false
+    if view == .nil | x < 0 then do; self~dragLeave; return; end
+    p = self~selectionPayload
+    p~copy = copy
+    sz = view~clientSize
+    if x < 0 | y < 0 | x >= sz[1] | y >= sz[2] then do; self~dragLeave; return; end   -- let go outside: the host's to place
+    self~dropAt(x, y, p)
+  end
+::method endDragOutside                    -- the host dropped the dragged selection elsewhere: a move takes it out here
+  expose draggingSel sel
+  use strict arg moved = .true
+  draggingSel = .false
+  self~dragLeave
+  if moved then do
+    self~edit(sel~start, sel~end, "", "USER")
+    self~after
+  end
 ::method doubleClick                      -- selects the word under the pointer
   expose view buffer lang
   use strict arg x, y
@@ -700,11 +1186,13 @@
   do while b <= text~length; if \lang~isWordChar(text~substr(b, 1)) then leave; b += 1; end
   self~select(a, b)
   self~after
-::method wheel                            -- delta: 120 a notch, positive away from the user
+::method wheel                            -- delta: 120 a notch, positive away from the user; Shift: sideways
   expose view
-  use strict arg delta
+  use strict arg delta, shift = .false
   if view == .nil then return
-  view~scrollBy(-sign(delta) * 3)
+  if shift then view~scrollBy(0, -sign(delta) * 4)
+  else view~scrollBy(-sign(delta) * 3, 0)
+  view~syncBars
 
 /* OodEditView: layout and painting.  A monospaced font, measured once; the
    gutter with line numbers; then per line its background runs, text runs,
@@ -765,13 +1253,39 @@
   if p[2] >= leftCol + self~cols then leftCol = p[2] - self~cols + 1
   topLine = max(1, topLine)
   return t \= topLine | l \= leftCol
-::method scrollBy
-  expose ed topLine
-  use strict arg n
-  t = max(1, min(topLine + n, ed~buffer~lineCount))
-  if t = topLine then return
-  topLine = t
+::method scrollBy                          -- lines down (negative: up) and columns right
+  expose ed topLine leftCol
+  use strict arg n, cols = 0
+  t = max(1, min(topLine + n, max(1, ed~buffer~lineCount - self~rows + 1)))
+  l = max(1, min(leftCol + cols, max(1, ed~buffer~maxLineLength + 2 - self~cols)))
+  if t = topLine & l = leftCol then return
+  topLine = t; leftCol = l
   self~paintAll
+::method clientSize
+  return self~size
+::method setBars
+  expose vbar hbar barState
+  use strict arg vbar, hbar
+  barState = ""
+  self~syncBars(.true)
+::method syncBars                           -- the bars' ranges and thumbs as the view is; only what changed is sent
+  expose ed vbar hbar barState topLine leftCol
+  use strict arg force = .false
+  if \var("VBAR") then return
+  if vbar == .nil & hbar == .nil then return
+  vmax = max(0, ed~buffer~lineCount - self~rows)
+  hmax = max(0, ed~buffer~maxLineLength + 1 - self~cols)
+  st = vmax topLine - 1 hmax leftCol - 1
+  if \force & st == barState then return
+  old = barState; barState = st
+  if vbar \== .nil then do
+    if force | old~word(1) \= vmax then vbar~setRange(0, vmax)
+    vbar~setPos(topLine - 1)
+  end
+  if hbar \== .nil then do
+    if force | old~word(3) \= hmax then hbar~setRange(0, hmax)
+    hbar~setPos(leftCol - 1)
+  end
 ::method hit                              -- pixels in the surface -> an offset; strict: .nil off the text
   expose ed topLine leftCol cellW cellH
   use strict arg x, y, strict = .false
@@ -856,11 +1370,81 @@
   top = ed~tipY
   if top + height > sz[2] then top = max(0, ed~tipY - cellH - height)
   return .array~of(left, top, left + width, top + height)
+-- the find bar, top right: Find (and Replace) fields, the status, the options
+::method barRows
+  expose ed
+  if ed~findBar == "" then return 0
+  if ed~findBar == "REPLACE" then return 3
+  return 2
+::method barRect
+  expose ed cellW cellH
+  self~measure
+  n = self~barRows
+  if n = 0 then return .nil
+  sz = self~size
+  width = min(trunc(52 * cellW) + 8, sz[1] - self~gutterW)
+  return .array~of(sz[1] - width, 0, sz[1], n * cellH + 4)
+::method barFieldAt                         -- .nil off the bar; FIND or REPLACE on a field's row; "" elsewhere on it
+  expose ed cellH
+  use strict arg x, y
+  r = self~barRect
+  if r == .nil then return .nil
+  if x < r[1] | x >= r[3] | y < r[2] | y >= r[4] then return .nil
+  row = (y - 2) % cellH + 1
+  if row = 1 then return "FIND"
+  if row = 2 & ed~findBar == "REPLACE" then return "REPLACE"
+  return ""
+::method paintBar private
+  expose ed surface fonts cellW cellH
+  use strict arg dc, r
+  RC = surface~clientRect~class
+  surface~fillRect(dc, RC~new(r[1] + 1, r[2] + 1, r[3] - 1, r[4] - 1), self~brush(self~rgb(236, 236, 236)))
+  surface~fontToDC(dc, fonts["NORMAL"])
+  fx = trunc(r[1] + 4 + 9 * cellW)          -- the fields start after "Replace: "
+  fw = trunc(26 * cellW)
+  fields = .array~of("FIND")
+  if ed~findBar == "REPLACE" then fields~append("REPLACE")
+  do i = 1 to fields~items
+    f = fields[i]
+    y = r[2] + 2 + (i - 1) * cellH
+    surface~fontColor(0, dc)
+    label = "Find:"; if f == "REPLACE" then label = "Replace:"
+    surface~writeDirect(dc, r[1] + 4, y + 1, label)
+    surface~fillRect(dc, RC~new(fx, y, fx + fw, y + cellH - 1), self~brush(self~rgb(255, 255, 255)))
+    t = ed~fieldText(f)
+    shown = t~right(min(t~length, 25))
+    if shown \== "" then surface~writeDirect(dc, fx + 2, y + 1, shown)
+    edge = self~rgb(160, 160, 160)
+    if ed~findField == f then edge = self~rgb(0, 120, 215)
+    self~frame(dc, .array~of(fx, y, fx + fw, y + cellH - 1), edge)
+    if ed~findField == f then do           -- the caret at the end of the field
+      surface~objectToDC(dc, self~pen(0, 1))
+      cx = trunc(fx + 2 + shown~length * cellW)
+      surface~drawLine(dc, cx, y + 1, cx, y + cellH - 2)
+    end
+    note = ""
+    if f == "FIND" then note = ed~findStatus
+    else note = "Alt+A all"
+    colour = self~rgb(90, 90, 90)
+    if f == "FIND" & (note~left(3) == "not" | note == "no match") then colour = self~rgb(200, 0, 0)
+    surface~fontColor(colour, dc)
+    surface~writeDirect(dc, fx + fw + 6, y + 1, note~left(max(0, trunc((r[3] - fx - fw - 8) / cellW))))
+  end
+  y = r[2] + 2 + fields~items * cellH
+  o = ed~search
+  flags = "regex" self~onOff(o~regex)"  case" self~onOff(o~matchCase)"  word" self~onOff(o~wholeWord)"   Esc"
+  surface~fontColor(self~rgb(90, 90, 90), dc)
+  surface~writeDirect(dc, r[1] + 4, y + 1, flags)
+  self~frame(dc, r, self~rgb(150, 150, 150))
+::method onOff private
+  use strict arg b
+  if b then return "on"
+  return "off"
 ::method overlayLines                      -- the buffer lines under the overlays drawn last and those to draw now
   expose drawnRects topLine cellH
   rs = .array~new
   if var("DRAWNRECTS") then do r over drawnRects; rs~append(r); end
-  do r over .array~of(self~popupRect, self~tipRect)
+  do r over .array~of(self~popupRect, self~tipRect, self~barRect)
     if r \== .nil then rs~append(r)
   end
   if rs~items = 0 then return .nil
@@ -912,6 +1496,11 @@
       y += cellH
     end
     self~frame(dc, tr, self~rgb(120, 120, 120))
+  end
+  br = self~barRect
+  if br \== .nil then do
+    drawnRects~append(br)
+    self~paintBar(dc, br)
   end
 ::method frame private
   expose surface
@@ -1025,8 +1614,29 @@
     surface~drawLine(dc, tx + (max(c0, leftCol) - leftCol) * cellW, y + cellH - 2, tx + (max(c1, leftCol) - leftCol) * cellW, y + cellH - 2)
   end
   -- the caret, and the proposal after it
+  -- the matching brackets: a frame round each, red if it has no partner
+  bp = ed~bracketPair
+  if bp \== .nil then do
+    colour = self~rgb(130, 130, 130)
+    if bp[2] = 0 then colour = self~rgb(220, 0, 0)
+    do o over bp
+      if o < 1 then iterate
+      q = ed~buffer~posOf(o)
+      if q[1] \= line | q[2] < leftCol then iterate
+      bx = trunc(tx + (q[2] - leftCol) * cellW)
+      self~frame(dc, .array~of(bx, y + 1, trunc(bx + cellW) + 1, y + cellH), colour)
+    end
+  end
+  if ed~dropMark > 0 then do                -- where a drop would go: a blue bar
+    q = ed~buffer~posOf(ed~dropMark)
+    if q[1] = line & q[2] >= leftCol then do
+      surface~objectToDC(dc, self~pen(self~rgb(0, 90, 220), 3))
+      dx = trunc(tx + (q[2] - leftCol) * cellW)
+      surface~drawLine(dc, dx, y + 1, dx, y + cellH - 2)   -- inside the row: a 3-pixel pen's ends stay in it
+    end
+  end
   cp = ed~buffer~posOf(ed~sel~caret)
-  if cp[1] = line & cp[2] >= leftCol then do
+  if cp[1] = line & cp[2] >= leftCol & ed~focused & ed~findField == "" then do
     cx = tx + (cp[2] - leftCol) * cellW
     p = ed~proposal
     if p \== .nil then do
@@ -1059,3 +1669,5 @@
 ::requires "OodEditLang.cls"
 ::requires "OodEditGuard.cls"
 ::requires "OodEditAssist.cls"
+::requires "OodEditSearch.cls"
+::requires "OodEditDrop.cls"
