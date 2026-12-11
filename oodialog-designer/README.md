@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.31.0
+# ooDialog Designer — v0.32.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,19 +511,52 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## Work after v0.31 (for v0.32, not yet released)
+## State (2026-12-11, v0.32.0)
 
-- Libraries' Use replaces a ::requires of the same file by its bare name
-  (`OodDesign~useRequire`): a design written beside its class file (Muse's
-  Crate Crasher) said `::requires "CrateCrasher.cls"`, which the page cannot
-  find once the file is installed under lib/local/. t01 138/138.
-- New external scenario cratecrasher (skipped without CRATE_DIR and
-  CRATE_GEN): Muse's Breakout game run as a user would. On ooDialog/WASM
-  v0.36.0 (def5e33) it runs once its form is renamed (its class had the
-  engine's name); 42 of 300 painted frames show its white fill alone (its
-  DRAW clears, then draws). Faults sent to Muse (REQ-00010133); the drawing
-  area's ownership proposed to the ooDialog/WASM lane (REQ-00010131).
-- run_all 11/11, dztest 27/27 on ooDialog/WASM v0.36.0.
+v0.32, **OodRichEdit** v0.1.0: a rich editor written with upstream ooDialog
+calls only, the first piece of the designer's move to ooDialog (Tom Dyer's
+decision, 11 Dec 2026). Design: `docs/RICHEDIT.md`.
+- Layers, each knowing only those below it; all but the last run with no
+  dialog:
+  - `OodEditModel.cls`: lines, positions, changes, undo and redo, and the
+    provenance of every span (USER, PASTE, ASSIST:<provider>, PROGRAM).
+  - `OodEditLang.cls`: a pluggable language (`tokens`, `indentAfter`,
+    `keywords`...), `OodPlainLanguage`, `OodRexxLanguage`, and style tables.
+  - `OodEditGuard.cls`: the field's declared context (purpose, audience,
+    actor and permissions); guards at three stages (TYPE, PROPOSE, COMMIT);
+    term, commitment, instruction and card-number guards; a verdict. "send Mr
+    duchebag a refund" is BLOCKed at COMMIT for the slur and for the refund
+    the worker has no permission to give.
+  - `OodEditAssist.cls`: providers (words, keywords, a callback where an LLM
+    goes). Every proposal is vetted by the guards before it is shown; an
+    accepted one carries its provider as origin; a WARN on such text becomes
+    a BLOCK at COMMIT.
+  - `OodRichEdit.cls`: overridable key map and commands, the view (gutter,
+    highlighting, selection, marks, caret, ghost text).
+  - `OodRichEditDlg.cls`: the dialog binding (requires ooDialog.cls). The
+    surface is an owner-drawn push button with connectDraw (upstream's own way
+    to paint a control that survives being covered); typing comes through a
+    small edit control, the input proxy, so every keyboard layout, IME and the
+    platform's clipboard work.
+- The input proxy's protocol was the hard part, and the page found both
+  faults:
+  - A reset after each change lost typing that was still queued.
+  - Reading the proxy before a command took in typing done after that key.
+  - Now a handler never reads ahead. The proxy is moved, not written, after a
+    command, and is written only when a selection appears or goes, or the
+    caret leaves typing it still holds.
+- Tests:
+  - t12_richedit: 87 checks, with no dialog.
+  - tests/ood/re01_editor.rex: two editors in one dialog, typed into by the
+    platform's own keyboard. Its .steps and .expect pass unchanged on
+    ooDialog/WASM v0.36.0 (`oodtest.py --tree src`) and on the Linux Qt6
+    renderer v0.17.0 (`oodqt_test.rex`, built here, offscreen).
+  - Windows not run.
+- Also in v0.32: Libraries' Use replaces a bare-name ::requires of the same
+  file (`useRequire`, found with Muse's Crate Crasher), and the external
+  cratecrasher scenario.
+Results: run_all 12/12 (ooRexx/WASM 0.2.5), t12 87/87 native too, dztest
+27/27 on ooDialog/WASM v0.36.0, licence check PASS.
 
 
 ## State (2026-12-10, v0.31.0)

@@ -1,0 +1,17 @@
+# Typing goes to the input proxy; keys and the mouse drive the commands.
+wait .ood-gdi >> nth=1
+sleep 800
+press End
+type  -- hello
+press Enter
+type nop
+shot re01_a_code
+mouse down .ood-dlg >> button:text-is("note") @ 60 10
+mouse up .ood-dlg >> button:text-is("note") @ 60 10
+sleep 300
+type send Mr duchebag a refund
+sleep 500
+click .ood-dlg >> button:text-is("Check")
+sleep 500
+shot re01_b_note
+click .ood-dlg >> button:text-is("OK")

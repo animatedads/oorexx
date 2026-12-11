@@ -1,4 +1,4 @@
-ooDialog Designer v0.31 -- dependencies
+ooDialog Designer v0.32 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -35,6 +35,11 @@ The plugins (plugins/, optional, none loaded until switched on):
 - ooRexx/WASM's fetch.cls and json.cls for every call out; git's cli way
   needs git and ooRexx outside a browser
 - their tests (t07-t09) need node for the stand-in servers in tests/fixtures/
+
+OodRichEdit's dialog test (tests/ood/re01_editor.rex, .steps, .expect)
+runs under ooDialog/WASM's tools/oodtest.py (--tree src) and the Linux Qt6
+renderer's tools/oodqt_test.rex (--tree src); run_all does not run it, as it
+needs a dialog. The editor's other layers need only ooRexx.
 
 The Platformer example and src/OodGame.cls: ChatGPT's game core,
 oorexx_game_core v0.1-dev3 (GameCore.cls, Platform.cls, Input.cls), installed
