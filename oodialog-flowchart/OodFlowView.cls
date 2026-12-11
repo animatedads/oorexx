@@ -1,0 +1,413 @@
+/* OodFlowView.cls -- how a flow chart looks and what a click on it does:
+   the style (colours by kind, state, tier), the view (zoom, pan, hit test,
+   painting through any object with ooDialog's drawing calls), and the
+   inspectors (plug-ins asked what a click and the pop-up menu do).
+
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+   Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
+   This program and the accompanying materials are made available under the
+   terms of the Common Public License v1.0 (file LICENSE), the licence of
+   ooDialog itself. A copy is also at https://www.oorexx.org/license.html
+
+   Nothing in this file needs ooDialog: the view draws through the window
+   object it is given (getDC, createPen, createBrush, objectToDC, drawLine,
+   rectangle, drawPie, createFontEx, fontToDC, fontColor, transparentText,
+   writeDirect, getTextExtent, deleteObject), so a test can give it a
+   recorder instead.
+
+   Colours are COLORREFs (red + green * 256 + blue * 65536).  Values under 20
+   are read by ooDialog as palette indexes, so the style keeps clear of them.
+*/
+
+::class OodFlowStyle public
+::method rgb class
+  use strict arg r, g, b
+  return r + g * 256 + b * 65536
+::method rgb
+  forward to (self~class)
+::method background
+  return self~rgb(250, 250, 248)
+::method fillOf                      -- the node's fill: its own, else by state, else by kind
+  use strict arg node
+  if node~fill \== .nil then return node~fill
+  select
+    when node~state == "PAUSED" then return self~rgb(255, 150, 60)
+    when node~state == "CURRENT" then return self~rgb(255, 210, 80)
+    when node~state == "VISITED" then return self~rgb(205, 235, 205)
+    when node~state == "FAILED" then return self~rgb(250, 185, 185)
+    otherwise nop
+  end
+  select
+    when node~kind == "START" | node~kind == "END" then return self~rgb(214, 236, 214)
+    when node~kind == "DECISION" then return self~rgb(255, 244, 200)
+    when node~kind == "IO" then return self~rgb(220, 232, 252)
+    when node~kind == "SUB" then return self~rgb(236, 226, 250)
+    when node~kind == "NOTE" then return self~rgb(255, 255, 222)
+    otherwise return self~rgb(255, 255, 255)
+  end
+::method borderOf                    -- "width colour"
+  use strict arg node, selected
+  if selected then return 3 self~rgb(40, 90, 210)
+  if node~state == "PAUSED" then return 3 self~rgb(200, 70, 0)
+  if node~state == "CURRENT" then return 2 self~rgb(190, 120, 0)
+  return 1 self~rgb(70, 70, 70)
+::method textColour
+  use strict arg node
+  return self~rgb(25, 25, 25)
+::method edgeOf                      -- "width colour" of an edge
+  use strict arg edge
+  colour = self~rgb(70, 70, 70)
+  if edge~tier == "TESTED" then colour = self~rgb(30, 30, 30)
+  if edge~tier == "PRIOR" then colour = self~rgb(140, 140, 140)
+  if edge~tier == "NONE" then colour = self~rgb(195, 195, 195)
+  if edge~state == "TAKEN" then colour = self~rgb(200, 120, 0)
+  width = 1
+  if edge~weight \== .nil then width = 1 + (edge~weight * 4)~format(, 0)
+  if edge~state == "TAKEN" then width = max(width, 3)
+  return width colour
+::method labelColour
+  return self~rgb(60, 60, 120)
+::method breakpointColour
+  return self~rgb(210, 30, 30)
+::method fontName
+  return "Arial"
+::method fontSize                    -- in points, at scale 1
+  return 9
+
+/* An inspector is asked, in turn, what a click and the pop-up menu do.
+   Subclass it: answer .true from clicked to say the click is dealt with;
+   menuItems answers an array of "command label" strings ("-" for a line
+   between); perform does a command.  The view keeps a list of inspectors;
+   the first in the list is asked first. */
+::class OodFlowInspector public
+::method clicked
+  use strict arg chart, node, x, y
+  return .false
+::method menuItems
+  use strict arg chart, node
+  return .array~new
+::method perform
+  use strict arg chart, node, command
+  return .false
+
+/* The inspector every chart has: breakpoints, states, Continue, Fit. */
+::class OodFlowBreakInspector public subclass OodFlowInspector
+::method clicked
+  use strict arg chart, node, x, y
+  chart~select(node)
+  return .true
+::method menuItems
+  use strict arg chart, node
+  items = .array~new
+  if chart~pausedAt \== .nil then items~append("continue Continue")
+  if node \== .nil then do
+    if node~breakpoint then items~append("break Remove breakpoint")
+    else items~append("break Set breakpoint")
+    items~append("-")
+    items~append("state.CURRENT Mark as current")
+    items~append("state.VISITED Mark as visited")
+    items~append("state.FAILED Mark as failed")
+    items~append("state. Clear the mark")
+    items~append("-")
+  end
+  items~append("clearAll Clear all marks")
+  items~append("fit Fit to the window")
+  return items
+::method perform
+  use strict arg chart, node, command
+  select
+    when command == "continue" then chart~resume
+    when command == "break" & node \== .nil then node~toggleBreakpoint
+    when command~left(6) == "state." & node \== .nil then node~setState(command~substr(7))
+    when command == "clearAll" then chart~graph~clearStates
+    when command == "fit" then chart~fit
+    otherwise return .false
+  end
+  chart~redraw
+  return .true
+
+/* The view: a graph laid out and drawn at a scale and an offset. */
+::class OodFlowView public
+::attribute graph
+::attribute style
+::attribute layout
+::attribute scale get
+::attribute ox get                   -- where the chart's 0 0 is, in pixels of the window
+::attribute oy get
+::attribute selected                 -- a node, or .nil
+::attribute laidOut                  -- the graph's version when it was laid out
+::method init
+  expose graph style layout scale ox oy selected laidOut fonts
+  use strict arg graph, style = (.OodFlowStyle~new)
+  layout = .OodFlowLayout~new
+  scale = 1
+  ox = 0
+  oy = 0
+  selected = .nil
+  laidOut = -1
+  fonts = .directory~new
+
+::method relayout                    -- lay the graph out again, sizes measured by the measurer given
+  expose graph layout laidOut
+  use strict arg measure = (.OodFlowMeasure~new)
+  layout~layout(graph, measure)
+  laidOut = graph~structure
+::method needsLayout
+  expose graph laidOut
+  return laidOut \== graph~structure
+
+::method fit                         -- the whole chart in a window of w x h pixels
+  expose layout scale ox oy
+  use strict arg w, h
+  if layout~width <= 0 | layout~height <= 0 then return
+  scale = min(w / layout~width, h / layout~height, 1.6)
+  scale = max(scale, 0.2)
+  ox = (w - layout~width * scale) / 2
+  oy = (h - layout~height * scale) / 2
+  if oy > 8 then oy = 8 + (oy - 8) / 4    -- (a short chart sits near the top)
+::method zoomAt                      -- by a factor, keeping the chart's point under px py where it is
+  expose scale ox oy
+  use strict arg px, py, factor
+  cx = (px - ox) / scale
+  cy = (py - oy) / scale
+  scale = max(0.2, min(4, scale * factor))
+  ox = px - cx * scale
+  oy = py - cy * scale
+::method pan
+  expose ox oy
+  use strict arg dx, dy
+  ox = ox + dx
+  oy = oy + dy
+::method toChart                     -- "x y" in chart units of a point in pixels
+  expose scale ox oy
+  use strict arg px, py
+  return (px - ox) / scale (py - oy) / scale
+::method nodeAt                      -- the node under a point in pixels, or .nil
+  expose graph
+  use strict arg px, py
+  parse value self~toChart(px, py) with cx cy
+  nodes = graph~nodes
+  do i = nodes~items to 1 by -1
+    if nodes[i]~contains(cx, cy) then return nodes[i]
+  end
+  return .nil
+
+/* Painting.  win: an object with ooDialog's drawing calls; dc: its DC;
+   w h: the window's size in pixels. */
+::method paint
+  expose graph style scale ox oy selected
+  use strict arg win, dc, w, h
+  pen = .OodFlowPens~new(win, dc)
+  pen~fill(0, 0, w, h, style~background)
+  font = self~fontFor(win, scale)
+  oldFont = win~fontToDC(dc, font)
+  win~transparentText(dc)
+  do e over graph~edges
+    self~paintEdge(win, dc, pen, e)
+  end
+  do n over graph~nodes
+    self~paintNode(win, dc, pen, n, n == selected)
+  end
+  win~fontToDC(dc, oldFont)
+  pen~release
+
+::method fontFor private             -- one font per size, kept
+  expose style fonts
+  use strict arg win, scale
+  size = max(5, (style~fontSize * scale)~format(, 0))
+  if \fonts~hasIndex(size) then fonts[size] = win~createFontEx(style~fontName, size)
+  return fonts[size]
+
+::method px private                  -- a chart x as a pixel
+  expose scale ox
+  use strict arg x
+  return (x * scale + ox)~format(, 0)
+::method py private
+  expose scale oy
+  use strict arg y
+  return (y * scale + oy)~format(, 0)
+
+::method paintEdge private
+  expose style scale
+  use strict arg win, dc, pen, e
+  p = e~points
+  if p~items < 4 then return
+  parse value style~edgeOf(e) with width colour
+  width = max(1, (width * min(scale, 1.5))~format(, 0))
+  pen~pen(width, colour)
+  do i = 1 to p~items - 3 by 2
+    win~drawLine(dc, self~px(p[i]), self~py(p[i + 1]), self~px(p[i + 2]), self~py(p[i + 3]))
+  end
+  -- the arrowhead, on the last segment
+  x1 = p[p~items - 3]; y1 = p[p~items - 2]; x2 = p[p~items - 1]; y2 = p[p~items]
+  dx = x2 - x1; dy = y2 - y1
+  len = .OodFlowMaths~sqrt(dx * dx + dy * dy)
+  if len > 0 then do
+    ux = dx / len; uy = dy / len
+    size = 8
+    ax = x2 - ux * size; ay = y2 - uy * size
+    nx = -uy * size * 0.45; ny = ux * size * 0.45
+    pen~pen(max(1, width), colour)
+    win~drawLine(dc, self~px(x2), self~py(y2), self~px(ax + nx), self~py(ay + ny))
+    win~drawLine(dc, self~px(x2), self~py(y2), self~px(ax - nx), self~py(ay - ny))
+    win~drawLine(dc, self~px(ax + nx), self~py(ay + ny), self~px(ax - nx), self~py(ay - ny))
+  end
+  if e~label \== "" then do               -- the label: by the first segment, a little to its right
+    lx = (p[1] + p[3]) / 2 + 4
+    ly = (p[2] + p[4]) / 2 - 6
+    win~fontColor(style~labelColour, dc)
+    win~writeDirect(dc, self~px(lx), self~py(ly), e~label)
+  end
+
+::method paintNode private
+  expose style scale
+  use strict arg win, dc, pen, n, isSelected
+  x1 = n~x - n~w / 2; y1 = n~y - n~h / 2; x2 = n~x + n~w / 2; y2 = n~y + n~h / 2
+  fill = style~fillOf(n)
+  parse value style~borderOf(n, isSelected) with bw bc
+  bw = max(1, (bw * min(scale, 1.5))~format(, 0))
+  select
+    when n~kind == "DECISION" then self~polygon(win, dc, pen, .array~of(n~x, y1, x2, n~y, n~x, y2, x1, n~y), fill, bw, bc)
+    when n~kind == "IO" then do
+      k = min(12, n~w / 6)
+      self~polygon(win, dc, pen, .array~of(x1 + k, y1, x2, y1, x2 - k, y2, x1, y2), fill, bw, bc)
+    end
+    when n~kind == "START" | n~kind == "END" then do
+      pen~brush(fill)
+      pen~pen(bw, bc)
+      win~drawPie(dc, self~px(x1), self~py(y1), self~px(x2), self~py(y2), self~px(x1), self~py(y1), self~px(x1), self~py(y1))
+    end
+    when n~kind == "NOTE" then do
+      k = min(10, n~h / 2)
+      self~polygon(win, dc, pen, .array~of(x1, y1, x2, y1, x2, y2, x1, y2, x1 + k, n~y), fill, bw, bc)
+    end
+    otherwise do
+      pen~brush(fill)
+      pen~pen(bw, bc)
+      win~rectangle(dc, self~px(x1), self~py(y1), self~px(x2), self~py(y2), "FILL")
+      if n~kind == "SUB" then do
+        win~drawLine(dc, self~px(x1 + 6), self~py(y1), self~px(x1 + 6), self~py(y2))
+        win~drawLine(dc, self~px(x2 - 6), self~py(y1), self~px(x2 - 6), self~py(y2))
+      end
+    end
+  end
+  -- the text, each line centred
+  win~fontColor(style~textColour(n), dc)
+  lines = n~text~makeArray("0a"x)
+  sizes = .array~new
+  total = 0
+  do l over lines
+    s = win~getTextExtent(dc, l)
+    sizes~append(s)
+    total = total + s~height
+  end
+  ty = self~py(n~y) - total / 2
+  do i = 1 to lines~items
+    win~writeDirect(dc, (self~px(n~x) - sizes[i]~width / 2)~format(, 0), ty~format(, 0), lines[i])
+    ty = ty + sizes[i]~height
+  end
+  if n~breakpoint then do                 -- a red spot at the top left
+    r = max(4, (5 * scale)~format(, 0))
+    cx = self~px(x1); cy = self~py(y1)
+    if n~kind == "DECISION" then do
+      cx = self~px(n~x - n~w / 4); cy = self~py(n~y - n~h / 4)
+    end
+    pen~brush(style~breakpointColour)
+    pen~pen(1, style~rgb(120, 0, 0))
+    win~drawPie(dc, cx - r, cy - r, cx + r, cy + r, cx - r, cy - r, cx - r, cy - r)
+  end
+
+/* A filled polygon from GDI calls every renderer has: the inside is drawn
+   row by row with lines, then the outline.  pts: x y pairs in chart units. */
+::method polygon private
+  use strict arg win, dc, pen, pts, fill, bw, bc
+  xs = .array~new; ys = .array~new
+  do i = 1 to pts~items by 2
+    xs~append(self~px(pts[i])); ys~append(self~py(pts[i + 1]))
+  end
+  top = ys[1]; bottom = ys[1]
+  do y over ys
+    top = min(top, y); bottom = max(bottom, y)
+  end
+  pen~pen(1, fill)
+  k = xs~items
+  do y = top + 1 to bottom - 1
+    cuts = .array~new
+    do i = 1 to k
+      j = i // k + 1
+      ya = ys[i]; yb = ys[j]
+      if ya == yb then iterate
+      if (y >= min(ya, yb)) & (y < max(ya, yb)) then cuts~append(xs[i] + (y - ya) * (xs[j] - xs[i]) / (yb - ya))
+    end
+    cuts~sortWith(.OodFlowNumberOrder~new)
+    do c = 1 to cuts~items - 1 by 2
+      win~drawLine(dc, cuts[c]~format(, 0), y, cuts[c + 1]~format(, 0), y)
+    end
+  end
+  pen~pen(bw, bc)
+  do i = 1 to k
+    j = i // k + 1
+    win~drawLine(dc, xs[i], ys[i], xs[j], ys[j])
+  end
+
+/* Pens and brushes made once a colour, and put back at the end. */
+::class OodFlowPens public
+::method init
+  expose win dc pens brushes oldPen oldBrush
+  use strict arg win, dc
+  pens = .directory~new
+  brushes = .directory~new
+  oldPen = .nil
+  oldBrush = .nil
+::method pen
+  expose win dc pens oldPen
+  use strict arg width, colour
+  key = width colour
+  if \pens~hasIndex(key) then pens[key] = win~createPen(width, "SOLID", colour)
+  old = win~objectToDC(dc, pens[key])
+  if oldPen == .nil then oldPen = old
+::method brush
+  expose win dc brushes oldBrush
+  use strict arg colour
+  if \brushes~hasIndex(colour) then brushes[colour] = win~createBrush(colour)
+  old = win~objectToDC(dc, brushes[colour])
+  if oldBrush == .nil then oldBrush = old
+::method fill
+  expose win dc
+  use strict arg x1, y1, x2, y2, colour
+  self~brush(colour)
+  self~pen(1, colour)
+  win~rectangle(dc, x1, y1, x2, y2, "FILL")
+::method release
+  expose win dc pens brushes oldPen oldBrush
+  if oldPen \== .nil then win~objectToDC(dc, oldPen)
+  if oldBrush \== .nil then win~objectToDC(dc, oldBrush)
+  do p over pens~allItems
+    win~deleteObject(p)
+  end
+  do b over brushes~allItems
+    win~deleteObject(b)
+  end
+
+::class OodFlowNumberOrder
+::method compare
+  use strict arg a, b
+  if a < b then return -1
+  if a > b then return 1
+  return 0
+
+::class OodFlowMaths public
+::method sqrt class
+  use strict arg x
+  if x <= 0 then return 0
+  g = x
+  if g < 1 then g = 1
+  do 60
+    n = (g + x / g) / 2
+    if abs(n - g) < 1e-6 then leave
+    g = n
+  end
+  return g
+
+::requires "OodFlowModel.cls"
+::requires "OodFlowLayout.cls"

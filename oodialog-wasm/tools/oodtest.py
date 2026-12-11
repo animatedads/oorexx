@@ -302,9 +302,10 @@ def main():
                                 sel, _, text = rest.partition(' => '); pg.select_option(sel, label=text, timeout=15000)
                             elif verb == 'press': pg.keyboard.press(rest)
                             elif verb == 'type': pg.keyboard.type(rest)      # into whatever has the focus
-                            elif verb == 'mouse':             # mouse move|down|up|wheel: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
+                            elif verb == 'mouse':             # mouse move|down|up|wheel|click|rclick|dblclick: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
                                 what, _, where = rest.partition(' ')
                                 sel, _, offs = where.rpartition(' @ ')
+                                if offs.startswith('='): offs = str(pg.evaluate(offs[1:]))   # "@ =JS": the offsets are worked out in the page
                                 nums = [float(n) for n in offs.split()]
                                 box = pg.locator(sel).first.bounding_box()
                                 x = box['x'] + nums[0] + (box['width'] if offs.split()[0][0] in '-+' else 0)    # an offset with a sign is from the right or bottom edge: -4 inside, +30 outside
@@ -313,6 +314,9 @@ def main():
                                 elif what == 'down': pg.mouse.move(x, y); pg.mouse.down()
                                 elif what == 'up': pg.mouse.move(x, y, steps=6); pg.mouse.up()
                                 elif what == 'wheel': pg.mouse.move(x, y); pg.mouse.wheel(0, nums[2])
+                                elif what == 'click': pg.mouse.click(x, y)
+                                elif what == 'rclick': pg.mouse.click(x, y, button='right')
+                                elif what == 'dblclick': pg.mouse.dblclick(x, y)
                             elif verb == 'sleep': time.sleep(int(rest) / 1000)
                             elif verb == 'eval': log('  eval ->', pg.evaluate(rest))
                             elif verb == 'expect':

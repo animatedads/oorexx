@@ -1,0 +1,11 @@
+wait .ood-dlg >> text=Right button on a node
+sleep 500
+shot fc02_drawn
+click .ood-dlg button >> text=Run
+wait .ood-dlg >> text=/Paused at Stock for all|Ended after/
+shot fc02_paused
+click .ood-dlg button >> text=Stop
+wait .ood-dlg >> text=/Stopped after|Ended after/
+click .ood-dlg button >> text=Draw
+wait .ood-dlg >> text=10 nodes, 12 edges.
+click .ood-dlg button >> text=Close

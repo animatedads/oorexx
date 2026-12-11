@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.28"           # the sphere's version; raise it for a material change
+VERSION = "0.29"           # the sphere's version; raise it for a material change
 PORT = "0.38.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -345,9 +345,37 @@ art("ops.oodialog-wasm.demo-oopaint",
     ]),
 ]
 
+ARTICLES.append(art("ops.oodialog-wasm.flowchart",
+    "OodFlowChart: a flow chart control made of plain ooDialog calls",
+    "oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, "
+    "colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), "
+    "and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. "
+    "Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
+    "operations", ["control", "flowchart", "slam", "drawing", "mouse"],
+    facts=[
+        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0. Files: OodFlowModel, OodFlowMermaid, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex.",
+        "ooDialog calls used: an owner-drawn push button with connectDraw, getDC/freeDC, createPen, createBrush, objectToDC, drawLine, rectangle, drawPie, createFontEx, fontToDC, fontColor, transparentText, writeDirect, getTextExtent, clientRect, client2screen, screen2client, .Mouse connectEvent and capture, .PopupMenu insertItem and track.",
+        "Layout: layered (Sugiyama): back edges from a depth-first walk, ranks by the longest way, a waypoint in each rank an edge crosses, ordering by the mean place of neighbours, then placing. Back edges run round the right.",
+        "A dialog inherits OodFlowChartHost: defineFlowChart(id, x, y, cx, cy) in defineDialog, flowChart(id, graph) in initDialog.",
+        "reached(id) must be called from the watched program's own thread, never the dialog's event thread: the event thread delivers the Continue that opens the gate.",
+        "OodFlowSlamSource asks a store for successors, entriesInto and canonOf, as ooRexx_slam's SlamStore answers; edges are as thick as their score, dark when TESTED, grey when PRIOR. refresh changes the graph in place, so breakpoints and marks stay.",
+        "Stopping SLAM itself at a breakpoint needs SLAM's task loop to call reached once per turn: a change to SLAM, not made by this control.",
+    ],
+    procedure=[
+        "Run it on the demo page: the samples Flow chart control (site/samples/OodFlow*.cls, flowdemo.rex and slamwatch.rex are links to ../oodialog-flowchart).",
+        "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02, fc03). The model alone, from oodialog-flowchart: rexx tests/model.rex.",
+        "A plug-in: subclass OodFlowInspector (clicked, menuItems, perform) and put it first in chart~inspectors with insert(x, .nil).",
+    ],
+    invariants=[
+        "A change of state (CURRENT, VISITED, a breakpoint) counts up graph~version only; a change of nodes, edges, kind or text counts up graph~structure too, and only that lays the chart out again.",
+        "In ooDialog a control's data attribute is put into it after initDialog: text set into an edit with setText in initDialog is lost. Set the attribute instead (flowdemo.rex does).",
+    ]))
+
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
 EVIDENCE = [
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
+    ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## Layers", 14, "The control's layers; only OodFlowChart.cls needs ooDialog."),
+    ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## A SLAM's graph, live", 20, "The SLAM source, refresh in place, and what pausing SLAM itself would need."),
     ("ops.oodialog-wasm.differences", "README.md", "## Files dropped from the desktop", 22, "connectDropFiles: the method's arguments, and copies under /drop/N/ in place of real paths."),
     ("ref.oodialog-wasm.renderer-contract", "src/oodWeb.cls", "::method dropEvent unguarded", 30, "The native side of a drop: dropPath when the renderer has it, otherwise a copy taken in pieces with dropFile."),
     ("ops.oodialog-wasm.build-and-test", "README.md", "## State on", 20, "The test count and the version it was measured on."),
