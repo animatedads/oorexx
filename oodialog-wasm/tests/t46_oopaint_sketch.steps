@@ -1,0 +1,72 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+eval window.oopaintCheck = (t) => [...document.querySelectorAll('.ood-dlg label.ood-check')].find(l => l.textContent.includes(t)).querySelector('input').checked, 'ready'
+eval window.oopaintRows = () => [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join('|'), window.oopaintRows()
+eval window.oopaintSketchy = (x0, x1, y0, y1) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > d[i + 2] + 10 && d[i] > 70 && d[i] < 200) n++; return n; }, 'ready'
+expect window.oopaintCheck('Show the sketch') ==> False
+# the File menu's neighbours: a picture of a line drawing becomes the sketch layer
+click .ood-menubar >> text=Layer
+shot t46_layer_menu
+click .ood-menu >> text=Import sketch picture
+wait .ood-dlg >> text=Import a sketch picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => sketch.bmp
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Sketch traced from sketch.bmp \(\d+ lines, \d+ hatching strokes/
+eval [...document.querySelectorAll('.ood-dlg .ood-static')].map(e => e.textContent).find(t => t.startsWith('Sketch traced'))
+expect window.oopaintRows() ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect document.querySelector('.ood-dlg select[size]').selectedOptions[0].textContent ==> [x] Paint - 100%
+expect window.oopaintCheck('Show the sketch') ==> True
+eval 'sketch pixels in the band before paint: ' + window.oopaintSketchy(110, 490, 235, 265)
+shot t46_sketch
+# Ultramarine, a broad stroke under the sketch: the sketch stays in sight over the new paint
+mouse down .ood-dlg .ood-c >> nth=3 @ 198 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 198 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 250
+mouse move .ood-dlg .ood-c >> nth=0 @ 230 252
+mouse move .ood-dlg .ood-c >> nth=0 @ 360 248
+mouse up .ood-dlg .ood-c >> nth=0 @ 500 250
+sleep 1500
+eval 'sketch pixels over the paint: ' + window.oopaintSketchy(110, 490, 235, 265)
+expect window.oopaintSketchy(110, 490, 235, 265) > 20 ==> True
+shot t46_painted_under
+click .ood-dlg label.ood-check >> text=Show the sketch
+wait .ood-dlg >> text=/Sketch hidden: repainted/
+expect window.oopaintSketchy(110, 490, 235, 265) ==> 0
+expect window.oopaintRows() ==> [ ] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=Layer
+click .ood-menu >> text=Show the sketch
+wait .ood-dlg >> text=/Sketch shown: repainted/
+expect window.oopaintSketchy(110, 490, 235, 265) > 20 ==> True
+# a choice from the Brush menu shows in the combo box
+click .ood-menubar >> text=Brush
+click .ood-menu >> text=Flat brush
+sleep 600
+expect document.querySelectorAll('.ood-dlg select')[0].selectedOptions[0].textContent ==> Flat brush (45 degrees)
+# save it, start a new picture, open the saved one: the sketch comes back
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => traced
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+click .ood-deliver >> text=Close
+wait .ood-dlg >> text=/Saved the record of \d+ commands to .*traced.oop/
+click .ood-menubar >> text=File
+click .ood-menu >> text=New
+wait .ood-dlg >> text=/Repainted 0 commands/
+expect window.oopaintRows() ==> [x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open
+wait .ood-dlg >> text=Open a picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => traced.oop
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Repainted [1-9]\d* commands/
+expect window.oopaintRows() ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect window.oopaintSketchy(110, 490, 235, 265) > 20 ==> True
+shot t46_reopened
+click .ood-menubar >> text=Help
+click .ood-menu >> text=About ooPaint
+wait .ood-msgbox >> text=Architecture: Tom Dyer
+click .ood-msgbox button >> text="OK"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -33,7 +33,7 @@ mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 700
 sleep 800
-eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.width >= 500); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 8 && d[i + 1] > d[i + 2] + 8) n++; return n; }, 'ready'
+eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 8 && d[i + 1] > d[i + 2] + 8) n++; return n; }, 'ready'
 eval 'green pixels where blue crossed wet yellow: pigment ' + window.oopaintGreen(160, 100) + ', light ' + window.oopaintGreen(450, 100)
 expect window.oopaintGreen(160, 100) > 40 ==> True
 expect window.oopaintGreen(450, 100) < window.oopaintGreen(160, 100) / 4 ==> True
@@ -84,19 +84,28 @@ shot t43_tools
 click .ood-dlg button >> text="Undo"
 wait .ood-dlg >> text=/Undone: repainted/
 # save, then open what was saved
-click .ood-dlg button >> text="Save"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
 wait .ood-dlg >> text=Save the picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting
 click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+click .ood-deliver >> text=Close
 wait .ood-dlg >> text=/Saved the record of 7 commands/
-click .ood-dlg button >> text="Open"
+expect document.querySelector('.ood-dlg .ood-title, .ood-dlg').textContent.includes('ooPaint - painting.oop') ==> True
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open
 wait .ood-dlg >> text=Open a picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.oop
 click .ood-dlg >> nth=1 >> button.ood-def
 wait .ood-dlg >> text=/Repainted 7 commands/
 shot t43_reopened
-click .ood-dlg button >> text="SVG"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Export SVG
+wait .ood-dlg >> text=Export the picture as SVG
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.svg
+click .ood-dlg >> nth=1 >> button.ood-def
 wait .ood-deliver
-expect window.__ood.delivered.map(d => d.name + ' ' + d.mime).join() ==> painting.svg image/svg+xml
+expect window.__ood.delivered.map(d => d.name + ' ' + d.mime).join() ==> painting.oop text/plain,painting.svg image/svg+xml
 click .ood-deliver >> text=Close
 click .ood-dlg button >> text="Close"

@@ -319,11 +319,15 @@ art("ops.oodialog-wasm.demo-oopaint",
     "ooPaint: a natural-media paint program in plain ooDialog",
     "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, "
     "bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export; "
-    "the window can be sized and scroll bars move the view over a picture larger than the window. "
+    "the window can be sized and scroll bars move the view over a picture larger than the window; a menu bar; sketch layers over the painting, "
+    "drawn with a pencil or traced from a picture of a line drawing. "
     "Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
     "operations", ["demo", "drawing", "mouse", "gdi"],
     facts=[
-        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0 at commit 19a4445; v0.2.0 adds the sizable window and the scrolled view.",
+        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0 at commit 19a4445; v0.2.0 adds the sizable window and the scrolled view; v0.3.0 the menu bar, file handling and sketch layers.",
+        "Menu bar (UserMenuBar): File (New, Open, Save, Save as, Export SVG, Exit), Edit, Layer, Brush, Medium, Mixing, Help. Brush, Medium and Mixing are made from the registry and kept in step with the combo boxes (checkRadio). New, Open, Exit, Close and Escape ask before unsaved work is lost (MessageDialog YESNOCANCEL; validate and cancel are overridden). In the browser Save and Export also hand the file to the user with .oodn~deliver.",
+        "A sketch layer (PaintLayer kind SKETCH) lies over the painting like a tracing on a light box: always above the paint layers, drawn through its opacity over what is painted under it, out of the mixing and the eyedropper. Its marks are recorded in their own colour and blended when drawn; while a stroke is made on a paint layer the sketch is laid over again where the stroke painted (overlaySketch). Choosing a sketch layer gives the Pencil medium, sepia.",
+        "Import sketch picture: SketchTracer turns a picture of a line drawing into pencil StrokeCommands on a new sketch layer in the picture's ink colour: letterbox crop, Otsu threshold, Zhang-Suen thinning, skeleton walk with spur pruning, Ramer-Douglas-Peucker, 45-degree hatching of solid areas. Readers registered by content: BMP (8/24/32 bits) and binary PGM/PPM; JPEG and PNG are not read.",
         "The view: the picture (1200 x 800) is larger than the window. CanvasView shows it from ox, oy; DCRenderer draws in picture coordinates minus that offset and does not send a mark wholly outside the view. The dialog inherits ResizingAdmin: the canvas, its two ScrollBar controls, the palette and the status follow the window; the panel keeps to the right; wantSizeEnded refits the view. connectAllSBEvents and determinePosition move the view; MOUSEWHEEL scrolls (Shift: sideways).",
         "Every command keeps the marks it drew, with their final colours. A scroll, a resize or a paint event draws the view from them without working the paint: 0.33 s against 4.84 s for the demo's 9,187 marks.",
         "ooDialog calls used: UserDialog, owner-drawn push buttons with connectDraw (canvas and palette), .Mouse with capture and connectEvent, getDC/freeDC, createPen, createBrush, objectToDC, drawPie (a whole ellipse: start and end radials the same), drawLine, rectangle with FILL, writeDirect, combo boxes, a list box, track bars, a check box, FileNameDialog. On the port, .oodn~deliver hands the SVG to the user.",
@@ -334,13 +338,14 @@ art("ops.oodialog-wasm.demo-oopaint",
     ],
     procedure=[
         "Run it on the demo page (site/oodialog.html, first sample; site/samples/ooPaint.* are links to demos/oopaint), or: rexx ooPaint.rex demo.",
-        "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex.",
+        "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex tests/t46_oopaint_sketch.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex.",
         "A new brush, medium or mixer: subclass PaintBrush, PaintMedium or PigmentMixer, then one register call at the top of ooPaint.cls.",
     ],
     invariants=[
         "The mouse handlers are connected with willReply, so that strokes come in order on Windows. They send no window message.",
         "A stroke is played the same way live and in a replay. Anything random comes from the stroke's seed.",
         "The view's size is measured again at each paint, scroll, wheel and size event: on the port a control's pixel size can change after initDialog, as the page lays the dialog out again.",
+        "On the port a check box checked in initDialog does not show checked on the page (and setCheckState there does not return): ooPaint sets its check boxes again on the dialog's first activation (connectActivate).",
         "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN.",
     ]),
 ]

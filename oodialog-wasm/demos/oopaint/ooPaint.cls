@@ -47,6 +47,9 @@
 .PaintRegistry~registerMedium("Chalk", .Chalk)
 .PaintRegistry~registerMedium("Knife", .PaletteKnife)
 .PaintRegistry~registerMedium("Eraser", .Eraser)
+.PaintRegistry~registerMedium("Pencil", .Pencil)
+.PaintRegistry~registerImageReader("BMP", .BmpImageReader)
+.PaintRegistry~registerImageReader("PNM", .PnmImageReader)
 .PaintRegistry~registerCommand("STROKE", .StrokeCommand)
 .PaintRegistry~registerCommand("DRY", .DryCommand)
 .PaintRegistry~registerCommand("CLEAR", .ClearCommand)
@@ -56,10 +59,11 @@
    Registry: brushes, media, mixers and commands by name
    ====================================================================== */
 ::class PaintRegistry public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method init class
-  expose brushes brushOrder media mediaOrder mixers mixerOrder commands
+  expose brushes brushOrder media mediaOrder mixers mixerOrder commands readers
+  readers = .array~new
   brushes = .directory~new
   brushOrder = .array~new
   media = .directory~new
@@ -110,6 +114,13 @@
   use strict arg name
   if \mixers~hasIndex(name) then raise syntax 93.900 array("ooPaint: no mixer named" name)
   return mixers[name]
+::method registerImageReader class -- a reader of a picture format: a class with accepts(bytes) and read(bytes)
+  expose readers
+  use strict arg name, readerClass
+  readers~append(.array~of(name, readerClass))
+::method imageReaders class        -- .array of .array(name, class), in registration order
+  expose readers
+  return readers~copy
 ::method command class
   expose commands
   use strict arg kind
@@ -455,22 +466,31 @@
    Layers and the document
    ====================================================================== */
 ::class PaintLayer public
-::constant module_version "0.1.0"
+/* A layer of paint, or a sketch: a sketch layer lies over the painting like
+   a tracing on a light box.  It is always above the paint layers, it is drawn
+   through its opacity over whatever is painted under it, and it takes no part
+   in the paint: nothing mixes with it and the eyedropper does not see it. */
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute name
 ::attribute visible
 ::attribute opacity                -- 0 to 100
+::attribute kind get               -- PAINT or SKETCH
 ::attribute grid get
 ::attribute commands get           -- .List of PaintCommand, oldest first
 ::attribute lastTime               -- the document clock of its last command, for drying
 ::method init
-  expose name visible opacity grid commands lastTime
-  use strict arg name, width, height, cell
+  expose name visible opacity kind grid commands lastTime
+  use strict arg name, width, height, cell, kind = "PAINT"
   visible = .true
-  opacity = 100
+  if kind == "SKETCH" then opacity = 70
+  else opacity = 100
   grid = .PigmentGrid~new(width, height, cell)
   commands = .list~new
   lastTime = 0
+::method isSketch
+  expose kind
+  return kind == "SKETCH"
 ::method reset
   expose grid lastTime
   grid~clear
@@ -489,18 +509,20 @@
 
 
 ::class PaintDocument public
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute width get
 ::attribute height get
 ::attribute cell get
 ::attribute paper
-::attribute layers get             -- .array, bottom first
+::attribute layers get             -- .array, bottom first; the sketch layers, if any, are the top ones
 ::attribute history get            -- .List of steps; a step is an .array of .array(layer, command)
 ::attribute active                 -- index of the layer painted on
+::attribute changed                -- .true when there is work that is not saved
 ::method init
-  expose width height cell paper layers history active startTime clockBase
+  expose width height cell paper layers history active startTime clockBase changed
   use strict arg width, height
+  changed = .false
   cell = 3
   paper = .PaintPaper~new(.PaintColour~new(246, 241, 228))
   layers = .array~new
@@ -526,21 +548,40 @@
 ::method activeLayer
   expose layers active
   return layers[active]
-::method addLayer                  -- above the active layer; it becomes the active layer
-  expose width height cell layers active
-  use strict arg name
-  new = .PaintLayer~new(name, width, height, cell)
+::method addLayer                  -- it becomes the active layer
+/* A paint layer goes above the active layer, but below the sketch layers; a
+   sketch layer goes on top of everything. */
+  expose width height cell layers active changed
+  use strict arg name, kind = "PAINT"
+  new = .PaintLayer~new(name, width, height, cell, kind)
+  at = layers~items                                      -- the new layer goes after this index
+  if kind \== "SKETCH" then do
+    at = min(active, layers~items)
+    do while at > 0
+      if \layers[at]~isSketch then leave
+      at = at - 1
+    end
+  end
   rebuilt = .array~new
-  if layers~items == 0 then rebuilt~append(new)
+  if at == 0 then rebuilt~append(new)
   k = 0
   do L over layers
     k = k + 1
     rebuilt~append(L)
-    if k == active then rebuilt~append(new)
+    if k == at then rebuilt~append(new)
   end
   layers = rebuilt
-  active = active + 1
+  active = at + 1
+  changed = .true
   return new
+::method firstSketch               -- the index of the lowest sketch layer; 0 if there is none
+  expose layers
+  k = 0
+  do L over layers
+    k = k + 1
+    if L~isSketch then return k
+  end
+  return 0
 ::method removeLayer
   expose layers active history
   use strict arg k
@@ -561,12 +602,15 @@
   end
   history = steps
   active = min(active, layers~items)
+  self~changed = .true
   return .true
 ::method moveLayer                 -- delta +1 up, -1 down
   expose layers active
   use strict arg k, delta
   j = k + delta
   if j < 1 | j > layers~items then return .false
+  if layers[k]~kind \== layers[j]~kind then return .false     -- sketches stay above the paint
+  self~changed = .true
   L = layers[k]
   layers[k] = layers[j]
   layers[j] = L
@@ -580,6 +624,7 @@
     pair[1]~commands~append(pair[2])
   end
   history~append(pairs)
+  self~changed = .true
 ::method undo                      -- answers the step taken back, or .nil
   expose history
   if history~items == 0 then return .nil
@@ -588,14 +633,16 @@
     cmds = pair[1]~commands
     cmds~remove(cmds~last)
   end
+  self~changed = .true
   return step
-::method compositeBelow            -- what shows under layer k at x, y
+::method compositeBelow            -- the paint that shows under layer k at x, y: sketches are not paint
   expose layers paper
   use arg k, x, y
   c = paper~colour
   do j = 1 to k - 1
     L = layers[j]
     if \L~visible then iterate
+    if L~isSketch then iterate
     cc = L~grid~colourAt(x, y)
     if cc == .nil then iterate
     if L~opacity >= 100 then c = cc
@@ -642,13 +689,39 @@
     end
   end
   renderer~clear(paper~colour, width, height)
+  k = 0
   do L over layers
+    k = k + 1
     if \L~visible then iterate
     do cmd over L~replayList
-      cmd~drawMarks(renderer)
+      self~drawRecorded(cmd, k, renderer)
     end
   end
   return .true
+::method drawRecorded              -- a command's recorded marks; a sketch's through its opacity over the paint as it is now
+  use strict arg cmd, k, renderer
+  blender = .nil
+  if self~layer(k)~isSketch then blender = .PaintContext~new(self, k, renderer)
+  cmd~drawMarks(renderer, blender)
+::method overlaySketch             -- the visible sketches drawn again where box is: after paint has been laid there
+  expose layers
+  use strict arg renderer, box
+  if box == .nil then return
+  k = 0
+  do L over layers
+    k = k + 1
+    if \L~isSketch then iterate
+    if \L~visible then iterate
+    do cmd over L~replayList
+      if paintMeets(cmd~bbox, box) then self~drawRecorded(cmd, k, renderer)
+    end
+  end
+::method hasSketch                 -- is there a visible sketch with lines on it?
+  expose layers
+  do L over layers
+    if L~isSketch then if L~visible then if L~hasPaint then return .true
+  end
+  return .false
 ::method repaintRegion             -- redraw only what touches a box
 /* The commands of visible layers whose boxes meet the region are found, the
    region grown by their boxes until no other command meets it, and the region
@@ -671,12 +744,14 @@
     end
   end
   entries = .array~new
+  fresh = .array~new
   k = 0
   do L over layers
     k = k + 1
     if \L~visible then iterate
     do cmd over L~replayList
       if cmd~bbox \== .nil then entries~append(.array~of(k, cmd))
+      else fresh~append(.array~of(k, cmd))                 -- never run: no box yet
     end
   end
   found = .identityTable~new
@@ -685,6 +760,11 @@
     rebuild~put(k)
   end
   holds = .set~new
+  do e over fresh                                        -- a command never run is worked and drawn: the caller's region covers it
+    found[e[2]] = .true
+    holds~put(e[1])
+    rebuild~put(e[1])
+  end
   grown = .true
   do while grown
     grown = .false
@@ -708,7 +788,7 @@
     if \rebuild~hasIndex(k) then do                      -- unchanged: what it drew is drawn again
       if \holds~hasIndex(k) then iterate
       do cmd over L~replayList
-        if found~hasIndex(cmd) then cmd~drawMarks(renderer)
+        if found~hasIndex(cmd) then self~drawRecorded(cmd, k, renderer)
       end
       iterate
     end
@@ -729,10 +809,11 @@
     box = paintUnion(box, cmd~bbox)
   end
   return box
-::method paintAbove                -- is there visible paint above layer k?
+::method paintAbove                -- is there visible paint above layer k? (a sketch is laid over again by overlaySketch)
   expose layers
   use arg k
   do j = k + 1 to layers~items
+    if layers[j]~isSketch then iterate
     if layers[j]~visible then if layers[j]~hasPaint then return .true
   end
   return .false
@@ -755,7 +836,8 @@
   k = 0
   do L over layers
     k = k + 1
-    lines~append("LAYER" k (L~visible == 1) L~opacity L~name)
+    if L~isSketch then lines~append("SKETCH" k (L~visible == 1) L~opacity L~name)
+    else lines~append("LAYER" k (L~visible == 1) L~opacity L~name)
   end
   do step over self~history
     parts = .array~new
@@ -770,6 +852,7 @@
     file~lineOut(line)
   end
   file~close
+  self~changed = .false
   return .true
 ::method indexOf
   expose layers
@@ -799,9 +882,10 @@
       end
       when doc == .nil then nop
       when key == "PAPER" then doc~paper~colour = .PaintColour~fromString(rest)
-      when key == "LAYER" then do
+      when key == "LAYER" | key == "SKETCH" then do
         parse var rest k visible opacity name
-        L = doc~addLayer(name)
+        if key == "SKETCH" then L = doc~addLayer(name, "SKETCH")
+        else L = doc~addLayer(name)
         L~visible = (visible == 1)
         L~opacity = opacity
       end
@@ -820,7 +904,11 @@
       otherwise nop
     end
   end
-  if doc \== .nil then doc~continueClockFrom(last + 1000)
+  if doc \== .nil then do
+    doc~continueClockFrom(last + 1000)
+    doc~active = 1
+    doc~changed = .false
+  end
   return doc
 
 
@@ -828,7 +916,7 @@
    The context a command runs in
    ====================================================================== */
 ::class PaintContext public
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute document get
 ::attribute layer get
@@ -840,17 +928,20 @@
 ::attribute paper get
 ::attribute bbox                   -- "x1 y1 x2 y2" of all a command has drawn; .nil before it draws
 ::attribute marks                  -- .array the marks are recorded in, as drawn; .nil: not recorded
+::attribute fresh                  -- the box of what was drawn since it was last set to .nil
 ::method init
-  expose document layerIndex layer renderer paper mixer bbox marks
+  expose document layerIndex layer renderer paper mixer bbox marks fresh
   use strict arg document, layerIndex, renderer
   layer = document~layer(layerIndex)
   paper = document~paper
   mixer = .PaintRegistry~mixer("KM")
   bbox = .nil
   marks = .nil
+  fresh = .nil
 ::method extend
-  expose bbox
+  expose bbox fresh
   use arg x1, y1, x2, y2
+  fresh = paintUnion(fresh, x1 y1 x2 y2)
   if bbox == .nil then do
     bbox = x1 y1 x2 y2
     return
@@ -879,21 +970,25 @@
   if layer~opacity >= 100 then return colour
   return self~below(x, y)~mix(colour, layer~opacity / 100)
 ::method disc
-  expose renderer marks
+  expose renderer marks layer
   use arg x, y, r, colour, rim = .nil
   self~extend(x - r - 1, y - r - 1, x + r + 1, y + r + 1)
   c = self~seen(colour, x, y)
   rc = self~seen(rim, x, y)
   renderer~disc(x, y, r, c, rc)
-  if marks \== .nil then marks~append(.array~of("D", x, y, r, c, rc))
+  if marks == .nil then return
+  if layer~isSketch then marks~append(.array~of("D", x, y, r, colour, rim))   -- a sketch keeps its own colour: it is seen through again when drawn
+  else marks~append(.array~of("D", x, y, r, c, rc))
 ::method line
-  expose renderer marks
+  expose renderer marks layer
   use arg x1, y1, x2, y2, width, colour
   h = width / 2 + 1
   self~extend(min(x1, x2) - h, min(y1, y2) - h, max(x1, x2) + h, max(y1, y2) + h)
   c = self~seen(colour, x2, y2)
   renderer~line(x1, y1, x2, y2, width, c)
-  if marks \== .nil then marks~append(.array~of("L", x1, y1, x2, y2, width, c))
+  if marks == .nil then return
+  if layer~isSketch then marks~append(.array~of("L", x1, y1, x2, y2, width, colour))
+  else marks~append(.array~of("L", x1, y1, x2, y2, width, c))
 ::method box                       -- drawn as given: not through the layer's opacity
   expose renderer marks
   use arg x1, y1, x2, y2, colour
@@ -910,7 +1005,7 @@
    Commands: the vector record
    ====================================================================== */
 ::class PaintCommand public
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute bbox                   -- what it drew when it last ran, "x1 y1 x2 y2"; .nil if nothing or not yet run
 ::attribute marks                  -- the marks it drew when it last ran, with their colours; .nil if not yet run
@@ -920,13 +1015,20 @@
   marks = .nil
 ::method kind abstract
 ::method drawMarks                 -- draw again what it drew, without working the paint
-  expose marks
-  use strict arg renderer
+  expose marks                     -- blender: a context whose seen() gives the colours (a sketch's), or .nil
+  use strict arg renderer, blender = .nil
   if marks == .nil then return
-  do m over marks
+  if blender == .nil then do m over marks
     select
       when m[1] == "D" then renderer~disc(m[2], m[3], m[4], m[5], m[6])
       when m[1] == "L" then renderer~line(m[2], m[3], m[4], m[5], m[6], m[7])
+      otherwise renderer~box(m[2], m[3], m[4], m[5], m[6])
+    end
+  end
+  else do m over marks
+    select
+      when m[1] == "D" then renderer~disc(m[2], m[3], m[4], blender~seen(m[5], m[2], m[3]), blender~seen(m[6], m[2], m[3]))
+      when m[1] == "L" then renderer~line(m[2], m[3], m[4], m[5], m[6], blender~seen(m[7], m[4], m[5]))
       otherwise renderer~box(m[2], m[3], m[4], m[5], m[6])
     end
   end
@@ -938,7 +1040,7 @@
 
 
 ::class DryCommand subclass PaintCommand public   -- the hair dryer: the layer's paint stops being wet
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::method kind
   return "DRY"
@@ -949,7 +1051,7 @@
 
 
 ::class ClearCommand subclass PaintCommand public
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::method kind
   return "CLEAR"
@@ -989,7 +1091,7 @@
    played the same way live and in a replay: begin, addPoint for each point,
    finish.  Pressure is simulated from the pointer's speed (fast is light);
    the stroke tapers in, and flicks out along its last direction. */
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute brushName get
 ::attribute size get
@@ -1554,6 +1656,44 @@
   grid~deposit(x, y, mark~r, c, max(0.5, grid~wetAt(x, y)), 0, 0.55, .nil)
 
 
+::class Pencil subclass PaintMedium public
+/* A sepia or graphite pencil: a thin line from sample to sample, darker the
+   harder it is pressed and broken by the paper's grain.  It draws once a
+   sample whatever the brush, and nothing mixes with it.  Made for sketch
+   layers; on a paint layer it marks over the paint. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-11"
+::method title
+  return "Pencil (sketch)"
+::method drain
+  return 0
+::method spacingFactor
+  return 2
+::method begin
+  expose lastX lastY lastSample
+  use strict arg ctx, stroke
+  lastX = .nil
+  lastY = .nil
+  lastSample = .nil
+::method paint
+  expose lastX lastY lastSample
+  use strict arg ctx, mark, s
+  if s == lastSample then return                         -- one line a sample, however many marks the brush made
+  lastSample = s
+  x = s~x
+  y = s~y
+  stroke = ctx~stroke
+  width = max(1, min(3, stroke~size / 8)) * (0.6 + 0.4 * s~pressure)
+  strength = (0.35 + 0.65 * s~pressure) * (0.55 + 0.45 * ctx~paper~grain(x, y))
+  if ctx~layer~isSketch then c = stroke~colour~shade((1 - strength) * 0.5)   -- the sketch is seen through again when drawn
+  else c = ctx~under(x, y)~mix(stroke~colour, strength)
+  if lastX == .nil then ctx~disc(x, y, width / 2, c)
+  else ctx~line(lastX, lastY, x, y, width, c)
+  ctx~layer~grid~deposit(x, y, width / 2, c, 0, 0, 1, .nil)
+  lastX = x
+  lastY = y
+
+
 ::class Eraser subclass PaintMedium public
 /* Takes the layer's paint away.  While the stroke is made it shows the lower
    layers at the grid's resolution; when it ends the picture is repainted. */
@@ -1819,7 +1959,7 @@
    repaint and a paint request never run at once.  It sends the window drawing
    calls only, never a window message, so it may be called from a mouse
    handler that the window waits on. */
-::constant module_version "0.2.0"
+::constant module_version "0.3.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute document
 ::attribute busy unguarded
@@ -1893,13 +2033,22 @@
   stroke = .StrokeCommand~new(tool~brush, tool~size, tool~medium, tool~mixer, tool~colour, random(1, 999999), tool~tilt, start)
   ctx = .PaintContext~new(document, document~active, renderer)
   stroke~begin(ctx)
+  ctx~fresh = .nil
   stroke~addLive(ctx, self~docX(x), self~docY(y), 0)
+  self~overlay
   return .true
+::method overlay                   -- the sketch laid over again where this stroke has just painted
+  expose document ctx renderer
+  if ctx~layer~isSketch then return
+  if \document~hasSketch then return
+  document~overlaySketch(renderer, ctx~fresh)
+  ctx~fresh = .nil
 ::method continueStroke
   expose document stroke ctx start
   use strict arg x, y
   if stroke == .nil then return
   stroke~addLive(ctx, self~docX(x), self~docY(y), document~clock - start)
+  self~overlay
 ::method endStroke                 -- answers the finished command, or .nil
   expose win document stroke ctx dc renderer start lastDraws
   use strict arg x, y
@@ -1912,6 +2061,8 @@
   document~record(.array~of(.array~of(document~activeLayer, done)))
   if done~needsRepaint | document~paintAbove(k) then          -- an eraser, or layers above that must cover it again
     document~repaintRegion(renderer, done~bbox, .set~of(k))
+  else if \ctx~layer~isSketch then if document~hasSketch then   -- the stroke's last marks (a flick, a wash's rims) under the sketch
+    document~overlaySketch(renderer, done~bbox)
   lastDraws = renderer~draws
   renderer~release
   win~freeDC(dc)
@@ -1974,7 +2125,7 @@
    Pigments: a palette of real paints' colours
    ====================================================================== */
 ::class PaintPigments public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method standard class            -- .array of .array(name, colour)
   list = .array~new
@@ -1990,14 +2141,558 @@
   list~append(.array~of("Burnt Umber", .PaintColour~new(86, 56, 36)))
   list~append(.array~of("Payne's Grey", .PaintColour~new(54, 62, 76)))
   list~append(.array~of("Ivory Black", .PaintColour~new(32, 30, 30)))
+  list~append(.array~of("Sepia", .PaintColour~new(112, 66, 22)))
   return list
+
+
+/* ======================================================================
+   Pictures from files, and the tracer that makes a sketch of one
+   ====================================================================== */
+::routine paintLE public              -- a little-endian unsigned number from bytes
+  use arg bytes
+  numeric digits 12
+  return bytes~reverse~c2d
+
+::class PaintImage public
+/* A raster picture as a reader decoded it: rgb(x, y) answers "r g b", grey(x, y)
+   0 (black) to 255.  read(path) asks each registered reader in turn whether
+   the file's bytes are its format: the content decides, not the name. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-11"
+::attribute width get
+::attribute height get
+::attribute format get
+::method init
+  expose width height format source
+  use strict arg width, height, format, source           -- source answers rgb(x, y) for this picture
+::method rgb
+  expose source
+  use arg x, y
+  return source~rgb(x, y)
+::method grey
+  expose source
+  use arg x, y
+  parse value source~rgb(x, y) with r g b
+  return (r * 30 + g * 59 + b * 11) % 100
+::method read class                -- a PaintImage, or a string saying why not
+  use strict arg path
+  file = .stream~new(path)
+  if file~open("READ") \== "READY:" then return "cannot read" path
+  bytes = file~charIn(1, file~chars)
+  file~close
+  names = ""
+  do entry over .PaintRegistry~imageReaders
+    names = names entry[1]
+    if entry[2]~accepts(bytes) then return entry[2]~read(bytes)
+  end
+  return "not a picture ooPaint can read (it reads" names~strip~changeStr(" ", ", ")")"
+
+
+::class BmpImageReader public
+/* Windows bitmaps, uncompressed: 8 bits with a palette, 24 and 32 bits. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-11"
+::method accepts class
+  use strict arg bytes
+  return bytes~left(2) == "BM"
+::method read class
+  use strict arg bytes
+  numeric digits 12
+  offset = paintLE(bytes~substr(11, 4))
+  dib = paintLE(bytes~substr(15, 4))
+  width = paintLE(bytes~substr(19, 4))
+  height = paintLE(bytes~substr(23, 4))
+  if height >= 2 ** 31 then height = height - 2 ** 32    -- negative: the rows run top down
+  bpp = paintLE(bytes~substr(29, 2))
+  compression = paintLE(bytes~substr(31, 4))
+  if compression \= 0 & compression \= 3 then return "a compressed BMP: save it uncompressed"
+  if bpp \= 8 & bpp \= 24 & bpp \= 32 then return "a" bpp"-bit BMP: ooPaint reads 8, 24 and 32 bits"
+  palette = .nil
+  if bpp == 8 then do
+    count = paintLE(bytes~substr(47, 4))
+    if count == 0 then count = 256
+    palette = .array~new(count)
+    at = 15 + dib
+    do k = 1 to count
+      palette[k] = bytes~substr(at + 2, 1)~c2d bytes~substr(at + 1, 1)~c2d bytes~substr(at, 1)~c2d
+      at = at + 4
+    end
+  end
+  src = self~new(bytes, offset, width, abs(height), height > 0, bpp, palette)
+  return .PaintImage~new(width, abs(height), "BMP", src)
+::method init
+  expose bytes offset width height bottomUp step rowSize palette
+  use strict arg bytes, offset, width, height, bottomUp, bpp, palette
+  step = bpp % 8
+  rowSize = ((bpp * width + 31) % 32) * 4
+::method rgb
+  expose bytes offset height bottomUp step rowSize palette
+  use arg x, y
+  if bottomUp then row = height - 1 - y
+  else row = y
+  at = offset + row * rowSize + x * step + 1
+  if step == 1 then return palette[bytes~substr(at, 1)~c2d + 1]
+  return bytes~substr(at + 2, 1)~c2d bytes~substr(at + 1, 1)~c2d bytes~substr(at, 1)~c2d
+
+
+::class PnmImageReader public
+/* Netpbm pictures in binary form: P5 (grey) and P6 (colour), 8 bits. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-11"
+::method accepts class
+  use strict arg bytes
+  m = bytes~left(2)
+  return m == "P5" | m == "P6"
+::method read class
+  use strict arg bytes
+  fields = .array~new                                    -- magic, width, height, maxval
+  at = 1
+  do while fields~items < 4
+    c = bytes~substr(at, 1)
+    select
+      when c == "#" then at = bytes~pos("0a"x, at) + 1   -- a comment, to the end of the line
+      when c~verify(" " || "090a0d"x) == 0 then at = at + 1
+      otherwise do
+        e = at
+        do while bytes~substr(e, 1)~verify(" #" || "090a0d"x) \== 0
+          e = e + 1
+        end
+        fields~append(bytes~substr(at, e - at))
+        at = e
+      end
+    end
+  end
+  if fields[4] > 255 then return "a 16-bit PNM: ooPaint reads 8 bits"
+  colour = (fields[1] == "P6")
+  src = self~new(bytes, at + 1, fields[2], colour)
+  return .PaintImage~new(fields[2], fields[3], "PNM", src)
+::method init
+  expose bytes offset width colour
+  use strict arg bytes, offset, width, colour
+::method rgb
+  expose bytes offset width colour
+  use arg x, y
+  if colour then do
+    at = offset + (y * width + x) * 3
+    return bytes~substr(at, 1)~c2d bytes~substr(at + 1, 1)~c2d bytes~substr(at + 2, 1)~c2d
+  end
+  v = bytes~substr(offset + y * width + x, 1)~c2d
+  return v v v
+
+
+::class SketchTracer public
+/* Turns a picture of a line drawing into pencil strokes on a sketch layer.
+   1. The picture is sampled onto a grid at the document's scale (one cell per
+      STEP pixels of the document), fitted and centred.
+   2. Rows and columns at its edges that are almost all dark (a letterbox) are
+      cropped.
+   3. Ink is what is darker than Otsu's threshold of the grid's greys.
+   4. The ink is thinned to a skeleton one cell wide (Zhang and Suen, 1984).
+   5. The skeleton is walked into lines between its ends and junctions, and each
+      line is simplified (Ramer, Douglas and Peucker) and becomes one stroke.
+   6. Areas of solid ink (wider than four cells) are hatched at 45 degrees.
+   The strokes are ordinary StrokeCommands with the Pencil medium in the
+   picture's own ink colour: the record needs no picture afterwards. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-11"
+::constant STEP 2
+::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
+::attribute lines get              -- after trace: lines found
+::attribute hatches get            -- after trace: hatching strokes
+::method init
+  expose log lines hatches
+  log = .nil
+  lines = 0
+  hatches = 0
+::method note
+  expose log
+  use strict arg text
+  if log \== .nil then log~say(text)
+::method sample                    -- greys of an image rectangle on a cols x rows grid; the histogram too
+  expose cols rows greys hist
+  use strict arg image, ix, iy, iw, ih, cols, rows
+  greys = .array~new(cols * rows)
+  hist = .array~new(256)
+  do v = 1 to 256
+    hist[v] = 0
+  end
+  i = 0
+  do y = 0 to rows - 1
+    py = (iy + (y + 0.5) * ih / rows) % 1
+    do x = 0 to cols - 1
+      i = i + 1
+      g = image~grey((ix + (x + 0.5) * iw / cols) % 1, py)
+      greys[i] = g
+      hist[g + 1] = hist[g + 1] + 1
+    end
+  end
+::method trace                     -- the picture as strokes on a new sketch layer of doc: one step of the history
+  expose cols rows greys hist lines hatches
+  use strict arg image, doc, name, t0
+  numeric digits 12
+  step = self~STEP
+  -- a coarse look first: the edges that are almost all dark (a letterbox) are cut off
+  cc = min(160, image~width)
+  cr = max(1, (cc * image~height / image~width) % 1)
+  self~sample(image, 0, 0, image~width, image~height, cc, cr)
+  threshold = self~otsu(hist, cc * cr)
+  parse value self~cropBox(greys, threshold) with cx1 cy1 cx2 cy2
+  ix = (cx1 * image~width / cc) % 1
+  iy = (cy1 * image~height / cr) % 1
+  iw = ((cx2 + 1) * image~width / cc) % 1 - ix
+  ih = ((cy2 + 1) * image~height / cr) % 1 - iy
+  self~note("Picture" image~width "x" image~height image~format", drawing found at" ix"," iy "size" iw "x" ih)
+  -- then the drawing alone, fitted to the document
+  scale = min(doc~width / iw, doc~height / ih)
+  cols = (iw * scale / step) % 1
+  rows = (ih * scale / step) % 1
+  ox = (doc~width - cols * step) / 2
+  oy = (doc~height - rows * step) / 2
+  self~note("Sampling it onto" cols "x" rows "cells of" step "pixels")
+  self~sample(image, ix, iy, iw, ih, cols, rows)
+  threshold = self~otsu(hist, cols * rows)
+  parse value self~cropBox(greys, threshold) with cx1 cy1 cx2 cy2   -- the letterbox's last rows, at this scale
+  self~note("Ink is darker than" threshold"; cells" cx1 cy1 "to" cx2 cy2)
+  -- the ink grid, with an empty border of one cell all round, and the ink's colour
+  w = cx2 - cx1 + 3
+  h = cy2 - cy1 + 3
+  ink = .array~new(w * h)
+  do k = 1 to w * h
+    ink[k] = 0
+  end
+  sr = 0
+  sg = 0
+  sb = 0
+  n = 0
+  do y = cy1 to cy2
+    do x = cx1 to cx2
+      if greys[y * cols + x + 1] >= threshold then iterate
+      ink[(y - cy1 + 1) * w + (x - cx1 + 1) + 1] = 1
+      if n // 7 == 0 then do                              -- the ink's colour from a sample of its cells
+        parse value image~rgb((ix + (x + 0.5) * iw / cols) % 1, (iy + (y + 0.5) * ih / rows) % 1) with r g b
+        sr = sr + r
+        sg = sg + g
+        sb = sb + b
+      end
+      n = n + 1
+    end
+  end
+  if n == 0 then do
+    self~note("No ink found")
+    return .array~new
+  end
+  m = (n + 6) % 7
+  colour = .PaintColour~new(sr / m, sg / m, sb / m)
+  self~note(n "cells of ink, colour" colour~makeString)
+  solid = self~solidCells(ink, w, h)
+  self~thin(ink, w, h)
+  paths = self~walk(ink, w, h)
+  self~note(paths~items "lines in the skeleton")
+  -- the layer and the strokes
+  keep = doc~active
+  doc~addLayer(name, "SKETCH")
+  layer = doc~activeLayer
+  doc~active = keep
+  pairs = .array~new
+  seed = 31000
+  t = t0
+  bx = ox + (cx1 - 1) * step + step / 2                    -- document x of the grid's column 0 (the border)
+  by = oy + (cy1 - 1) * step + step / 2
+  lines = 0
+  do p over paths
+    pts = self~simplify(p, w, 0.8)
+    if pts~items < 2 then iterate
+    seed = seed + 1
+    pairs~append(.array~of(layer, self~stroke(pts, w, bx, by, step, colour, seed, t)))
+    lines = lines + 1
+    t = t + 50
+  end
+  hatches = 0
+  do p over self~hatch(solid, w, h)
+    seed = seed + 1
+    pairs~append(.array~of(layer, self~stroke(p, w, bx, by, step, colour, seed, t)))
+    hatches = hatches + 1
+    t = t + 50
+  end
+  self~note(lines "lines and" hatches "hatching strokes on layer" name)
+  if pairs~items > 0 then doc~record(pairs)
+  return pairs
+::method stroke                    -- a pencil stroke through grid cells, drawn at a steady pace
+  use strict arg cells, w, bx, by, step, colour, seed, t0
+  cmd = .StrokeCommand~new("Round", 12, "Pencil", "KM", colour, seed, .false, t0)
+  dt = 0
+  px = .nil
+  py = .nil
+  do i over cells
+    x = bx + ((i - 1) // w) * step
+    y = by + ((i - 1) % w) * step
+    if px \== .nil then dt = dt + max(1, paintSqrt((x - px) ** 2 + (y - py) ** 2) / 0.05)   -- slowly: a firm line, no flick past its end
+    cmd~points~append(x~format(, 1) y~format(, 1) dt~format(, 0))
+    px = x
+    py = y
+  end
+  return cmd
+::method otsu                      -- the grey that best splits the histogram in two
+  use strict arg hist, total
+  numeric digits 16
+  sum = 0
+  do v = 0 to 255
+    sum = sum + v * hist[v + 1]
+  end
+  sumB = 0
+  wB = 0
+  best = 0
+  threshold = 128
+  do v = 0 to 255
+    wB = wB + hist[v + 1]
+    if wB == 0 then iterate
+    wF = total - wB
+    if wF == 0 then leave
+    sumB = sumB + v * hist[v + 1]
+    mB = sumB / wB
+    mF = (sum - sumB) / wF
+    between = wB * wF * (mB - mF) * (mB - mF)
+    if between > best then do
+      best = between
+      threshold = v + 1
+    end
+  end
+  return threshold
+::method cropBox                   -- "x1 y1 x2 y2": the grid less edge rows and columns that are 85% dark or more
+  expose cols rows
+  use strict arg greys, threshold
+  x1 = 0
+  y1 = 0
+  x2 = cols - 1
+  y2 = rows - 1
+  do while y1 < y2
+    if \self~darkRow(greys, threshold, y1, x1, x2) then leave
+    y1 = y1 + 1
+  end
+  do while y2 > y1
+    if \self~darkRow(greys, threshold, y2, x1, x2) then leave
+    y2 = y2 - 1
+  end
+  do while x1 < x2
+    if \self~darkCol(greys, threshold, x1, y1, y2) then leave
+    x1 = x1 + 1
+  end
+  do while x2 > x1
+    if \self~darkCol(greys, threshold, x2, y1, y2) then leave
+    x2 = x2 - 1
+  end
+  return x1 y1 x2 y2
+::method darkRow
+  expose cols
+  use strict arg greys, threshold, y, x1, x2
+  dark = 0
+  do x = x1 to x2
+    if greys[y * cols + x + 1] < threshold then dark = dark + 1
+  end
+  return dark >= (x2 - x1 + 1) * 0.85
+::method darkCol
+  expose cols
+  use strict arg greys, threshold, x, y1, y2
+  dark = 0
+  do y = y1 to y2
+    if greys[y * cols + x + 1] < threshold then dark = dark + 1
+  end
+  return dark >= (y2 - y1 + 1) * 0.85
+::method solidCells                -- ink cells with ink three cells away all round: inside a filled area, not a thick line
+  use strict arg ink, w, h
+  solid = .set~new
+  do y = 4 to h - 5
+    do x = 4 to w - 5
+      i = y * w + x + 1
+      if ink[i] == 0 then iterate
+      if ink[i - 3] == 0 then iterate
+      if ink[i + 3] == 0 then iterate
+      if ink[i - 3 * w] == 0 then iterate
+      if ink[i + 3 * w] == 0 then iterate
+      if ink[i - 2 * w - 2] == 0 then iterate
+      if ink[i - 2 * w + 2] == 0 then iterate
+      if ink[i + 2 * w - 2] == 0 then iterate
+      if ink[i + 2 * w + 2] == 0 then iterate
+      solid~put(i)
+    end
+  end
+  return solid
+::method thin                      -- Zhang-Suen thinning in place
+  use strict arg ink, w, h
+  cells = .array~new
+  do i = 1 to w * h
+    if ink[i] == 1 then cells~append(i)
+  end
+  pass = 0
+  do forever
+    pass = pass + 1
+    removed = 0
+    do sub = 1 to 2
+      gone = .array~new
+      do i over cells
+        p2 = ink[i - w]
+        p3 = ink[i - w + 1]
+        p4 = ink[i + 1]
+        p5 = ink[i + w + 1]
+        p6 = ink[i + w]
+        p7 = ink[i + w - 1]
+        p8 = ink[i - 1]
+        p9 = ink[i - w - 1]
+        b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9
+        if b < 2 | b > 6 then iterate
+        a = (p2 < p3) + (p3 < p4) + (p4 < p5) + (p5 < p6) + (p6 < p7) + (p7 < p8) + (p8 < p9) + (p9 < p2)
+        if a \= 1 then iterate
+        if sub == 1 then do
+          if p2 * p4 * p6 \= 0 then iterate
+          if p4 * p6 * p8 \= 0 then iterate
+        end
+        else do
+          if p2 * p4 * p8 \= 0 then iterate
+          if p2 * p6 * p8 \= 0 then iterate
+        end
+        gone~append(i)
+      end
+      do i over gone
+        ink[i] = 0
+      end
+      removed = removed + gone~items
+      kept = .array~new
+      do i over cells
+        if ink[i] == 1 then kept~append(i)
+      end
+      cells = kept
+    end
+    if removed == 0 then leave
+  end
+  self~note("Thinned in" pass "passes to" cells~items "cells")
+::method neighbours                -- the ink cells around i, sides first
+  use strict arg ink, w, i
+  out = .array~new
+  do d over .array~of(-w, 1, w, -1, -w + 1, w + 1, w - 1, -w - 1)
+    if ink[i + d] == 1 then out~append(i + d)
+  end
+  return out
+::method walk                      -- the skeleton as lines: each from an end or a junction to the next
+  use strict arg ink, w, h
+  degree = .table~new
+  cells = .array~new
+  do i = 1 to w * h
+    if ink[i] == 1 then do
+      cells~append(i)
+      degree[i] = self~neighbours(ink, w, i)~items
+    end
+  end
+  seen = .set~new                                        -- cells of degree 2 already in a line
+  paths = .array~new
+  do i over cells                                        -- lines that start at an end or a junction
+    if degree[i] == 2 then iterate
+    do j over self~neighbours(ink, w, i)
+      if degree[j] == 2 then if seen~hasIndex(j) then iterate
+      path = self~follow(ink, w, degree, seen, i, j)
+      if path~items < 3 then iterate
+      first = degree[path[1]]
+      last = degree[path[path~items]]
+      if path~items <= 5 then if (first == 1 & last >= 3) | (first >= 3 & last == 1) then iterate   -- a spur the thinning left
+      paths~append(path)
+    end
+  end
+  do i over cells                                        -- what is left is closed loops
+    if degree[i] \= 2 then iterate
+    if seen~hasIndex(i) then iterate
+    seen~put(i)
+    nb = self~neighbours(ink, w, i)
+    path = self~follow(ink, w, degree, seen, i, nb[1])
+    if path~items >= 3 then paths~append(path)
+  end
+  return paths
+::method follow                    -- from a through b along cells of degree 2, to an end, a junction or a cell already taken
+  use strict arg ink, w, degree, seen, a, b
+  path = .array~of(a, b)
+  if degree[b] \= 2 then return path
+  seen~put(b)
+  prev = a
+  cur = b
+  do forever
+    next = 0
+    do n over self~neighbours(ink, w, cur)
+      if n == prev then iterate
+      if degree[n] == 2 then if seen~hasIndex(n) then iterate
+      next = n
+      leave
+    end
+    if next == 0 then leave
+    path~append(next)
+    if degree[next] \= 2 then leave
+    seen~put(next)
+    prev = cur
+    cur = next
+  end
+  return path
+::method simplify                  -- Ramer-Douglas-Peucker on a line of cells, tolerance eps cells
+  use strict arg path, w, eps
+  n = path~items
+  if n <= 2 then return path
+  keep = .array~new(n)
+  keep[1] = 1
+  keep[n] = 1
+  todo = .queue~new
+  todo~queue(1 n)
+  do while todo~items > 0
+    parse value todo~pull with a b
+    if b - a < 2 then iterate
+    ax = (path[a] - 1) // w
+    ay = (path[a] - 1) % w
+    bx = (path[b] - 1) // w
+    by = (path[b] - 1) % w
+    dx = bx - ax
+    dy = by - ay
+    len = paintSqrt(dx * dx + dy * dy)
+    far = 0
+    at = 0
+    do k = a + 1 to b - 1
+      px = (path[k] - 1) // w
+      py = (path[k] - 1) % w
+      if len == 0 then d = paintSqrt((px - ax) ** 2 + (py - ay) ** 2)
+      else d = abs(dy * px - dx * py + bx * ay - by * ax) / len
+      if d > far then do
+        far = d
+        at = k
+      end
+    end
+    if far > eps then do
+      keep[at] = 1
+      todo~queue(a at)
+      todo~queue(at b)
+    end
+  end
+  out = .array~new
+  do k = 1 to n
+    if keep[k] == 1 then out~append(path[k])
+  end
+  return out
+::method hatch                     -- 45-degree hatching over the solid cells, every third diagonal
+  use strict arg solid, w, h
+  out = .array~new
+  do d = 0 to w + h - 2 by 3                             -- cells with x + y = d
+    run = .array~new
+    do x = max(0, d - h + 1) to min(w - 1, d)
+      i = (d - x) * w + x + 1
+      if solid~hasIndex(i) then run~append(i)
+      else do
+        if run~items >= 3 then out~append(.array~of(run[1], run[run~items]))
+        run = .array~new
+      end
+    end
+    if run~items >= 3 then out~append(.array~of(run[1], run[run~items]))
+  end
+  return out
 
 
 /* ======================================================================
    The demo picture: made from commands alone, as a program would
    ====================================================================== */
 ::class PaintDemo public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method paint class               -- adds the demo's strokes to a document with two or more layers
   use strict arg doc
@@ -2054,6 +2749,28 @@
   end
   -- the palette knife drags the wet green into the yellow
   self~add(doc, paint, "Flat", 16, "Knife", "KM", pig~TitaniumWhite, seed + 20, .false, t, "0.22 0.38 0.32 0.4", 0.3)
+  t = t + 300
+  -- a sepia sketch over it all: the next tree and a cottage, still to be painted
+  k = doc~firstSketch
+  if k == 0 then do
+    keep = doc~active
+    doc~addLayer("Sketch", "SKETCH")
+    k = doc~firstSketch
+    doc~active = keep
+  end
+  sketch = doc~layer(k)
+  lines = .array~new
+  lines~append("0.78 0.93 0.785 0.72 0.78 0.58")                                       -- the trunk
+  lines~append("0.70 0.60 0.74 0.50 0.79 0.46 0.85 0.49 0.88 0.57 0.84 0.63 0.76 0.64 0.70 0.60")   -- the crown
+  lines~append("0.55 0.80 0.55 0.68 0.62 0.62 0.69 0.68 0.69 0.80 0.55 0.80")           -- the cottage
+  lines~append("0.60 0.80 0.60 0.74 0.63 0.74 0.63 0.80")                                -- its door
+  lines~append("0.02 0.47 0.98 0.47")                                                    -- the horizon
+  n = 0
+  do path over lines
+    n = n + 1
+    self~add(doc, sketch, "Round", 4, "Pencil", "KM", pig~Sepia, seed + 30 + n, .false, t, path, 0.4)
+    t = t + 200
+  end
   doc~continueClockFrom(t + 1000)
 ::method add class                 -- one stroke along a path of fractions of the canvas, at a speed in pixels a millisecond
   use strict arg doc, layer, brush, size, medium, mixer, colour, seed, tilt, t0, path, speed

@@ -1,5 +1,6 @@
 wait .ood-dlg >> text=Paint the demo
 sleep 9000
+expect [...document.querySelectorAll('.ood-dlg label.ood-check')].map(l => l.textContent + '=' + l.querySelector('input').checked).join(', ') ==> Tilt the canvas (watercolour runs)=false, Show the sketch=true
 shot t42_oopaint_demo
 mouse down .ood-dlg .ood-c >> nth=0 @ 60 300
 mouse move .ood-dlg .ood-c >> nth=0 @ 160 270
@@ -12,4 +13,8 @@ click .ood-dlg >> text=Undo
 wait .ood-dlg >> text=/Undone: repainted \d+ commands/
 eval [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('Undone'))
 shot t42_oopaint_undo
-click .ood-dlg >> text=Close
+click .ood-menubar >> text=File
+shot t42_oopaint_menu
+click .ood-menu >> text=Exit
+wait .ood-msgbox >> text=Save them first?
+click .ood-msgbox button >> text="No"

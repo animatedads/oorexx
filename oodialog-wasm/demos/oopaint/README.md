@@ -1,11 +1,11 @@
-# ooPaint: natural-media painting in ooDialog (v0.2.0)
+# ooPaint: natural-media painting in ooDialog (v0.3.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
 
-ooPaint is a paint program built only from ooDialog's own classes: a UserDialog, owner-drawn
-buttons for the canvas and the palette, the Mouse class, combo boxes, a list box, track bars,
-FileNameDialog and GDI drawing. It is meant to run unchanged wherever ooDialog runs: Windows,
+ooPaint is a paint program built only from ooDialog's own classes: a UserDialog with a
+UserMenuBar, owner-drawn buttons for the canvas and the palette, the Mouse class, scroll bars,
+combo boxes, a list box, track bars, FileNameDialog, MessageDialog and GDI drawing. It is meant to run unchanged wherever ooDialog runs: Windows,
 the browser (ooDialog/WASM) and Linux (the Qt6 renderer). It aims at the natural-media
 programs (ArtRage, Rebelle, Painter) rather than at pixel editors: the paint mixes, runs, dries
 and has thickness.
@@ -21,6 +21,60 @@ than the window; the scroll bars and the mouse wheel (with Shift: sideways) move
 |---|---|
 | `ooPaint.cls` | the model, brushes, media, mixers and renderers; it does not need ooDialog |
 | `ooPaint.rex` | the ooDialog program: the dialog, the palette, the layer panel |
+
+## Menus and files
+
+| Menu | |
+|---|---|
+| File | New, Open..., Save, Save as..., Export SVG..., Exit |
+| Edit | Undo, Dry all layers, Clear layer |
+| Layer | New paint layer, New sketch layer, Import sketch picture..., Delete layer, Move up, Move down, Show or hide, Show the sketch |
+| Brush, Medium, Mixing | made from the registry, as the combo boxes are; the two stay in step |
+| Help | Paint the demo, About ooPaint |
+
+The title bar names the file. New, Open, Exit, Close and Escape ask before work that is not
+saved is lost (MessageDialog, Yes / No / Cancel). A picture is saved as its record (`.oop`,
+plain text). In the browser the program's files are in the page's memory, so Save and Export
+also hand the file to the user (`.oodn~deliver`): the panel's Save button puts it on the user's
+own computer. Opening a file from the user's computer in the browser needs a way in that the
+port does not have yet; it has been asked for.
+
+## Sketch layers
+
+A sketch layer lies over the painting like a tracing on a light box. It is always above the
+paint layers and is drawn through its opacity (70%) over whatever is painted under it, so it
+stays in sight while the painting goes on. It takes no part in the paint: nothing mixes with it
+and the eyedropper does not see it. Choosing a sketch layer gives the Pencil (sepia, thin);
+choosing a paint layer gives the paint tool back. "Show the sketch" hides and shows every
+sketch layer.
+
+While a stroke is made on a paint layer, the sketch is laid over again where the stroke has
+just painted (`overlaySketch`), from the sketch's recorded marks, blended with the paint as it
+is now. The marks of a sketch are recorded in their own colour, not in the blend.
+
+### Importing a sketch picture
+
+Layer, Import sketch picture... reads a picture of a line drawing and traces it into pencil
+strokes on a new sketch layer, in the picture's own ink colour (`SketchTracer`):
+
+1. A coarse look finds the drawing: edge rows and columns that are 85% dark (a letterbox, a
+   screenshot's black bars) are cut off.
+2. The drawing is sampled onto a grid of 2-pixel cells, fitted to the picture and centred.
+3. Ink is what is darker than Otsu's threshold.
+4. The ink is thinned to a skeleton one cell wide (Zhang and Suen).
+5. The skeleton is walked into lines between its ends and junctions; spurs of five cells or
+   fewer are dropped; each line is simplified (Ramer, Douglas and Peucker).
+6. Areas of solid ink at least seven cells across are hatched at 45 degrees.
+
+Each line is an ordinary `StrokeCommand`, so the record needs no picture afterwards, and the
+whole import is one step of undo. Pictures are read in ooRexx by registered readers that look
+at the content, not the name: BMP (8, 24 and 32 bits, uncompressed) and PGM / PPM (binary,
+8 bits). A JPEG or PNG is converted first, for example:
+
+    magick sketch.jpg sketch.bmp
+
+A 2340 x 1080 screenshot of a sketch traced in about 10 s (WASM interpreter on Node): 461 lines
+and 253 hatching strokes.
 
 ## How it is built
 
@@ -124,13 +178,15 @@ changed layer and the layers above it are worked again.
 | | |
 |---|---|
 | `tests/t42_oopaint.rex` | the demo picture, a stroke from the pointer, undo |
+| `tests/t46_oopaint_sketch.rex` | the menu bar; a picture (`t46_oopaint_sketch.files/sketch.bmp`, an original test drawing in a black letterbox) traced to a sketch layer; paint under the sketch with the sketch still over it (its pixels counted in the paint); the sketch hidden and shown; the Brush menu in step with its combo box; Save as, New, Open (the sketch comes back); About; Exit |
 | `tests/t45_oopaint_view.rex` | the window made larger (canvas, scroll bars and panel follow; the bars' ranges fit the view), End on the horizontal bar, one wheel notch, a stroke in the scrolled view found at its picture position, undo |
 | `tests/t43_oopaint_tools.rex` | palette, bristle oil mixed as pigment and as light (green pixels counted on the canvas), watercolour with drips, a new layer in chalk, show/hide, opacity, eraser, palette knife, undo, save and open through the file dialog, SVG export |
 
-    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex
+    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex tests/t46_oopaint_sketch.rex
 
-Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest.rex` and
-`rexx tests/regiontest.rex`.
+Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest.rex`,
+`rexx tests/regiontest.rex`, `rexx tests/sketchtest.rex` and
+`rexx tests/tracetest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp`.
 
 The model was also checked without ooDialog, under the WASM interpreter on Node. It confirmed
 the mixing, a deterministic replay, a save/load round trip that replays to identical marks, and
@@ -153,6 +209,11 @@ reason they send no window message (status text is set only from button and list
   seconds.
 - **Mixing happens within a layer, as in ArtRage.**
 - **The scroll bars follow the view when the thumb is let go,** not while it is dragged.
+- **JPEG and PNG are not read.** Their decoders are not written in ooRexx here. A way to have the
+  host decode a picture (the browser, Qt) has been asked of the port and renderer lanes.
+- **Check boxes set in initDialog do not reach the page on ooDialog/WASM** (and setCheckState
+  there does not return). ooPaint sets them again on the dialog's first activation
+  (connectActivate). Reported to the port.
 - **The picture is a fixed 1200 x 800.** A document's size is chosen when it is made (`SIZE` in
   the `.oop` file); there is no control for it yet.
 - **An object variable that was never set answers its own name, not `.nil`.** Every attribute
