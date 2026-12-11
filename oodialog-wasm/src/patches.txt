@@ -1,4 +1,4 @@
--- patches.txt: upstream members that oodgen.rex replaces or drops.
+-- patches.txt: upstream members that oodgen.rex replaces or drops, and the port's additions.
 -- Architecture: Tom Dyer.  Code: Claude (Fable 5.2).
 -- Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
 -- This program and the accompanying materials are made available under the terms of the
@@ -187,3 +187,14 @@
   use strict arg date
   .oodn~mc_setDate(self, date)
 
+--@add EventNotification connectDropFiles
+-- An addition: upstream ooDialog has no file drop (no DragAcceptFiles, no WM_DROPFILES).
+-- connectDropFiles(method = "onDropFiles"): the dialog takes files dropped on it from the
+-- desktop.  The method gets (files, point, id): files an .array of file names, point a .Point
+-- in the dialog's client area, id the control under the point (0: the dialog).  In the
+-- browser the names are of copies in the file system, under /drop/N/.
+-- disconnectDropFiles: it takes them no more.  Both answer .true.
+::method connectDropFiles
+  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))
+::method disconnectDropFiles
+  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "DISCONNECTDROPFILES", arg(1, "A")))

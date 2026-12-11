@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28
+- Port v0.38.0: files dropped from the desktop (connectDropFiles, an addition). Renderer contract: dropFiles, the DROP event, dropName, dropSize, dropFile, dropFree, optional dropPath. A difference: copies in place of real paths.
+- Written by Claude (Opus 5.5).
+
 ## 0.27
 - Port v0.37.0: batched drawing (gdiBatch). Renderer contract: two optional calls, typeof and gdiBatch. State and release notes brought to v0.37.0.
 - Written by Claude (Opus 5.5).
