@@ -14,13 +14,16 @@
    Windows, the browser (ooDialog/WASM) and Linux (the Qt6 renderer).
    The painting model is in ooPaint.cls and does not need ooDialog.
 
+   The window can be sized; the canvas follows it, and scroll bars move the
+   view over a picture larger than the window.
+
    Usage: rexx ooPaint.rex [demo]      (demo: paint the sample picture at once)
 */
 parse arg opts
 dlg = .PaintDialog~new
 if dlg~initCode \= 0 then return 99
 dlg~startWithDemo = (opts~strip~upper == "DEMO")
-dlg~create(6, 6, 448, 262, "ooPaint: natural media on ooDialog", "CENTER")
+dlg~create(6, 6, 448, 262, "ooPaint: natural media on ooDialog", "CENTER THICKFRAME MAXIMIZEBOX MINIMIZEBOX")
 dlg~execute("SHOWTOP")
 return 0
 
@@ -28,8 +31,10 @@ return 0
 ::requires "ooPaint.cls"
 
 
-::class PaintDialog subclass UserDialog
-::constant module_version "0.1.0"
+::class PaintDialog subclass UserDialog inherit ResizingAdmin
+::constant module_version "0.2.0"
+::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
+::constant CANVAS_HEIGHT 800
 ::constant module_lastChanged "2026-12-11"
 ::attribute startWithDemo
 ::attribute tool                   -- the settings a stroke starts with: brush, medium, mixer, size, colour, tilt
@@ -37,28 +42,30 @@ return 0
 ::attribute palette                -- the PaletteView
 
 ::method defineDialog
-  self~createPushButton(100, 4, 4, 300, 200, "OWNER", "")                  -- the canvas
-  self~createPushButton(101, 4, 208, 300, 30, "OWNER", "")                 -- the palette
-  self~createStaticText(102, 4, 241, 300, 18, , "")                        -- the status
+  self~createPushButton(100, 4, 4, 290, 192, "OWNER", "")                  -- the canvas: a view of the picture
+  self~createScrollBar(103, 294, 4, 10, 192, "VERTICAL")
+  self~createScrollBar(104, 4, 196, 290, 10, "HORIZONTAL")
+  self~createPushButton(101, 4, 209, 300, 30, "OWNER", "")                 -- the palette
+  self~createStaticText(102, 4, 242, 300, 18, , "")                        -- the status
   x = 312
   w = 130
-  self~createStaticText(-1, x, 5, 36, 9, , "Brush")
+  self~createStaticText(140, x, 5, 36, 9, , "Brush")
   self~createComboBox(110, x + 36, 3, w - 36, 90, "LIST")
-  self~createStaticText(-1, x, 21, 36, 9, , "Medium")
+  self~createStaticText(141, x, 21, 36, 9, , "Medium")
   self~createComboBox(111, x + 36, 19, w - 36, 90, "LIST")
-  self~createStaticText(-1, x, 37, 36, 9, , "Mixing")
+  self~createStaticText(142, x, 37, 36, 9, , "Mixing")
   self~createComboBox(112, x + 36, 35, w - 36, 60, "LIST")
-  self~createStaticText(-1, x, 53, 36, 9, , "Size")
+  self~createStaticText(143, x, 53, 36, 9, , "Size")
   self~createTrackBar(113, x + 34, 51, w - 34, 14, "HORIZONTAL")
   self~createCheckBox(114, x, 68, w, 10, , "Tilt the canvas (watercolour runs)")
-  self~createStaticText(-1, x, 82, w, 9, , "Layers, top first (double-click: show/hide)")
+  self~createStaticText(144, x, 82, w, 9, , "Layers, top first (double-click: show/hide)")
   self~createListBox(120, x, 92, w, 60, "NOTIFY")
   self~createPushButton(121, x, 154, 41, 13, , "New", onNewLayer)
   self~createPushButton(122, x + 44, 154, 41, 13, , "Delete", onDeleteLayer)
   self~createPushButton(125, x + 88, 154, 42, 13, , "Show/Hide", onToggleLayer)
   self~createPushButton(123, x, 169, 41, 13, , "Up", onLayerUp)
   self~createPushButton(124, x + 44, 169, 41, 13, , "Down", onLayerDown)
-  self~createStaticText(-1, x, 187, 34, 9, , "Opacity")
+  self~createStaticText(145, x, 187, 34, 9, , "Opacity")
   self~createTrackBar(126, x + 34, 185, w - 34, 14, "HORIZONTAL")
   self~createPushButton(130, x, 203, 41, 13, , "Undo", onUndo)
   self~createPushButton(131, x + 44, 203, 41, 13, , "Dry", onDry)
@@ -80,10 +87,22 @@ return 0
   self~connectListBoxEvent(120, "DBLCLK", onToggleLayer)
   self~connectTrackBarEvent(126, "ENDTRACK", onOpacity)
 
+::method defineSizing              -- the canvas, its scroll bars, the palette and the status follow the window; the panel keeps to the right
+  -- every control not named below: the right-hand panel, moved with the right edge, its size kept
+  self~defaultSizing(.array~of("STATIONARY", "RIGHT"), .array~of("STATIONARY", "TOP"), .array~of("MYLEFT", "LEFT"), .array~of("MYTOP", "TOP"))
+  self~controlSizing(100, .array~of("STATIONARY", "LEFT"), .array~of("STATIONARY", "TOP"), .array~of("STATIONARY", "RIGHT"), .array~of("STATIONARY", "BOTTOM"))
+  self~controlSizing(103, .array~of("STATIONARY", "RIGHT", 100), .array~of("STATIONARY", "TOP"), .array~of("MYLEFT", "LEFT"), .array~of("STATIONARY", "BOTTOM", 100))
+  self~controlSizing(104, .array~of("STATIONARY", "LEFT"), .array~of("STATIONARY", "BOTTOM", 100), .array~of("STATIONARY", "RIGHT", 100), .array~of("MYTOP", "TOP"))
+  self~controlSizing(101, .array~of("STATIONARY", "LEFT"), .array~of("STATIONARY", "BOTTOM"), .array~of("STATIONARY", "RIGHT"), .array~of("MYTOP", "TOP"))
+  self~controlSizing(102, .array~of("STATIONARY", "LEFT"), .array~of("STATIONARY", "BOTTOM"), .array~of("STATIONARY", "RIGHT"), .array~of("MYTOP", "TOP"))
+  self~controlSizing(136, .array~of("STATIONARY", "RIGHT"), .array~of("STATIONARY", "BOTTOM"), .array~of("MYLEFT", "LEFT"), .array~of("MYTOP", "TOP"))
+  self~controlSizing(IDOK, .array~of("STATIONARY", "RIGHT"), .array~of("STATIONARY", "BOTTOM"), .array~of("MYLEFT", "LEFT"), .array~of("MYTOP", "TOP"))
+  self~wantSizeEnded(onSizeEnded)
+  return 0
+
 ::method initDialog
   ctl = self~newPushButton(100)
-  r = ctl~clientRect
-  doc = .PaintDocument~new(r~right - r~left, r~bottom - r~top)
+  doc = .PaintDocument~new(self~CANVAS_WIDTH, self~CANVAS_HEIGHT)
   doc~addLayer("Ground")
   doc~addLayer("Paint")
   self~canvas = .CanvasView~new(ctl, doc)
@@ -116,6 +135,11 @@ return 0
   m~connectEvent("MOUSEMOVE", onCanvasMove, .true)
   m~connectEvent("LBUTTONUP", onCanvasUp, .true)
   m~connectEvent("RBUTTONDOWN", onCanvasPick, .true)
+  m~connectEvent("MOUSEWHEEL", onCanvasWheel, .false)      -- not answered: it sets the scroll bars
+  self~connectAllSBEvents(103, onVScroll)
+  self~connectAllSBEvents(104, onHScroll)
+  self~minSize = self~getRealSize                        -- not smaller than it was made
+  self~fitScrollBars
   pm = .Mouse~new(self~newPushButton(101))
   pm~connectEvent("LBUTTONDOWN", onPaletteLoad, .true)
   pm~connectEvent("RBUTTONDOWN", onPaletteMix, .true)
@@ -151,16 +175,69 @@ return 0
 -- ---------------------------------------------------------------- drawing
 ::method onDrawCanvas unguarded
   use arg id, lp, drawObj, itemID, flags, dc, r, itemData
-  if self~canvas == .nil then return .true
+  if \self~canvas~isA(.CanvasView) then return .true     -- before initDialog: not set, and an unset attribute is not .nil
   if self~canvas~busy then return .true            -- a repaint is drawing all of it already
   self~canvas~paintInto(drawObj, dc)
   return .true
 
 ::method onDrawPalette unguarded
   use arg id, lp, drawObj, itemID, flags, dc, r, itemData
-  if self~palette == .nil then return .true
+  if \self~palette~isA(.PaletteView) then return .true
   self~palette~paintInto(drawObj, dc)
   return .true
+
+-- ---------------------------------------------------------------- the window and the view
+::method onSizeEnded unguarded     -- the user stopped sizing the window
+  self~canvas~measure
+  self~fitScrollBars
+  self~canvas~redraw
+  self~palette~repaint
+  return 0
+
+::method fitScrollBars             -- the scroll bars' ranges and places from the view
+  c = self~canvas
+  v = self~newScrollBar(103)
+  v~setRange(0, c~maxY)
+  v~setPos(c~oy)
+  h = self~newScrollBar(104)
+  h~setRange(0, c~maxX)
+  h~setPos(c~ox)
+  self~status("Picture" c~document~width "x" c~document~height", view" c~viewWidth "x" c~viewHeight "from" c~ox"," c~oy".")
+
+::method onVScroll unguarded
+  use arg wParam, lParam
+  self~scrolled(self~newScrollBar(103), wParam, self~canvas~viewHeight)
+
+::method onHScroll unguarded
+  use arg wParam, lParam
+  self~scrolled(self~newScrollBar(104), wParam, self~canvas~viewWidth)
+
+::method scrolled                  -- one scroll bar event: the bar takes its new place, and the view follows it
+  use strict arg bar, wParam, page
+  if self~canvas~measure then self~fitScrollBars         -- the canvas was laid out again since the bars were set
+  code = .DlgUtil~loWord(wParam)
+  if code == 8 then return                               -- ENDSCROLL
+  pos = bar~determinePosition(wParam, 24, max(24, page * 0.9 % 1))
+  if code == 5 then return                               -- THUMBTRACK: the view follows when the thumb is let go
+  self~scrollView(self~newScrollBar(104)~getPos, self~newScrollBar(103)~getPos)
+
+::method scrollView                -- move the view to x, y of the picture and draw it
+  use strict arg x, y
+  if self~canvas~stroking then return
+  if \self~canvas~scrollTo(x, y) then return
+  self~canvas~redraw
+  self~status("View from" self~canvas~ox"," self~canvas~oy "of" self~canvas~document~width "x" self~canvas~document~height".")
+
+::method onCanvasWheel unguarded   -- the wheel scrolls up and down; with Shift, left and right
+  use arg state, pt, mouse, delta
+  step = -delta / 120 * 48
+  c = self~canvas
+  c~measure
+  if state~caselessPos("shift") > 0 then self~scrollView(c~ox + step, c~oy)
+  else self~scrollView(c~ox, c~oy + step)
+  self~newScrollBar(103)~setPos(c~oy)
+  self~newScrollBar(104)~setPos(c~ox)
+  return 0
 
 -- ---------------------------------------------------------------- the pointer
 ::method onCanvasDown unguarded
@@ -275,7 +352,7 @@ return 0
   self~refreshLayers
   if L~visible then what = "Layer" L~name "shown"
   else what = "Layer" L~name "hidden"
-  self~repaintRegion(doc~layerBox(doc~active), .set~new, what)
+  self~repaintRegion(doc~layerBox(doc~active), .set~new, what, doc~active)   -- its grid is as it was; the layers above it mixed with it
 
 ::method onLayerUp
   doc = self~canvas~document
@@ -306,13 +383,13 @@ return 0
   self~status("Repainted" doc~commandCount "commands," self~canvas~lastDraws "marks, in" time("E")~format(, 2) "s.")
 
 ::method repaintRegion             -- part of the picture from the record, with what it cost shown
-  use strict arg region, dirty, what
+  use strict arg region, dirty, what, low = .nil
   if region == .nil then do
     self~status(what": nothing to repaint.")
     return
   end
   t = time("R")
-  n = self~canvas~repaintRegion(region, dirty)
+  n = self~canvas~repaintRegion(region, dirty, low)
   self~status(what": repainted" n "commands," self~canvas~lastDraws "marks, in" time("E")~format(, 2) "s.")
 
 ::method onUndo                    -- only the region the step touched is repainted
@@ -367,6 +444,9 @@ return 0
     return
   end
   self~canvas~document = doc
+  self~canvas~scrollTo(0, 0)
+  self~canvas~measure
+  self~fitScrollBars
   self~refreshLayers
   self~repaint
 

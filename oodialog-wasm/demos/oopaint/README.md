@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.1.0)
+# ooPaint: natural-media painting in ooDialog (v0.2.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -9,6 +9,10 @@ FileNameDialog and GDI drawing. It is meant to run unchanged wherever ooDialog r
 the browser (ooDialog/WASM) and Linux (the Qt6 renderer). It aims at the natural-media
 programs (ArtRage, Rebelle, Painter) rather than at pixel editors: the paint mixes, runs, dries
 and has thickness.
+
+The window can be sized: the canvas, its scroll bars, the palette and the status follow it
+(ResizingAdmin), and the panel keeps to the right. The picture is 1200 x 800 pixels, larger
+than the window; the scroll bars and the mouse wheel (with Shift: sideways) move the view.
 
     rexx ooPaint.rex          a blank canvas
     rexx ooPaint.rex demo     the demo picture, painted from commands
@@ -69,6 +73,20 @@ registry. A new brush, medium or mixer is one class and one `register` call.
 - **Palette.** Twelve paints by their pigment names. Left click loads a paint, right click mixes
   a third of it into the brush, and a right click on the canvas picks up the colour shown there.
 
+## The view
+
+`CanvasView` shows the part of the picture from `ox, oy` at the window's top left. The
+pointer's window points become picture points there, and `DCRenderer` draws in picture
+coordinates, minus the view's offset. Marks wholly outside the view are not sent.
+
+Every command keeps the marks it drew, with their final colours. A scroll, a resize or a paint
+event draws the view again from those marks, without working the paint again. For the demo at
+1200 x 800 that is 9,187 marks: 0.33 s to draw from the record against 4.84 s to replay
+(WASM interpreter on Node).
+
+The view's size is measured again at each paint event, scroll, wheel and size event. On the port
+a control's size can change after initDialog, as the page lays the dialog out again.
+
 ## Layers and repainting
 
 Layers have a name, visibility and opacity; mixing happens within a layer. GDI has no alpha, so
@@ -76,8 +94,15 @@ opacity, glazing and soft edges are computed by the media and drawn as plain col
 
 A repaint draws only what touches the region that changed. The commands whose boxes meet the
 region are found, the region is grown by their boxes until no other command meets it, and it is
-cleared to the paper. Every layer that holds one of those commands is then rebuilt from its
-record: all its commands are worked, and only those found are drawn. Undo, show/hide, opacity,
+cleared to the paper. The layers are then drawn bottom first:
+- The layer that changed is rebuilt from its record: all its commands are worked, and those
+  found are drawn.
+- A layer above it is rebuilt the same way where it holds a command found, because its glazes
+  and opacity were mixed with what lay underneath.
+- Every other layer draws the commands found from their recorded marks.
+
+Undo of the last stroke in the demo: 1.7 to 2.1 s in the browser (it was 7 s when every layer
+in the region was worked again). Undo, show/hide, opacity,
 clear, the eraser and a stroke under other layers all repaint this way. `regiontest` (below)
 checks that every grid cell after a region repaint equals a full replay.
 
@@ -85,22 +110,24 @@ checks that every grid cell after a region repaint equals a full replay.
 
 | | |
 |---|---|
-| Demo picture | 22 commands, 6,075 marks |
-| Its full repaint | 4.8 s (about 1.6 s of it Rexx, the rest one GDI call per mark) |
-| Model replay alone (WASM interpreter on Node) | 1.6 s |
+| v0.1.0, demo at 600 x 400, port v0.36.0 | 6,075 marks; full repaint 4.8 s (about 1.6 s of it Rexx; one page call per GDI call, about 0.45 ms each) |
+| Port v0.37.0 (batched drawing) | the port lane measured ooPaint's full repaint at 5.9 s for 12,161 marks, against 11.3 s before |
+| v0.2.0, demo at 1200 x 800 | 22 commands, 9,187 marks; replay 4.84 s, redraw from the record 0.33 s (WASM interpreter on Node) |
+| v0.2.0, undo of the last demo stroke | 1.7 to 2.1 s in the browser |
 
-Each GDI call on the port crosses from the worker to the page (about 0.45 ms). A local edit on a
-sparse canvas repaints only its region. In a picture where every command overlaps (the demo's
-full-width sky washes), the region grows to the whole canvas.
+A local edit on a sparse canvas repaints only its region. In a picture where every command
+overlaps (the demo's full-width sky washes), the region grows to the whole canvas, but only the
+changed layer and the layers above it are worked again.
 
 ## Tests
 
 | | |
 |---|---|
 | `tests/t42_oopaint.rex` | the demo picture, a stroke from the pointer, undo |
+| `tests/t45_oopaint_view.rex` | the window made larger (canvas, scroll bars and panel follow; the bars' ranges fit the view), End on the horizontal bar, one wheel notch, a stroke in the scrolled view found at its picture position, undo |
 | `tests/t43_oopaint_tools.rex` | palette, bristle oil mixed as pigment and as light (green pixels counted on the canvas), watercolour with drips, a new layer in chalk, show/hide, opacity, eraser, palette knife, undo, save and open through the file dialog, SVG export |
 
-    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex
+    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex
 
 Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest.rex` and
 `rexx tests/regiontest.rex`.
@@ -125,3 +152,8 @@ reason they send no window message (status text is set only from button and list
 - **No offscreen bitmap in ooDialog's API.** A repaint is a replay; a dense picture repaints in
   seconds.
 - **Mixing happens within a layer, as in ArtRage.**
+- **The scroll bars follow the view when the thumb is let go,** not while it is dragged.
+- **The picture is a fixed 1200 x 800.** A document's size is chosen when it is made (`SIZE` in
+  the `.oop` file); there is no control for it yet.
+- **An object variable that was never set answers its own name, not `.nil`.** Every attribute
+  that is tested against `.nil` is set in its class's `init`. That trap cost a test run in v0.2.0.

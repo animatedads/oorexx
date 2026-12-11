@@ -1,16 +1,16 @@
 wait .ood-dlg >> text=Paint the demo
 sleep 1500
 # Cadmium Yellow, then a horizontal bristle stroke in oil, mixed as pigment
-mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
 mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
 mouse move .ood-dlg .ood-c >> nth=0 @ 200 79
 mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
 sleep 700
 # Ultramarine across it while it is wet
-mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
 mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
 mouse move .ood-dlg .ood-c >> nth=0 @ 160 110
@@ -18,15 +18,15 @@ mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
 sleep 700
 # the same with light mixing (RGB)
 select .ood-dlg select >> nth=2 => Light (RGB average)
-mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
 mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
 mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
 mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
 sleep 700
-mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
 mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
 mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
@@ -50,8 +50,8 @@ mouse up .ood-dlg .ood-c >> nth=0 @ 560 230
 sleep 700
 # a new layer in white chalk; hide it and show it again; its opacity
 click .ood-dlg button >> text="New"
-mouse down .ood-dlg .ood-c >> nth=1 @ 20 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 20 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 20 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 20 15
 select .ood-dlg select >> nth=1 => Chalk / pastel
 mouse down .ood-dlg .ood-c >> nth=0 @ 60 330
 mouse move .ood-dlg .ood-c >> nth=0 @ 300 320

@@ -489,7 +489,7 @@
 
 
 ::class PaintDocument public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute width get
 ::attribute height get
@@ -632,17 +632,44 @@
       if progress \== .nil then progress~step(done, total, L~name)
     end
   end
+::method redrawMarks               -- the picture from each command's recorded marks; .false if a command has none yet
+  expose layers paper width height
+  use strict arg renderer
+  do L over layers
+    if \L~visible then iterate
+    do cmd over L~replayList
+      if cmd~marks == .nil then return .false
+    end
+  end
+  renderer~clear(paper~colour, width, height)
+  do L over layers
+    if \L~visible then iterate
+    do cmd over L~replayList
+      cmd~drawMarks(renderer)
+    end
+  end
+  return .true
 ::method repaintRegion             -- redraw only what touches a box
 /* The commands of visible layers whose boxes meet the region are found, the
    region grown by their boxes until no other command meets it, and the region
-   cleared to the paper.  Then every layer that holds one of those commands
-   (and each layer in dirty, whose grid has changed) is rebuilt from its
-   record: all its commands are worked, and only those found are drawn.
-   Nothing outside the region is touched, and nothing inside it is left out.
-   Answers the number of commands drawn. */
+   cleared to the paper.  Then the layers are drawn bottom first:
+   - a layer in dirty (its grid has changed) is rebuilt from its record: all
+     its commands are worked, and those found are drawn as they are worked;
+   - a layer above low that holds a command found is rebuilt the same way,
+     because what it drew was mixed with what lay under it (glazes, opacity);
+   - any other layer draws the commands found from the marks they recorded.
+   low is the lowest layer whose paint or showing changed: by default the
+   lowest in dirty.  Nothing outside the region is touched, and nothing inside
+   it is left out.  Answers the number of commands drawn. */
   expose layers paper
-  use strict arg renderer, region, dirty = (.set~new)
+  use strict arg renderer, region, dirty = (.set~new), low = .nil
   if region == .nil then return 0
+  if low == .nil then do
+    low = layers~items + 1
+    do k over dirty
+      low = min(low, k)
+    end
+  end
   entries = .array~new
   k = 0
   do L over layers
@@ -657,6 +684,7 @@
   do k over dirty
     rebuild~put(k)
   end
+  holds = .set~new
   grown = .true
   do while grown
     grown = .false
@@ -664,7 +692,9 @@
       if found~hasIndex(e[2]) then iterate
       if \paintMeets(e[2]~bbox, region) then iterate
       found[e[2]] = .true
-      rebuild~put(e[1])
+      holds~put(e[1])
+      if e[1] > low then rebuild~put(e[1])
+      if e[2]~marks == .nil then rebuild~put(e[1])           -- never drawn: it must be worked
       region = paintUnion(region, e[2]~bbox)
       grown = .true
     end
@@ -675,7 +705,13 @@
   k = 0
   do L over layers
     k = k + 1
-    if \rebuild~hasIndex(k) then iterate
+    if \rebuild~hasIndex(k) then do                      -- unchanged: what it drew is drawn again
+      if \holds~hasIndex(k) then iterate
+      do cmd over L~replayList
+        if found~hasIndex(cmd) then cmd~drawMarks(renderer)
+      end
+      iterate
+    end
     L~reset
     ctx = .PaintContext~new(self, k, none)
     do cmd over L~replayList
@@ -792,7 +828,7 @@
    The context a command runs in
    ====================================================================== */
 ::class PaintContext public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute document get
 ::attribute layer get
@@ -803,13 +839,15 @@
 ::attribute stroke
 ::attribute paper get
 ::attribute bbox                   -- "x1 y1 x2 y2" of all a command has drawn; .nil before it draws
+::attribute marks                  -- .array the marks are recorded in, as drawn; .nil: not recorded
 ::method init
-  expose document layerIndex layer renderer paper mixer bbox
+  expose document layerIndex layer renderer paper mixer bbox marks
   use strict arg document, layerIndex, renderer
   layer = document~layer(layerIndex)
   paper = document~paper
   mixer = .PaintRegistry~mixer("KM")
   bbox = .nil
+  marks = .nil
 ::method extend
   expose bbox
   use arg x1, y1, x2, y2
@@ -841,21 +879,27 @@
   if layer~opacity >= 100 then return colour
   return self~below(x, y)~mix(colour, layer~opacity / 100)
 ::method disc
-  expose renderer
+  expose renderer marks
   use arg x, y, r, colour, rim = .nil
   self~extend(x - r - 1, y - r - 1, x + r + 1, y + r + 1)
-  renderer~disc(x, y, r, self~seen(colour, x, y), self~seen(rim, x, y))
+  c = self~seen(colour, x, y)
+  rc = self~seen(rim, x, y)
+  renderer~disc(x, y, r, c, rc)
+  if marks \== .nil then marks~append(.array~of("D", x, y, r, c, rc))
 ::method line
-  expose renderer
+  expose renderer marks
   use arg x1, y1, x2, y2, width, colour
   h = width / 2 + 1
   self~extend(min(x1, x2) - h, min(y1, y2) - h, max(x1, x2) + h, max(y1, y2) + h)
-  renderer~line(x1, y1, x2, y2, width, self~seen(colour, x2, y2))
+  c = self~seen(colour, x2, y2)
+  renderer~line(x1, y1, x2, y2, width, c)
+  if marks \== .nil then marks~append(.array~of("L", x1, y1, x2, y2, width, c))
 ::method box                       -- drawn as given: not through the layer's opacity
-  expose renderer
+  expose renderer marks
   use arg x1, y1, x2, y2, colour
   self~extend(x1 - 1, y1 - 1, x2 + 1, y2 + 1)
   renderer~box(x1, y1, x2, y2, colour)
+  if marks \== .nil then marks~append(.array~of("B", x1, y1, x2, y2, colour))
 ::method mark                      -- a brush mark: a disc, or a segment from the bristle's last place
   use arg mark, colour, rim = .nil
   if mark~kind == "SEG" then self~line(mark~x0, mark~y0, mark~x, mark~y, mark~r * 2, colour)
@@ -866,10 +910,26 @@
    Commands: the vector record
    ====================================================================== */
 ::class PaintCommand public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute bbox                   -- what it drew when it last ran, "x1 y1 x2 y2"; .nil if nothing or not yet run
+::attribute marks                  -- the marks it drew when it last ran, with their colours; .nil if not yet run
+::method init                      -- both start empty: an object variable never set answers its own name, not .nil
+  expose bbox marks
+  bbox = .nil
+  marks = .nil
 ::method kind abstract
+::method drawMarks                 -- draw again what it drew, without working the paint
+  expose marks
+  use strict arg renderer
+  if marks == .nil then return
+  do m over marks
+    select
+      when m[1] == "D" then renderer~disc(m[2], m[3], m[4], m[5], m[6])
+      when m[1] == "L" then renderer~line(m[2], m[3], m[4], m[5], m[6], m[7])
+      otherwise renderer~box(m[2], m[3], m[4], m[5], m[6])
+    end
+  end
 ::method execute abstract          -- execute(context)
 ::method makeString
   return self~kind
@@ -878,23 +938,25 @@
 
 
 ::class DryCommand subclass PaintCommand public   -- the hair dryer: the layer's paint stops being wet
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method kind
   return "DRY"
 ::method execute
   use strict arg ctx
   ctx~layer~grid~dryAll
+  self~marks = .array~new
 
 
 ::class ClearCommand subclass PaintCommand public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method kind
   return "CLEAR"
 ::method execute
   use strict arg ctx
   ctx~layer~reset
+  self~marks = .array~new
 
 
 ::class PaintSample public          -- one place along a stroke
@@ -927,7 +989,7 @@
    played the same way live and in a replay: begin, addPoint for each point,
    finish.  Pressure is simulated from the pointer's speed (fast is light);
    the stroke tapers in, and flicks out along its last direction. */
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute brushName get
 ::attribute size get
@@ -943,6 +1005,7 @@
 ::method init
   expose brushName size mediumName mixerName colour seed tilt t0 points
   use strict arg brushName, size, mediumName, mixerName, colour, seed, tilt, t0
+  self~init:super
   points = .array~new
 ::method kind
   return "STROKE"
@@ -969,6 +1032,7 @@
   use strict arg ctx
   ctx~stroke = self
   ctx~bbox = .nil
+  ctx~marks = .array~new
   ctx~mixer = .PaintRegistry~mixer(mixerName)
   ctx~rng = .PaintRandom~new(seed)
   L = ctx~layer
@@ -1084,6 +1148,7 @@
   end
   medium~finish(ctx, self)
   self~bbox = ctx~bbox
+  self~marks = ctx~marks
 ::method execute                   -- the replay
   expose points
   use strict arg ctx
@@ -1544,12 +1609,16 @@
    alpha: transparency, glazing and soft edges are computed by the media and
    arrive here as plain colours.  Brushes and pens are made once a colour and
    kept until release, which puts the DC's own objects back. */
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute draws get
 ::method init
-  expose win dc brushes pens nullPen curBrush curPen oldBrush oldPen draws
+  expose win dc brushes pens nullPen curBrush curPen oldBrush oldPen draws ox oy vw vh
   use strict arg win, dc
+  ox = 0                                                 -- the view: what part of the document the window shows
+  oy = 0
+  vw = 100000
+  vh = 100000
   brushes = .table~new
   pens = .table~new
   nullPen = win~createPen(1, "NULL", 0)
@@ -1558,6 +1627,17 @@
   curBrush = .nil
   oldBrush = .nil
   draws = 0
+::method view                      -- the window shows the document from ox, oy, vw by vh pixels
+  expose ox oy vw vh
+  use strict arg ox, oy, vw, vh
+::method outside                   -- is a box wholly outside the view?
+  expose ox oy vw vh
+  use arg x1, y1, x2, y2
+  if x2 < ox then return .true
+  if y2 < oy then return .true
+  if x1 > ox + vw then return .true
+  if y1 > oy + vh then return .true
+  return .false
 ::method useBrush
   expose win dc brushes curBrush oldBrush
   use arg ref
@@ -1609,8 +1689,11 @@
     end
   end
 ::method disc
-  expose win dc draws
+  expose win dc draws ox oy
   use arg x, y, r, colour, rim = .nil
+  if self~outside(x - r - 1, y - r - 1, x + r + 1, y + r + 1) then return
+  x = x - ox
+  y = y - oy
   x1 = (x - r)~format(, 0)
   y1 = (y - r)~format(, 0)
   x2 = max(x1 + 1, (x + r)~format(, 0))
@@ -1621,20 +1704,33 @@
   win~drawPie(dc, x1, y1, x2, y2, x1, y1, x1, y1)     -- start and end radials the same: the whole ellipse
   draws = draws + 1
 ::method line
-  expose win dc draws
+  expose win dc draws ox oy
   use arg x1, y1, x2, y2, width, colour
+  h = width / 2 + 1
+  if self~outside(min(x1, x2) - h, min(y1, y2) - h, max(x1, x2) + h, max(y1, y2) + h) then return
+  x1 = x1 - ox
+  y1 = y1 - oy
+  x2 = x2 - ox
+  y2 = y2 - oy
   self~usePen(max(1, width~format(, 0)), colour~colorRef)
   win~drawLine(dc, x1~format(, 0), y1~format(, 0), x2~format(, 0), y2~format(, 0))
   draws = draws + 1
 ::method box
-  expose win dc draws
+  expose win dc draws ox oy
   use arg x1, y1, x2, y2, colour
+  if self~outside(x1, y1, x2, y2) then return
+  x1 = x1 - ox
+  y1 = y1 - oy
+  x2 = x2 - ox
+  y2 = y2 - oy
   self~useBrush(colour~colorRef)
   self~useNullPen
   win~rectangle(dc, x1~format(, 0), y1~format(, 0), x2~format(, 0) + 1, y2~format(, 0) + 1, "FILL")
   draws = draws + 1
-::method clear
+::method clear                     -- the document's paper, and the desk around it where the view is larger
+  expose ox oy vw vh
   use arg colour, width, height
+  if vw < 100000 then if ox + vw > width | oy + vh > height then self~box(ox, oy, ox + vw, oy + vh, .PaintColour~new(118, 118, 124))
   self~box(0, 0, width, height, colour)
 ::method text
   expose win dc
@@ -1717,48 +1813,98 @@
    The canvas view: a document shown on a window through a DC
    ====================================================================== */
 ::class CanvasView public
-/* Owns the document's display on one window (an owner-drawn ooDialog control).
-   Its methods are guarded: a stroke, a repaint and a paint request never run
-   at once.  It sends the window drawing calls only, never a window message,
-   so it may be called from a mouse handler that the window waits on. */
-::constant module_version "0.1.0"
+/* Shows part of a document on one window (an owner-drawn ooDialog control):
+   the document can be larger than the window, and ox, oy is the document
+   point at the window's top left.  Its methods are guarded: a stroke, a
+   repaint and a paint request never run at once.  It sends the window drawing
+   calls only, never a window message, so it may be called from a mouse
+   handler that the window waits on. */
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::attribute document
 ::attribute busy unguarded
 ::attribute lastDraws unguarded
+::attribute ox unguarded           -- the document point at the window's top left
+::attribute oy unguarded
+::attribute viewWidth unguarded    -- the window's client area in pixels
+::attribute viewHeight unguarded
 ::method init
-  expose win document busy stroke lastDraws
+  expose win document busy stroke lastDraws ox oy viewWidth viewHeight
   use strict arg win, document
   busy = .false
   stroke = .nil
   lastDraws = 0
+  ox = 0
+  oy = 0
+  viewWidth = 0
+  viewHeight = 0
+  self~measure
 ::method window
   expose win
   return win
-::method beginStroke               -- answers .false when the active layer is hidden
+::method measure                   -- the window's size now; the view is kept on the document. Answers .true if it changed
+  expose win viewWidth viewHeight
+  r = win~clientRect
+  w = max(1, r~right - r~left)
+  h = max(1, r~bottom - r~top)
+  changed = (w \= viewWidth) | (h \= viewHeight)
+  viewWidth = w
+  viewHeight = h
+  self~scrollTo(self~ox, self~oy)
+  return changed
+::method maxX                      -- the furthest the view can scroll
+  expose document viewWidth
+  return max(0, document~width - viewWidth)
+::method maxY
+  expose document viewHeight
+  return max(0, document~height - viewHeight)
+::method scrollTo                  -- answers .true if the view moved
+  expose ox oy
+  use strict arg x, y
+  nx = max(0, min(self~maxX, x~format(, 0)))
+  ny = max(0, min(self~maxY, y~format(, 0)))
+  moved = (nx \= ox) | (ny \= oy)
+  ox = nx
+  oy = ny
+  return moved
+::method docX                      -- a window point in the document
+  expose ox
+  use strict arg x
+  return x + ox
+::method docY
+  expose oy
+  use strict arg y
+  return y + oy
+::method renderer                  -- a DC renderer on dc for this view
+  expose ox oy viewWidth viewHeight
+  use strict arg drawWin, dc
+  r = .DCRenderer~new(drawWin, dc)
+  r~view(ox, oy, viewWidth, viewHeight)
+  return r
+::method beginStroke               -- x, y in the window; answers .false when the active layer is hidden
   expose win document stroke ctx dc renderer start
   use strict arg tool, x, y
   if stroke \== .nil then return .false
   L = document~activeLayer
   if \L~visible then return .false
   dc = win~getDC
-  renderer = .DCRenderer~new(win, dc)
+  renderer = self~renderer(win, dc)
   start = document~clock
   stroke = .StrokeCommand~new(tool~brush, tool~size, tool~medium, tool~mixer, tool~colour, random(1, 999999), tool~tilt, start)
   ctx = .PaintContext~new(document, document~active, renderer)
   stroke~begin(ctx)
-  stroke~addLive(ctx, x, y, 0)
+  stroke~addLive(ctx, self~docX(x), self~docY(y), 0)
   return .true
 ::method continueStroke
   expose document stroke ctx start
   use strict arg x, y
   if stroke == .nil then return
-  stroke~addLive(ctx, x, y, document~clock - start)
+  stroke~addLive(ctx, self~docX(x), self~docY(y), document~clock - start)
 ::method endStroke                 -- answers the finished command, or .nil
   expose win document stroke ctx dc renderer start lastDraws
   use strict arg x, y
   if stroke == .nil then return .nil
-  stroke~addLive(ctx, x, y, document~clock - start)
+  stroke~addLive(ctx, self~docX(x), self~docY(y), document~clock - start)
   stroke~finish(ctx)
   done = stroke
   stroke = .nil
@@ -1773,41 +1919,55 @@
 ::method stroking unguarded
   expose stroke
   return stroke \== .nil
-::method repaint                   -- the whole picture again from the record
+::method repaint                   -- the whole picture again from the record: the paint is worked again
   expose win document busy lastDraws
   use arg progress = .nil
   busy = .true
   dc = win~getDC
-  renderer = .DCRenderer~new(win, dc)
+  renderer = self~renderer(win, dc)
   document~replay(renderer, progress)
   lastDraws = renderer~draws
   renderer~release
   win~freeDC(dc)
   busy = .false
-::method repaintRegion             -- only what touches region; dirty: indexes of layers whose grids changed
-  expose win document busy lastDraws
-  use strict arg region, dirty = (.set~new)
+::method redraw                    -- the view again from the marks each command recorded (after a scroll or a resize)
+  expose win busy lastDraws
   busy = .true
   dc = win~getDC
-  renderer = .DCRenderer~new(win, dc)
-  n = document~repaintRegion(renderer, region, dirty)
+  lastDraws = self~drawView(win, dc)
+  win~freeDC(dc)
+  busy = .false
+::method drawView                  -- answers the number of marks drawn
+  expose document
+  use strict arg drawWin, dc
+  renderer = self~renderer(drawWin, dc)
+  if \document~redrawMarks(renderer) then document~replay(renderer)   -- a command not yet worked: work them all
+  n = renderer~draws
+  renderer~release
+  return n
+::method repaintRegion             -- only what touches region (document coordinates); dirty: indexes of layers whose grids changed
+  expose win document busy lastDraws
+  use strict arg region, dirty = (.set~new), low = .nil
+  busy = .true
+  dc = win~getDC
+  renderer = self~renderer(win, dc)
+  n = document~repaintRegion(renderer, region, dirty, low)
   lastDraws = renderer~draws
   renderer~release
   win~freeDC(dc)
   busy = .false
   return n
 ::method paintInto                 -- for the control's draw event: the DC it is given
-  expose document busy
+  expose busy
   use strict arg drawWin, dc
   busy = .true
-  renderer = .DCRenderer~new(drawWin, dc)
-  document~replay(renderer)
-  renderer~release
+  self~measure                                           -- the control may have been laid out again since it was measured
+  self~drawView(drawWin, dc)
   busy = .false
-::method pick                      -- the colour shown at x, y
+::method pick                      -- the colour shown at a window point
   expose document
   use strict arg x, y
-  return document~compositeAt(x, y)
+  return document~compositeAt(self~docX(x), self~docY(y))
 
 
 /* ======================================================================
@@ -1899,7 +2059,7 @@
   use strict arg doc, layer, brush, size, medium, mixer, colour, seed, tilt, t0, path, speed
   w = doc~width
   h = doc~height
-  scale = min(w / 600, h / 400)
+  scale = min(w / 600, h / 400, 1.4)                     -- a larger picture gets more strokes' worth of room, not giant brushes
   cmd = .StrokeCommand~new(brush, max(2, (size * scale)~format(, 0)), medium, mixer, colour, seed, tilt, t0)
   dt = 0
   px = .nil

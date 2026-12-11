@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28
+- ops.oodialog-wasm.demo-oopaint brought to ooPaint v0.2.0: the sizable window (ResizingAdmin), scroll bars and wheel over a 1200 x 800 picture, redrawing from recorded marks, the narrower region repaint, test t45.
+- Written by Claude (Opus 5.5).
+
 ## 0.27
 - Port v0.37.0: batched drawing (gdiBatch). Renderer contract: two optional calls, typeof and gdiBatch. State and release notes brought to v0.37.0.
 - Written by Claude (Opus 5.5).

@@ -1,0 +1,51 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 12000
+eval window.oopaintStatus = () => [...document.querySelectorAll('.ood-dlg .ood-static')].map(e => e.textContent).find(t => /^(Picture|View from|Left button)/.test(t)), window.oopaintStatus()
+eval window.oopaintCanvas = () => [...document.querySelectorAll('.ood-dlg .ood-c')][0], window.oopaintCanvas().offsetWidth + 'x' + window.oopaintCanvas().offsetHeight
+eval window.oopaintView = () => { const m = (window.oopaintStatus() || '').match(/view (\d+) x (\d+) from (\d+), (\d+)/); return m ? m.slice(1).map(Number) : null; }, String(window.oopaintView())
+eval window.oopaintBarsFit = () => { const w = window.oopaintCanvas().offsetWidth, h = window.oopaintCanvas().offsetHeight; const b = [...document.querySelectorAll('.ood-sbar')]; return b[0].max == 800 - h && b[1].max == 1200 - w && b[0].value == 0 && b[1].value == 0; }, window.oopaintBarsFit()
+eval window.oopaintWait = (pred) => new Promise(done => { const t0 = Date.now(); const tick = () => { let ok = false; try { ok = pred(); } catch (e) {} if (ok || Date.now() - t0 > 20000) done(ok ? 'ok' : 'timed out: ' + window.oopaintStatus()); else setTimeout(tick, 100); }; tick(); }), 'ready'
+shot t45_view_start
+# the window made larger: the canvas, its scroll bars and the palette follow; the panel keeps to the right
+eval (() => { const d = document.querySelector('.ood-dlg'); window.__cl = [...d.querySelectorAll('*')].find(x => x.style.resize === 'both'); window.__w = window.__cl.clientWidth; window.__h = window.__cl.clientHeight; window.__cw = window.oopaintCanvas().offsetWidth; window.__ch = window.oopaintCanvas().offsetHeight; window.__cl.style.width = (window.__w + 300) + 'px'; window.__cl.style.height = (window.__h + 200) + 'px'; return window.__w + 'x' + window.__h; })()
+expect window.oopaintWait(() => { const v = window.oopaintView(); return window.oopaintCanvas().offsetWidth - window.__cw === 300 && v && v[0] === window.oopaintCanvas().offsetWidth && v[1] === window.oopaintCanvas().offsetHeight; }) ==> ok
+eval window.oopaintStatus()
+expect window.oopaintCanvas().offsetWidth - window.__cw + ' ' + (window.oopaintCanvas().offsetHeight - window.__ch) ==> 300 200
+expect window.oopaintView()[0] === window.oopaintCanvas().offsetWidth && window.oopaintView()[1] === window.oopaintCanvas().offsetHeight ==> True
+expect window.oopaintBarsFit() ==> True
+expect (() => { const b = [...document.querySelectorAll('.ood-dlg button')].find(e => e.textContent === 'Close'); return Math.round(window.__cl.clientWidth - b.offsetLeft - b.offsetWidth); })() ==> 12
+shot t45_view_larger
+# the horizontal bar: End takes the view to the right edge of the picture
+eval (document.querySelectorAll('.ood-sbar')[1].focus(), 'focus')
+press End
+wait .ood-dlg >> text=/View from \d+, 0 of 1200 x 800/
+eval window.__vw = window.oopaintCanvas().offsetWidth, window.__vh = window.oopaintCanvas().offsetHeight, window.oopaintStatus()
+expect window.oopaintStatus() === 'View from ' + (1200 - window.__vw) + ', 0 of 1200 x 800.' ==> True
+# the wheel: one notch down (the page sends one notch for each wheel event)
+mouse wheel .ood-dlg .ood-c >> nth=0 @ 200 200 360
+wait .ood-dlg >> text=/View from \d+, 48 of 1200 x 800/
+expect window.oopaintStatus() === 'View from ' + (1200 - window.__vw) + ', 48 of 1200 x 800.' ==> True
+expect document.querySelectorAll(".ood-sbar")[0].value ==> 48
+shot t45_view_scrolled
+# a stroke in the scrolled view lands at its place in the picture: window 100,100 is picture 100 + the view's x, 148
+mouse down .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 104
+mouse up .ood-dlg .ood-c >> nth=0 @ 220 100
+sleep 1500
+eval window.oopaintBlue = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.width >= 500); const d = cv.getContext('2d').getImageData(x0 - 6, y0 - 6, 13, 13).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 60 && d[i + 2] > d[i + 1] + 40) n++; return n; }, 'blue in view at the stroke: ' + window.oopaintBlue(160, 102)
+expect window.oopaintBlue(160, 102) > 20 ==> True
+# back to the top left: the stroke is not in view there; the view is drawn from the recorded marks
+eval (document.querySelectorAll('.ood-sbar')[1].focus(), 'focus')
+press Home
+wait .ood-dlg >> text=/View from 0, 48 of 1200 x 800/
+eval (document.querySelectorAll('.ood-sbar')[0].focus(), 'focus')
+press Home
+wait .ood-dlg >> text=/View from 0, 0 of 1200 x 800/
+eval 'blue at picture ' + (160 + 1200 - window.__vw) + ', 150: ' + window.oopaintBlue(160 + 1200 - window.__vw, 150)
+expect window.oopaintBlue(160 + 1200 - window.__vw, 150) > 20 ==> True
+shot t45_view_home
+click .ood-dlg button >> text="Undo"
+wait .ood-dlg >> text=/Undone: repainted/
+eval (() => { [...document.querySelectorAll('.ood-dlg button')].find(e => e.textContent === 'Close').click(); return 'closed'; })()
