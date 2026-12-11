@@ -52,6 +52,17 @@ Below the form, a tree and the code editor:
   closed, and choosing it opens it and selects it on the form. (Until v0.39
   an event with code was marked `*`, and only when the tree was built
   again.)
+- **Pictures** (v0.41): a window for the form, a button for a control, a
+  bolt for an event (amber with code, grey with none), three lines for the
+  methods, a diamond for a method and a green plus for "New method...".
+  They are 16 x 16 icons in `src/icons/`, drawn by `tools/icons.rex` (ooRexx:
+  shapes smoothed with 4 x 4 samples a pixel, written as 32-bit .ico with
+  alpha), which Windows ooDialog, ooDialog/WASM and Qt6 all load
+  (`.Image~getImage`, `ImageList~addIcon`, `setImageList`). If they cannot
+  be read the tree has no pictures and works as before. On the page and Qt
+  the bolt's colour changes when the tree is next built, not as code is
+  typed: ooDialog/WASM's `TreeView~modify` keeps a new picture index but does
+  not draw it (REQ-00010455).
 - **Opening code.** Choosing an event opens its code in the editor and
   selects its control on the form. A double click on a control on the form
   opens its first event. "(new method)" asks for a name (an InputBox) and
@@ -150,8 +161,6 @@ It passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
 
 ## Not done yet
 
-- The tree has no pictures: an image list in each runtime needs pictures in
-  a form all three can load (Windows ooDialog, ooDialog/WASM, Qt6).
 - Boston Crab findings in the editor (the page shows them); the event
   thread setting (background) is not in the studio yet.
 - Run and trace:

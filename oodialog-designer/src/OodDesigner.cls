@@ -58,11 +58,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.40.0"
+  return "0.41.0"
 ::method module_lastChanged class
   return "2026-12-11"
 ::method module_version
-  return "0.40.0"
+  return "0.41.0"
 ::method module_lastChanged
   return "2026-12-11"
 

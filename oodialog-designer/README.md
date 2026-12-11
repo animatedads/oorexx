@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.40.0
+# ooDialog Designer — v0.41.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,17 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-11, v0.41.0)
+
+v0.41, **pictures in the studio's tree** (`docs/STUDIO.md`, phase 2). They
+are 16 x 16 icons drawn by a new ooRexx tool, `tools/icons.rex`, into
+`src/icons/`, and loaded through ooDialog's own `ImageList`:
+- a window for the form, a button for a control;
+- a bolt for an event (amber with code, grey with none);
+- lines for the methods, a diamond for a method, a plus for "New method...".
+
+They show on ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
 
 ## State (2026-12-11, v0.40.0)
 

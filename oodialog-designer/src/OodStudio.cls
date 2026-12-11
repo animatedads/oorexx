@@ -78,6 +78,7 @@
 ::attribute editor                        -- the code editor (OodRichEdit), phase 2
 ::attribute codeTarget                    -- what the editor holds: .nil, or .array("EVENT", control, event) / .array("METHOD", name)
 ::attribute treeMap                       -- a tree node's handle -> .array(what, name, event)
+::attribute icons                         -- the tree's pictures: name -> index in its image list (empty: none)
 ::attribute chart                         -- the open method's flow chart (OodFlowChart), phase 3
 ::attribute flow                          -- the open method's OodCodeFlow, or .nil
 ::attribute sink                          -- the trace run's OodTraceSink: its steps and breakpoints
@@ -143,6 +144,7 @@ unread:
   self~editor~buffer~addListener(self)
   self~scopeCode
   self~treeMap = .table~new
+  self~treeImages
   self~connectTreeViewEvent(self~IDTREE, "SELCHANGED", "onTree")
   self~fillTree
   self~chart = self~flowChart(self~IDGRAPH)
@@ -345,25 +347,26 @@ refused:
   treeItems = .table~new                  -- "EVENT|CTL|EV" or "METHOD|NAME" -> the item's handle
   treeShown = .table~new                  -- handle -> the label and weight it shows ("BOLD text")
   d = self~design
-  self~treeOwner("form", .OodUi~text("studio.tree.form", d~getProp("form", "name")))
+  self~treeOwner("form", .OodUi~text("studio.tree.form", d~getProp("form", "name")), "form")
   do c over d~controls
-    self~treeOwner(c~name, .OodUi~text("studio.tree.control", c~name, self~bridge~kindLabel(c~type)))
+    self~treeOwner(c~name, .OodUi~text("studio.tree.control", c~name, self~bridge~kindLabel(c~type)), "control")
   end
-  top = tv~add(.OodUi~text("studio.tree.methods"), , , "EXPANDED")
+  i = self~icon("methods")
+  top = self~treeAdd(1, .OodUi~text("studio.tree.methods"), i, "EXPANDED")
   self~treeMap[top] = .array~of("METHODS", "", "")
   do m over d~methodNames~makeArray(" ")
     if m == "" then iterate
     parse value self~treeLabel(m, d~getMethod(m)) with weight label
-    h = tv~add( , label, , , weight)
+    h = self~treeAdd(2, label, self~icon("method"), weight)
     self~treeMap[h] = .array~of("METHOD", m, "")
     treeItems["METHOD|"m~upper] = h
     treeShown[h] = weight label
   end
-  h = tv~add( , .OodUi~text("studio.tree.newMethod"))
+  h = self~treeAdd(2, .OodUi~text("studio.tree.newMethod"), self~icon("newMethod"), "")
   self~treeMap[h] = .array~of("NEWMETHOD", "", "")
 ::method treeOwner private               -- a form or control, its events under it (opened when one has code)
   expose treeItems treeShown
-  use strict arg name, label
+  use strict arg name, label, picture
   tv = self~newTreeView(self~IDTREE)
   d = self~design
   evs = d~eventNames(name)
@@ -371,16 +374,49 @@ refused:
   do ev over evs~makeArray(" ")
     if ev \== "" then if d~getEventCode(name, ev) \== "" then flags = "EXPANDED"
   end
-  top = tv~add(label, , , flags)
+  top = self~treeAdd(1, label, self~icon(picture), flags)
   self~treeMap[top] = .array~of("OWNER", name, "")
   do ev over evs~makeArray(" ")
     if ev == "" then iterate
     parse value self~treeLabel(self~eventLabel(ev), d~getEventCode(name, ev)) with weight label
-    h = tv~add( , label, , , weight)
+    h = self~treeAdd(2, label, self~eventIcon(weight), weight)
     self~treeMap[h] = .array~of("EVENT", name, ev)
     treeItems["EVENT|"name~upper"|"ev~upper] = h
     treeShown[h] = weight label
   end
+::method treeImages private              -- the tree's pictures (tools/icons.rex draws them) in an image list; none if they cannot be read
+  self~icons = .directory~new
+  signal on syntax name noImages
+  loc = filespec("location", .context~package~name)
+  names = .array~of("form", "control", "event", "eventEmpty", "methods", "method", "newMethod")
+  il = .ImageList~create(.Size~new(16, 16), .Image~toID(ILC_COLOR32), names~items, 0)
+  found = .directory~new
+  do n over names
+    img = .Image~getImage(loc"icons/"n".ico", .Image~toID(IMAGE_ICON), .Size~new(16, 16), .Image~toID(LR_LOADFROMFILE))
+    if img~isNull then return
+    il~addIcon(img)
+    found[n] = found~items
+  end
+  self~newTreeView(self~IDTREE)~setImageList(il, .Image~toID(TVSIL_NORMAL))
+  self~icons = found
+noImages:
+  return
+::method treeAdd unguarded private       -- add(text at a level, picture, picture when selected, options): the picture left out when there is none
+  use strict arg level, text, picture, opts
+  a = .array~new
+  a[level] = text
+  if picture \== .nil then do; a[level + 1] = picture; a[level + 2] = picture; end
+  if opts \== "" then a[level + 3] = opts
+  return self~newTreeView(self~IDTREE)~sendWith("ADD", a)
+::method icon unguarded                   -- a picture's index, or nothing (the tree shows none)
+  use strict arg name
+  i = self~icons[name]
+  if i == .nil then return .nil
+  return i
+::method eventIcon unguarded              -- an event's picture by its weight: BOLD has code
+  use strict arg weight
+  if weight == "BOLD" then return self~icon("event")
+  return self~icon("eventEmpty")
 ::method eventLabel unguarded             -- an event's name in words: Click, not CLICKED
   use strict arg ev
   t = .OodUi~text("studio.ev."ev~upper)
@@ -414,7 +450,13 @@ refused:
   treeShown[h] = shown
   parse var shown weight text
   signal on syntax name unmarked
-  self~newTreeView(self~IDTREE)~modify(h, text, , , weight)
+  if t[1] == "EVENT" then i = self~eventIcon(weight)
+  else i = self~icon("method")
+  a = .array~new
+  a[1] = h; a[2] = text
+  if i \== .nil then do; a[3] = i; a[4] = i; end
+  a[5] = weight
+  self~newTreeView(self~IDTREE)~sendWith("MODIFY", a)
 unmarked:
   return
 ::method bufferLoaded unguarded           -- the editor's buffer: a new text (opened)
