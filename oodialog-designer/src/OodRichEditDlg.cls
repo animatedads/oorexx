@@ -71,6 +71,7 @@
 ::method richEdit
   use strict arg viewId, proxyId, vbarId = 0, hbarId = 0
   self~oodreGuardCancel
+  self~oodreConnectDropFiles
   surface = self~newPushButton(viewId)
   edit = self~newEdit(proxyId)
   proxy = .OodEditProxy~new(edit)
@@ -136,6 +137,31 @@
   self~oodreTable["-CANCEL"] = self~instanceMethod("CANCEL")   -- the one it had: run when no editor takes the Escape
   self~setMethod("CANCEL", .array~of("if self~richEditTookEscape then return 0", -
     "self~run(self~oodreTable['-CANCEL'], 'A', arg(1, 'A'))", "if var('RESULT') then return result"), "OBJECT")
+-- Files dropped from the desktop.  Upstream ooDialog has no such event
+-- yet: connectDropFiles is proposed to RexxLA (upstream/ in this package,
+-- with the Windows patch), and asked of ooDialog/WASM and the Qt renderer.
+-- Where the dialog has it, richEdit connects it once; files dropped on an
+-- editor go to its drop handlers, others to the dialog's own onDropFiles,
+-- if it has one.  A dialog that connects connectDropFiles itself (its
+-- connection is found first) passes them on with richEditDropFiles.
+::method oodreConnectDropFiles private
+  expose oodreDropsSet
+  if var("OODREDROPSSET") then return
+  oodreDropsSet = .true
+  if \self~hasMethod("CONNECTDROPFILES") then return
+  self~connectDropFiles("oodre_dropFiles")
+::method oodre_dropFiles unguarded
+  use arg files, point, id = 0, control = .nil
+  if self~richEditDropFiles(files, point) then return 0
+  if self~hasMethod("ONDROPFILES") then return self~onDropFiles(files, point, id, control)
+  return 0
+::method richEditDropFiles                -- files (an Array of names) at point (dialog client coordinates): .true if an editor took them
+  use strict arg files, point
+  hit = self~oodreEditorAt(self, point~x, point~y)
+  if hit == .nil then return .false
+  done = hit[1]~dropAt(hit[2], hit[3], .OodDropPayload~new("FILES", files, "desktop"))
+  if done then hit[1]~proxy~focus
+  return done
 ::method oodre_change unguarded
   use arg wParam
   ed = self~richEditFor(wParam // 65536)
@@ -336,3 +362,4 @@
 ::requires "ooDialog.cls"
 ::requires "OodRichEdit.cls"
 ::requires "OodEditSearch.cls"
+::requires "OodEditDrop.cls"
