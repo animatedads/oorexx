@@ -100,6 +100,9 @@
 
 ::class OodCanvasModel public
 ::attribute items get                     -- bottom first
+::attribute menuBar                       -- the form's menu bar: .array of its popups' names, drawn under the title (v0.52)
+::attribute tray                          -- what is not on the form (timers, menu items): .array of .array(id, label), under it (v0.52)
+::attribute marks                         -- an item's code mark: id -> how many of its events have code (DrDialog's count, v0.52)
 ::attribute formW                         -- the form's size, in units
 ::attribute formH
 ::attribute title
@@ -108,6 +111,7 @@
   use strict arg formW = 240, formH = 140, title = ""
   items = .array~new
   self~formW = formW; self~formH = formH; self~title = title
+  self~menuBar = .array~new; self~tray = .array~new; self~marks = .directory~new
 ::method add unguarded
   expose items
   use strict arg item
@@ -240,6 +244,7 @@
 ::attribute mode get                      -- what the mouse is doing: NONE MOVE RESIZE BAND FORM
 ::attribute band get                      -- .array(x1, y1, x2, y2) pixels, while banding
 ::attribute placeKind                     -- a kind to place: the next click on the form drops it there ("" none)
+::attribute overflowIds                   -- the items whose text is too long for them, as last painted (v0.52)
 ::method init unguarded
   expose model painters selection mode band
   use strict arg model
@@ -252,6 +257,7 @@
   self~originX = 10; self~originY = 30      -- room for a title bar
   self~grid = 4; self~showGrid = .true
   self~listener = .nil; self~placeKind = ""
+  self~overflowIds = .array~new; self~trayChosen = ""
 ::method setPainter unguarded
   expose painters
   use strict arg kind, painter
@@ -305,17 +311,32 @@
 
 /* ---- painting ---- */
 ::method paint unguarded
-  expose model selection band mode
+  expose model selection band mode trayRects markRects
   use strict arg g, w, h
   outside = .OodGfx~rgb(171, 171, 171)
   g~fill(0, 0, w, h, outside)
+  mb = model~menuBar~items > 0
+  if mb then self~originY = 48               -- room for the menu bar under the title
+  else self~originY = 30
   fx = self~originX; fy = self~originY
   fw = self~px(model~formW) - fx; fh = self~py(model~formH) - fy
-  g~fill(fx - 3, fy - 24, fw + 6, 24, .OodGfx~rgb(255, 255, 255))       -- the title bar
-  g~textIn(model~title, fx + 4, fy - 24, fw - 8, 24, 0, "LEFT")
+  ty = fy - 24
+  if mb then ty = fy - 42
+  g~fill(fx - 3, ty, fw + 6, 24, .OodGfx~rgb(255, 255, 255))       -- the title bar
+  g~textIn(model~title, fx + 4, ty, fw - 8, 24, 0, "LEFT")
+  if mb then do                            -- the menu bar, from the menu items, as Windows puts it under the title
+    g~fill(fx - 3, fy - 18, fw + 6, 18, .OodGfx~rgb(250, 250, 250))
+    mx = fx + 4
+    do p over model~menuBar
+      t = p~changeStr("&", "")
+      tw = g~textSize(t)[1]
+      g~textIn(t, mx, fy - 18, tw + 4, 18, 0, "LEFT")
+      mx += tw + 14
+    end
+  end
   g~fill(fx - 3, fy, fw + 6, fh + 3, .OodGfx~rgb(255, 255, 255))
   g~fill(fx, fy, fw, fh, .OodGfx~rgb(240, 240, 240))
-  g~frame(fx - 3, fy - 24, fw + 6, fh + 27, .OodGfx~rgb(100, 100, 100))
+  g~frame(fx - 3, ty, fw + 6, fh + (fy - ty) + 3, .OodGfx~rgb(100, 100, 100))
   if self~showGrid & self~grid > 0 then do   -- faint lines every other grid step: a few dozen calls, not a dot each
     rule = .OodGfx~rgb(228, 228, 228)
     step = self~grid * 2
@@ -330,6 +351,49 @@
   do it over model~items
     r = self~pixelRect(it)
     self~painterFor(it~kind)~paint(self, g, it, r[1], r[2], r[3], r[4])
+  end
+  red = .OodGfx~rgb(200, 30, 30)            -- texts too long for their controls: a red underline (v0.52)
+  over = .array~new
+  do it over model~items
+    if it~text == "" | wordPos(it~kind, "PUSHBUTTON STATIC CHECKBOX RADIOBUTTON GROUPBOX") = 0 then iterate
+    r = self~pixelRect(it)
+    room = r[3] - 6
+    if wordPos(it~kind, "CHECKBOX RADIOBUTTON") > 0 then room = r[3] - min(r[4] - 2, 12) - 4
+    if g~textSize(it~text)[1] > room then do
+      over~append(it~id)
+      g~fill(r[1], r[2] + r[4] - 2, r[3], 2, red)
+    end
+  end
+  self~overflowIds = over
+  markRects = .array~new                   -- DrDialog's count: how many of an item's events have code (v0.52)
+  do it over model~items
+    k = model~marks[it~id~upper]
+    if k == .nil then iterate
+    if k = 0 then iterate
+    r = self~pixelRect(it)
+    mw = g~textSize(k)[1] + 6; mh = 13
+    mxx = r[1] + r[3] - mw + 3
+    if r[3] < 30 then mxx = r[1] + r[3] + 2   -- a narrow control (an up-down): just outside it
+    myy = r[2] - 6
+    g~box(mxx, myy, mw, mh, .OodGfx~rgb(255, 214, 102), .OodGfx~rgb(150, 110, 0))
+    g~textIn(k, mxx, myy, mw, mh, 0, "CENTRE")
+    markRects~append(.array~of(it~id, mxx, myy, mw, mh))
+  end
+  trayRects = .array~new                   -- timers and menu items, under the form (v0.52)
+  if model~tray~items > 0 then do
+    cx = fx; cy = fy + fh + 10
+    do c over model~tray
+      tw = g~textSize(c[2])[1] + 10
+      if cx + tw > w - 4 & cx > fx then do; cx = fx; cy += 22; end
+      sel = .false
+      do si over selection; if si~id~caselessEquals(c[1]) then sel = .true; end
+      bg = .OodGfx~rgb(255, 255, 255)
+      if c[1]~caselessEquals(self~trayChosen) then bg = .OodGfx~rgb(204, 228, 247)
+      g~box(cx, cy, tw, 18, bg, .OodGfx~rgb(120, 120, 120))
+      g~textIn(c[2], cx + 5, cy, tw - 10, 18, 0, "LEFT")
+      trayRects~append(.array~of(c[1], cx, cy, tw, 18))
+      cx += tw + 6
+    end
   end
   blue = .OodGfx~rgb(0, 120, 215)
   do it over selection                    -- frames; handles on a single selection
@@ -400,10 +464,35 @@
   self~tell("canvasSelected", selection~copy)
 
 /* ---- the mouse ---- */
+::attribute trayChosen                    -- the tray chip last chosen (its id), drawn chosen
+::method chipAt unguarded                 -- (x, y) on a tray chip or a code mark: .array(TRAY|MARK, id), or .nil
+  expose trayRects markRects
+  use strict arg x, y
+  if var("MARKRECTS") then do r over markRects
+    if x >= r[2] & x < r[2] + r[4] & y >= r[3] & y < r[3] + r[5] then return .array~of("MARK", r[1])
+  end
+  if var("TRAYRECTS") then do r over trayRects
+    if x >= r[2] & x < r[2] + r[4] & y >= r[3] & y < r[3] + r[5] then return .array~of("TRAY", r[1])
+  end
+  return .nil
 ::method mouseDown unguarded
   expose model selection mode band downX downY before handle
   use strict arg x, y, keys = ""
   downX = x; downY = y
+  hit = self~chipAt(x, y)                  -- a tray chip or a code mark (v0.52); it ends a placing
+  if hit \== .nil then do
+      self~placeKind = ""
+      mode = "NONE"
+      if hit[1] == "TRAY" then do
+        self~trayChosen = hit[2]
+        self~select(.nil)
+        self~redraw
+        self~tell("canvasTrayChosen", hit[2])
+      end
+      else self~tell("canvasMarkChosen", hit[2])
+      return
+  end
+  self~trayChosen = ""
   if self~placeKind \== "" then do       -- placing: a click on the form drops the kind there
     k = self~placeKind
     self~placeKind = ""

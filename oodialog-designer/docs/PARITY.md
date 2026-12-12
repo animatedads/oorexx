@@ -23,7 +23,7 @@ memory. Each row says:
 | 2 | Start from an example (8 examples) | File, Open an example... | **done (v0.45)** |
 | 3 | Program: the ooRexx the design writes | Code, Program... (read-only editor, Rexx colours) | **done (v0.45)** |
 | 4 | Palette: click to add | click a kind, then the form | done (v0.37) |
-| 5 | Palette: drag onto the form | missing (click, then place) | batch 2 |
+| 5 | Palette: drag onto the form | click a kind, then the form; or double-click a kind | **not ported, by choice (v0.52):** a native list box is no drag source on all three runners, and an owner-drawn palette would replace a working list for a second way to do the same thing |
 | 6 | Select, move, resize; arrows, Shift+arrows, Delete | form canvas | done (v0.36) |
 | 7 | Properties | property grid | done (v0.37) |
 | 8 | Variables (the dialog's attributes) | Project, Variables... | **done (v0.45)** |
@@ -35,15 +35,15 @@ memory. Each row says:
 | 14 | Insert... an action on a control | Code, Insert an action...: opens on the open event's control; inserted as a line | **done (v0.45)** |
 | 15 | All the code in one place | Code, All code... | **done (v0.45)** |
 | 16 | Graph view | the flow chart beside the editor | done (v0.39) |
-| 17 | Code / Graph / Both | both always; the splitter sets their widths | partial: batch 2 |
+| 17 | Code / Graph / Both | Code: Show the code only, the graph only, code and graph | **done (v0.52)** |
 | 18 | Run, Trace | Run menu, in this interpreter; also breakpoints (not on the page) | done (v0.39) |
-| 19 | Trace bar: step slider, variables table | < Step, Step >, the variables in the grid | partial: slider in batch 2 |
-| 20 | Stop a run | missing | batch 2 |
-| 21 | The program's output | missing: say goes to the console | batch 2 |
-| 22 | Non-visual controls (timer, menu item) in a tray | missing from the form: the tree only | batch 2 |
-| 23 | Code mark on a control (DrDialog's count; click opens its events) | missing | batch 2 |
-| 24 | The menu bar drawn on the form from the menu items | missing | batch 2 |
-| 25 | Texts too long for their controls, marked | missing | batch 2 |
+| 19 | Trace bar: step slider, variables table | the step slider beside < Step, Step >; the variables in the grid | **done (v0.52)** |
+| 20 | Stop a run | Run, Stop: the run's next step raises HALT (a probe at every step, as the trace's), and its dialog ends | **done (v0.52)** |
+| 21 | The program's output | the output pane under the code: its say and its errors | **done (v0.52)** |
+| 22 | Non-visual controls (timer, menu item) in a tray | the tray under the form; a chip chosen shows its properties | **done (v0.52)** |
+| 23 | Code mark on a control (DrDialog's count; click opens its events) | the count at its top right; a click opens its first event with code | **done (v0.52)** |
+| 24 | The menu bar drawn on the form from the menu items | under the form's title | **done (v0.52)** |
+| 25 | Texts too long for their controls, marked | a red line under the control | **done (v0.52)** |
 | 26 | Plugins... (switch on, settings) | missing | batch 3 |
 | 27 | Findings under the code (Boston Crab), with fixes | missing | batch 3 |
 | 28 | Ask... (code assistance plugin) | missing | batch 3 |
@@ -52,7 +52,7 @@ memory. Each row says:
 | 31 | Show and run the design in a language | missing | batch 5 |
 | 32 | The designer's own language | at start only | batch 5 |
 | 33 | Libraries... (install from a provider) | missing | batch 6 |
-| 34 | A bound design's run: data files, Database Lab graph | missing | batch 6 |
+| 34 | A bound design's run: data files, Database Lab graph | Run makes its databases from .sql beside it; Tools, Database Lab (ChatGPT's native lab) | **done (v0.51)** |
 | 35 | Graph editing: block palette, Wrap in do...end, Delete | missing (the chart is read only) | batch 6 |
 | 36 | Autosave | missing (a recovery file in the native one) | batch 6 |
 | — | Class explorer | the studio only | done (v0.42) |

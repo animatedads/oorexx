@@ -1,0 +1,45 @@
+# The form's chrome; a run with output, stopped; the views; a trace's slider.
+wait .ood-dlg >> text=Choose a kind
+sleep 1000
+shot st09_chrome
+# the tray's first chip (the menu item), under the form: pixels 20 228
+mouse down .ood-dlg >> button:text-is("canvas") @ 20 228
+mouse up .ood-dlg >> button:text-is("canvas") @ 20 228
+wait .ood-dlg >> text=chosen
+# the button's code mark, at its top right: pixels 110 80
+mouse down .ood-dlg >> button:text-is("canvas") @ 110 80
+mouse up .ood-dlg >> button:text-is("canvas") @ 110 80
+sleep 800
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Show the gra
+wait .ood-dlg >> text=The graph only
+sleep 500
+shot st09_graph
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Show code
+wait .ood-dlg >> text=The code and its graph
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=Shop
+sleep 1500
+press Escape
+wait .ood-dlg >> text=ended
+sleep 500
+shot st09_output
+# the second run loops before its window shows: Stop ends it at its next step
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+sleep 2000
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Stop
+wait .ood-dlg >> text=was stopped
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Trace
+wait .ood-dlg >> text=Shop
+sleep 1500
+press Escape
+wait .ood-dlg >> text=Step
+sleep 500
+shot st09_traced
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.52.0
+# ooDialog Designer — v0.53.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,43 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.53.0)
+
+v0.53: **parity batch 2, the form and the run** (`docs/PARITY.md`). The
+native studio now does what the page does here:
+- **The form:**
+  - a menu bar drawn under the title, from the menu items;
+  - a tray under the form for timers and menu items (a chip chosen shows
+    its properties);
+  - DrDialog's code marks (a click opens the control's first event with
+    code);
+  - a red line under a text too long for its control.
+- **The run:**
+  - an output pane under the code: the program's say and its errors;
+  - Run, Stop: a plain run carries the trace's probe points, each asking
+    whether Stop was chosen, so even a loop ends (HALT), and the dialog
+    ends too;
+  - Code > Show the code only, the graph only, or both;
+  - a step slider beside < Step, Step >.
+- **Not ported, by choice:** dragging a kind from the palette onto the
+  form. Clicking a kind and then the form, or double-clicking a kind, does
+  the same, and a native list box is no drag source on all three runners.
+- **Tests:**
+  - `t18_studio` (24 checks): the chrome.
+  - `tests/ood/st09_formrun` passes on both runners: tray, mark, views,
+    output, Stop of a looping run, a trace on the slider.
+  - `st03_trace` reads the program's say from the output pane now.
+- **`tools/dialogtests.rex`:** every dialog test on both runners with what
+  each needs laid out: the plugins, one folder for the Wire and database
+  tests, and the agent box's paths. The other designer chat found four of
+  my tests failing on its machine because of missing setup; with this tool
+  they run anywhere the two runners do:
+
+      rexx tools/dialogtests.rex . ESTATE_PACKAGES_DIR OODIALOG_WASM_DIR QT6_DIR both
+
+  Its progress goes through oorexx_logging. A test whose header says
+  "Native only" is not run on the page.
 
 ## State (2026-12-12, v0.52.0)
 

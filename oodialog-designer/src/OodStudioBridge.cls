@@ -84,7 +84,29 @@
     if c~kind~nonvisual then iterate
     m~add(self~itemFor(c))
   end
+  self~chrome(m)
   return m
+::method chrome                           -- the menu bar, the tray and the code marks (v0.52: the page's)
+  use strict arg m
+  d = self~design
+  bar = .array~new; tray = .array~new; marks = .directory~new
+  do c over d~controls
+    n = 0
+    do ev over d~eventNames(c~name)~makeArray(" ")
+      if ev \== "" then if d~getEventCode(c~name, ev) \== "" then n += 1
+    end
+    if n > 0 then marks[c~name~upper] = n
+    if \c~kind~nonvisual then iterate
+    if c~type == "TIMER" then tray~append(.array~of(c~name, .OodUi~text("studio.tray.timer", c~name, c~prop("interval"))))
+    else do
+      p = c~prop("popup")~changeStr("&", "")
+      t = c~prop("text")~changeStr("&", "")
+      if t == "-" then t = "----"
+      tray~append(.array~of(c~name, .OodUi~text("studio.tray.menu", c~name, p, t)))
+      if c~type == "MENUITEM" then if \bar~hasItem(c~prop("popup")) then bar~append(c~prop("popup"))
+    end
+  end
+  m~menuBar = bar; m~tray = tray; m~marks = marks
 ::method itemFor
   use strict arg c
   it = .OodCanvasItem~new(c~name, c~type, c~x, c~y, c~w, c~h, self~shownText(c))
@@ -111,6 +133,7 @@
     if \keep~hasIndex(it~id~upper) then gone~append(it)
   end
   do it over gone; m~remove(it); end
+  self~chrome(m)
   return m
 ::method properties                       -- an OodPropertySet for a control's name, or "form"
   use strict arg name

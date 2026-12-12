@@ -85,6 +85,24 @@ ctx = b~agentContext(.array~of("EVENT", ring, "CLICKED"))
 call check "agentContext: the form, its controls, its methods, the open method", ctx~pos("An ooDialog UserDialog") = 1 & ctx~pos(ring "(PUSHBUTTON)") > 0 & ctx~pos("Its other methods: total") > 0 & ctx~pos("The code is the method on_" || ring || "_clicked, run on CLICKED of" ring || ".") > 0
 call check "agentMember: Class.method, as the generated program has it", b~agentMember(.array~of("EVENT", ring, "CLICKED")) == d~getProp("form", "name") || ".on_" || ring || "_clicked" & b~agentMember(.array~of("METHOD", "total")) == d~getProp("form", "name") || ".total"
 call check "agentMember: none with nothing open", b~agentMember(.nil) == ""
+
+-- the page's form chrome (v0.52): the menu bar from the menu items, the tray, the code marks
+d2 = .OodDesign~new("Chrome")
+m1 = d2~addControl("MENUITEM", 0, 0); d2~setProp(m1, "popup", "&File"); d2~setProp(m1, "text", "&Open")
+m2 = d2~addControl("MENUITEM", 0, 0); d2~setProp(m2, "popup", "&File"); d2~setProp(m2, "text", "-")
+m3 = d2~addControl("MENUITEM", 0, 0); d2~setProp(m3, "popup", "&Help"); d2~setProp(m3, "text", "About")
+tm = d2~addControl("TIMER", 0, 0); d2~setProp(tm, "interval", 5)
+bt = d2~addControl("PUSHBUTTON", 10, 10)
+d2~setEventCode(bt, "CLICKED", "say 1")
+d2~setEventCode(m1, "CLICKED", "say 2")
+b2 = .OodStudioBridge~new(d2)
+cm = b2~canvasModel
+call check "chrome: the menu bar's popups, in order, each once", cm~menuBar~items = 2 & cm~menuBar[1] == "&File" & cm~menuBar[2] == "&Help"
+call check "  the tray: the menu items and the timer, labelled", cm~tray~items = 4 & cm~tray[1][2] == "Menu" m1": File > Open" & cm~tray[2][2]~pos("----") > 0 & cm~tray[4][2] == "Timer" tm "(5 s)"
+call check "  the code marks: how many events have code", cm~marks[bt~upper] = 1 & cm~marks[m1~upper] = 1 & \cm~marks~hasIndex(tm~upper)
+d2~setEventCode(bt, "CLICKED", "")
+b2~syncModel(cm)
+call check "  followed by syncModel: code gone, mark gone", \cm~marks~hasIndex(bt~upper)
 say "t18_studio:" checks - fails "of" checks "checks passed"
 return fails <> 0
 

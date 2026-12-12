@@ -119,6 +119,8 @@
 ::constant IDCODE  150
 ::constant IDPAL   200
 ::constant IDSTAT  130
+::constant IDOUT   134                    -- the run's output (v0.52)
+::constant IDSLIDE 133                    -- the trace's step slider (v0.52)
 ::constant IDAGENT 180                    -- the agent box: the agent, the task, Code, Comment, Question, Stop, its lines, Apply, Show
 ::constant IDTASK  181
 ::constant IDASKCODE 182
@@ -129,6 +131,8 @@
 ::constant IDAPPLY 187
 ::constant IDSHOW  188
 ::attribute agentPlugin                   -- the agentbox plugin, or .nil when it cannot be had here
+::attribute codeGraph                     -- the editor and graph split (Code, Graph, Both: v0.52)
+::attribute viewMode                      -- CODE GRAPH BOTH
 ::attribute labRoot                       -- the Database Lab's disposable root (a test sets it; else one per studio, made under TMPDIR)
 ::attribute agentIds                      -- the agents in the box's list, in its order
 ::attribute agentRun                      -- the last ask (AgentRun), or .nil
@@ -166,6 +170,7 @@ unread:
   self~defineSplitBar(122, "bar3")
   self~defineSplitBar(123, "bar4")
   self~defineSplitBar(124, "bar5")
+  self~defineSplitBar(127, "bar8")
   self~defineSplitBar(125, "bar6")
   self~defineSplitBar(126, "bar7")
   self~createTreeView(self~IDCLASSES, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
@@ -173,6 +178,8 @@ unread:
   self~createTreeView(self~IDTREE, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
   self~defineRichEdit(self~IDCODE, 151, 0, 0, 40, 30, "code", 152, 153)
   self~createStaticText(self~IDSTAT, 4, 308, 380, 10, "", "")
+  self~createEdit(self~IDOUT, 0, 0, 10, 10, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createTrackBar(self~IDSLIDE, 0, 0, 10, 10, "HORIZONTAL BOTTOM")
   self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
   self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
   self~createComboBox(self~IDAGENT, 0, 0, 10, 60, "LIST VSCROLL")
@@ -224,7 +231,11 @@ noDialogLib:
   fp = .OodSplitPane~new("graph"); fp~fill(.OodStudioChartBox~new(self, self~IDGRAPH), 2)
   edg = .OodSplit~new("V", ep, fp, 0.6, 124)
   edg~minFirst = 120; edg~minSecond = 80
-  code = .OodSplit~new("V", tp, edg, 150, 123)
+  self~codeGraph = edg; self~viewMode = "BOTH"
+  op = .OodSplitPane~new("output"); op~fill(self~newEdit(self~IDOUT), 2)
+  run = .OodSplit~new("H", edg, op, 0.8, 127)   -- the run's output under the code and its graph (v0.52)
+  run~minFirst = 100; run~minSecond = 30
+  code = .OodSplit~new("V", tp, run, 150, 123)
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
   centre = .OodSplit~new("H", cv, code, 0.55, 122)
   centre~minFirst = 80; centre~minSecond = 80
@@ -242,6 +253,8 @@ noDialogLib:
   self~splitter~margins = "2 2 2 22"
   self~attachSplitter(self~splitter)
   self~connectResize("onStudioResize")
+  self~connectTrackBarEvent(self~IDSLIDE, "ENDTRACK", "onSlider")
+  self~connectTrackBarEvent(self~IDSLIDE, "DRAG", "onSlider")
   self~placeStatus
   self~showTitle
   self~agentBoxStart
@@ -249,8 +262,10 @@ noDialogLib:
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
   bw = 64
+  sw = 120                                -- the trace's step slider, left of the step buttons
   s = self~newStatic(self~IDSTAT)
-  s~moveTo(6, r~bottom - 18); s~resizeTo(r~right - 12 - 2 * (bw + 4), 16)
+  s~moveTo(6, r~bottom - 18); s~resizeTo(r~right - 12 - 2 * (bw + 4) - sw - 4, 16)
+  t = self~newTrackBar(self~IDSLIDE); t~moveTo(r~right - 2 * (bw + 4) - sw - 4, r~bottom - 21); t~resizeTo(sw, 20)
   b = self~newPushButton(self~IDPREV); b~moveTo(r~right - 2 * (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
   b = self~newPushButton(self~IDNEXT); b~moveTo(r~right - (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
 ::method onStudioResize unguarded
@@ -286,7 +301,11 @@ noDialogLib:
   m~addSeparator(362)
   m~addItem(363, T~text("studio.allCode"), "", "onAllCode")
   m~addItem(364, T~text("studio.program"), "", "onProgram")
-  m~addItem(365, T~text("studio.portability"), "END", "onPortability")
+  m~addItem(365, T~text("studio.portability"), "", "onPortability")
+  m~addSeparator(369)
+  m~addItem(366, T~text("studio.viewCode"), "", "onViewCode")
+  m~addItem(367, T~text("studio.viewGraph"), "", "onViewGraph")
+  m~addItem(368, T~text("studio.viewBoth"), "CHECKED END", "onViewBoth")
   m~addPopup(307, T~text("studio.menu.project"))
   m~addItem(370, T~text("studio.variables"), "", "onVariables")
   m~addItem(371, T~text("studio.shared"), "", "onShared")
@@ -296,6 +315,7 @@ noDialogLib:
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")
+  m~addItem(359, T~text("studio.stop"), "", "onStop")
   m~addSeparator(352)
   m~addItem(353, T~text("studio.toggleBreak"), "", "onToggleBreak")
   m~addItem(354, T~text("studio.clearBreaks"), "", "onClearBreaks")
@@ -395,6 +415,21 @@ refused:
   self~changed
   self~showProperties("form")
   self~status(.OodUi~text("studio.deleted", items~items))
+::method canvasTrayChosen unguarded      -- a timer or menu item chosen in the tray: its properties (v0.52)
+  use arg cv, id
+  self~showProperties(id)
+  self~status(.OodUi~text("studio.chosen", id))
+::method canvasMarkChosen unguarded      -- a code mark: the control's first event with code, in the editor (DrDialog's)
+  use arg cv, id
+  d = self~design
+  first = ""
+  do ev over d~eventNames(id)~makeArray(" ")
+    if ev \== "" then if d~getEventCode(id, ev) \== "" then do; first = ev; leave; end
+  end
+  it = cv~model~item(id)
+  if it \== .nil then cv~select(it)
+  if first == "" then return
+  self~openCode(.array~of("EVENT", id, first))
 ::method canvasOpen unguarded             -- the code of the control's first event, in the editor
   use arg cv, item
   evs = self~design~eventNames(item~id)
@@ -622,6 +657,8 @@ refused:
   end
   self~dirty = .true
   self~showTitle
+  self~bridge~chrome(self~canvas~model)    -- the code marks follow (v0.52)
+  self~canvas~redraw
   return .true
 refused:
   self~status(condition("O")~message)
@@ -981,6 +1018,30 @@ noLab:
   a = c~at("ADDITIONAL")
   if c~at("CODE") == 88.900 & a \== .nil then why = a~makeString("L", " ")
   self~status(.OodUi~text("studio.noDatabase", why))
+/* ---- Code, Graph, Both (v0.52): the page's three views of the open method ---- */
+::method onViewCode unguarded
+  self~setView("CODE")
+::method onViewGraph unguarded
+  self~setView("GRAPH")
+::method onViewBoth unguarded
+  self~setView("BOTH")
+::method setView unguarded
+  expose menuBar
+  use strict arg mode
+  sp = self~codeGraph
+  select
+    when mode == "CODE" then do; sp~minSecond = 0; sp~minFirst = 120; sp~ratio = 1; end
+    when mode == "GRAPH" then do; sp~minFirst = 0; sp~minSecond = 80; sp~ratio = 0; end
+    otherwise do; sp~minFirst = 120; sp~minSecond = 80; sp~ratio = 0.6; end
+  end
+  sp~position = .nil
+  self~viewMode = mode
+  self~splitter~relayout
+  signal on syntax name noCheck
+  do id over .array~of(366, 367, 368); menuBar~uncheck(id); end
+  menuBar~check(wordPos(mode, "CODE GRAPH BOTH") + 365)
+noCheck:
+  self~status(.OodUi~text("studio.view." || mode~lower))
 ::method onRun unguarded
   self~startRun(.false)
 ::method onTrace unguarded
@@ -1003,8 +1064,10 @@ noLab:
   end
   signal on syntax name refused
   if traced then src = d~generate(.OodTraceFilter~new)
-  else src = d~generate
+  else src = d~generate(.OodStopFilter~new)   -- Stop can end it, even in a loop (v0.52)
+  .local["OOD.STOP"] = 0
   self~running = .true
+  self~newEdit(self~IDOUT)~setText("")
   self~traceEnd
   self~sink~restart
   if traced then .local["OOD.TRACE"] = self~sink
@@ -1019,17 +1082,62 @@ refused:
 ::method runProgram unguarded             -- on the run's own thread: the program's main code, then what it left
   use strict arg src, name, traced
   rc = ""
+  lines = src~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+  do i = 1 to lines~items                 -- the program's dialog, known to Stop (v0.52): after its "dlg = .Form~new"
+    if lines[i]~strip~left(7) == "dlg = ." then do
+      lines[i] = lines[i] "; .local['OOD.RUN.DIALOG'] = dlg"
+      leave
+    end
+  end
+  out = .OodRunOutput~new(self)           -- its say and its errors, in the output pane (v0.52)
+  if .output~isA(.Monitor) then .output~destination(out)   -- (a library may have put its own object there: left alone)
+  if .error~isA(.Monitor) then .error~destination(out)
+  signal on halt name halted
   signal on syntax name failed
-  r = .Routine~new(name, src~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
+  r = .Routine~new(name, lines)
   rc = r~call
   if rc == .nil then rc = ""
+  self~runOutputEnd
   self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc))
   return
+halted:
+  self~runOutputEnd
+  self~runEnded(name, traced, .OodUi~text("studio.stopped", name))
+  return
 failed:
+  self~runOutputEnd
   c = condition("O")
+  if c~at("RC") = 4 then do                -- Stop's HALT, raised in the probe, arrives as Error 4
+    self~runEnded(name, traced, .OodUi~text("studio.stopped", name))
+    return
+  end
   msg = c~at("MESSAGE")
   if msg == .nil then msg = c~at("ERRORTEXT")
   self~runEnded(name, traced, .OodUi~text("studio.runFailed", name, "Error" c~at("CODE") "line" c~at("POSITION")":" msg))
+::method runOutputEnd unguarded private   -- the console again; the dialog forgotten
+  if .output~isA(.Monitor) then .output~destination
+  if .error~isA(.Monitor) then .error~destination
+  .local~remove("OOD.RUN.DIALOG")
+::method appendOutput unguarded           -- (OodRunOutput) text from the run, at the end of the pane
+  use strict arg text
+  e = self~newEdit(self~IDOUT)
+  t = e~getText || text~changeStr("0a"x, "0d0a"x)~changeStr("0d0d0a"x, "0d0a"x)
+  if t~length > 20000 then t = t~right(16000)  -- the last of a long run
+  e~setText(t)
+  e~select(t~length + 1, t~length + 1)
+  e~ensureCaretVisibility
+::method onStop unguarded                 -- the run's dialog ended (Cancel, without its code): the page's Stop
+  if \self~running then do; self~status(.OodUi~text("studio.notRunning")); return; end
+  .local["OOD.STOP"] = 1                   -- its next step raises HALT (OodStopFilter's probe)
+  self~status(.OodUi~text("studio.stopping"))
+  d = .local["OOD.RUN.DIALOG"]
+  if d == .nil then return
+  signal on syntax name gone
+  if d~hasMethod("ENDEXECUTION") then d~endExecution(.false)   -- and its dialog ends, if it is waiting in one
+  else d~cancel                            -- (ooDialog/WASM has no endExecution: Cancel, with the program's own Cancel code)
+  return
+gone:
+  self~status(.OodUi~text("studio.notRunning"))
 ::method runEnded unguarded private
   use strict arg name, traced, text
   if traced then .local~remove("OOD.TRACE")
@@ -1066,6 +1174,7 @@ failed:
   use strict arg n
   if n < 1 | n > self~sink~count then return
   self~traceAt = n
+  self~sliderTo(n)
   st = self~sink~steps[n]
   where = st["WHERE"]
   if \where~caselessEquals(self~openMethod) then do
@@ -1103,6 +1212,16 @@ failed:
   end
   self~grid~setProperties(ps)
   self~status(self~stepText(n))
+::method sliderTo unguarded private       -- the step slider over the trace's steps, at step n
+  use strict arg n
+  t = self~newTrackBar(self~IDSLIDE)
+  if t~getMax \= self~sink~count then t~initRange(1, max(1, self~sink~count))
+  if t~pos \= n then t~setPos(n)
+::method onSlider unguarded               -- the slider moved by the user: that step shown
+  if self~running | self~sink~count = 0 then return 0
+  n = self~newTrackBar(self~IDSLIDE)~pos
+  if n >= 1 & n <= self~sink~count & n \= self~traceAt then self~showStep(n)
+  return 0
 ::method onTracePrev unguarded
   if self~running then return
   if self~traceAt < 2 then do; self~noTrace; return; end
@@ -1482,9 +1601,13 @@ refused:
   expose dlg id vbarId hbarId
   use arg x, y, w, h
   sb = 14
-  v = dlg~newPushButton(id); v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
-  b = dlg~newScrollBar(vbarId); b~moveTo(x + w - sb, y); b~resizeTo(sb, h - sb)
-  b = dlg~newScrollBar(hbarId); b~moveTo(x, y + h - sb); b~resizeTo(w - sb, sb)
+  v = dlg~newPushButton(id)
+  vb = dlg~newScrollBar(vbarId); hb = dlg~newScrollBar(hbarId)
+  if w < 40 | h < 40 then do; v~hide; vb~hide; hb~hide; return; end   -- the graph only (v0.52): no editor
+  v~show; vb~show; hb~show
+  v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
+  vb~moveTo(x + w - sb, y); vb~resizeTo(sb, h - sb)
+  hb~moveTo(x, y + h - sb); hb~resizeTo(w - sb, sb)
   ed = dlg~editor
   if ed \== .nil then do
     ed~view~syncBars(.true)
@@ -1500,7 +1623,10 @@ refused:
 ::method placeAt
   expose dlg id
   use arg x, y, w, h
-  b = dlg~newPushButton(id); b~moveTo(x, y); b~resizeTo(w, h)
+  b = dlg~newPushButton(id)
+  if w < 12 | h < 12 then do; b~hide; return; end   -- the code only (v0.52): no graph
+  b~show
+  b~moveTo(x, y); b~resizeTo(w, h)
   c = dlg~chart
   if c \== .nil then do
     c~fit
@@ -1599,3 +1725,27 @@ refused:
   if a \== .nil, a~items > 0 then return a[1]~string
   if c~at("MESSAGE") \== .nil then return c~at("MESSAGE")
   return c~at("ERRORTEXT")
+
+/* the run's .output and .error: each line to the studio's output pane (v0.52) */
+::class OodRunOutput public
+::method init
+  expose studio
+  use strict arg studio
+::method lineout unguarded
+  expose studio
+  use arg text = ""
+  studio~appendOutput(text || "0a"x)
+  return 0
+::method say unguarded
+  forward message "LINEOUT"
+::method charout unguarded
+  expose studio
+  use arg text = ""
+  studio~appendOutput(text)
+  return 0
+::method arrayout unguarded
+  use arg lines
+  do l over lines; self~lineout(l); end
+  return 0
+::method flush unguarded
+  return 0
