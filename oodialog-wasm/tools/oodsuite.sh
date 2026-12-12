@@ -38,6 +38,7 @@ group "custom draw, list-view" $E/controls/ListView tests/up10/customDrawListvie
 group "custom draw, tree-view" $E/controls/TreeView tests/up10/treeViewCustomDraw.rex
 group "dialog resizing" $E/resizableDialogs/DialogAreaU tests/up14/*.rex
 group "date and time pickers" $E/controls tests/up13/*.rex
+group "upstream samples fixed in r13953" $E tests/up16/*.rex
 group "empty menu bars" $E/menus tests/up15/BinaryMenuBar.rex
 group "image buttons" $E/examples tests/up15/imageButton.rex
 if [ -n "$1" ]; then group "printing" "$1" tests/print/t19_print.rex

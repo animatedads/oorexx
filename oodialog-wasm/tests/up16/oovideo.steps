@@ -1,0 +1,10 @@
+# upstream's oovideo.rex, unchanged: it did not parse until ooDialog r13953 (bug #2219: its header comment opened twice)
+wait .ood-dlg >> text=Video Archive
+sleep 1500
+expect [...document.querySelectorAll('.ood-dlg input.ood-edit')].slice(0, 4).map(e => e.value).join('|') ==> 10000|Actionfilms 1|Gone with the Wind|True Lies
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*)/g) || []).length ==> 0
+shot oovideo
+click .ood-dlg >> text=Cancel
+# its Cancel asks "Do you really want to cancel?"
+wait text=Do you really want to cancel
+click text="Yes"

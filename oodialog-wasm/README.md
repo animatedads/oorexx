@@ -1,9 +1,9 @@
-# ooDialog for ooRexx/WASM — v0.38.0
+# ooDialog for ooRexx/WASM — v0.38.1
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
-Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513 (CPL 1.0).
+Upstream: ooDialog trunk, SourceForge oorexx code-0 r13953 (CPL 1.0); r13513 until v0.38.1.
 
 Licence: Common Public License v1.0, the licence of ooDialog itself (file
 `LICENSE`). `NOTICE.md` says which licence each part is under; the KDE icons
@@ -79,7 +79,9 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-11 (v0.38.0)
+## State on 2026-12-12 (v0.38.1)
+
+- v0.38.1 (Claude (Opus 5.5)) moves upstream from ooDialog trunk r13513 to r13953. Between them only Josep Maria Blasco's fixes for the three upstream faults this port reported (bug #2219) changed: `EventNotification.cls` (`return` after `reply`), `userStringDTP.rex` (leading zeros only) and `oovideo.rex` (its header comment). The generated `ooDialog.cls` differs by that one line. Tests: `up12/PropertySheetDemo` now expects no error after a tree drag; `up13/userStringDTP` (its copy of the sample is r13953's) types 10:30, a lone 0, and "10:", which is still refused; new `up16/oovideo` (the sample runs; it did not parse). r13953 was fetched by ALCHEMYFETCH (REQ-00010971, export.tar.gz SHA-256 e76de8f0...0a6779).
 
 - v0.38.0 (Claude (Opus 5.5)) takes files dropped from the desktop: `connectDropFiles`, an addition (upstream ooDialog has no file drop). See "Files dropped from the desktop". Demo page sample "Drop files from the desktop".
 
@@ -128,7 +130,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 86 of 86 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41` and `t45` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
+- Tests: 87 of 87 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41` and `t45` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -183,7 +185,7 @@ Every sample of the demo page, in each browser engine that is installed:
   it was given, so pages placed the Windows way sat at the dialog's corner
   (`oodListViews.rex`, a "shows" of the sweep); a button's getImageList
   answered the list instead of a directory; a button's state was not ported. `oovideo.rex`
-  fails on an unmatched `/*` at line 44 of the upstream file itself (r13513).
+  failed on an unmatched `/*` at line 44 of the upstream file itself (r13513; fixed in r13953).
   The probe proves the absence of errors, not that results are right.
 - Working, each asserted by a test: UserDialog; RcDialog (upstream's own .rc
   parser); push button, check box, radio button, group box, static text and
@@ -450,9 +452,8 @@ Looked at and left, with the reason:
   style, so Windows leaves it where the program put it too.
 - `employe7.rex`, `employe8.rex`: the labels are drawn straight on the
   background bitmap. Windows draws a grey box behind each label.
-- `oovideo.rex` does not parse: its header comment opens `/*` twice and
-  closes once. Rexx comments nest, so this fails on Windows too. An upstream
-  fault (the third found; see v0.33.0 and v0.34.0).
+- `oovideo.rex` did not parse at r13513: its header comment opened `/*` twice and
+  closed once. Fixed upstream in r13953 (bug #2219); it runs (`tests/up16`).
 
 After the pass the probe names no fault of the port in any example.
 
@@ -536,9 +537,9 @@ Tests: `tests/t38_dtpevents` (every event, the format string, SHOWNONE, UPDOWN,
 the calendar); upstream's `fiscalReports.rex` and `userStringDTP.rex`, unchanged
 (`tests/up13`). `t05` and `t26` now type into the page's picker.
 
-Found in upstream, not changed: `userStringDTP.rex` strips zeros from both ends
-of each number it reads (`strip( , '0')`), so "10:30" becomes 01:03, on Windows
-too.
+Found in upstream and fixed there in ooDialog r13953 (bug #2219): `userStringDTP.rex`
+stripped zeros from both ends of each number it read, so "10:30" became 01:03.
+It now strips only leading zeros, keeps a lone 0, and still refuses "10:".
 
 Not done:
 - The calendar is the page's own, not a MonthCalendar control: `getMonthCal`
@@ -581,10 +582,9 @@ connections in 12 examples. v0.33.0 produces these:
   (upstream's example, now with label edit and info tips),
   `tests/up12/PropertySheetDemo`.
 
-Found in upstream, not changed: `defTreeDragHandler` in `ooDialog.cls` does
-`reply 0` and ends with `return 0`. ooRexx raises Error 98.936 ("RETURN cannot
-return a value after a REPLY") after every drop, on Windows too. The drop is
-done before the error.
+Found in upstream and fixed there in ooDialog r13953 (bug #2219), the port's
+upstream since v0.38.1: `defTreeDragHandler` did `reply 0` and ended with
+`return 0`, so ooRexx raised Error 98.936 after every drop, on Windows too.
 
 Not done:
 - The edit control passed to BEGINEDIT is `.nil`; the field is the page's own.
