@@ -55,19 +55,20 @@ First without windows:
 ```
 rexx tools/kittest.rex
 ```
-It ends with `all: 13 of 13 passed`.
+It ends with `all: 15 of 15 passed`.
 
 Then on your desktop, where you can watch:
 ```
 rexx tools/kittest.rex --desktop
 ```
-Dialogs open, are worked by their test steps, and close by themselves; it takes about a minute. Do not use the mouse or keyboard while it runs: a click of yours goes into the dialog under test. It ends with `all: 13 of 13 passed`.
+Dialogs open, are worked by their test steps, and close by themselves; it takes about a minute. Do not use the mouse or keyboard while it runs: a click of yours goes into the dialog under test. It ends with `all: 15 of 15 passed`.
 
-The 13:
+The 15:
 - kit: a dialog opened, clicked and closed;
 - designer-qt: the Designer's own Qt tests, NewKinds, Resizer and Catcher;
 - designer-gen: Calculator, Contacts and Gadgets;
-- examples: the six examples in the Designer page, each started natively, which must show its dialog with no Rexx error.
+- examples: the six examples in the Designer page, each started natively, which must show its dialog with no Rexx error;
+- oodrun: a program that requires a file by its Windows name (`support\view.rex`), run by oodrun in a copy and with `--here` (kit 0.10).
 
 To keep pictures of every dialog, add `--shots` and a folder, for example:
 ```
@@ -119,6 +120,8 @@ rexx tools/oodrun.rex designer/examples/People.rex
 
 - oodrun runs a program in a fresh folder, as the page does, and deletes that folder afterwards. To run a program in its own folder instead, so that files it reads or writes stay beside it, add `--here`.
 - A program bound to the Designer's example database (People) gets a fresh copy of that database on each run, as in the page.
+- A program written for Windows may name its files the Windows way: `::requires "support\View.rex"` for Support/View.rex, or `"data\Items.txt"` in a string. oodrun adds those names, as the page does (kit 0.10): in the fresh folder, or with `--here` beside the program for the run only; it says how many it added.
+- Ctrl+C in the terminal stops the program; oodrun says `stopped by Ctrl+C` (kit 0.10).
 
 ## Differences from the page and from Windows
 
