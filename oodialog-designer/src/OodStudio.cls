@@ -96,7 +96,11 @@
 ::attribute grid
 ::attribute splitter
 ::attribute path                          -- the file the design was read from and is saved to ("" new)
-::attribute dirty
+::attribute dirty get
+::method "dirty="                           -- a change: the recovery file is written soon after it (v0.56)
+  expose dirty
+  use strict arg dirty
+  if dirty then self~autosaveSoon
 ::attribute kinds                         -- the palette's types, in its order
 ::attribute editor                        -- the code editor (OodRichEdit), phase 2
 ::attribute codeTarget                    -- what the editor holds: .nil, or .array("EVENT", control, event) / .array("METHOD", name)
@@ -270,6 +274,11 @@ noDialogLib:
   self~agentBoxStart
   self~askPlugin = ""; self~repoPlugin = ""; self~repoCurrent = .nil
   self~status(.OodUi~text("studio.ready"))
+  if self~path \== "" then do              -- unsaved work newer than the design, kept from before (v0.56)
+    r = self~recoveryFile
+    if SysFileExists(r) then if .File~new(r)~lastModified > .File~new(self~path)~lastModified then
+      self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
+  end
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
   bw = 64
@@ -294,6 +303,7 @@ noDialogLib:
   m~addItem(316, T~text("studio.example"), "", "onExample")
   m~addItem(317, T~text("studio.wire"), "", "onWire")
   m~addItem(318, T~text("studio.repository"), "", "onRepository")
+  m~addItem(319, T~text("studio.recover"), "", "onRecover")
   m~addSeparator(314)
   m~addItem(315, T~text("studio.exit"), "END", "onExit")
   m~addPopup(302, T~text("studio.menu.edit"))
@@ -318,6 +328,11 @@ noDialogLib:
   m~addItem(390, T~text("studio.ask"), "", "onAsk")
   m~addItem(391, T~text("studio.check"), "", "onCheck")
   m~addItem(392, T~text("studio.fix"), "", "onFinding")
+  m~addSeparator(393)
+  m~addItem(394, T~text("studio.blockInsert"), "", "onBlockInsert")
+  m~addItem(395, T~text("studio.blockChange"), "", "onBlockChange")
+  m~addItem(396, T~text("studio.blockWrap"), "", "onBlockWrap")
+  m~addItem(397, T~text("studio.blockDelete"), "", "onBlockDelete")
   m~addSeparator(369)
   m~addItem(366, T~text("studio.viewCode"), "", "onViewCode")
   m~addItem(367, T~text("studio.viewGraph"), "", "onViewGraph")
@@ -331,7 +346,8 @@ noDialogLib:
   m~addItem(374, T~text("studio.nextLang"), "END", "onNextLanguage")
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
-  m~addItem(381, T~text("studio.plugins"), "END", "onPlugins")
+  m~addItem(381, T~text("studio.plugins"), "", "onPlugins")
+  m~addItem(382, T~text("studio.libraries"), "END", "onLibraries")
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")
@@ -1018,6 +1034,155 @@ none:
   end
   self~chart~redraw
   self~status(.OodUi~text("studio.breaksCleared"))
+/* ---- libraries from providers (v0.56): the page's Libraries panel.  The shelf is
+   the Object Editor's (LibraryProviders.cls); installed files go in lib/ beside
+   the design, so a run finds them by its ::requires. ---- */
+::method shelf unguarded                   -- the shelf, or .nil (and why, in the status line)
+  expose shelf
+  if var("shelf") then if shelf \== .nil then return shelf
+  signal on syntax name noShelf
+  .context~package~loadPackage("LibraryProviders.cls")
+  folder = self~runFolder~strip("T", .File~separator)
+  shelf = .OxLibraryShelf~new(folder"/lib")
+  local = value("OOD_LOCAL_LIBRARIES", , "ENVIRONMENT")    -- your own files first
+  if local == "" then local = value("HOME", , "ENVIRONMENT")"/ood-libraries"
+  shelf~register(.OxLocalProvider~new("local", .OodUi~text("libs.localTitle"), local))
+  estate = value("ESTATE_PACKAGES", , "ENVIRONMENT")       -- an Alchemy checkout on this computer
+  if estate \== "" then if SysIsFileDirectory(estate) then
+    shelf~register(.OxLocalProvider~new("estate", .OodUi~text("libs.estateTitle"), estate))
+  idx = .context~package~findProgram("catalogue/alchemy.idx")
+  if idx == .nil then idx = ""
+  shelf~register(.OxAlchemyProvider~new(idx))              -- (over the network: where ADDRESS FETCH is)
+  return shelf
+noShelf:
+  self~status(.OodUi~text("studio.noLibraries", condition("O")~message))
+  shelf = .nil
+  return .nil
+::method onLibraries unguarded
+  sh = self~shelf
+  if sh == .nil then return
+  dlg = .OodLibrariesDlg~new(self, sh)
+  dlg~execute("SHOWTOP")
+::method useLibrary unguarded              -- (the dialog) an installed file's ::requires in the design
+  use strict arg path
+  req = self~shelf~requiresName(path, self~runFolder~strip("T", .File~separator))
+  signal on syntax name refused
+  self~design~addRequire(req)
+  signal off syntax
+  self~dirty = .true
+  self~showTitle
+  return req
+refused:
+  c = condition("O")
+  if c~message~caselessPos("already") > 0 then return req
+  raise propagate
+/* ---- graph editing (v0.56): the page's block palette, Change, Wrap in do...end, Delete ---- */
+::method chosenBlock private               -- the block chosen on the graph, else the one on the caret's line; 0: none
+  self~commitCode
+  if self~flow == .nil | self~flow~source~code \== self~editor~text then self~showFlow
+  sel = self~chart~selected
+  if sel \== .nil then if datatype(sel~id, "W") then return sel~id
+  ed = self~editor
+  return self~flow~blockAt(ed~buffer~posOf(ed~sel~caret)[1])
+::method graphApply private                -- the graph operation's code in the editor (undoable), kept, drawn again
+  use strict arg code, done, arg1 = ""
+  ed = self~editor
+  was = ed~text
+  if code \== was then do
+    ed~edit(1, ed~buffer~text~length + 1, code)
+    ed~after
+    a = was~makeArray("0a"x); b = code~makeArray("0a"x)   -- the caret on the first line that changed
+    line = 1
+    do while line <= a~items & line <= b~items
+      if a[line] \== b[line] then leave
+      line += 1
+    end
+    ed~gotoLine(min(line, max(b~items, 1)))
+  end
+  self~commitCode
+  self~showFlow
+  self~status(.OodUi~text(done, arg1))
+::method graphRefused private
+  use strict arg c
+  self~status(c~message)
+::method onBlockInsert unguarded            -- a block from the page's palette, after the chosen block (else at the end)
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  id = self~chosenBlock
+  g = self~flow~source
+  if g~error \== "" then do; self~status(.OodUi~text("graph.mendFirst")); return; end
+  parent = 0; slot = "body"; index = g~children(0, "body")~items + 1
+  if id > 0 then do                       -- after it; inside it, at the end, when it takes no neighbour (a THEN's DO)
+    n = g~nodes[id]
+    if \g~isBody(n["PARENT"], n["SLOT"]) & g~isBody(id, "body") then do
+      parent = id; slot = "body"; index = g~children(id, "body")~items + 1
+    end
+    else do
+      parent = n["PARENT"]; slot = n["SLOT"]
+      index = g~children(parent, slot)~index(id) + 1
+    end
+  end
+  dlg = .OodBlockDlg~new(id)
+  dlg~execute("SHOWTOP")
+  text = dlg~chosen
+  if text == "" then return
+  signal on syntax name refused
+  code = g~insertCode(parent, slot, index, text)
+  signal off syntax
+  self~graphApply(code, "graph.inserted")
+  return
+refused:
+  self~graphRefused(condition("O"))
+::method onBlockChange unguarded            -- a new text for the chosen block's header
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  id = self~chosenBlock
+  if id = 0 then do; self~status(.OodUi~text("studio.noBlockHere")); return; end
+  g = self~flow~source
+  dlg = .OodBlockDlg~new(id, g~headerText(id)~strip)
+  dlg~execute("SHOWTOP")
+  text = dlg~chosen
+  if text == "" then return
+  signal on syntax name refused
+  code = g~replaceCode(id, text)
+  signal off syntax
+  self~graphApply(code, "graph.changed")
+  return
+refused:
+  self~graphRefused(condition("O"))
+::method onBlockWrap unguarded              -- a THEN or ELSE's one instruction made a do...end block
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  id = self~chosenBlock
+  if id = 0 then do; self~status(.OodUi~text("studio.noBlockHere")); return; end
+  g = self~flow~source
+  n = g~nodes[id]
+  if wordpos(n["KIND"], "if when") > 0 then do   -- an IF or WHEN chosen (its line): its THEN, else its ELSE, not yet a DO
+    do s over .array~of("then", "else")
+      k = g~children(id, s)
+      if k~items > 0 then if g~nodes[k[1]]["KIND"] \== "do" then do
+        id = k[1]; n = g~nodes[id]; leave
+      end
+    end
+  end
+  if wordpos(n["SLOT"], "then else") = 0 | n["KIND"] == "do" then do
+    self~status(.OodUi~text("graph.wrap.tip")); return
+  end
+  signal on syntax name refused
+  code = g~wrapCode(id)
+  signal off syntax
+  self~graphApply(code, "graph.wrapped")
+  return
+refused:
+  self~graphRefused(condition("O"))
+::method onBlockDelete unguarded
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  id = self~chosenBlock
+  if id = 0 then do; self~status(.OodUi~text("studio.noBlockHere")); return; end
+  signal on syntax name refused
+  code = self~flow~source~deleteCode(id)
+  signal off syntax
+  self~graphApply(code, "graph.deleted")
+  return
+refused:
+  self~graphRefused(condition("O"))
 /* ---- the database side (v0.51): the database plugin, loaded only when wanted ---- */
 ::method databasePlugin unguarded         -- the plugin, or .nil (and why, in the status line)
   expose dbPlugin
@@ -1493,7 +1658,9 @@ gone:
   s~open("WRITE REPLACE")
   s~charOut(src)
   s~close
+  self~forgetRecovery                     -- (the one for the name it had, if it had one)
   self~path = f; self~dirty = .false
+  self~forgetRecovery
   self~showTitle
   self~status(.OodUi~text("studio.saved", f))
   return .true
@@ -1505,7 +1672,52 @@ unsaved:
   if self~surfaceTookEscape then return 0
   forward class (super)
 ::method onExit unguarded
+  if \self~dirty then self~forgetRecovery     -- (unsaved work stays in its recovery file)
   self~cancelNow
+/* ---- autosave (v0.56): the page keeps the last design in the browser; here, a
+   recovery file beside the design (<file>.recovery), or in the temporary folder
+   for a design with no file.  Written 1.5 s after a change; gone when the design
+   is saved, or when the designer ends with nothing unsaved. ---- */
+::method recoveryFile unguarded
+  if self~path \== "" then return self~path".recovery"
+  t = value("TMPDIR", , "ENVIRONMENT")
+  if t == "" then t = value("TEMP", , "ENVIRONMENT")
+  if t == "" then t = "/tmp"
+  return t || .File~separator || "ood-designer-untitled.recovery"
+::method autosaveSoon unguarded
+  expose saveDue
+  if var("saveDue") then if saveDue == .true then return   -- a write is coming already
+  saveDue = .true
+  self~start("autosaveWrite")
+::method autosaveWrite unguarded             -- (its own thread)
+  expose saveDue
+  call SysSleep 1.5
+  saveDue = .false
+  signal on syntax name skip
+  signal on notready name skip
+  src = self~design~generate
+  s = .stream~new(self~recoveryFile)
+  s~open("WRITE REPLACE")
+  s~charOut(src)
+  s~close
+skip:
+  return
+::method forgetRecovery unguarded
+  r = self~recoveryFile
+  if SysFileExists(r) then call SysFileDelete r
+::method onRecover unguarded                 -- the unsaved work in the recovery file, as the design (to be saved)
+  r = self~recoveryFile
+  d = .nil
+  if SysFileExists(r) then d = self~readDesign(r)
+  if d == .nil then do; self~status(.OodUi~text("studio.noRecovery", r)); return; end
+  self~closeCode
+  self~design = d; self~bridge~design = d
+  self~canvas~setModel(self~bridge~canvasModel)
+  self~showProperties("form")
+  self~fillTree
+  self~dirty = .true
+  self~showTitle
+  self~status(.OodUi~text("studio.recovered", r))
 ::method onDelete unguarded
   sel = self~canvas~selection
   if sel~items > 0 then self~canvasDelete(self~canvas, sel~copy)

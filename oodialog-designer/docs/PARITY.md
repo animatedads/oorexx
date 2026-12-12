@@ -51,10 +51,10 @@ memory. Each row says:
 | 30 | Strings... (languages, keys, export, import) | Project, Strings... | **done (v0.55)** |
 | 31 | Show and run the design in a language | Project, Show in the next language; Run runs in the language shown | **done (v0.55)** |
 | 32 | The designer's own language | Help, Designer language: the menu, palette, tree, grid and step buttons relabelled in place | **done (v0.55)** |
-| 33 | Libraries... (install from a provider) | missing | batch 6 |
+| 33 | Libraries... (install from a provider) | Tools, Libraries from providers...: this computer's files, the Alchemy estate on this computer (ESTATE_PACKAGES), and the Alchemy catalogue over the network where ADDRESS FETCH is; Read the whole tree from GitHub (the estate's discovery) and Add a GitHub repository; Install, and Use (its ::requires in the design); installed in lib/ beside the design | **done (v0.56)** |
 | 34 | A bound design's run: data files, Database Lab graph | Run makes its databases from .sql beside it; Tools, Database Lab (ChatGPT's native lab) | **done (v0.51)** |
-| 35 | Graph editing: block palette, Wrap in do...end, Delete | missing (the chart is read only) | batch 6 |
-| 36 | Autosave | missing (a recovery file in the native one) | batch 6 |
+| 35 | Graph editing: block palette, Wrap in do...end, Delete | Code, Insert a block... (the palette's kinds), Change the block..., Wrap the block in do...end, Delete the block: on the block chosen on the graph, else the caret's line; the caret follows the change. Drag and drop is not ported (as for the palette, v0.53) | **done (v0.56)** |
+| 36 | Autosave | <file>.recovery (or one in the temporary folder for a design with no file), written 1.5 s after a change; File, Recover unsaved work; gone on Save or a clean exit. The page writes its last design to the browser's storage and never reads it back | **done (v0.56)** |
 | — | Class explorer | the studio only | done (v0.42) |
 | — | JSON, XML and Markdown documents (Muse) | the editor; a document for them comes with batch 2's documents | v0.43, v0.46 |
 

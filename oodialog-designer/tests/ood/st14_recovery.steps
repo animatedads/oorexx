@@ -1,0 +1,30 @@
+# Autosave: a block inserted, the designer ended unsaved; started again, the work recovered and saved.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=Click (2 lines)
+wait .ood-dlg >> text=on_btn1_clicked
+mouse down .ood-dlg >> button:text-is("code") @ 60 6
+mouse up .ood-dlg >> button:text-is("code") @ 60 6
+sleep 800
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Insert a block
+wait .ood-dlg >> button:text-is("Insert")
+sleep 500
+click .ood-dlg >> button:text-is("Insert")
+wait .ood-dlg >> text=Inserted.
+sleep 3000
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-dlg >> text=Unsaved work from
+sleep 800
+shot st14_kept
+click .ood-menubar >> text=File
+click .ood-menu >> text=Recover unsaved work
+wait .ood-dlg >> text=Recovered the unsaved work
+sleep 500
+shot st14_recovered
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

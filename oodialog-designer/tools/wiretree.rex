@@ -64,6 +64,14 @@ do from over .array~of(root"/src/*", root"/plugins/wire/*.cls", estate"/wire_dir
     n += 1
   end
 end
+do f over .array~of("LibraryProviders.cls", "ObjectEditor.cls", "OxUi.cls")   -- the Libraries shelf (v0.56): the
+  from = root"/site/"f                            -- Object Editor's, built into site/, else beside it in the branch
+  if \SysFileExists(from) then from = root"/../object-editor/src/"f
+  if \SysFileExists(from) then do; say "wiretree: no" f "(Tools, Libraries will say so)"; iterate; end
+  if SysFileCopy(from, dst"/"f) = 0 then n += 1
+end
+call SysMkDir dst"/catalogue"                     -- the Alchemy catalogue's index, for the shelf (v0.56)
+if SysFileCopy(root"/site/catalogue/alchemy.idx", dst"/catalogue/alchemy.idx") = 0 then n += 1
 call SysFileTree root"/src/*", "d.", "DO"         -- src's folders (icons)
 do i = 1 to d.0
   name = d.i~substr(d.i~lastPos("/") + 1)

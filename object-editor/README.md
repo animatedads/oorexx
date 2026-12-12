@@ -1,4 +1,4 @@
-# ooRexx Object Editor — v0.8.1
+# ooRexx Object Editor — v0.8.2
 
 The shared **Database Lab…** panel is also available here (described under
 the ooDialog Designer's Database Lab section). It runs the canonical Alchemy
@@ -162,6 +162,16 @@ Then open `http://localhost:8080/objed.html`.
     REXX_PATH=../src:DESIGNER/src:PARSER_PARENT rexx ../tests/t01_object.rex Person.cls
     cd ..
     python3 tools/oxtest.py
+
+## State (2026-12-12, v0.8.2)
+
+`LibraryProviders.cls` no longer requires `fetch.cls`. The routine
+`oxFetchReady` loads it when a provider first goes to the network (a URL
+read, or a GitHub tree). Without it, the read is refused with
+`ox.err.noFetch`. So native ooRexx, which has no `fetch.cls`, can use the
+local providers: the ooDialog Designer's native studio (v0.56) does.
+- t01: 73 of 73, native.
+- t02: 29 of 29, ooRexx/WASM 0.2.5.
 
 ## State (2026-12-10, v0.8.1)
 

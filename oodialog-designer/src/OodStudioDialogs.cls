@@ -689,6 +689,7 @@ refused:
   expose studio
   use strict arg studio
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties the languages field)
   self~create(24, 16, 420, 270, .OodUi~text("strings.title"), "CENTER")
 ::method defineDialog
   self~createStaticText(-1, 6, 6, 60, 10, "", .OodUi~text("strings.langsLabel"))
@@ -848,3 +849,220 @@ refused:
 ::method note private
   use strict arg text
   self~newStatic(111)~setText(text)
+
+/* Insert a block (the page's palette) or change one (v0.56): the block's code, from
+   the palette's kinds or typed.  chosen is "" when closed without it. */
+::class OodBlockDlg public subclass UserDialog
+::constant PALETTE "say|say ""text""|assign|name = value|if|if condition then do;  nop;end|if ... else|if condition then do;  nop;end;else do;  nop;end|do ... to|do i = 1 to 10;  nop;end|do ... over|do item over collection;  nop;end|do while|do while condition;  nop;end|select|select;  when condition then nop;  otherwise nop;end|call|call routineName|self~method|self~methodName|return|return|leave|leave|nop|nop|do ... catch|do;  nop;catch co = syntax;  say co~message;end|do ... finally|do;  nop;catch co = syntax;  say co~message;finally;  nop;end"
+::attribute chosen get                       -- (set by ok, which runs while execute holds the guard: not through the guarded setter)
+::method init
+  expose block header kinds texts chosen
+  use strict arg block, header = .nil
+  chosen = ""
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties the code field)
+  kinds = .array~new; texts = .array~new
+  p = self~PALETTE~makeArray("|")
+  do i = 1 to p~items by 2
+    kinds~append(p[i]); texts~append(p[i + 1]~changeStr(";", "0a"x))
+  end
+  if header == .nil then title = .OodUi~text("blocks.title")
+  else title = .OodUi~text("blocks.change", block)
+  self~create(30, 20, 300, 170, title, "CENTER")
+::method defineDialog
+  expose block header
+  self~createEdit(102, 6, 18, 288, 96, "MULTILINE WANTRETURN VSCROLL")    -- first: it has the focus
+  self~createStaticText(-1, 6, 6, 120, 10, "", .OodUi~text("blocks.text"))
+  if header == .nil then do
+    self~createStaticText(-1, 6, 120, 40, 10, "", .OodUi~text("blocks.kind"))
+    self~createComboBox(101, 50, 118, 120, 120, "LIST VSCROLL")
+    if block > 0 then note = .OodUi~text("blocks.after", block)
+    else note = .OodUi~text("blocks.atEnd")
+    self~createStaticText(103, 6, 136, 288, 10, "", note)
+    self~createPushButton(IDOK, 172, 150, 60, 14, "DEFAULT", .OodUi~text("blocks.insert"))
+  end
+  else self~createPushButton(IDOK, 172, 150, 60, 14, "DEFAULT", .OodUi~text("blocks.changeBtn"))
+  self~createPushButton(IDCANCEL, 236, 150, 58, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose header kinds texts
+  if header == .nil then do
+    self~newEdit(102)~setText(texts[1]~changeStr("0a"x, "0d0a"x))
+    cb = self~newComboBox(101)
+    do k over kinds; cb~add(k); end
+    cb~selectIndex(1)
+    self~connectComboBoxEvent(101, "SELENDOK", "onKind")
+  end
+  else do
+    e = self~newEdit(102)
+    e~setText(header)
+    e~select(header~length + 1, header~length + 1)   -- the caret at its end
+  end
+::method onKind unguarded
+  expose texts
+  i = self~newComboBox(101)~selectedIndex
+  if i >= 1 & i <= texts~items then self~newEdit(102)~setText(texts[i]~changeStr("0a"x, "0d0a"x))
+  return 0
+::method ok unguarded
+  expose chosen
+  chosen = self~newEdit(102)~getText~changeStr("0d0a"x, "0a"x)~strip("T", "0a"x)
+  return self~ok:super
+
+/* Libraries from providers (v0.56): the page's Libraries panel.  A provider, its
+   libraries (found by a word), a library's details; Install puts it, with what
+   its ::requires reach, in lib/ beside the design; Use also adds its ::requires. */
+::class OodLibrariesDlg public subclass UserDialog
+::method init
+  expose studio shelf pids libIds
+  use strict arg studio, shelf
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  pids = .array~new; libIds = .array~new
+  self~create(20, 14, 420, 278, .OodUi~text("libs.title"), "CENTER")
+::method defineDialog
+  self~createStaticText(-1, 6, 7, 50, 10, "", .OodUi~text("libs.provider"))
+  self~createComboBox(100, 58, 5, 200, 80, "LIST VSCROLL")
+  self~createEdit(101, 264, 5, 90, 12, "AUTOSCROLLH")
+  self~createPushButton(102, 358, 4, 56, 14, "", .OodUi~text("libs.find"), "onFind")
+  self~createListBox(103, 6, 22, 200, 196, "VSCROLL NOTIFY")
+  self~createEdit(104, 212, 22, 202, 196, "MULTILINE READONLY VSCROLL")
+  self~createPushButton(105, 6, 222, 90, 14, "", .OodUi~text("libs.install"), "onInstall")
+  self~createPushButton(106, 100, 222, 110, 14, "", .OodUi~text("libs.use"), "onUse")
+  self~createPushButton(108, 254, 222, 160, 14, "", .OodUi~text("libs.refresh"), "onRefresh")
+  self~createStaticText(-1, 6, 242, 80, 10, "", .OodUi~text("libs.repoLabel"))
+  self~createEdit(109, 88, 240, 160, 12, "AUTOSCROLLH")
+  self~createPushButton(110, 254, 239, 160, 14, "", .OodUi~text("libs.addRepo"), "onAddRepo")
+  self~createStaticText(107, 6, 258, 340, 16, "", "")
+  self~createPushButton(IDCANCEL, 354, 258, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  self~fillProviders(1)
+  self~connectComboBoxEvent(100, "SELENDOK", "onFind")
+  self~connectListBoxEvent(103, "SELCHANGE", "onPick")
+  self~onFind
+::method fillProviders private              -- the shelf's providers, the one at index chosen
+  expose shelf pids kinds
+  use strict arg chosen
+  cb = self~newComboBox(100)
+  cb~deleteAll
+  pids = .array~new; kinds = .array~new
+  do l over shelf~providerLines~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l id "09"x kind "09"x title
+    pids~append(id); kinds~append(kind); cb~add(title)
+  end
+  if pids~items > 0 then cb~selectIndex(min(chosen, pids~items))
+::method onRefresh unguarded                 -- the page's discovery: every library in the repository's tree (one GitHub request)
+  expose shelf pids kinds
+  i = self~newComboBox(100)~selectedIndex
+  if i < 1 | i > pids~items then return 0
+  if kinds[i] \== "github" then do; self~note(.OodUi~text("libs.notGitHub", pids[i])); return 0; end
+  signal on syntax name refused
+  n = shelf~provider(pids[i])~refreshFromGitHub
+  signal off syntax
+  self~onFind
+  self~note(.OodUi~text("libs.refreshed", n, pids[i]))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onAddRepo unguarded                 -- another GitHub repository as a provider: owner/repo[@branch]
+  expose shelf pids
+  t = self~newEdit(109)~getText~strip
+  parse var t owner "/" repo "@" branch
+  if owner == "" | repo == "" | owner~verify(" ") \= 0 | repo~pos("/") > 0 then do
+    self~note(.OodUi~text("libs.repoBad")); return 0
+  end
+  if branch == "" then branch = "main"
+  id = owner"/"repo
+  signal on syntax name refused
+  if shelf~providerLines~caselessPos(id || "09"x) = 0 then
+    shelf~register(.OxGitHubProvider~new(id, id, owner, repo, branch))
+  signal off syntax
+  self~fillProviders(pids~items + 1)
+  do i = 1 to pids~items
+    if pids[i]~caselessEquals(id) then self~newComboBox(100)~selectIndex(i)
+  end
+  self~note(.OodUi~text("libs.repoAdded", id))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method note private
+  use strict arg text
+  self~newStatic(107)~setText(text)
+::method pid private
+  expose pids
+  i = self~newComboBox(100)~selectedIndex
+  if i < 1 | i > pids~items then return ""
+  return pids[i]
+::method onFind unguarded                    -- the provider's libraries, those holding the word
+  expose shelf libIds
+  lb = self~newListBox(103)
+  lb~deleteAll
+  libIds = .array~new
+  signal on syntax name refused
+  text = shelf~catalogueLines(self~pid, self~newEdit(101)~getText~strip)
+  signal off syntax
+  do l over text~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l id "09"x name "09"x version "09"x files "09"x .
+    libIds~append(id)
+    t = name
+    if version \== "" then t = t version
+    lb~add(t "("files")")
+  end
+  if libIds~items > 0 then do
+    lb~selectIndex(1)                        -- the first, chosen (and shown: Qt tells SELCHANGE for it later)
+    self~onPick
+  end
+  else self~newEdit(104)~setText("")
+  self~note(.OodUi~text("libs.found", libIds~items))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method chosenLib private
+  expose libIds
+  i = self~newListBox(103)~selectedIndex
+  if i < 1 | i > libIds~items then return ""
+  return libIds[i]
+::method onPick unguarded
+  expose shelf
+  id = self~chosenLib
+  if id == "" then return 0
+  signal on syntax name refused
+  out = .array~new
+  do l over shelf~details(id)~makeArray("0a"x)
+    parse var l k "09"x v
+    if k == "" then iterate
+    out~append(k":" v)
+  end
+  self~newEdit(104)~setText(out~makeString("L", "0d0a"x))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method installChosen private               -- the chosen library installed: its path, or "" (and why)
+  expose shelf
+  id = self~chosenLib
+  if id == "" then do; self~note(.OodUi~text("libs.none")); return ""; end
+  signal on syntax name refused
+  path = shelf~install(id)
+  return path
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return ""
+::method onInstall unguarded
+  path = self~installChosen
+  if path \== "" then self~note(.OodUi~text("libs.installed", path))
+  return 0
+::method onUse unguarded
+  expose studio
+  path = self~installChosen
+  if path == "" then return 0
+  signal on syntax name refused
+  req = studio~useLibrary(path)
+  self~note(.OodUi~text("libs.used", path~substr(path~lastPos("/") + 1), req))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0

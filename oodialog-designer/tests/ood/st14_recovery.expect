@@ -1,0 +1,7 @@
+kept after the first run: 1
+kept after saving: 0
+code:
+say 'one'
+say "text"
+say 'two'
+st14 ended

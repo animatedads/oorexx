@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.55.0
+# ooDialog Designer — v0.56.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,52 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.56.0)
+
+v0.56: **parity batch 6, the last of `docs/PARITY.md`**: libraries,
+graph editing and autosave. Every row of the page's features is now done in
+the native studio, or left out by choice and marked so (drag and drop from
+the palette and onto the graph).
+- **Tools > Libraries from providers...** is the page's Libraries panel on
+  the Object Editor's shelf (`LibraryProviders.cls`, in `site/`). It has
+  three providers:
+  - the files on this computer (`OOD_LOCAL_LIBRARIES`, else
+    `~/ood-libraries`);
+  - the Alchemy estate on this computer, when `ESTATE_PACKAGES` is set;
+  - the Alchemy catalogue over the network. This one needs ADDRESS FETCH:
+    it works on ooDialog/WASM, and natively it says why it cannot.
+
+  Install puts a library, and what its ::requires reach, in `lib/` beside
+  the design. Use also adds its ::requires to the design. As on the page,
+  **Read the whole tree from GitHub** finds every library in a GitHub
+  provider's repository with one request: for the Alchemy provider, the
+  whole estate. **Add a GitHub repository** (owner/repo[@branch]) makes any
+  repository a provider. The shelf's files are the Object Editor's
+  (`object-editor/src` beside this folder in the branch, copied into `site/`
+  by `tools/build.rex`). Natively, `REXX_PATH` must reach one of the two. If
+  neither is there, Tools > Libraries says why it cannot open.
+- **Code > Insert a block... / Change the block... / Wrap the block in
+  do...end / Delete the block** are the page's graph editing, on
+  `OodGraph`'s own operations. They act on the block chosen on the graph,
+  else on the caret's line. When the caret is on an IF line, Wrap wraps its
+  THEN. The caret moves to the first changed line, so the next operation
+  acts on what just changed.
+- **Autosave:** `<file>.recovery` is written 1.5 seconds after a change
+  (a design with no file gets one in the temporary folder). At start, the
+  status line says when it is newer than the design.
+  File > Recover unsaved work opens it. Saving, or leaving with nothing
+  unsaved, deletes it.
+- **Object Editor v0.8.2:** `LibraryProviders.cls` loads `fetch.cls` only
+  when a provider first goes to the network. Native ooRexx has no
+  `fetch.cls`, and it can now use the local providers. Its t01 passes
+  natively (73 of 73) and t02 under ooRexx/WASM (29 of 29).
+- **Fixed:** ooDialog's `execute` calls `setData` after `initDialog`. With
+  auto-detection on, this emptied the multi-line code field of the new
+  block dialog and the languages field of the Strings dialog. Both dialogs
+  now call `noAutoDetection`.
+- **Tests:** `tests/ood/st13_graphedit`, `st14_recovery` and
+  `st15_libraries` pass on both runners.
 
 ## State (2026-12-12, v0.55.0)
 
