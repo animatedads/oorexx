@@ -1,0 +1,158 @@
+# Prepackaged elements: components from plugins
+
+Architecture: Tom Dyer. Code and these notes: Claude (Opus 5.5).
+The mainframe component uses the Terminal Machine (ChatGPT). The logon
+component's LDAP client is the estate's Identity Directory (ChatGPT).
+
+## Why
+
+Quick business-app generators get the parts people see right: a logon box,
+a list, a form. They get the parts that matter wrong:
+- where the credentials go;
+- which host the data comes from, and in which country it is kept;
+- what happens when a check fails.
+
+Most of what they write is new glue code, which nobody reviewed, behind a
+subscription.
+
+A component in this designer is the other way round:
+- The glue is a reviewed, versioned ooRexx class from a plugin.
+- The design only chooses and configures it.
+- Where its data goes is declared, and is checked when the program is made
+  and again when it runs.
+
+## What a component is
+
+A plugin offers one or more components. Each is a palette entry under the
+built-in kinds. When it is placed on the form, three things appear:
+- **Its member controls.** These are ordinary controls (texts, entry
+  fields, buttons) laid out from the component's template. They can be
+  moved, resized and restyled like any other control. Their names are the
+  designer's, and their roles are the component's.
+- **One component object in the tray.** This is a non-visual control of kind
+  `COMPONENT`. Its properties are:
+  - which component it is;
+  - its runtime class and file;
+  - its events;
+  - the member events it handles;
+  - its members (role=control);
+  - its settings (key=value).
+- **Its builder, when it has one.** This is the plugin's own dialog for the
+  settings: a host, a directory, a screen map. A component without one is
+  set in the property grid.
+
+The design keeps a copy of everything needed to make the program. So a
+design opens, and its program is made, with the plugin switched off or
+absent.
+
+## The descriptor
+
+`plugins/<id>/<id>-component.txt` holds data, not code, in the catalogue's
+idiom (`oodFields`). It is a `.txt` file so that every runner and editor
+takes it as text:
+
+    component id=logon class=OodLogonComponent file=OodLogonComponent.cls
+      label="Logon panel" label.de="Anmeldefeld" builder=OodLogonBuilder
+      events="LOGGEDON REFUSED"
+    setting key=source value=file
+    member role=user kind=EDIT x=55 y=0 w=120 h=12
+    handles role=logon event=CLICKED call=logon
+
+In the file, each of these is one line: the component line above is wrapped
+only for display. `plugins/index.txt` names a plugin's components with
+`components = logon`.
+
+## The program
+
+For each component object, the generated program:
+- requires its runtime file, which the studio copies beside the design when
+  it saves and runs;
+- makes it in `initDialog`:
+  `self~logon1 = .OodLogonComponent~new(self, settings, members)`;
+- connects each handled member event to a method that calls the component
+  first, then the user's own code for that event, if there is any;
+- passes the component's events to the user's code. When it logs a user
+  on, `logon1_loggedOn(user)` runs, if the design has code for it.
+
+Runtime classes are subclasses of `OodComponent` (`src/OodComponent.cls`,
+shipped with the program). It holds the dialog, the settings and the
+members, finds a member's control by its role, and raises events.
+
+## Rules every component keeps
+
+1. **No secret in the design, the program or its command line.** A user's
+   password is typed at run time and dropped after use. A service
+   credential is a Secret Broker reference (`secret://...`), never a value.
+   The builder refuses a setting that looks like a secret.
+2. **Every endpoint is declared:** host, port, protocol, TLS and residency.
+   **Project > Data map** lists them, one row per endpoint: the component,
+   what flows over it, where it goes, and whether it is protected.
+3. **Residency.** The form has a `residency` (for example `UK`, `EU`,
+   `LOCAL`, or `ANY`, the default). Each endpoint is labelled with where its
+   host is. The builder takes that label from the person who knows: the
+   designer does not guess a country from an address. An endpoint whose
+   label does not satisfy the form's residency is refused twice:
+   - when the program is made (a finding, and no program);
+   - when it runs (the component will not connect).
+4. **TLS, unless the host is this computer.** A plain connection to another
+   host needs the setting `plain=test`. The data map shows that connection
+   as unprotected.
+5. **Fail closed.** A refused logon says only that it was refused; the
+   reason goes to the log, not the screen. After the set number of tries
+   (default 3) the panel stays shut until the program starts again.
+6. **No generated glue.** The program's only code beyond the design's is
+   the reviewed runtime class.
+
+## The first two components
+
+### Logon panel (`plugins/logon`)
+
+It has user and password fields, a Log on button and a message line.
+
+The **source** setting chooses what the user is checked against:
+- **ldap:** the estate's LDAP client (Identity Directory, simple bind) with
+  a DN template, for example `uid=%u,ou=people,dc=example,dc=org`. It works
+  where the interpreter has sockets (native ooRexx, and the Qt6 runner),
+  not on ooDialog/WASM.
+- **file:** a users file. Each line is
+  `user:iterations:salt:PBKDF2-HMAC-SHA-512`, made by
+  `tools/oodusers.rex`, which reads the password from standard input,
+  never from its arguments. This source is for development and
+  demonstrations: production logons go to a directory.
+
+Its events are LOGGEDON(user) and REFUSED.
+
+### Mainframe screen (`plugins/mainframe`)
+
+This is an object data source over an IBM 3270 screen, through the
+Terminal Machine's TN3270 wire.
+
+The **host** setting is either:
+- `host:port`, over TCP (TLS by the rule above); or
+- `scripted:<file>`, a recorded set of screens served in-process for
+  demonstrations and tests.
+
+The builder's **screen map** names fields of the screen
+(`name=row,column,length`). Each named field becomes a member: a label and
+a value control. On each new screen the component reads the fields into
+its object, so `mf1~field("BALANCE")` gives the value, and fills the
+members.
+
+The component can take its credentials from a logon panel on the same form
+(`credentials=logon1`). The user then logs on once, and the mainframe
+sign-on uses the same name and password without storing them.
+
+Its events are SCREEN(name) and ERROR.
+
+The Terminal Machine's `TN3270LiveSession.cls` does not load at present
+(three stray CR bytes; reported to its lane, REQ-00011095). Until it is
+mended, the component drives `TN3270Wire` and the transport itself. It
+honours the same one-writer rule, because only the component writes.
+
+## Not yet
+
+- 5250 screens (the Terminal Machine has them): the component's next
+  setting.
+- A component that puts a SLAM or language model in place, with the same
+  data map entry and residency check: the next component.
+- The page designer's palette: components are native studio only, for now.

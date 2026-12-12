@@ -153,7 +153,7 @@
       measure();
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the Rexx Parser, which OodGraph.cls parses event code with, is part of
       // ooRexx since trunk r13591: parser.cls is in the runtime's own library (v0.25)
       const rexxPath = await OodPluginsPage.rexxPath();     // where plugins' estate files go, before it starts

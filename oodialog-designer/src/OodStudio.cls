@@ -79,6 +79,7 @@
 ::requires "OodStudioDialogs.cls"
 ::requires "OodFlowChart.cls"
 ::requires "OodPlugins.cls"
+::requires "OodComponents.cls"           -- components from the plugins (v0.57)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost
@@ -203,9 +204,9 @@ unread:
   self~createPushButton(self~IDSHOW, 0, 0, 10, 10, "", .OodUi~text("studio.agent.show"), "onAgentShow")
 ::method initDialog
   self~buildMenu
-  self~kinds = self~bridge~paletteKinds
+  self~kinds = self~paletteEntries
   lb = self~newListBox(self~IDPAL)
-  do t over self~kinds; lb~add(self~bridge~kindLabel(t)); end
+  do t over self~kinds; lb~add(self~paletteLabel(t)); end
   self~connectListBoxEvent(self~IDPAL, "SELCHANGE", "onPalette")
   self~connectListBoxEvent(self~IDPAL, "DBLCLK", "onPaletteDouble")
   self~canvas = .OodFormCanvas~new(self~bridge~canvasModel)
@@ -343,7 +344,10 @@ noDialogLib:
   m~addItem(372, T~text("studio.requires"), "", "onRequires")
   m~addSeparator(375)
   m~addItem(373, T~text("studio.strings"), "", "onStrings")
-  m~addItem(374, T~text("studio.nextLang"), "END", "onNextLanguage")
+  m~addItem(374, T~text("studio.nextLang"), "", "onNextLanguage")
+  m~addSeparator(377)
+  m~addItem(375, T~text("studio.componentSetup"), "", "onComponentSetup")
+  m~addItem(376, T~text("studio.dataMap"), "END", "onDataMap")
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
   m~addItem(381, T~text("studio.plugins"), "", "onPlugins")
@@ -402,6 +406,11 @@ skip:
   i = self~newListBox(self~IDPAL)~selectedIndex
   if i < 1 then return 0
   t = self~kinds[i]
+  if t~left(10) == "COMPONENT:" then do     -- a component: its members are placed where the form is clicked (v0.57)
+    self~canvas~placeKind = t
+    self~status(.OodUi~text("studio.place", self~paletteLabel(t)))
+    return 0
+  end
   if .OodCatalog~kind(t)~nonvisual then do  -- a menu item or a timer: no place on the form
     self~addKind(t, 0, 0)
     return 0
@@ -417,6 +426,7 @@ skip:
   return 0
 ::method addKind unguarded
   use strict arg type, x, y
+  if type~left(10) == "COMPONENT:" then return self~placeComponent(type~substr(11), x, y)
   signal on syntax name refused
   name = self~design~addControl(type, x, y)
   self~changed
@@ -469,6 +479,7 @@ refused:
   use arg cv, id
   self~showProperties(id)
   self~status(.OodUi~text("studio.chosen", id))
+  if self~design~getProp(id, "type") == "COMPONENT" then self~chosenComponent = id
 ::method canvasMarkChosen unguarded      -- a code mark: the control's first event with code, in the editor (DrDialog's)
   use arg cv, id
   d = self~design
@@ -1034,6 +1045,104 @@ none:
   end
   self~chart~redraw
   self~status(.OodUi~text("studio.breaksCleared"))
+/* ---- components (v0.57; docs/PREPACKAGED.md): prepackaged elements from the
+   plugins -- a logon panel, a mainframe screen -- placed as members and an
+   object in the tray, set up by their plugins' builders, their endpoints in
+   the data map and checked against the form's residency ---- */
+::attribute chosenComponent                 -- the component last chosen in the tray ("" none)
+::method componentShelf unguarded           -- the shelf of the plugins' components, or .nil
+  expose componentShelf
+  if var("componentShelf") then return componentShelf
+  signal on syntax name noShelf
+  componentShelf = .OodComponentShelf~new(self~agentPluginFolder)
+  return componentShelf
+noShelf:
+  componentShelf = .nil
+  return .nil
+::method paletteEntries unguarded           -- the kinds, then the components ("COMPONENT:id")
+  out = self~bridge~paletteKinds
+  sh = self~componentShelf
+  if sh \== .nil then do e over sh~entries
+    out~append("COMPONENT:"e["ID"])
+  end
+  return out
+::method paletteLabel unguarded
+  use strict arg t
+  if t~left(10) \== "COMPONENT:" then return self~bridge~kindLabel(t)
+  lang = "en"
+  if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage~left(2)
+  return .OodUi~text("studio.componentEntry", self~componentShelf~label(t~substr(11), lang))
+::method placeComponent unguarded            -- the component's members and object, then its builder
+  use strict arg id, x, y
+  sh = self~componentShelf
+  if sh == .nil then return ""
+  lang = "en"
+  if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage~left(2)
+  signal on syntax name refused
+  name = sh~place(self~design, id, x, y, lang)
+  signal off syntax
+  self~changed
+  self~chosenComponent = name
+  self~showProperties(name)
+  self~status(.OodUi~text("studio.componentPlaced", name))
+  if sh~entry(id)~hasIndex("BUILDER") then self~openBuilder(name)
+  return name
+refused:
+  self~status(condition("O")~message)
+  return ""
+::method openBuilder unguarded               -- the component's own builder, from its plugin
+  use strict arg name
+  id = self~design~getProp(name, "component")
+  signal on syntax name refused
+  p = self~plugins~enable(self~componentShelf~entry(id)["PLUGIN"])
+  dlg = p~builder(self, name)
+  signal off syntax
+  dlg~execute("SHOWTOP")
+  return 0
+refused:
+  self~status(condition("O")~message)
+  return 0
+::method componentChanged unguarded          -- (a builder) the component's settings or members changed
+  use strict arg name
+  self~changed
+  self~showProperties(name)
+  self~status(.OodUi~text("studio.componentSet", name))
+::method componentInFocus unguarded private  -- the component chosen in the tray, else the first one ("" none)
+  d = self~design
+  c = self~chosenComponent
+  if c \== .nil, c \== "CHOSENCOMPONENT", c \== "" then if d~hasControl(c) then return c
+  comps = d~components
+  if comps~items = 0 then return ""
+  return comps[1]~name
+::method onComponentSetup unguarded
+  name = self~componentInFocus
+  if name == "" then do; self~status(.OodUi~text("studio.noComponent")); return 0; end
+  return self~openBuilder(name)
+::method onDataMap unguarded                 -- every endpoint: what flows, where it goes, how it is protected
+  .OodDataMapDlg~new(self~design)~execute("SHOWTOP")
+  return 0
+::method prepareComponents unguarded private -- the runtimes beside the design's program; the estate's files reachable
+  use strict arg dir
+  sh = self~componentShelf
+  if sh == .nil then return .OodUi~text("studio.noShelf")
+  plugins = self~agentPluginFolder
+  if \plugins~left(4)~caselessEquals("http") then do
+    if value("ESTATE_PACKAGES", , "ENVIRONMENT") == "", SysIsFileDirectory(plugins"/estate") then
+      call value "ESTATE_PACKAGES", .File~new(plugins"/estate")~absolutePath, "ENVIRONMENT"
+  end
+  else do                                    -- the page: each plugin's files written here first, by enabling it
+    signal on syntax name refused
+    do c over self~design~components
+      self~plugins~enable(sh~entry(c~prop("component"))["PLUGIN"])
+    end
+    signal off syntax
+    if value("ESTATE_PACKAGES", , "ENVIRONMENT") == "" then call value "ESTATE_PACKAGES", "/home/rexx/plugins/estate", "ENVIRONMENT"
+    sh = .OodComponentShelf~new("/home/rexx/plugins")
+  end
+  return sh~prepare(self~design, dir)
+refused:
+  return condition("O")~message
+
 /* ---- libraries from providers (v0.56): the page's Libraries panel.  The shelf is
    the Object Editor's (LibraryProviders.cls); installed files go in lib/ beside
    the design, so a run finds them by its ::requires. ---- */
@@ -1276,7 +1385,7 @@ noCheck:
   self~relabelMenu
   lb = self~newListBox(self~IDPAL)
   lb~deleteAll
-  do t over self~kinds; lb~add(self~bridge~kindLabel(t)); end
+  do t over self~kinds; lb~add(self~paletteLabel(t)); end
   self~newPushButton(self~IDPREV)~setText(.OodUi~text("studio.stepPrev"))
   self~newPushButton(self~IDNEXT)~setText(.OodUi~text("studio.stepNext"))
   self~fillTree
@@ -1428,6 +1537,12 @@ noHost:
     why = p~prepareBound(d, dir)
     if why \== "" then do; self~status(why); return; end
     name = dir || name                     -- the program's own name places its databases (oodBeside) and finds its class
+  end
+  if d~components~items > 0 then do       -- components: their runtimes beside it, where it runs (v0.57)
+    dir = self~runFolder
+    why = self~prepareComponents(dir)
+    if why \== "" then do; self~status(why); return; end
+    if name~pos(dir) \= 1 then name = dir || name
   end
   signal on syntax name refused
   if traced then src = d~generate(.OodTraceFilter~new)
@@ -1658,6 +1773,10 @@ gone:
   s~open("WRITE REPLACE")
   s~charOut(src)
   s~close
+  if self~design~components~items > 0 then do   -- components: their runtimes beside the saved program (v0.57)
+    why = self~prepareComponents(filespec("location", .File~new(f)~absolutePath))
+    if why \== "" then self~status(why)
+  end
   self~forgetRecovery                     -- (the one for the name it had, if it had one)
   self~path = f; self~dirty = .false
   self~forgetRecovery

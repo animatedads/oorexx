@@ -1066,3 +1066,34 @@ refused:
 refused:
   self~note(dlgRefusal(condition("O")))
   return 0
+
+/* Data map (v0.57): every component's endpoint -- what flows over it, where
+   it goes, how it is protected -- and whether the form's residency and the
+   TLS rule let the program be made (docs/PREPACKAGED.md). */
+::class OodDataMapDlg public subclass UserDialog
+::method init
+  expose design
+  use strict arg design
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  self~create(24, 16, 440, 210, .OodUi~text("datamap.title"), "CENTER")
+::method defineDialog
+  self~createStaticText(101, 6, 6, 428, 10, "", "")
+  self~createListBox(102, 6, 20, 428, 150, "VSCROLL HSCROLL")
+  self~createStaticText(103, 6, 174, 340, 20, "", "")
+  self~createPushButton(IDCANCEL, 374, 190, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose design
+  self~newStatic(101)~setText(.OodUi~text("datamap.residency", design~getProp("form", "residency")))
+  lb = self~newListBox(102)
+  rows = design~dataMap
+  bad = 0
+  do r over rows
+    verdict = .OodUi~text("datamap.ok")
+    if r["PROBLEM"] \== "" then do; verdict = .OodUi~text("datamap.refused", r["PROBLEM"]); bad += 1; end
+    res = r["RESIDENCY"]
+    if res == "" then res = "?"
+    lb~add(.OodUi~text("datamap.row", r["COMPONENT"], r["KIND"], r["ENDPOINT"], res, r["PROTECTION"], verdict) "--" r["FLOWS"])
+  end
+  if rows~items = 0 then self~newStatic(103)~setText(.OodUi~text("datamap.none"))
+  else self~newStatic(103)~setText(.OodUi~text("datamap.summary", rows~items, bad))

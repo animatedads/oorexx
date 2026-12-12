@@ -1,0 +1,19 @@
+-- The mainframe screen: an IBM 3270 screen as an object data source on a
+-- form, through the Terminal Machine's TN3270 wire (docs/PREPACKAGED.md).
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  TN3270: ChatGPT.
+component id=mainframe class=OodMainframeComponent file=OodMainframeComponent.cls builder=1 label="Mainframe screen (3270)" label.de="Großrechner-Bildschirm (3270)" events="SCREEN ERROR" flows="the screens of a 3270 host, and what is typed into them; with signon, a logon panel's user and password, once"
+setting key=endpoint value=scripted:bank-screens.txt
+setting key=residency value=LOCAL
+setting key=signon value=
+setting key=navigate value=
+setting key=fields value=
+member role=screen kind=LISTBOX x=0 y=0 w=330 h=150
+member role=commandLabel kind=STATIC x=0 y=156 w=40 h=10 text="Command" text.de="Befehl"
+member role=command kind=EDIT x=42 y=154 w=150 h=12
+member role=enter kind=PUSHBUTTON x=196 y=153 w=40 h=14 text="Enter" text.de="Senden"
+member role=pf3 kind=PUSHBUTTON x=240 y=153 w=30 h=14 text="PF3"
+member role=connect kind=PUSHBUTTON x=274 y=153 w=56 h=14 text="Connect" text.de="Verbinden"
+member role=status kind=STATIC x=0 y=172 w=330 h=10 text=""
+handles role=connect event=CLICKED call=connect
+handles role=enter event=CLICKED call=enter
+handles role=pf3 event=CLICKED call=pf3

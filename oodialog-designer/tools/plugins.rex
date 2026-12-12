@@ -73,7 +73,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable")
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe")
   call layoutPlugin id, estate
 end
 -- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
@@ -82,6 +82,12 @@ end
 call layoutWhole "wire", estate, "wire_direct_linux_v0.1-dev45/rexx"
 -- the database plugin: the native lab's dialog too, which is loaded only when opened (v0.51)
 call layoutWhole "database", estate, "oorexx_oodialog_database_lab_native_v0.2/src"
+-- the components (v0.57): what their runtimes load when a program runs,
+-- from ESTATE_PACKAGES (on the page, the studio points it at plugins/estate)
+call layoutWhole "logon", estate, "oorexx_crypto_v0.1/src"
+call layoutWhole "mainframe", estate, "oorexx_crypto_v0.1/src"
+call layoutWhole "mainframe", estate, "alchemy_objects_v0.8/src"
+call layoutWhole "mainframe", estate, "oorexx_terminal_machine/src"
 call log "plugins: laid out in" dst
 return 0
 
@@ -132,7 +138,7 @@ layoutPlugin: procedure expose src dst
     "oorexx_oodialog_database_lab_v0.1.3/src", "oorexx_mapped_objects_v0.1/src", "nosqlserver_v0.92-dev1/src", "alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
     "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src", -
     "oorexx_logging_v0.7/src")
-  skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS CSVSTREAM.CLS YAML.CLS RXREGEXP.CLS"
+  skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS CSVSTREAM.CLS YAML.CLS RXREGEXP.CLS OODIALOG.CLS"   -- (ooDialog.cls: the runner's own, v0.57)
   todo = .queue~new
   todo~queue(.array~of(src"/"bpId, main))
   seen = .set~new

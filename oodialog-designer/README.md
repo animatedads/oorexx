@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.56.0
+# ooDialog Designer — v0.57.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,64 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.57.0)
+
+v0.57: **components, prepackaged elements from the plugins**
+(`docs/PREPACKAGED.md`). These are Tom Dyer's brief: custom controls with
+something behind them, each with its own builder, made through the plugin
+infrastructure. Unlike a quick-app generator, every component declares
+where its data goes, and the declaration is checked.
+- **The contract.** A plugin's `<id>-component.txt` holds its descriptor:
+  the class and file of its runtime, its events, the members it places
+  (role, kind, place, text) and the member events it handles.
+  - Placed from the palette, a component puts its members on the form and
+    an object of the new kind `COMPONENT` in the tray.
+  - The design keeps a copy of everything the program needs, so it is made
+    without the plugin.
+  - The generated program requires `OodComponent.cls` and the runtime, and
+    makes the object in `initDialog`.
+  - A handled member event calls the component, then forwards to the user's
+    code for that event. The component's own events (LOGGEDON, SCREEN, ...)
+    are the user's methods.
+- **The rules.**
+  - No secret in a setting: a `secret://` reference is accepted, a value is
+    refused.
+  - Every endpoint has a residency. The form has one too (`ANY`, `LOCAL`,
+    `UK`, ...). An endpoint whose residency does not match the form's is
+    refused when the program is made, and again when it runs.
+  - Every connection is TLS unless it is to this computer. A plain
+    connection elsewhere needs `plain=test`.
+  - **Project > Data map** lists every endpoint: what flows over it, where
+    it goes, and how it is protected.
+- **Logon panel** (plugin `logon`):
+  - It checks the user against a directory, a simple bind through the
+    estate's Identity Directory LDAP client, or against a users file of
+    salted HMAC-SHA-512 lines, made by `tools/oodusers.rex`, which reads the
+    password from standard input.
+  - The password is dropped from the field once checked and never kept. A
+    refusal says only "Refused.", and the panel shuts after three.
+  - `credentials` hands the user and password to one other component, once.
+- **Mainframe screen** (plugin `mainframe`):
+  - An IBM 3270 screen as an object data source, through the Terminal
+    Machine's TN3270 wire (ChatGPT).
+  - The host is either `tn3270s://` or recorded screens (`scripted:`).
+  - It signs on with the logon panel's user, using its own steps (`wait:`,
+    `field:N=%u`, `enter`).
+  - Its screen map (`NAME@row,column,length`) is read into the object
+    (`mf~field("BALANCE")`) and shown in members the builder places.
+  - It has Enter, PF3 and a command line.
+- **Example:** `examples/components`, the bank demonstration. Log on as TOM:
+  the mainframe screen signs on as TOM and shows the account. It runs on
+  ooDialog/WASM and the Linux Qt6 renderer.
+- **Tests:**
+  - `t31_components` has 44 checks, natively and under ooRexx/WASM. They
+    run the TN3270 wire against the recorded screens.
+  - `tests/ood/st16_components` (data map, builder, a run from log-on to
+    the account screen) passes on both runners.
+- **Defect reported, Terminal Machine:** `TN3270LiveSession.cls` does not
+  parse: three CR bytes where `\r` was (REQ-00011095). The component drives
+  the TN3270 wire and transports directly until it is mended.
 
 ## State (2026-12-12, v0.56.0)
 

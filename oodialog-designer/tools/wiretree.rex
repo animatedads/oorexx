@@ -70,6 +70,9 @@ do f over .array~of("LibraryProviders.cls", "ObjectEditor.cls", "OxUi.cls")   --
   if \SysFileExists(from) then do; say "wiretree: no" f "(Tools, Libraries will say so)"; iterate; end
   if SysFileCopy(from, dst"/"f) = 0 then n += 1
 end
+call SysMkDir dst"/examples"                      -- the components' example screens (v0.57)
+call SysMkDir dst"/examples/components"
+if SysFileCopy(root"/examples/components/bank-screens.txt", dst"/examples/components/bank-screens.txt") = 0 then n += 1
 call SysMkDir dst"/catalogue"                     -- the Alchemy catalogue's index, for the shelf (v0.56)
 if SysFileCopy(root"/site/catalogue/alchemy.idx", dst"/catalogue/alchemy.idx") = 0 then n += 1
 call SysFileTree root"/src/*", "d.", "DO"         -- src's folders (icons)

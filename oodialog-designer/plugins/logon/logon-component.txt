@@ -1,0 +1,17 @@
+-- The logon panel: who the user is, checked against a directory (LDAP) or a
+-- users file, before anything else on the form is used (docs/PREPACKAGED.md).
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+component id=logon class=OodLogonComponent file=OodLogonComponent.cls builder=1 label="Logon panel" label.de="Anmeldefeld" events="LOGGEDON REFUSED LOCKED" flows="a user's name and password, checked; nothing kept"
+setting key=source value=file
+setting key=users value=users.txt
+setting key=endpoint value=file:users.txt
+setting key=residency value=LOCAL
+setting key=dn value=uid=%u,ou=people,dc=example,dc=org
+setting key=tries value=3
+member role=userLabel kind=STATIC x=0 y=2 w=50 h=10 text="User" text.de="Benutzer"
+member role=user kind=EDIT x=55 y=0 w=120 h=12
+member role=passwordLabel kind=STATIC x=0 y=18 w=50 h=10 text="Password" text.de="Kennwort"
+member role=password kind=EDIT x=55 y=16 w=120 h=12 opts=PASSWORD
+member role=logon kind=PUSHBUTTON x=115 y=34 w=60 h=14 text="Log on" text.de="Anmelden"
+member role=message kind=STATIC x=0 y=52 w=175 h=10 text=""
+handles role=logon event=CLICKED call=logon

@@ -110,3 +110,26 @@ plugin portable
   title.de = Portabilität: Windows, Linux und die Seite
   summary.en = What in the code ties it to Windows or to Unix (ooRexx's Windows extensions with their DDE and OLE, RexxUtil's platform functions, ooRexx's Unix extensions, shells, paths) and what the other platforms have instead, each where it is first used.  Where the same call exists everywhere it offers the change.  The map is portable.txt; the designer's Code, Portability... and tools/portcheck.rex give a whole program's report and the portable library it would need.
   summary.de = Was den Code an Windows oder an Unix bindet (die Windows-Erweiterungen von ooRexx mit DDE und OLE, die plattformeigenen RexxUtil-Funktionen, die Unix-Erweiterungen von ooRexx, Shells, Pfade) und was die anderen Plattformen stattdessen haben, jeweils an der ersten Verwendung.  Wo derselbe Aufruf überall existiert, bietet es die Änderung an.  Die Tabelle ist portable.txt; Code, Portabilität... im Designer und tools/portcheck.rex liefern den Bericht für ein ganzes Programm und die portable Bibliothek, die es bräuchte.
+
+-- components (v0.57; docs/PREPACKAGED.md): design and code Claude (Opus 5.5), at Tom Dyer's brief
+plugin logon
+  class = LogonPlugin
+  main = logon/LogonPlugin.cls
+  files = @logon/files.txt
+  provides = component
+  components = logon
+  title.en = Logon panel (component)
+  title.de = Anmeldefeld (Komponente)
+  summary.en = A logon panel to place on a form: user, password, Log on and a message line, checked against a directory (LDAP, the estate's Identity Directory) or a users file.  The password is never kept; a refusal says only that it was refused; the panel shuts after three.
+  summary.de = Ein Anmeldefeld für ein Formular: Benutzer, Kennwort, Anmelden und eine Meldungszeile, geprüft gegen ein Verzeichnis (LDAP, das Identity Directory des Bestands) oder eine Benutzerdatei.  Das Kennwort wird nie behalten; eine Ablehnung sagt nur, dass abgelehnt wurde; nach drei schließt das Feld.
+
+plugin mainframe
+  class = MainframePlugin
+  main = mainframe/MainframePlugin.cls
+  files = @mainframe/files.txt
+  provides = component
+  components = mainframe
+  title.en = Mainframe screen (component)
+  title.de = Großrechner-Bildschirm (Komponente)
+  summary.en = An IBM 3270 screen as an object data source on a form, through the Terminal Machine's TN3270 wire (ChatGPT): a host over TLS (tn3270s), signed on with a logon panel's user, its fields read into named values and shown in the form's controls.  Recorded screens (scripted:) for demonstrations and tests.
+  summary.de = Ein IBM-3270-Bildschirm als Objekt-Datenquelle auf einem Formular, über die TN3270-Leitung der Terminal Machine (ChatGPT): ein Host über TLS (tn3270s), angemeldet mit dem Benutzer eines Anmeldefelds, seine Felder als benannte Werte gelesen und in den Steuerelementen des Formulars gezeigt.  Aufgezeichnete Bildschirme (scripted:) für Vorführungen und Tests.

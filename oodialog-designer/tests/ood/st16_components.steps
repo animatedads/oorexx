@@ -1,0 +1,31 @@
+# Components: the data map, the logon panel's builder, then a run: log on, the mainframe signs on.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Project
+click .ood-menu >> text=Data map
+wait .ood-dlg >> text=2 endpoints, 0 refused
+sleep 500
+shot st16_datamap
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=Project
+click .ood-menu >> text=Set up the component
+wait .ood-dlg >> text=Checked against
+sleep 500
+shot st16_builder
+click .ood-dlg >> button:text-is("OK")
+wait .ood-dlg >> text=logon1 is set
+sleep 500
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> button:text-is("Log on")
+sleep 1000
+click .ood-dlg >> button:text-is("Log on")
+wait .ood-dlg >> text=ACCOUNT SUMMARY
+sleep 800
+shot st16_account
+press Escape
+wait .ood-dlg >> text=ended
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

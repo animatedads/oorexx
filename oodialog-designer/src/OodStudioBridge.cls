@@ -75,7 +75,7 @@
 ::method paletteKinds                     -- .array of types, the palette's order
   out = .array~new
   do t over .OodCatalog~order
-    out~append(t)
+    if .OodCatalog~kind(t)~palette then out~append(t)   -- (a component's object is not: v0.57)
   end
   return out
 ::method canvasModel                      -- a new OodCanvasModel of the design's visual controls
