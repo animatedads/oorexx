@@ -55,11 +55,11 @@
 
 ::class OodUi public inherit OodNls
 ::method module_version class
-  return "0.11.0"
+  return "0.12.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.11.0"
+  return "0.12.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -250,6 +250,11 @@ studio.threadToggle = Event on its own &thread (on/off)
 studio.allCode = &All code...
 studio.allCode.title = All the code
 studio.program = &Program...
+studio.portability = Porta&bility...
+studio.portWindow = Portability
+studio.portTitle = %1: what ties it to one platform (for %2)
+studio.portPlan = The portable library it would need (from the map's proposals):
+studio.portFound = Portability: %1 item(s) tied to one platform.
 studio.menu.project = &Project
 studio.menu.tools = &Tools
 studio.dblab = &Database Lab...
@@ -942,6 +947,11 @@ studio.threadToggle = Ereignis im eigenen &Thread (ein/aus)
 studio.allCode = &Aller Code...
 studio.allCode.title = Der ganze Code
 studio.program = &Programm...
+studio.portability = Porta&bilität...
+studio.portWindow = Portabilität
+studio.portTitle = %1: was es an eine Plattform bindet (für %2)
+studio.portPlan = Die portable Bibliothek, die es bräuchte (aus den Vorschlägen der Tabelle):
+studio.portFound = Portabilität: %1 Stelle(n) an eine Plattform gebunden.
 studio.menu.project = &Projekt
 studio.menu.tools = &Werkzeuge
 studio.dblab = &Database Lab...

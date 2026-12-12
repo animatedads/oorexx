@@ -99,3 +99,14 @@ plugin database
   title.de = Datenbanken: Database Lab, gebundene Entwürfe, Wire-Listen
   summary.en = The database side in the native designer: ChatGPT's native Database Lab under Tools, bound designs run with their databases (made from a .sql file beside the design when missing), and Wire lists fed from a table.  NoSQLServer's FILE engine, test databases only.
   summary.de = Die Datenbankseite im nativen Designer: das native Database Lab von ChatGPT unter Werkzeuge, gebundene Entwürfe laufen mit ihren Datenbanken (aus einer .sql-Datei neben dem Entwurf angelegt, wenn sie fehlen), und Wire-Listen aus einer Tabelle.  Die FILE-Engine von NoSQLServer, nur Testdatenbanken.
+
+-- portability: design and code Claude (Opus 5.5), at Tom Dyer's brief (v0.52)
+plugin portable
+  class = PortablePlugin
+  main = portable/PortablePlugin.cls
+  files = @portable/files.txt
+  provides = diagnose fix port
+  title.en = Portability: Windows, Linux and the page
+  title.de = Portabilität: Windows, Linux und die Seite
+  summary.en = What in the code ties it to Windows or to Unix (ooRexx's Windows extensions with their DDE and OLE, RexxUtil's platform functions, ooRexx's Unix extensions, shells, paths) and what the other platforms have instead, each where it is first used.  Where the same call exists everywhere it offers the change.  The map is portable.txt; the designer's Code, Portability... and tools/portcheck.rex give a whole program's report and the portable library it would need.
+  summary.de = Was den Code an Windows oder an Unix bindet (die Windows-Erweiterungen von ooRexx mit DDE und OLE, die plattformeigenen RexxUtil-Funktionen, die Unix-Erweiterungen von ooRexx, Shells, Pfade) und was die anderen Plattformen stattdessen haben, jeweils an der ersten Verwendung.  Wo derselbe Aufruf überall existiert, bietet es die Änderung an.  Die Tabelle ist portable.txt; Code, Portabilität... im Designer und tools/portcheck.rex liefern den Bericht für ein ganzes Programm und die portable Bibliothek, die es bräuchte.

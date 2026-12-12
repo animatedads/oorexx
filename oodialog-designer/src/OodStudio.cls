@@ -56,6 +56,9 @@
    (plugins/agentbox).  It speaks when asked, a line at a time in its list;
    it never changes the code: Apply puts a checked proposal in the editor,
    Put back undoes that.
+   Code, Portability... (v0.52): the portable plugin's report on the
+   program: what ties it to Windows or to Unix, what the other platforms
+   have instead, and the portable library it would need.
 
      studio = .OodStudio~new(file)          -- file: a designer program, or "" for a new form
      studio~execute("SHOWTOP")
@@ -80,11 +83,11 @@
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost
 ::method module_version class
-  return "0.11.0"
+  return "0.12.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.11.0"
+  return "0.12.0"
 ::method module_lastChanged
   return "2026-12-12"
 ::attribute design
@@ -131,6 +134,7 @@
 ::attribute agentRun                      -- the last ask (AgentRun), or .nil
 ::attribute agentTarget                   -- what the editor held when it was asked
 ::attribute agentPutBack                  -- the code before Apply, while Put back can undo it (.nil: not)
+::attribute pluginHost                    -- the plugins' host (OodPluginHost), or .nil when there is none here (v0.52)
 ::method init
   use strict arg path = ""
   forward class (super) arguments (.array~new) continue
@@ -281,7 +285,8 @@ noDialogLib:
   m~addItem(361, T~text("studio.threadToggle"), "", "onThread")
   m~addSeparator(362)
   m~addItem(363, T~text("studio.allCode"), "", "onAllCode")
-  m~addItem(364, T~text("studio.program"), "END", "onProgram")
+  m~addItem(364, T~text("studio.program"), "", "onProgram")
+  m~addItem(365, T~text("studio.portability"), "END", "onPortability")
   m~addPopup(307, T~text("studio.menu.project"))
   m~addItem(370, T~text("studio.variables"), "", "onVariables")
   m~addItem(371, T~text("studio.shared"), "", "onShared")
@@ -1210,6 +1215,40 @@ noCheck:
 ::method onAbout unguarded
   call infoDialog .OodUi~text("studio.aboutText", .OodDesign~module_version)
 
+/* ---- portability (v0.52): the portable plugin's report on the program ---- */
+::method onPortability unguarded          -- what in the program ties it to Windows or to Unix, and what the others have
+  if \self~commitCode then return 0
+  signal on syntax name noPlugin
+  host = self~pluginHost
+  if host == .nil then do
+    lang = "en"
+    if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
+    host = .OodPluginHost~new(self~agentPluginFolder, lang)
+    self~pluginHost = host
+  end
+  p = host~enable("portable")
+  signal off syntax
+  d = self~design
+  name = d~getProp("form", "name") || ".rex"
+  r = p~report(self~formProgram)
+  out = r~lines(.OodUi~text("studio.portTitle", name, p~targets))
+  pl = r~plan
+  if r~items~items > 0 then do
+    out~append("")
+    out~append(.OodUi~text("studio.portPlan"))
+    do w over .array~of("YES", "PARTLY", "NO")
+      do l over pl[w]
+        out~append("  " || w~lower~left(7) l)
+      end
+    end
+  end
+  self~status(.OodUi~text("studio.portFound", r~items~items))
+  .OodTextViewDlg~new(.OodUi~text("studio.portWindow"), out~makeString("L", "0a"x), "text")~execute("SHOWTOP")
+  return 0
+noPlugin:
+  self~status(refusalText(condition("O")))
+  return 0
+
 /* ---- the agent box (v0.49): the agentbox plugin, asked about the open code ---- */
 ::method agentBoxStart unguarded private  -- the plugin enabled, its agents listed; else the box says why, once
   self~agentIds = .array~new
@@ -1220,6 +1259,7 @@ noCheck:
   lang = "en"
   if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
   host = .OodPluginHost~new(folder, lang)
+  self~pluginHost = host
   self~agentPlugin = host~enable("agentbox")
   signal off syntax
   cb = self~newComboBox(self~IDAGENT)

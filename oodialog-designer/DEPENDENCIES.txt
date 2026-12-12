@@ -1,4 +1,4 @@
-ooDialog Designer v0.49 -- dependencies
+ooDialog Designer v0.52 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -44,6 +44,10 @@ The plugins (plugins/, optional, none loaded until switched on):
 - Alchemy Wire (wire, v0.47): wire_direct_linux v0.1-dev45 (rexx/: Wire's
   ooRexx runtime, unchanged); t26_wire and tests/ood/wi01, wi02 (tree from
   tools/wiretree.rex)
+- portability (v0.52): the portable plugin and tools/portcheck.rex need
+  only OodPlugins.cls; t30 needs only plugins/portable on REXX_PATH.  t30
+  checks the map against the running ooRexx (rxfuncquery; rxunixsys loaded
+  on Unix).
 - the agent box (v0.49; native only, ooRexx outside a browser):
   oorexx_slam_bostoncrab v0.26 (PitfallChecker.cls), oorexx_logging v0.7
   (LoggingCore.cls, MethodInterposition.cls: the progress log), ooRexx's own

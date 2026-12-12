@@ -73,7 +73,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database")
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable")
   call layoutPlugin id, estate
 end
 -- the wire plugin: all of Wire's ooRexx runtime, not only what its own files

@@ -222,6 +222,18 @@ Splitter: bar 126 between the explorer and the box. `tests/ood/st06_agentbox`
 passes on the Linux Qt6 renderer. It is native only: the page cannot start
 the agents.
 
+## Code, Portability... (v0.52)
+
+The portable plugin's report on the program the design writes:
+- what ties it to Windows or to Unix;
+- what each other platform has instead;
+- the portable library it would need.
+
+It opens in a read-only text view, and its line numbers are the program's
+own. The plugin is found as the agent box finds plugins (`OOD.PLUGINS`,
+`OOD_PLUGINS`, `site/plugins`, `plugins/`). `tests/ood/st08_portability`
+covers it. See `PORTABLE.md`.
+
 ## Not done yet
 
 - Boston Crab findings in the editor (the page shows them); the event

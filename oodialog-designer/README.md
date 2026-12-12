@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.51.0
+# ooDialog Designer — v0.52.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,41 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.52.0)
+
+v0.52: **portability between Windows, Linux and the page**
+(`docs/PORTABLE.md`). Architecture: Tom Dyer. Design, code and table:
+Claude (Opus 5.5).
+- **The map** (`plugins/portable/portable.txt`, 60 entries). It covers:
+  - ooRexx's Windows extensions: `winsystm.cls`, with its DDE Program
+    Manager, and `orexxole.cls`;
+  - RexxUtil's Windows-only and Unix-only functions;
+  - all 50 functions of ooRexx's Unix extensions (`rxunixsys`);
+  - SysQueryProcess choices that exist on one platform only;
+  - shells and paths.
+
+  Each entry gives what each other platform has instead (D-Bus where that
+  is the answer) and whether one class could cover all three platforms.
+- **The plugin `portable`:**
+  - a finding at an item's first use, and "again: see line N" after;
+  - targets as a setting;
+  - two certain fixes: SysWinVer becomes SysVersion, and SysGetpid()
+    becomes SysQueryProcess("PID");
+  - comments, strings, compound tails and messages are not counted.
+- **Code, Portability...** in the studio shows the generated program's
+  report, and **`tools/portcheck.rex`** gives it for any files.
+- **Tests:**
+  - `t30_portable` passes 36 of 36. It includes the map checked against the
+    ooRexx it runs on: Windows-only routines are absent on Linux and
+    Unix-only ones present (r13938).
+  - `tests/ood/st08_portability` passes on the Linux Qt6 renderer.
+  - portcheck finds 52 items in upstream's 48 Windows OLE/RexxUtil samples,
+    and nothing in their comments or strings.
+- **Not done:** the compatibility library itself, whose specification is
+  the map's `portable` lines. On Linux and in the page it needs the Qt6
+  renderer and ooDialog/WASM, which other chats own. The D-Bus routes are
+  named, not run.
 
 ## State (2026-12-12, v0.51.0)
 
