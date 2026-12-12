@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-12"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -622,7 +622,7 @@ return 0
   k = doc~layers~items                                   -- the new sketch layer is the top one
   self~fitToolToLayer
   self~refreshLayers
-  what = "Sketch traced from" name "(" || tracer~lines "lines," tracer~hatches "hatching strokes," time("E")~format(, 1) "s)"
+  what = "Sketch traced from" name "(" || tracer~lines "lines," tracer~hatches "hatching strokes," time("E")~format(, 1) "s," tracer~kernels~name "kernels)"
   self~repaintRegion(0 0 doc~width doc~height, .set~of(k), what, k)   -- its strokes have not been drawn yet: no box of their own
 
 -- ---------------------------------------------------------------- edit
@@ -773,6 +773,7 @@ return 0
 ::method onAbout unguarded
   text = "ooPaint" self~module_version": natural-media painting in plain ooDialog." || "0a"~x2c || "0a"~x2c || -
          "Layers, a sketch over the painting, pigment mixing (Kubelka-Munk), bristle brushes, oil, watercolour, chalk, pencil and the palette knife." || "0a"~x2c || "0a"~x2c || -
+         "Raster kernels here:" .PaintKernels~best~name || "." || "0a"~x2c || "0a"~x2c || -
          "Architecture: Tom Dyer.  Code: Claude (Opus 5.5)." || "0a"~x2c || -
          "Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  CPL 1.0."
   call MessageDialog text, self~hwnd, "About ooPaint", "OK", "INFORMATION"

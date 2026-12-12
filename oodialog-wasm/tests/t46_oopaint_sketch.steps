@@ -11,7 +11,7 @@ click .ood-menu >> text=Import sketch picture
 wait .ood-dlg >> text=Import a sketch picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => sketch.bmp
 click .ood-dlg >> nth=1 >> button.ood-def
-wait .ood-dlg >> text=/Sketch traced from sketch.bmp \(\d+ lines, \d+ hatching strokes/
+wait .ood-dlg >> text=/Sketch traced from sketch.bmp \(\d+ lines, \d+ hatching strokes, [0-9.]+ s, JavaScript kernels\)/
 eval [...document.querySelectorAll('.ood-dlg .ood-static')].map(e => e.textContent).find(t => t.startsWith('Sketch traced'))
 expect window.oopaintRows() ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 expect document.querySelector('.ood-dlg select[size]').selectedOptions[0].textContent ==> [x] Paint - 100%
@@ -66,6 +66,7 @@ expect window.oopaintSketchy(110, 490, 235, 265) > 20 ==> True
 shot t46_reopened
 click .ood-menubar >> text=Help
 click .ood-menu >> text=About ooPaint
+wait .ood-msgbox >> text=Raster kernels here: JavaScript
 wait .ood-msgbox >> text=Architecture: Tom Dyer
 click .ood-msgbox button >> text="OK"
 click .ood-menubar >> text=File

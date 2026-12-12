@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.3.0)
+# ooPaint: natural-media painting in ooDialog (v0.4.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -73,8 +73,9 @@ at the content, not the name: BMP (8, 24 and 32 bits, uncompressed) and PGM / PP
 
     magick sketch.jpg sketch.bmp
 
-A 2340 x 1080 screenshot of a sketch traced in about 10 s (WASM interpreter on Node): 461 lines
-and 253 hatching strokes.
+A 2340 x 1080 screenshot of a sketch traced in 2.8 s (WASM interpreter on Node, JavaScript
+kernels; 18.7 s in v0.3.0): 461 lines and 253 hatching strokes. The status line and Help, About
+say which kernels did the work.
 
 ## How it is built
 
@@ -97,6 +98,7 @@ registry. A new brush, medium or mixer is one class and one `register` call.
 | `PigmentMixer` | `KubelkaMunkMixer`, `RgbMixer` | how two colours mix |
 | `PaintRenderer` | `DCRenderer`, `SvgRenderer`, `NullRenderer` | where the marks go |
 | `PaintCommand` | `StrokeCommand`, `DryCommand`, `ClearCommand` | one entry of the record |
+| `PaintKernels` | `JsKernels`, `RexxKernels` | who does the tracer's whole-grid raster work |
 
 ## Natural behaviour
 
@@ -160,6 +162,40 @@ in the region was worked again). Undo, show/hide, opacity,
 clear, the eraser and a stroke under other layers all repaint this way. `regiontest` (below)
 checks that every grid cell after a region repaint equals a full replay.
 
+## Accelerated work (v0.4.0)
+
+The time went to loops over whole grids, not to maths functions. Profiled on the WASM
+interpreter under Node, square roots and other scalar maths were about 2% of a replay or a
+trace. So the acceleration is in two places.
+
+**Raster kernels for the tracer.** `PaintKernels` is a family like the others, registered in
+`PaintRegistry` in order of preference. `PaintKernels~best` takes the first that loads and
+passes its self-test:
+
+| Provider | Where it loads | How |
+|---|---|---|
+| `JsKernels` | ooRexx/WASM: the browser's worker, Node | each kernel is one JavaScript function built once through `js.cls`; a whole grid goes over as one string and comes back as one |
+| `RexxKernels` | everywhere | the same kernels in ooRexx, on byte strings (one byte a cell) rather than arrays |
+
+Each kernel works one grid: sample the picture to greys, histogram, crop the dark edges, ink
+mask, solid areas, thinning. The walk, simplification and hatching stay in ooRexx; they are
+small. The providers give the same bytes; `tests/kerneltest.rex` checks every provider that
+loads against `RexxKernels`, and a trace with either gives the same strokes. A new provider (a
+native library on Windows or Qt, or the estate's Foreign Runtime) is one subclass and one
+`registerKernels` call.
+
+**Disc offsets in the grid.** A mark paints the cells within its radius. `PigmentGrid` now keeps
+each disc's cells by radius, to the half pixel, as offsets from the centre cell, so a disc is
+measured once and then added as offsets. This is plain ooRexx and applies on every platform.
+Cells are now chosen centre to centre from the cell under the mark, so a record made in v0.3.0
+replays to very slightly different marks; files still load.
+
+**Not accelerated, by choice.** Scalar maths (`paintSqrt` and the like) stays in ooRexx. A
+square root through rxmath took 90 µs here against 23 µs for the ooRexx Newton version. A call
+into JavaScript costs about 70 µs, so per-cell calls lose. And the ooRexx arithmetic gives the
+same digits on every platform, which keeps a replay deterministic across Windows, the browser
+and Qt; a platform library would not promise that.
+
 ## Measured on ooDialog/WASM (headless Chromium)
 
 | | |
@@ -168,6 +204,9 @@ checks that every grid cell after a region repaint equals a full replay.
 | Port v0.37.0 (batched drawing) | the port lane measured ooPaint's full repaint at 5.9 s for 12,161 marks, against 11.3 s before |
 | v0.2.0, demo at 1200 x 800 | 22 commands, 9,187 marks; replay 4.84 s, redraw from the record 0.33 s (WASM interpreter on Node) |
 | v0.2.0, undo of the last demo stroke | 1.7 to 2.1 s in the browser |
+| v0.4.0 against v0.3.0, WASM interpreter on Node | demo replay 2.41 s (4.68 s); trace of the 2340 x 1080 screenshot 2.80 s (18.74 s); trace of the test sketch 0.72 s (14.31 s) |
+| v0.4.0, ooRexx kernels only | trace of the screenshot 4.6 to 6.0 s over two runs (byte strings in place of arrays) |
+| v0.4.0, in the browser (t46) | the test sketch traced in 0.6 to 0.7 s with the JavaScript kernels in the worker; undo of the last demo stroke 2.4 s, now mostly drawing |
 
 A local edit on a sparse canvas repaints only its region. In a picture where every command
 overlaps (the demo's full-width sky washes), the region grows to the whole canvas, but only the
@@ -178,15 +217,16 @@ changed layer and the layers above it are worked again.
 | | |
 |---|---|
 | `tests/t42_oopaint.rex` | the demo picture, a stroke from the pointer, undo |
-| `tests/t46_oopaint_sketch.rex` | the menu bar; a picture (`t46_oopaint_sketch.files/sketch.bmp`, an original test drawing in a black letterbox) traced to a sketch layer; paint under the sketch with the sketch still over it (its pixels counted in the paint); the sketch hidden and shown; the Brush menu in step with its combo box; Save as, New, Open (the sketch comes back); About; Exit |
+| `tests/t46_oopaint_sketch.rex` | the menu bar; a picture (`t46_oopaint_sketch.files/sketch.bmp`, an original test drawing in a black letterbox) traced to a sketch layer, with the JavaScript kernels in the browser's worker (status and About say so); paint under the sketch with the sketch still over it (its pixels counted in the paint); the sketch hidden and shown; the Brush menu in step with its combo box; Save as, New, Open (the sketch comes back); About; Exit |
 | `tests/t45_oopaint_view.rex` | the window made larger (canvas, scroll bars and panel follow; the bars' ranges fit the view), End on the horizontal bar, one wheel notch, a stroke in the scrolled view found at its picture position, undo |
 | `tests/t43_oopaint_tools.rex` | palette, bristle oil mixed as pigment and as light (green pixels counted on the canvas), watercolour with drips, a new layer in chalk, show/hide, opacity, eraser, palette knife, undo, save and open through the file dialog, SVG export |
 
     python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t45_oopaint_view.rex tests/t46_oopaint_sketch.rex
 
 Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest.rex`,
-`rexx tests/regiontest.rex`, `rexx tests/sketchtest.rex` and
-`rexx tests/tracetest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp`.
+`rexx tests/regiontest.rex`, `rexx tests/sketchtest.rex`,
+`rexx tests/tracetest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp` and
+`rexx tests/kerneltest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp`.
 
 The model was also checked without ooDialog, under the WASM interpreter on Node. It confirmed
 the mixing, a deterministic replay, a save/load round trip that replays to identical marks, and
@@ -214,6 +254,10 @@ reason they send no window message (status text is set only from button and list
 - **Check boxes set in initDialog do not reach the page on ooDialog/WASM** (and setCheckState
   there does not return). ooPaint sets them again on the dialog's first activation
   (connectActivate). Reported to the port.
+- **Bytes from JavaScript are cut at the first NUL.** In `js.cls` of oorexxwasm 0.2.5,
+  `.js~bytes` stops at the first `"00"x`. `JsKernels` sends its grids as Base64 and takes
+  results back through `~js.byteString`. Reported to the port lane.
+- **No native kernels on Windows or Qt yet.** There the tracer uses `RexxKernels`.
 - **The picture is a fixed 1200 x 800.** A document's size is chosen when it is made (`SIZE` in
   the `.oop` file); there is no control for it yet.
 - **An object variable that was never set answers its own name, not `.nil`.** Every attribute

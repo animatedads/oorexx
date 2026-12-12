@@ -48,6 +48,8 @@
 .PaintRegistry~registerMedium("Knife", .PaletteKnife)
 .PaintRegistry~registerMedium("Eraser", .Eraser)
 .PaintRegistry~registerMedium("Pencil", .Pencil)
+.PaintRegistry~registerKernels("JavaScript", .JsKernels)
+.PaintRegistry~registerKernels("ooRexx", .RexxKernels)
 .PaintRegistry~registerImageReader("BMP", .BmpImageReader)
 .PaintRegistry~registerImageReader("PNM", .PnmImageReader)
 .PaintRegistry~registerCommand("STROKE", .StrokeCommand)
@@ -62,8 +64,9 @@
 ::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-11"
 ::method init class
-  expose brushes brushOrder media mediaOrder mixers mixerOrder commands readers
+  expose brushes brushOrder media mediaOrder mixers mixerOrder commands readers kernels
   readers = .array~new
+  kernels = .array~new
   brushes = .directory~new
   brushOrder = .array~new
   media = .directory~new
@@ -118,6 +121,13 @@
   expose readers
   use strict arg name, readerClass
   readers~append(.array~of(name, readerClass))
+::method registerKernels class     -- a provider of raster kernels: the first registered that loads is used
+  expose kernels
+  use strict arg name, kernelClass
+  kernels~append(.array~of(name, kernelClass))
+::method kernelProviders class     -- .array of .array(name, class), most preferred first
+  expose kernels
+  return kernels~copy
 ::method imageReaders class        -- .array of .array(name, class), in registration order
   expose readers
   return readers~copy
@@ -325,16 +335,17 @@
    The pseudo bit-level surface of a layer
    ====================================================================== */
 ::class PigmentGrid public
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-12"
 ::attribute cell get
 ::attribute cols get
 ::attribute rows get
 ::method init
-  expose cell cols rows colour wet thick wetCells
+  expose cell cols rows colour wet thick wetCells discs
   use strict arg width, height, cell
   cols = (width + cell - 1) % cell
   rows = (height + cell - 1) % cell
+  discs = .table~new
   self~clear
 ::method clear
   expose cols rows colour wet thick wetCells
@@ -376,27 +387,62 @@
   t = thick[i]
   if t == .nil then return 0
   return t
-::method cellsIn                   -- the cells whose centres lie within r of x, y (at least the one under x, y)
-  expose cell cols rows
+::method cellsIn                   -- the cells within r of the cell under x, y, centre to centre (at least that cell)
+/* The cells of a disc are kept by radius, to the half pixel, as offsets from
+   the centre cell: the same disc is never measured twice.  Away from the
+   edges the offsets are added as they are; near an edge each is checked. */
+  expose cell cols rows discs
   use arg x, y, r
+  cx = x % cell
+  if x < 0 then cx = cx - 1
+  cy = y % cell
+  if y < 0 then cy = cy - 1
+  key = (r * 2 + 0.5) % 1
+  d = discs[key]
+  if d == .nil then d = self~disc(key)
+  reach = d[1]
   found = .array~new
-  c0 = max(0, (x - r) % cell)
-  c1 = min(cols - 1, (x + r) % cell)
-  r0 = max(0, (y - r) % cell)
-  r1 = min(rows - 1, (y + r) % cell)
-  reach = (r + cell / 2) * (r + cell / 2)
-  do cy = r0 to r1
-    dy = cy * cell + cell / 2 - y
-    do cx = c0 to c1
-      dx = cx * cell + cell / 2 - x
-      if dx * dx + dy * dy <= reach then found~append(cy * cols + cx + 1)
+  if cx >= reach then if cy >= reach then if cx + reach < cols then if cy + reach < rows then do
+    at = cy * cols + cx + 1
+    do o over d[2]
+      found~append(at + o)
     end
+    return found
+  end
+  dxs = d[3]
+  dys = d[4]
+  do k = 1 to dxs~items
+    nx = cx + dxs[k]
+    if nx < 0 | nx >= cols then iterate
+    ny = cy + dys[k]
+    if ny < 0 | ny >= rows then iterate
+    found~append(ny * cols + nx + 1)
   end
   if found~items == 0 then do
     i = self~index(x, y)
     if i > 0 then found~append(i)
   end
   return found
+::method disc                      -- the offsets of the disc of radius key / 2 pixels: .array(reach in cells, linear offsets, dxs, dys)
+  expose cell cols discs
+  use strict arg key
+  r = key / 2
+  limit = (r + cell / 2) * (r + cell / 2)
+  reach = (r + cell / 2) % cell + 1
+  lin = .array~new
+  dxs = .array~new
+  dys = .array~new
+  do dy = -reach to reach
+    do dx = -reach to reach
+      if (dx * cell) ** 2 + (dy * cell) ** 2 > limit then iterate
+      lin~append(dy * cols + dx)
+      dxs~append(dx)
+      dys~append(dy)
+    end
+  end
+  d = .array~of(reach, lin, dxs, dys)
+  discs[key] = d
+  return d
 ::method deposit                   -- paint on the cells under a mark
   expose colour wet thick wetCells
   use arg x, y, r, c, wetness, thickAdd, thickScale, base
@@ -2169,6 +2215,9 @@
   expose source
   use arg x, y
   return source~rgb(x, y)
+::method layout                    -- where the pixels are in the file's bytes, for a kernel: a Directory
+  expose source
+  return source~layout
 ::method grey
   expose source
   use arg x, y
@@ -2190,8 +2239,8 @@
 
 ::class BmpImageReader public
 /* Windows bitmaps, uncompressed: 8 bits with a palette, 24 and 32 bits. */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-12"
 ::method accepts class
   use strict arg bytes
   return bytes~left(2) == "BM"
@@ -2225,6 +2274,28 @@
   use strict arg bytes, offset, width, height, bottomUp, bpp, palette
   step = bpp % 8
   rowSize = ((bpp * width + 31) % 32) * 4
+::method layout
+  expose bytes offset width height bottomUp step rowSize palette
+  d = .directory~new
+  d~bytes = bytes
+  d~offset = offset + 1                                  -- of the first pixel byte, from 1
+  d~rowSize = rowSize
+  d~step = step
+  d~bottomUp = bottomUp
+  d~width = width
+  d~height = height
+  d~palette = ""
+  if step == 1 then do
+    d~order = "PAL"
+    buf = .mutableBuffer~new
+    do entry over palette
+      parse var entry r g b
+      buf~append(r~d2c || g~d2c || b~d2c)
+    end
+    d~palette = buf~string
+  end
+  else d~order = "BGR"
+  return d
 ::method rgb
   expose bytes offset height bottomUp step rowSize palette
   use arg x, y
@@ -2237,8 +2308,8 @@
 
 ::class PnmImageReader public
 /* Netpbm pictures in binary form: P5 (grey) and P6 (colour), 8 bits. */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-12"
 ::method accepts class
   use strict arg bytes
   m = bytes~left(2)
@@ -2264,11 +2335,30 @@
   end
   if fields[4] > 255 then return "a 16-bit PNM: ooPaint reads 8 bits"
   colour = (fields[1] == "P6")
-  src = self~new(bytes, at + 1, fields[2], colour)
+  src = self~new(bytes, at + 1, fields[2], colour, fields[3])
   return .PaintImage~new(fields[2], fields[3], "PNM", src)
 ::method init
-  expose bytes offset width colour
-  use strict arg bytes, offset, width, colour
+  expose bytes offset width colour height
+  use strict arg bytes, offset, width, colour, height
+::method layout
+  expose bytes offset width colour height
+  d = .directory~new
+  d~bytes = bytes
+  d~offset = offset
+  d~bottomUp = .false
+  d~width = width
+  d~height = height
+  d~palette = ""
+  if colour then do
+    d~order = "RGB"
+    d~step = 3
+  end
+  else do
+    d~order = "GREY"
+    d~step = 1
+  end
+  d~rowSize = width * d~step
+  return d
 ::method rgb
   expose bytes offset width colour
   use arg x, y
@@ -2280,68 +2370,380 @@
   return v v v
 
 
-::class SketchTracer public
-/* Turns a picture of a line drawing into pencil strokes on a sketch layer.
-   1. The picture is sampled onto a grid at the document's scale (one cell per
-      STEP pixels of the document), fitted and centred.
-   2. Rows and columns at its edges that are almost all dark (a letterbox) are
-      cropped.
-   3. Ink is what is darker than Otsu's threshold of the grid's greys.
-   4. The ink is thinned to a skeleton one cell wide (Zhang and Suen, 1984).
-   5. The skeleton is walked into lines between its ends and junctions, and each
-      line is simplified (Ramer, Douglas and Peucker) and becomes one stroke.
-   6. Areas of solid ink (wider than four cells) are hatched at 45 degrees.
-   The strokes are ordinary StrokeCommands with the Pencil medium in the
-   picture's own ink colour: the record needs no picture afterwards. */
+::class PaintKernels public
+/* Raster work done a whole grid at a time: a picture sampled to greys, the
+   histogram, the crop of dark edges, the ink mask, the solid areas and the
+   thinning.  A raster is a byte string, one byte a cell, row by row.
+   A call from ooRexx into another language costs about 70 microseconds on
+   ooRexx/WASM, more than many small sums, so nothing smaller than a grid is
+   sent: one call, one grid.  Each provider gives the same bytes; sample
+   positions are worked in whole numbers so that a provider counting in binary
+   floating point and one counting in Rexx decimals cannot disagree.
+   .PaintKernels~best is the first registered provider that loads here
+   (.PaintRegistry~registerKernels; JavaScript first, ooRexx last). */
 ::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-11"
-::constant STEP 2
-::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
-::attribute lines get              -- after trace: lines found
-::attribute hatches get            -- after trace: hatching strokes
-::method init
-  expose log lines hatches
-  log = .nil
-  lines = 0
-  hatches = 0
-::method note
-  expose log
-  use strict arg text
-  if log \== .nil then log~say(text)
-::method sample                    -- greys of an image rectangle on a cols x rows grid; the histogram too
-  expose cols rows greys hist
+::constant module_lastChanged "2026-12-12"
+::method best class                -- the fastest provider this platform has, chosen once
+  expose best
+  if var("BEST") then return best
+  do entry over .PaintRegistry~kernelProviders
+    k = entry[2]~tryNew
+    if k \== .nil then do
+      best = k
+      return best
+    end
+  end
+  best = .RexxKernels~new
+  return best
+::method tryNew class              -- a provider, or .nil when this platform cannot run it
+  return self~new
+::method name abstract
+::method passes abstract           -- thin: the passes made by the last call
+::method sample abstract           -- sample(image, ix, iy, iw, ih, cols, rows): greys, cols x rows
+::method histogram abstract        -- histogram(greys): .array of 256 counts, grey 0 at 1
+::method cropBox abstract          -- cropBox(greys, cols, rows, threshold, percent): "x1 y1 x2 y2"
+::method inkMask abstract          -- inkMask(greys, cols, x1, y1, x2, y2, threshold): ink, (x2-x1+3) x (y2-y1+3), border 0
+::method solid abstract            -- solid(ink, w, h): cells with ink three away all round (and two on the diagonals)
+::method thin abstract             -- thin(ink, w, h): the Zhang-Suen skeleton
+
+
+::class RexxKernels subclass PaintKernels public
+/* The kernels in ooRexx: always there. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-12"
+::attribute passes get
+::method name
+  return "ooRexx"
+::method sample
   use strict arg image, ix, iy, iw, ih, cols, rows
-  greys = .array~new(cols * rows)
+  numeric digits 12
+  buf = .mutableBuffer~new(, cols * rows)
+  do y = 0 to rows - 1
+    py = iy + ((2 * y + 1) * ih) % (2 * rows)
+    do x = 0 to cols - 1
+      buf~append(image~grey(ix + ((2 * x + 1) * iw) % (2 * cols), py)~d2c)
+    end
+  end
+  return buf~string
+::method histogram
+  use strict arg greys
   hist = .array~new(256)
   do v = 1 to 256
     hist[v] = 0
   end
-  i = 0
-  do y = 0 to rows - 1
-    py = (iy + (y + 0.5) * ih / rows) % 1
-    do x = 0 to cols - 1
-      i = i + 1
-      g = image~grey((ix + (x + 0.5) * iw / cols) % 1, py)
-      greys[i] = g
-      hist[g + 1] = hist[g + 1] + 1
+  do i = 1 to greys~length
+    g = greys~substr(i, 1)~c2d + 1
+    hist[g] = hist[g] + 1
+  end
+  return hist
+::method cropBox
+  use strict arg greys, cols, rows, threshold, percent
+  x1 = 0
+  y1 = 0
+  x2 = cols - 1
+  y2 = rows - 1
+  do while y1 < y2
+    if \self~darkLine(greys, cols, threshold, percent, x1, y1, x2, y1) then leave
+    y1 = y1 + 1
+  end
+  do while y2 > y1
+    if \self~darkLine(greys, cols, threshold, percent, x1, y2, x2, y2) then leave
+    y2 = y2 - 1
+  end
+  do while x1 < x2
+    if \self~darkLine(greys, cols, threshold, percent, x1, y1, x1, y2) then leave
+    x1 = x1 + 1
+  end
+  do while x2 > x1
+    if \self~darkLine(greys, cols, threshold, percent, x2, y1, x2, y2) then leave
+    x2 = x2 - 1
+  end
+  return x1 y1 x2 y2
+::method darkLine                  -- is a row or column (x1, y1 to x2, y2) percent dark or more?
+  use strict arg greys, cols, threshold, percent, x1, y1, x2, y2
+  dark = 0
+  count = 0
+  do y = y1 to y2
+    do x = x1 to x2
+      count = count + 1
+      if greys~substr(y * cols + x + 1, 1)~c2d < threshold then dark = dark + 1
     end
   end
+  return dark * 100 >= count * percent
+::method inkMask
+  use strict arg greys, cols, x1, y1, x2, y2, threshold
+  w = x2 - x1 + 3
+  zero = "00"x
+  one = "01"x
+  buf = .mutableBuffer~new(, w * (y2 - y1 + 3))
+  buf~append(zero~copies(w))
+  do y = y1 to y2
+    buf~append(zero)
+    do x = x1 to x2
+      if greys~substr(y * cols + x + 1, 1)~c2d < threshold then buf~append(one)
+      else buf~append(zero)
+    end
+    buf~append(zero)
+  end
+  buf~append(zero~copies(w))
+  return buf~string
+::method solid
+  use strict arg ink, w, h
+  one = "01"x
+  zero = "00"x
+  buf = .mutableBuffer~new(zero~copies(w * h))
+  do y = 4 to h - 5
+    do x = 4 to w - 5
+      i = y * w + x + 1
+      if ink~substr(i, 1) \== one then iterate
+      if ink~substr(i - 3, 1) \== one then iterate
+      if ink~substr(i + 3, 1) \== one then iterate
+      if ink~substr(i - 3 * w, 1) \== one then iterate
+      if ink~substr(i + 3 * w, 1) \== one then iterate
+      if ink~substr(i - 2 * w - 2, 1) \== one then iterate
+      if ink~substr(i - 2 * w + 2, 1) \== one then iterate
+      if ink~substr(i + 2 * w - 2, 1) \== one then iterate
+      if ink~substr(i + 2 * w + 2, 1) \== one then iterate
+      buf~overlay(one, i)
+    end
+  end
+  return buf~string
+::method thin
+  expose passes
+  use strict arg ink, w, h
+  g = .array~new(w * h)
+  cells = .array~new
+  one = "01"x
+  do i = 1 to w * h
+    if ink~substr(i, 1) == one then do
+      g[i] = 1
+      cells~append(i)
+    end
+    else g[i] = 0
+  end
+  passes = 0
+  do forever
+    passes = passes + 1
+    removed = 0
+    do sub = 1 to 2
+      gone = .array~new
+      do i over cells
+        p2 = g[i - w]
+        p3 = g[i - w + 1]
+        p4 = g[i + 1]
+        p5 = g[i + w + 1]
+        p6 = g[i + w]
+        p7 = g[i + w - 1]
+        p8 = g[i - 1]
+        p9 = g[i - w - 1]
+        b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9
+        if b < 2 | b > 6 then iterate
+        a = (p2 < p3) + (p3 < p4) + (p4 < p5) + (p5 < p6) + (p6 < p7) + (p7 < p8) + (p8 < p9) + (p9 < p2)
+        if a \= 1 then iterate
+        if sub == 1 then do
+          if p2 * p4 * p6 \= 0 then iterate
+          if p4 * p6 * p8 \= 0 then iterate
+        end
+        else do
+          if p2 * p4 * p8 \= 0 then iterate
+          if p2 * p6 * p8 \= 0 then iterate
+        end
+        gone~append(i)
+      end
+      do i over gone
+        g[i] = 0
+      end
+      removed = removed + gone~items
+      kept = .array~new
+      do i over cells
+        if g[i] == 1 then kept~append(i)
+      end
+      cells = kept
+    end
+    if removed == 0 then leave
+  end
+  buf = .mutableBuffer~new("00"x~copies(w * h))
+  do i over cells
+    buf~overlay(one, i)
+  end
+  return buf~string
+
+
+::class JsKernels subclass PaintKernels public
+/* The kernels in JavaScript, through js.cls: on ooRexx/WASM, in the browser's
+   worker (the same thread as Rexx, no trip to the page) and under Node.  The
+   functions are made once; a raster goes over as bytes and comes back as bytes. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-12"
+::attribute passes get
+::method tryNew class              -- only where js.cls loads and runs
+  signal on syntax name none
+  signal on novalue name none
+  pkg = .context~package~loadPackage("js.cls")
+  if pkg == .nil then return .nil
+  k = self~new
+  if k~selfTest then return k
+  return .nil
+none:
+  return .nil
+::method name
+  return "JavaScript"
+::method init
+  expose fn passes
+  passes = 0
+  fn = .directory~new
+  F = .environment~js~Function
+  fn~sample = F~new("B", "P", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const bytes = un(B), pal = un(P);" -
+    "const [off, rowSize, step, bottomUp, width, height, ix, iy, iw, ih, cols, rows, order] = p.split(' ');" -
+    "const o = +off - 1, rs = +rowSize, st = +step, bu = bottomUp === '1', H = +height;" -
+    "const X0 = +ix, Y0 = +iy, IW = +iw, IH = +ih, C = +cols, R = +rows;" -
+    "const out = new Uint8Array(C * R); let i = 0;" -
+    "for (let y = 0; y < R; y++) {" -
+    "  const py = Y0 + Math.floor(((2 * y + 1) * IH) / (2 * R)); const base = o + (bu ? H - 1 - py : py) * rs;" -
+    "  for (let x = 0; x < C; x++) {" -
+    "    const a = base + (X0 + Math.floor(((2 * x + 1) * IW) / (2 * C))) * st; let r, g, b;" -
+    "    if (order === 'BGR') { b = bytes[a]; g = bytes[a + 1]; r = bytes[a + 2]; }" -
+    "    else if (order === 'RGB') { r = bytes[a]; g = bytes[a + 1]; b = bytes[a + 2]; }" -
+    "    else if (order === 'PAL') { const q = bytes[a] * 3; r = pal[q]; g = pal[q + 1]; b = pal[q + 2]; }" -
+    "    else { r = g = b = bytes[a]; }" -
+    "    out[i++] = Math.floor((r * 30 + g * 59 + b * 11) / 100);" -
+    "  }" -
+    "}" -
+    "return out;")
+  fn~histogram = F~new("G", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const g = un(G);" -
+    "const h = new Array(256).fill(0); for (let i = 0; i < g.length; i++) h[g[i]]++; return h.join(' ');")
+  fn~cropBox = F~new("G", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const g = un(G);" -
+    "const [cols, rows, t, pc] = p.split(' ').map(Number);" -
+    "const dark = (x1, y1, x2, y2) => { let d = 0, n = 0; for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) { n++; if (g[y * cols + x] < t) d++; } return d * 100 >= n * pc; };" -
+    "let x1 = 0, y1 = 0, x2 = cols - 1, y2 = rows - 1;" -
+    "while (y1 < y2 && dark(x1, y1, x2, y1)) y1++;" -
+    "while (y2 > y1 && dark(x1, y2, x2, y2)) y2--;" -
+    "while (x1 < x2 && dark(x1, y1, x1, y2)) x1++;" -
+    "while (x2 > x1 && dark(x2, y1, x2, y2)) x2--;" -
+    "return [x1, y1, x2, y2].join(' ');")
+  fn~inkMask = F~new("G", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const g = un(G);" -
+    "const [cols, x1, y1, x2, y2, t] = p.split(' ').map(Number); const w = x2 - x1 + 3, h = y2 - y1 + 3;" -
+    "const out = new Uint8Array(w * h);" -
+    "for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) if (g[y * cols + x] < t) out[(y - y1 + 1) * w + (x - x1 + 1)] = 1;" -
+    "return out;")
+  fn~solid = F~new("K", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const k = un(K);" -
+    "const [w, h] = p.split(' ').map(Number); const out = new Uint8Array(w * h);" -
+    "for (let y = 4; y <= h - 5; y++) for (let x = 4; x <= w - 5; x++) { const i = y * w + x;" -
+    "  if (k[i] && k[i - 3] && k[i + 3] && k[i - 3 * w] && k[i + 3 * w] && k[i - 2 * w - 2] && k[i - 2 * w + 2] && k[i + 2 * w - 2] && k[i + 2 * w + 2]) out[i] = 1; }" -
+    "return out;")
+  fn~thin = F~new("K", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const [w, h] = p.split(' ').map(Number); const g = un(K); let passes = 0;" -
+    "for (;;) { passes++; let removed = 0;" -
+    "  for (let sub = 1; sub <= 2; sub++) { const gone = [];" -
+    "    for (let i = 0; i < g.length; i++) { if (!g[i]) continue;" -
+    "      const p2 = g[i - w], p3 = g[i - w + 1], p4 = g[i + 1], p5 = g[i + w + 1], p6 = g[i + w], p7 = g[i + w - 1], p8 = g[i - 1], p9 = g[i - w - 1];" -
+    "      const b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9; if (b < 2 || b > 6) continue;" -
+    "      const a = (p2 < p3) + (p3 < p4) + (p4 < p5) + (p5 < p6) + (p6 < p7) + (p7 < p8) + (p8 < p9) + (p9 < p2); if (a !== 1) continue;" -
+    "      if (sub === 1) { if (p2 * p4 * p6 || p4 * p6 * p8) continue; } else { if (p2 * p4 * p8 || p2 * p6 * p8) continue; }" -
+    "      gone.push(i); }" -
+    "    for (const i of gone) g[i] = 0; removed += gone.length; }" -
+    "  if (removed === 0) break; }" -
+    "return [g, passes];")
+::method selfTest                  -- the kernels run here and give what ooRexx gives on a small case
+  ink = "00"x~copies(128)                                 -- 16 x 8 cells, a solid block of 5 x 3 in it
+  ink = ink~overlay("0101010101"x, 3 * 16 + 4)~overlay("0101010101"x, 4 * 16 + 4)~overlay("0101010101"x, 5 * 16 + 4)
+  return self~thin(ink, 16, 8) == .RexxKernels~new~thin(ink, 16, 8)
+::method bytes private             -- a Rexx byte string for the kernels: Base64, decoded there
+  use strict arg text              -- (js.cls's .js~bytes stops at the first byte "00"x, ooRexx/WASM 0.2.5)
+  return text~encodeBase64
+::method sample
+  expose fn
+  use strict arg image, ix, iy, iw, ih, cols, rows
+  d = image~layout
+  p = d~offset d~rowSize d~step (d~bottomUp == 1) d~width d~height ix iy iw ih cols rows d~order
+  return fn~sample~call(.nil, self~bytes(d~bytes), self~bytes(d~palette), p)~js.byteString
+::method histogram
+  expose fn
+  use strict arg greys
+  return fn~histogram~call(.nil, self~bytes(greys))~makeArray(" ")
+::method cropBox
+  expose fn
+  use strict arg greys, cols, rows, threshold, percent
+  return fn~cropBox~call(.nil, self~bytes(greys), cols rows threshold percent)
+::method inkMask
+  expose fn
+  use strict arg greys, cols, x1, y1, x2, y2, threshold
+  return fn~inkMask~call(.nil, self~bytes(greys), cols x1 y1 x2 y2 threshold)~js.byteString
+::method solid
+  expose fn
+  use strict arg ink, w, h
+  return fn~solid~call(.nil, self~bytes(ink), w h)~js.byteString
+::method thin
+  expose fn passes
+  use strict arg ink, w, h
+  r = fn~thin~call(.nil, self~bytes(ink), w h)
+  passes = r[2]
+  return r[1]~js.byteString
+
+
+::class SketchTracer public
+/* Turns a picture of a line drawing into pencil strokes on a sketch layer.
+   1. A coarse look finds the drawing: edge rows and columns that are 85% dark
+      (a letterbox) are cut off.
+   2. The drawing is sampled onto a grid at the document's scale (one cell per
+      STEP pixels of the document), fitted and centred; its last dark edge rows
+      are cut off too.
+   3. Ink is what is darker than Otsu's threshold of the grid's greys.
+   4. The ink is thinned to a skeleton one cell wide (Zhang and Suen, 1984).
+   5. The skeleton is walked into lines between its ends and junctions; spurs
+      are dropped; each line is simplified (Ramer, Douglas and Peucker) and
+      becomes one stroke.
+   6. Areas of solid ink (seven cells across or more) are hatched at 45 degrees.
+   The raster work (sampling, histogram, crop, ink mask, solid areas, thinning)
+   is done by .PaintKernels~best: JavaScript where the platform has it, else
+   ooRexx; both give the same bytes.  The strokes are ordinary StrokeCommands
+   with the Pencil medium in the picture's own ink colour: the record needs no
+   picture afterwards. */
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-12"
+::constant STEP 2
+::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
+::attribute kernels                -- the PaintKernels used; .PaintKernels~best unless set
+::attribute lines get              -- after trace: lines found
+::attribute hatches get            -- after trace: hatching strokes
+::method init
+  expose log lines hatches kernels
+  log = .nil
+  lines = 0
+  hatches = 0
+  kernels = .PaintKernels~best
+::method note
+  expose log
+  use strict arg text
+  if log \== .nil then log~say(text)
 ::method trace                     -- the picture as strokes on a new sketch layer of doc: one step of the history
-  expose cols rows greys hist lines hatches
+  expose lines hatches kernels
   use strict arg image, doc, name, t0
   numeric digits 12
   step = self~STEP
+  k = kernels
   -- a coarse look first: the edges that are almost all dark (a letterbox) are cut off
   cc = min(160, image~width)
   cr = max(1, (cc * image~height / image~width) % 1)
-  self~sample(image, 0, 0, image~width, image~height, cc, cr)
-  threshold = self~otsu(hist, cc * cr)
-  parse value self~cropBox(greys, threshold) with cx1 cy1 cx2 cy2
+  greys = k~sample(image, 0, 0, image~width, image~height, cc, cr)
+  threshold = self~otsu(k~histogram(greys), cc * cr)
+  parse value k~cropBox(greys, cc, cr, threshold, 85) with cx1 cy1 cx2 cy2
   ix = (cx1 * image~width / cc) % 1
   iy = (cy1 * image~height / cr) % 1
   iw = ((cx2 + 1) * image~width / cc) % 1 - ix
   ih = ((cy2 + 1) * image~height / cr) % 1 - iy
-  self~note("Picture" image~width "x" image~height image~format", drawing found at" ix"," iy "size" iw "x" ih)
+  self~note("Picture" image~width "x" image~height image~format", drawing found at" ix"," iy "size" iw "x" ih "(kernels:" k~name || ")")
   -- then the drawing alone, fitted to the document
   scale = min(doc~width / iw, doc~height / ih)
   cols = (iw * scale / step) % 1
@@ -2349,44 +2751,43 @@
   ox = (doc~width - cols * step) / 2
   oy = (doc~height - rows * step) / 2
   self~note("Sampling it onto" cols "x" rows "cells of" step "pixels")
-  self~sample(image, ix, iy, iw, ih, cols, rows)
-  threshold = self~otsu(hist, cols * rows)
-  parse value self~cropBox(greys, threshold) with cx1 cy1 cx2 cy2   -- the letterbox's last rows, at this scale
+  greys = k~sample(image, ix, iy, iw, ih, cols, rows)
+  threshold = self~otsu(k~histogram(greys), cols * rows)
+  parse value k~cropBox(greys, cols, rows, threshold, 85) with cx1 cy1 cx2 cy2   -- the letterbox's last rows, at this scale
   self~note("Ink is darker than" threshold"; cells" cx1 cy1 "to" cx2 cy2)
-  -- the ink grid, with an empty border of one cell all round, and the ink's colour
+  ink = k~inkMask(greys, cols, cx1, cy1, cx2, cy2, threshold)   -- with an empty border of one cell all round
   w = cx2 - cx1 + 3
   h = cy2 - cy1 + 3
-  ink = .array~new(w * h)
-  do k = 1 to w * h
-    ink[k] = 0
-  end
-  sr = 0
-  sg = 0
-  sb = 0
-  n = 0
-  do y = cy1 to cy2
-    do x = cx1 to cx2
-      if greys[y * cols + x + 1] >= threshold then iterate
-      ink[(y - cy1 + 1) * w + (x - cx1 + 1) + 1] = 1
-      if n // 7 == 0 then do                              -- the ink's colour from a sample of its cells
-        parse value image~rgb((ix + (x + 0.5) * iw / cols) % 1, (iy + (y + 0.5) * ih / rows) % 1) with r g b
-        sr = sr + r
-        sg = sg + g
-        sb = sb + b
-      end
-      n = n + 1
-    end
-  end
+  one = "01"x
+  n = ink~countStr(one)
   if n == 0 then do
     self~note("No ink found")
     return .array~new
   end
-  m = (n + 6) % 7
+  -- the ink's colour, from every seventh cell of ink
+  sr = 0
+  sg = 0
+  sb = 0
+  m = 0
+  at = 0
+  do c = 1 to n
+    at = ink~pos(one, at + 1)
+    if c // 7 \= 1 then iterate
+    q = at - 1
+    x = q // w - 1 + cx1
+    y = q % w - 1 + cy1
+    parse value image~rgb(ix + ((2 * x + 1) * iw) % (2 * cols), iy + ((2 * y + 1) * ih) % (2 * rows)) with r g b
+    sr = sr + r
+    sg = sg + g
+    sb = sb + b
+    m = m + 1
+  end
   colour = .PaintColour~new(sr / m, sg / m, sb / m)
   self~note(n "cells of ink, colour" colour~makeString)
-  solid = self~solidCells(ink, w, h)
-  self~thin(ink, w, h)
-  paths = self~walk(ink, w, h)
+  solid = k~solid(ink, w, h)
+  skeleton = k~thin(ink, w, h)
+  self~note("Thinned in" k~passes "passes to" skeleton~countStr(one) "cells")
+  paths = self~walk(skeleton, w, h)
   self~note(paths~items "lines in the skeleton")
   -- the layer and the strokes
   keep = doc~active
@@ -2458,137 +2859,32 @@
     end
   end
   return threshold
-::method cropBox                   -- "x1 y1 x2 y2": the grid less edge rows and columns that are 85% dark or more
-  expose cols rows
-  use strict arg greys, threshold
-  x1 = 0
-  y1 = 0
-  x2 = cols - 1
-  y2 = rows - 1
-  do while y1 < y2
-    if \self~darkRow(greys, threshold, y1, x1, x2) then leave
-    y1 = y1 + 1
-  end
-  do while y2 > y1
-    if \self~darkRow(greys, threshold, y2, x1, x2) then leave
-    y2 = y2 - 1
-  end
-  do while x1 < x2
-    if \self~darkCol(greys, threshold, x1, y1, y2) then leave
-    x1 = x1 + 1
-  end
-  do while x2 > x1
-    if \self~darkCol(greys, threshold, x2, y1, y2) then leave
-    x2 = x2 - 1
-  end
-  return x1 y1 x2 y2
-::method darkRow
-  expose cols
-  use strict arg greys, threshold, y, x1, x2
-  dark = 0
-  do x = x1 to x2
-    if greys[y * cols + x + 1] < threshold then dark = dark + 1
-  end
-  return dark >= (x2 - x1 + 1) * 0.85
-::method darkCol
-  expose cols
-  use strict arg greys, threshold, x, y1, y2
-  dark = 0
-  do y = y1 to y2
-    if greys[y * cols + x + 1] < threshold then dark = dark + 1
-  end
-  return dark >= (y2 - y1 + 1) * 0.85
-::method solidCells                -- ink cells with ink three cells away all round: inside a filled area, not a thick line
-  use strict arg ink, w, h
-  solid = .set~new
-  do y = 4 to h - 5
-    do x = 4 to w - 5
-      i = y * w + x + 1
-      if ink[i] == 0 then iterate
-      if ink[i - 3] == 0 then iterate
-      if ink[i + 3] == 0 then iterate
-      if ink[i - 3 * w] == 0 then iterate
-      if ink[i + 3 * w] == 0 then iterate
-      if ink[i - 2 * w - 2] == 0 then iterate
-      if ink[i - 2 * w + 2] == 0 then iterate
-      if ink[i + 2 * w - 2] == 0 then iterate
-      if ink[i + 2 * w + 2] == 0 then iterate
-      solid~put(i)
-    end
-  end
-  return solid
-::method thin                      -- Zhang-Suen thinning in place
-  use strict arg ink, w, h
-  cells = .array~new
-  do i = 1 to w * h
-    if ink[i] == 1 then cells~append(i)
-  end
-  pass = 0
-  do forever
-    pass = pass + 1
-    removed = 0
-    do sub = 1 to 2
-      gone = .array~new
-      do i over cells
-        p2 = ink[i - w]
-        p3 = ink[i - w + 1]
-        p4 = ink[i + 1]
-        p5 = ink[i + w + 1]
-        p6 = ink[i + w]
-        p7 = ink[i + w - 1]
-        p8 = ink[i - 1]
-        p9 = ink[i - w - 1]
-        b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9
-        if b < 2 | b > 6 then iterate
-        a = (p2 < p3) + (p3 < p4) + (p4 < p5) + (p5 < p6) + (p6 < p7) + (p7 < p8) + (p8 < p9) + (p9 < p2)
-        if a \= 1 then iterate
-        if sub == 1 then do
-          if p2 * p4 * p6 \= 0 then iterate
-          if p4 * p6 * p8 \= 0 then iterate
-        end
-        else do
-          if p2 * p4 * p8 \= 0 then iterate
-          if p2 * p6 * p8 \= 0 then iterate
-        end
-        gone~append(i)
-      end
-      do i over gone
-        ink[i] = 0
-      end
-      removed = removed + gone~items
-      kept = .array~new
-      do i over cells
-        if ink[i] == 1 then kept~append(i)
-      end
-      cells = kept
-    end
-    if removed == 0 then leave
-  end
-  self~note("Thinned in" pass "passes to" cells~items "cells")
-::method neighbours                -- the ink cells around i, sides first
-  use strict arg ink, w, i
+::method neighbours                -- the skeleton cells around i, sides first
+  use strict arg skel, w, i
   out = .array~new
+  one = "01"x
   do d over .array~of(-w, 1, w, -1, -w + 1, w + 1, w - 1, -w - 1)
-    if ink[i + d] == 1 then out~append(i + d)
+    if skel~substr(i + d, 1) == one then out~append(i + d)
   end
   return out
-::method walk                      -- the skeleton as lines: each from an end or a junction to the next
-  use strict arg ink, w, h
+::method walk                      -- the skeleton (bytes, one a cell) as lines: each from an end or a junction to the next
+  use strict arg skel, w, h
   degree = .table~new
   cells = .array~new
-  do i = 1 to w * h
-    if ink[i] == 1 then do
-      cells~append(i)
-      degree[i] = self~neighbours(ink, w, i)~items
-    end
+  one = "01"x
+  at = skel~pos(one)
+  do while at > 0
+    cells~append(at)
+    degree[at] = self~neighbours(skel, w, at)~items
+    at = skel~pos(one, at + 1)
   end
   seen = .set~new                                        -- cells of degree 2 already in a line
   paths = .array~new
   do i over cells                                        -- lines that start at an end or a junction
     if degree[i] == 2 then iterate
-    do j over self~neighbours(ink, w, i)
+    do j over self~neighbours(skel, w, i)
       if degree[j] == 2 then if seen~hasIndex(j) then iterate
-      path = self~follow(ink, w, degree, seen, i, j)
+      path = self~follow(skel, w, degree, seen, i, j)
       if path~items < 3 then iterate
       first = degree[path[1]]
       last = degree[path[path~items]]
@@ -2600,13 +2896,13 @@
     if degree[i] \= 2 then iterate
     if seen~hasIndex(i) then iterate
     seen~put(i)
-    nb = self~neighbours(ink, w, i)
-    path = self~follow(ink, w, degree, seen, i, nb[1])
+    nb = self~neighbours(skel, w, i)
+    path = self~follow(skel, w, degree, seen, i, nb[1])
     if path~items >= 3 then paths~append(path)
   end
   return paths
 ::method follow                    -- from a through b along cells of degree 2, to an end, a junction or a cell already taken
-  use strict arg ink, w, degree, seen, a, b
+  use strict arg skel, w, degree, seen, a, b
   path = .array~of(a, b)
   if degree[b] \= 2 then return path
   seen~put(b)
@@ -2614,7 +2910,7 @@
   cur = b
   do forever
     next = 0
-    do n over self~neighbours(ink, w, cur)
+    do n over self~neighbours(skel, w, cur)
       if n == prev then iterate
       if degree[n] == 2 then if seen~hasIndex(n) then iterate
       next = n
@@ -2670,14 +2966,15 @@
     if keep[k] == 1 then out~append(path[k])
   end
   return out
-::method hatch                     -- 45-degree hatching over the solid cells, every third diagonal
+::method hatch                     -- 45-degree hatching over the solid cells (bytes), every third diagonal
   use strict arg solid, w, h
   out = .array~new
+  one = "01"x
   do d = 0 to w + h - 2 by 3                             -- cells with x + y = d
     run = .array~new
     do x = max(0, d - h + 1) to min(w - 1, d)
       i = (d - x) * w + x + 1
-      if solid~hasIndex(i) then run~append(i)
+      if solid~substr(i, 1) == one then run~append(i)
       else do
         if run~items >= 3 then out~append(.array~of(run[1], run[run~items]))
         run = .array~new
