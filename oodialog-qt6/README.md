@@ -402,4 +402,4 @@ Other kinds show as labelled placeholders, as the page does. The runner kills a 
 
 - A run of the whole suite on a physical desktop: Tom's run of kit 0.4 (13 of 13, 10 Dec 2026) is the first on one; the suite's own X runs are on Xvfb, with no window manager.
 - The sweep's 20 errors are `winsystm.cls` (18) and OLE (2): Windows itself, which neither oodWeb nor this renderer provides. The patch in `proposals/` is all in oodialog-wasm v0.35.1 or not needed.
-- A button's image list is drawn from v0.19.0 with its text beside it, clipped when the picture fills the button (AnimalGame); the margin and alignment given with the list are not sent to a renderer.
+- A program that names files the Windows way (`rc\dialog.rc`) runs under the test runner, which adds those names (`tools/WindowsNames.cls`), but not yet under the kit's `oodrun`.
