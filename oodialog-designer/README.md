@@ -524,14 +524,16 @@ natively. Its renderer is now ported to ooDialog.
   from the estate unchanged (model, controller, event port, Builder session,
   binding compiler). It composes a Wire application the way the C demo
   host did.
-- **The examples:** ChatGPT's MailReader runs unchanged, and a Greeter adds
-  a TextInput and a Button.
+- **The examples:** ChatGPT's MailReader runs unchanged, with Wire's own
+  `WireMailReaderBehaviour` for a message chosen. A Greeter adds a
+  TextInput and a Button.
 - **Tests:** `t26_wire` (20 checks) runs native and WASM.
   `tests/ood/wi01_mailreader` and `wi02_greeter` pass on both runners: a
   selection by stable identity, the next window of 200,000 messages, and a
   button and text input.
 - **Fixed:** `tools/plugins.rex` now follows the `::requires` of a
-  plugin's own files.
+  plugin's own files, and lays out all of Wire's runtime for the wire
+  plugin.
 - **Next phases:** a Wire design mode in the studio (behaviour drafts in
   OodRichEdit), structure editing, then the web path.
 

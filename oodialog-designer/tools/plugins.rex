@@ -75,8 +75,31 @@ end
 do id over .array~of("assist", "git", "ssc", "wire")
   call layoutPlugin id, estate
 end
+-- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
+-- require, so a Wire application can compose Wire's other classes (the
+-- MailReader composes WireMailReaderBehaviour and its projections) (v0.47)
+call layoutWhole "wire", estate, "wire_direct_linux_v0.1-dev45/rexx"
 call log "plugins: laid out in" dst
 return 0
+
+-- every .cls of an estate folder, laid out under estate/ and added to the
+-- plugin's files.txt
+layoutWhole: procedure expose dst
+  use arg lwId, estate, lwDir
+  call makeDirs dst"/estate/"lwDir
+  list = dst"/"lwId"/files.txt"
+  have = .stream~new(list)~arrayIn
+  added = 0
+  call SysFileTree estate"/"lwDir"/*.cls", "lw.", "FO"
+  do i = 1 to lw.0
+    rel = "estate/"lwDir"/"lw.i~substr(lw.i~lastPos("/") + 1)
+    if have~hasItem(rel) then iterate
+    call copy lw.i, dst"/"rel
+    have~append(rel); added += 1
+  end
+  call write list, have~makeString("L", "0a"x) || "0a"x
+  call log "plugins:" lwId"," added "more files of" lwDir
+  return
 
 -- one plugin that calls out: its folder's files, and the closure of its
 -- main file's ::requires (beside the requiring file, then plugins/common,

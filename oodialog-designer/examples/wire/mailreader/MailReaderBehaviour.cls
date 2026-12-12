@@ -35,20 +35,22 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* MailReaderBehaviour.cls -- the MailReader's behaviour as ordinary ooRexx
-   Wire behaviour: what the GTK demo host did in C (wire_mailreader_demo.c,
-   on messages.SelectionChanged), here bound by the Builder's own model and
-   reaching the UI only through event~ui.  No renderer, no toolkit.
-   Architecture: Tom Dyer.  Wire Direct Linux: ChatGPT.  This behaviour:
-   Claude (Opus 5.5).                                                        */
-::class MailReaderBehaviour public
-::method showMessage
-  use strict arg event
-  id = event~context["identity"]
+/* MailReaderBehaviour.cls -- what the MailReader on ooDialog adds to Wire's
+   own MailReader behaviour (WireMailReaderBehaviour, ChatGPT's, used
+   unchanged with WireSelectionProjection and WireEventSubjectProjection):
+   a resolver answering a selected message's text by its stable identity,
+   as the C demo host (wire_mailreader_demo.c) wrote it, and the mailbox
+   heading, which the C demo did not have.  No renderer, no toolkit.
+   Architecture: Tom Dyer.  Wire Direct Linux and WireMailReaderBehaviour:
+   ChatGPT.  This file: Claude (Opus 5.5).                                   */
+::class MailReaderDemoResolver public
+::method valueForIdentity
+  use strict arg id
   nl = "0a"x
-  event~ui~byId("message")~value = "Selected message" || nl || nl || "Stable Wire identity:" id || nl || nl || -
+  return "Selected message" || nl || nl || "Stable Wire identity:" id || nl || nl || -
     "This projection was updated from the semantic SelectionChanged event; no toolkit object crossed the boundary."
-  return id
+
+::class MailReaderBehaviour public
 ::method showMailbox
   use strict arg event
   event~ui~byId("messagesHeading")~text = "Messages in" event~context["identity"] "- virtual window / 200,000 backing messages"

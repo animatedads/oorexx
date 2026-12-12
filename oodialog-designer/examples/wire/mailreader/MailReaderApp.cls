@@ -37,7 +37,8 @@
 
 /* MailReaderApp.cls -- the MailReader's composition: its definition, its
    sources (12 mailboxes, 200,000 messages, synthetic as in the C demo), its
-   behaviour, and the bindings as the Builder makes them.
+   behaviour (Wire's own WireMailReaderBehaviour for a message chosen), and
+   the bindings as the Builder makes them.
    Architecture: Tom Dyer.  Wire Direct Linux: ChatGPT.  This composition:
    Claude (Opus 5.5).                                                        */
 ::routine mailReader public
@@ -48,11 +49,18 @@
   sources["folders"] = .OodWireSyntheticRows~new(12, "folder")
   sources["messages"] = .OodWireSyntheticRows~new(200000, "message")
   app = .OodWireApp~new(.OodWireDefinition~fromFile(file), sources, renderer)
-  app~behaviour("mail", .MailReaderBehaviour~new)
   app~load
-  app~bind("show-message", "messages", "SelectionChanged", "mail", "showMessage")
+  target = .WireElementTarget~new(app~model~ui, "message")
+  selection = .WireSelectionProjection~new(.MailReaderDemoResolver~new, target, "value")
+  app~behaviour("mailreader", .WireMailReaderBehaviour~new(.WireEventSubjectProjection~new("identity"), selection))
+  app~behaviour("mail", .MailReaderBehaviour~new)
+  app~bind("show-message", "messages", "SelectionChanged", "mailreader", "selectionChanged")
   app~bind("show-mailbox", "folders", "SelectionChanged", "mail", "showMailbox")
   return app
 
 ::requires "OodWireApp.cls"
 ::requires "MailReaderBehaviour.cls"
+::requires "WireMailReaderBehaviour.cls"
+::requires "WireSelectionProjection.cls"
+::requires "WireEventSubjectProjection.cls"
+::requires "WireElementTarget.cls"

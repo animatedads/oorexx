@@ -32,8 +32,8 @@ follows.
 |---|---|---|
 | `OodWireDefinition` | `src/` | The `.wire` and XML definition formats: read, checked, written back, and loaded into a renderer exactly as Wire Direct Linux's C loader (`wire_ui_loader.c`) loads it into GTK. Nodes are numbered in document order; `id` is set first, then the other properties except `source`/`start`/`count`; an `ENOTSUP` answer is skipped; a VirtualList is bound to its source by name and shown at its declared window. |
 | `OodWireRenderer` | `src/` | The renderer contract of `wire_renderer.h` (ABI 4) in ooRexx, on plain upstream ooDialog: `create`, `setProperty`, `remove` (ENOTSUP, as in GTK), `setDispatch`, `bindList`, `showListRange`, `setListRowProperty`, `run`. |
-| `WirePlugin`, `OodWireApp` | `plugins/wire/` | The plugin `wire` (`provides = wire`). It brings in Wire's own runtime from the estate package `wire_direct_linux_v0.1-dev45/rexx`, unchanged: WireApplicationModel, WireApplicationController, WireRendererEventPort, WireBuilderSession, WireBehaviourRegistry and WireBindingCompiler. `OodWireApp` is the composition root that the C demo host was. |
-| MailReader | `examples/wire/mailreader/` | ChatGPT's MailReader definition, unchanged (12 mailboxes, 200,000 messages), with its C host's behaviour rewritten as an ordinary Wire behaviour class. |
+| `WirePlugin`, `OodWireApp` | `plugins/wire/` | The plugin `wire` (`provides = wire`). It brings in all of Wire's own ooRexx runtime from the estate package `wire_direct_linux_v0.1-dev45/rexx`, unchanged; the composition uses WireApplicationModel, WireApplicationController, WireRendererEventPort, WireBuilderSession, WireBehaviourRegistry and WireBindingCompiler. `OodWireApp` is the composition root that the C demo host was. |
+| MailReader | `examples/wire/mailreader/` | ChatGPT's MailReader definition, unchanged (12 mailboxes, 200,000 messages). A message chosen goes to Wire's own `WireMailReaderBehaviour` (with `WireSelectionProjection`, `WireEventSubjectProjection` and `WireElementTarget`), unchanged; the designer adds only a resolver that answers the C demo's text by identity, and the mailbox heading. |
 | Greeter | `examples/wire/greeter/` | A second definition with a TextInput and a Button. |
 
 ### The projection, kind by kind
@@ -68,7 +68,7 @@ Behaviour changes made through `event~ui` reach the renderer through the model's
 - `tests/t26_wire.rex` (20 checks, native and WASM, in `run_all`):
   - both forms of the MailReader and their round trip;
   - the C loader's call order, through a recording renderer;
-  - SelectionChanged to the bound behaviour, and from there to the model and the renderer;
+  - SelectionChanged to Wire's own WireMailReaderBehaviour, and from there to the model and the renderer;
   - RangeRequested answered at the resident count;
   - Wire's port refusing an empty identity;
   - the Builder session's symbolic specs;

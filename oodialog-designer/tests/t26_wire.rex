@@ -73,16 +73,20 @@ call check "handles 1..15 in document order, parents as written", root = 1 & r~c
 call check "id first, then the properties but source/start/count", firstProp(r~props, 2) == "2 id main" & firstProp(r~props, 1) == "1 id mailreader" & r~props~hasItem("6 id folders") & \r~props~hasItem("6 count 12")
 call check "a virtual list: bound, then its declared window shown", r~lists~hasItem("bind 6") & r~lists~hasItem("show 6 0 12") & r~lists~hasItem("show 11 0 100")
 call check "the model holds every element with an id", app~model~element("message") \== .nil & app~model~elementProperty("message", "value") == "Select a message"
-app~bind("show-message", "messages", "SelectionChanged", "mail", "showMessage")
+-- a message chosen: Wire's own WireMailReaderBehaviour (ChatGPT's), unchanged
+target = .WireElementTarget~new(app~model~ui, "message")
+selection = .WireSelectionProjection~new(.MailReaderDemoResolver~new, target, "value")
+app~behaviour("mailreader", .WireMailReaderBehaviour~new(.WireEventSubjectProjection~new("identity"), selection))
+app~bind("show-message", "messages", "SelectionChanged", "mailreader", "selectionChanged")
 res = app~wireEvent("messages", "SelectionChanged", "identity", "message:199999")
-call check "SelectionChanged reaches the behaviour bound as the Builder binds", res~items = 1 & res[1] == "message:199999"
+call check "SelectionChanged reaches Wire's MailReader behaviour, bound as the Builder binds", res~items = 1 & res[1]~isA(.WireSubjectRef) & res[1]~value == "message:199999"
 call check "  the behaviour's change: in the model, and projected to the renderer", app~model~elementProperty("message", "value")~pos("message:199999") > 0 & r~props[r~props~items]~word(2) == "value" & r~props[r~props~items]~word(1) = 15
 r~lists~empty
 app~wireEvent("messages", "RangeRequested", "start", 105)
 call check "RangeRequested: the window authority shows 100 from 105", r~lists~hasItem("show 11 105 100") & app~ranges[1] == "messages 105 100"
 call check "an event with no binding does nothing", app~wireEvent("folders", "SelectionChanged", "identity", "folder:3")~items = 0
 call check "an invalid selection detail is refused by Wire's port", app~wireEvent("messages", "SelectionChanged", "identity", "")~items = 0
-call check "the session kept the Builder's symbolic spec", app~session~bindingSpecs[1]~source == "messages" & app~session~bindingSpecs[1]~method == "showMessage"
+call check "the session kept the Builder's symbolic spec", app~session~bindingSpecs[1]~source == "messages" & app~session~bindingSpecs[1]~method == "selectionChanged"
 s = .OodWireSyntheticRows~new(200000, "message")~range(199998, 5)
 call check "the synthetic source: bounded at the end, stable identities", s~items = 2 & s[2]["STABLE"] == "message:199999"
 
@@ -151,4 +155,9 @@ refused:
 
 ::requires "OodWireApp.cls"
 ::requires "MailReaderBehaviour.cls"
+::requires "WireMailReaderBehaviour.cls"
+::requires "WireSelectionProjection.cls"
+::requires "WireEventSubjectProjection.cls"
+::requires "WireElementTarget.cls"
+::requires "WireSubjectRef.cls"
 ::requires "WirePlugin.cls"
