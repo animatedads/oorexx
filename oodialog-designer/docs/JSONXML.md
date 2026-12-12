@@ -36,8 +36,11 @@
   first use. The studio's documents (next) use it. Muse's proposed
   `plugins/index.txt` entry is therefore not needed: JSON and XML are part
   of the editor, not a plugin.
-- **Licence:** these files are Muse's. `tools/licence.rex` leaves them as
-  delivered until Tom states their terms (see NOTICE).
+- **Licence (v0.44):** the same as the rest of the designer, by Tom Dyer's
+  decision of 12 Dec 2026: the Common Public License v1.0, copyright Tom
+  Dyer. `tools/licence.rex` has put ooRexx's notice at the top of the
+  three files. Below the notice, each file is still as Muse wrote it,
+  including Muse's own header naming the authors.
 
 ---
 

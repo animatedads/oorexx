@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.43.0
+# ooDialog Designer — v0.44.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,13 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.44.0)
+
+v0.44: Muse's JSON and XML files are under the designer's licence, the
+Common Public License v1.0, copyright Tom Dyer (Tom Dyer's decision). The
+three files carry the notice; NOTICE and `docs/JSONXML.md` say so. Nothing
+else changed.
 
 ## State (2026-12-12, v0.43.0)
 
