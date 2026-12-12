@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.build-and-test",
-  "version": "0.29",
+  "version": "0.30",
   "sphere": "oodialog-wasm",
   "title": "Build the three class files and run the tests",
   "summary": "One Rexx tool builds dist/. One Python tool runs programs in headless Chromium against the built files. A change is finished only when the whole suite passes on the final build, checked before the commit.",
@@ -29,13 +29,13 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-2db0d89.zip",
-      "sha256": "8420376a7254c39ed66ffcbaad8db481b3e17b2f14d4a40eb506674547d0c844",
+      "artifact": "oodialog-wasm-bfc681e.zip",
+      "sha256": "e385727d71177d60cd4f59751cf9420caff81157e3646cdc6fc5ee980a7a500a",
       "member": "oodialog-wasm/README.md",
       "line_start": 82,
       "line_end": 101,
       "claim": "The test count and the version it was measured on.",
-      "note": "git archive of animatedads/oorexx commit 2db0d89 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bfc681e (branch oodialog-wasm)"
     }
   ]
 }

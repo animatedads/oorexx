@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.flowchart",
-  "version": "0.29",
+  "version": "0.30",
   "sphere": "oodialog-wasm",
   "title": "OodFlowChart: a flow chart control made of plain ooDialog calls",
   "summary": "oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
@@ -34,22 +34,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-2db0d89.zip",
-      "sha256": "8420376a7254c39ed66ffcbaad8db481b3e17b2f14d4a40eb506674547d0c844",
+      "artifact": "oodialog-wasm-bfc681e.zip",
+      "sha256": "e385727d71177d60cd4f59751cf9420caff81157e3646cdc6fc5ee980a7a500a",
       "member": "oodialog-flowchart/README.md",
       "line_start": 22,
       "line_end": 35,
       "claim": "The control's layers; only OodFlowChart.cls needs ooDialog.",
-      "note": "git archive of animatedads/oorexx commit 2db0d89 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bfc681e (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2db0d89.zip",
-      "sha256": "8420376a7254c39ed66ffcbaad8db481b3e17b2f14d4a40eb506674547d0c844",
+      "artifact": "oodialog-wasm-bfc681e.zip",
+      "sha256": "e385727d71177d60cd4f59751cf9420caff81157e3646cdc6fc5ee980a7a500a",
       "member": "oodialog-flowchart/README.md",
       "line_start": 120,
       "line_end": 139,
       "claim": "The SLAM source, refresh in place, and what pausing SLAM itself would need.",
-      "note": "git archive of animatedads/oorexx commit 2db0d89 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bfc681e (branch oodialog-wasm)"
     }
   ]
 }
