@@ -32,6 +32,7 @@ ooDialog/WASM and Qt6.
 | JSON editor | Muse | the same | **in, v0.43** |
 | Markdown editor | Muse | the same | **in, v0.46** (`MARKDOWN.md`) |
 | svn and cvs plugins | Muse | Repository (phase 4), and the page's Repository... now | **in, v0.46** (`SCM_PLUGINS.md`) |
+| Agent box (Claude Code, Codex, Gemini CLI, Cornerman) | Claude | under the class explorer, its own pane | **in, v0.49** (`AGENTBOX.md`) |
 | Documents (more than one text open) | Claude | tabs above the editor | next |
 | Program view (the generated `.rex`) | Claude | a read-only Rexx document | with documents |
 | Design source (the `::RESOURCE`) | Claude | a plain-text document in the design's own line format | with documents |

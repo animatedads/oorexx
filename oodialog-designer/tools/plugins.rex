@@ -48,7 +48,8 @@
      them all), or a folder of links to: oorexx_slam_bostoncrab_v0.26,
      alchemy_objects_v0.8, oorexx_crypto_v0.1, oorexx_secret_broker_v0.2,
      oorexx_ai_access_v0.6, oorexx_ai_provider_anthropic_v0.5,
-     oorexx_ai_provider_openai_compat_v0.6, wire_direct_linux_v0.1-dev45.
+     oorexx_ai_provider_openai_compat_v0.6, wire_direct_linux_v0.1-dev45,
+     oorexx_logging_v0.7 (the agent box's progress log, v0.49).
    Used by tools/build.rex (OUT_DIR site/plugins) and tests/run_all.rex. */
 parse arg root estate dst .
 if dst == "" then do
@@ -72,7 +73,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc", "wire")
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox")
   call layoutPlugin id, estate
 end
 -- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
@@ -114,11 +115,20 @@ layoutPlugin: procedure expose src dst
     call copy own.i, dst"/"bpId"/"name
     listed~append(bpId"/"name)
   end
+  -- its data files (the agent box's agents.txt), files.txt being written here
+  call SysFileTree src"/"bpId"/*.txt", "own.", "FO"
+  do i = 1 to own.0
+    name = own.i~substr(own.i~lastPos("/") + 1)
+    if name == "files.txt" then iterate
+    call copy own.i, dst"/"bpId"/"name
+    listed~append(bpId"/"name)
+  end
   main = src"/"bpId"/"bpId~left(1)~upper || bpId~substr(2)"Plugin.cls"
   if bpId == "ssc" then main = src"/ssc/SscPlugin.cls"
   if \SysIsFile(main) then return                          -- not written yet
   stack = .array~of("wire_direct_linux_v0.1-dev45/rexx", "alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
-    "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src")
+    "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src", -
+    "oorexx_logging_v0.7/src")
   skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS"
   todo = .queue~new
   todo~queue(.array~of(src"/"bpId, main))

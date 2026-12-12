@@ -1,0 +1,33 @@
+# The agent box: Codex (a stand-in) asked for code, its proposal applied,
+# put back and applied again; a slow ask stopped; the design saved.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=Click (1 line)
+wait .ood-dlg >> text=on_btn1_clicked
+select .ood-dlg select:not([size]) => Codex (OpenAI)
+sleep 300
+type Make it say fixed
+click .ood-dlg >> button:text-is("Code")
+wait .ood-dlg >> text=A proposal is ready
+shot st06_ready
+click .ood-dlg >> button:text-is("Apply")
+wait .ood-dlg >> text=Applied
+click .ood-dlg >> button:text-is("Put back")
+wait .ood-dlg >> text=Put back as it was
+click .ood-dlg >> button:text-is("Apply")
+wait .ood-dlg >> text=Applied
+shot st06_applied
+select .ood-dlg select:not([size]) => Codex (OpenAI)
+sleep 300
+press Control+A
+type [slow] take your time
+click .ood-dlg >> button:text-is("Question")
+wait .ood-dlg >> text=Asking Codex
+click .ood-dlg >> button:text-is("Stop")
+wait .ood-dlg >> text=Stopped after
+shot st06_stopped
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

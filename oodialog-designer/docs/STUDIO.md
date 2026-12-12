@@ -202,6 +202,26 @@ editors, documents, and phase 4 come in.
 `tests/t20_classes` has 16 checks. `tests/ood/st04_classes` passes on
 ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
 
+## The agent box (v0.49)
+
+Under the class explorer: the coding agent the person uses (Claude Code,
+Codex, Gemini CLI), with Cornerman Code-Assist first, asked about the code
+in the editor. See `AGENTBOX.md`.
+
+| control | id | what it does |
+|---|---|---|
+| agent (combo box) | 180 | the agents of `plugins/agentbox/agents.txt`; choosing one keeps it and puts the caret in the task |
+| task (multi-line edit) | 181 | what the person wants |
+| Code, Comment, Question | 182-184 | an ask: a new body, an ooRexxDoc comment, an answer only |
+| Stop | 185 | ends the agent's processes |
+| lines (list box) | 186 | one line as the agent works, its notes (three), what failed |
+| Apply / Put back | 187 | the checked proposal into the editor; Put back undoes it until you type |
+| Show | 188 | the proposal or the answer, in a window, when pressed |
+
+Splitter: bar 126 between the explorer and the box. `tests/ood/st06_agentbox`
+passes on the Linux Qt6 renderer. It is native only: the page cannot start
+the agents.
+
 ## Not done yet
 
 - Boston Crab findings in the editor (the page shows them); the event

@@ -1,4 +1,4 @@
-ooDialog Designer v0.46 -- dependencies
+ooDialog Designer v0.49 -- dependencies
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
 Model, generator, graph and language support (src/, the Autobuild tests):
@@ -39,6 +39,17 @@ The plugins (plugins/, optional, none loaded until switched on):
 - Alchemy Wire (wire, v0.47): wire_direct_linux v0.1-dev45 (rexx/: Wire's
   ooRexx runtime, unchanged); t26_wire and tests/ood/wi01, wi02 (tree from
   tools/wiretree.rex)
+- the agent box (v0.49; native only, ooRexx outside a browser):
+  oorexx_slam_bostoncrab v0.26 (PitfallChecker.cls), oorexx_logging v0.7
+  (LoggingCore.cls, MethodInterposition.cls: the progress log), ooRexx's own
+  json.cls (loaded when a stream is first read) and rxunixsys (SysKill, for
+  Stop; Linux /proc finds the processes).  The agents are the person's own
+  programs, signed in as they are: Claude Code (claude; checked with
+  2.1.346), Codex (codex; 0.177.3), Gemini CLI (gemini; 0.73.0).  Cornerman:
+  oorexx_cornerman_code_assist v0.1-dev3 (its bin/code-assist; POSIX), by
+  cornerman.home or the newest in ESTATE_PACKAGES.  t27 runs the stand-ins
+  (tests/fakeagent.rex), and the real programs and Code-Assist where they
+  are, skipping each, saying so, where not.
 
 OodRichEdit's dialog tests (tests/ood/re01_editor.rex, re02_assist.rex; .steps, .expect)
 runs under ooDialog/WASM's tools/oodtest.py (--tree src) and the Linux Qt6

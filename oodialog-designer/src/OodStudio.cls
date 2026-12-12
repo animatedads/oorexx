@@ -50,6 +50,12 @@
    The class explorer (under the grid): the form's classes, ooDialog's and
    ooRexx's, each class's methods shown when it is chosen, with signatures
    (OodClassExplorer.cls); a form method chosen there opens its code.
+   The agent box (under the explorer, v0.49): the coding agent the person
+   uses (Claude Code, Codex, Gemini CLI, or the estate's Cornerman
+   Code-Assist) asked about the open code, through the agentbox plugin
+   (plugins/agentbox).  It speaks when asked, a line at a time in its list;
+   it never changes the code: Apply puts a checked proposal in the editor,
+   Put back undoes that.
 
      studio = .OodStudio~new(file)          -- file: a designer program, or "" for a new form
      studio~execute("SHOWTOP")
@@ -69,9 +75,18 @@
 ::requires "OodClassExplorer.cls"
 ::requires "OodStudioDialogs.cls"
 ::requires "OodFlowChart.cls"
+::requires "OodPlugins.cls"
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost
+::method module_version class
+  return "0.11.0"
+::method module_lastChanged class
+  return "2026-12-12"
+::method module_version
+  return "0.11.0"
+::method module_lastChanged
+  return "2026-12-12"
 ::attribute design
 ::attribute bridge
 ::attribute canvas
@@ -101,6 +116,20 @@
 ::constant IDCODE  150
 ::constant IDPAL   200
 ::constant IDSTAT  130
+::constant IDAGENT 180                    -- the agent box: the agent, the task, Code, Comment, Question, Stop, its lines, Apply, Show
+::constant IDTASK  181
+::constant IDASKCODE 182
+::constant IDASKDOC  183
+::constant IDASKQ    184
+::constant IDSTOP  185
+::constant IDALOG  186
+::constant IDAPPLY 187
+::constant IDSHOW  188
+::attribute agentPlugin                   -- the agentbox plugin, or .nil when it cannot be had here
+::attribute agentIds                      -- the agents in the box's list, in its order
+::attribute agentRun                      -- the last ask (AgentRun), or .nil
+::attribute agentTarget                   -- what the editor held when it was asked
+::attribute agentPutBack                  -- the code before Apply, while Put back can undo it (.nil: not)
 ::method init
   use strict arg path = ""
   forward class (super) arguments (.array~new) continue
@@ -131,6 +160,7 @@ unread:
   self~defineSplitBar(123, "bar4")
   self~defineSplitBar(124, "bar5")
   self~defineSplitBar(125, "bar6")
+  self~defineSplitBar(126, "bar7")
   self~createTreeView(self~IDCLASSES, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
   self~defineFlowChart(self~IDGRAPH, 0, 0, 10, 10)
   self~createTreeView(self~IDTREE, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
@@ -138,6 +168,15 @@ unread:
   self~createStaticText(self~IDSTAT, 4, 308, 380, 10, "", "")
   self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
   self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
+  self~createComboBox(self~IDAGENT, 0, 0, 10, 60, "LIST VSCROLL")
+  self~createEdit(self~IDTASK, 0, 0, 10, 10, "MULTILINE WANTRETURN AUTOSCROLLV")
+  self~createPushButton(self~IDASKCODE, 0, 0, 10, 10, "", .OodUi~text("studio.agent.code"), "onAgentCode")
+  self~createPushButton(self~IDASKDOC, 0, 0, 10, 10, "", .OodUi~text("studio.agent.doc"), "onAgentDoc")
+  self~createPushButton(self~IDASKQ, 0, 0, 10, 10, "", .OodUi~text("studio.agent.question"), "onAgentQuestion")
+  self~createPushButton(self~IDSTOP, 0, 0, 10, 10, "", .OodUi~text("studio.agent.stop"), "onAgentStop")
+  self~createListBox(self~IDALOG, 0, 0, 10, 10, "VSCROLL")
+  self~createPushButton(self~IDAPPLY, 0, 0, 10, 10, "", .OodUi~text("studio.agent.apply"), "onAgentApply")
+  self~createPushButton(self~IDSHOW, 0, 0, 10, 10, "", .OodUi~text("studio.agent.show"), "onAgentShow")
 ::method initDialog
   self~buildMenu
   self~kinds = self~bridge~paletteKinds
@@ -183,8 +222,11 @@ noDialogLib:
   centre = .OodSplit~new("H", cv, code, 0.55, 122)
   centre~minFirst = 80; centre~minSecond = 80
   xp = .OodSplitPane~new("classes"); xp~fill(self~newTreeView(self~IDCLASSES), 2)
-  right = .OodSplit~new("H", gp, xp, 0.5, 125)
-  right~minFirst = 60; right~minSecond = 60
+  ap = .OodSplitPane~new("agent"); ap~fill(.OodStudioAgentBox~new(self), 2)
+  lower = .OodSplit~new("H", xp, ap, 0.4, 126)
+  lower~minFirst = 40; lower~minSecond = 130
+  right = .OodSplit~new("H", gp, lower, 0.42, 125)
+  right~minFirst = 60; right~minSecond = 170
   inner = .OodSplit~new("V", centre, right, 0.66, 121)
   inner~keep = "SECOND"; inner~minSecond = 140
   outer = .OodSplit~new("V", pal, inner, 120, 120)
@@ -195,6 +237,7 @@ noDialogLib:
   self~connectResize("onStudioResize")
   self~placeStatus
   self~showTitle
+  self~agentBoxStart
   self~status(.OodUi~text("studio.ready"))
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
@@ -1097,6 +1140,229 @@ noCheck:
 ::method onAbout unguarded
   call infoDialog .OodUi~text("studio.aboutText", .OodDesign~module_version)
 
+/* ---- the agent box (v0.49): the agentbox plugin, asked about the open code ---- */
+::method agentBoxStart unguarded private  -- the plugin enabled, its agents listed; else the box says why, once
+  self~agentIds = .array~new
+  self~agentRun = .nil; self~agentTarget = .nil; self~agentPutBack = .nil
+  self~agentButtons(.false)
+  folder = self~agentPluginFolder
+  signal on syntax name noPlugin
+  lang = "en"
+  if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
+  host = .OodPluginHost~new(folder, lang)
+  self~agentPlugin = host~enable("agentbox")
+  signal off syntax
+  cb = self~newComboBox(self~IDAGENT)
+  chosen = self~agentPlugin~setting("agent", "claude-code")
+  do l over self~agentPlugin~agentLines~makeArray("0a"x)
+    parse var l agentId "09"x title "09"x .
+    self~agentIds~append(agentId)
+    cb~add(title)
+    if agentId == chosen then cb~selectIndex(self~agentIds~items)
+  end
+  self~connectComboBoxEvent(self~IDAGENT, "SELCHANGE", "onAgentChosen")
+  return
+noPlugin:
+  self~agentPlugin = .nil
+  why = refusalText(condition("O"))
+  self~agentSay(.OodUi~text("studio.agent.none", why))
+  return
+::method agentPluginFolder unguarded private   -- OOD.PLUGINS, OOD_PLUGINS, site/plugins (built), plugins/ (the source)
+  if .local~hasIndex("OOD.PLUGINS") then return .local["OOD.PLUGINS"]
+  f = value("OOD_PLUGINS", , "ENVIRONMENT")
+  if f \== "" then return f
+  here = filespec("location", .context~package~name)
+  root = here || ".."
+  if SysFileExists(root || "/site/plugins/index.txt") then return root || "/site/plugins"
+  return root || "/plugins"
+::method agentButtons unguarded private   -- Stop while an ask runs; the asks when none does
+  use strict arg runningNow
+  do id over .array~of(self~IDASKCODE, self~IDASKDOC, self~IDASKQ)
+    b = self~newPushButton(id)
+    if runningNow then b~disable
+    else b~enable
+  end
+  b = self~newPushButton(self~IDSTOP)
+  if runningNow then b~enable
+  else b~disable
+::method agentSay unguarded               -- one line in the box, the last shown
+  use strict arg text
+  lb = self~newListBox(self~IDALOG)
+  lb~add(text)
+  lb~selectIndex(lb~items)
+::method onAgentChosen unguarded          -- the agent chosen: kept, and said if it cannot run here
+  i = self~newComboBox(self~IDAGENT)~selectedIndex
+  if self~agentPlugin == .nil | i < 1 then return 0
+  agentId = self~agentIds[i]
+  self~agentPlugin~setSetting("agent", agentId)
+  why = self~agentPlugin~adapter(agentId)~unavailable
+  if why \== "" then self~agentSay(why)
+  self~focusControl(self~IDTASK)            -- the person chose an agent: next they say what they want
+  return 0
+::method onAgentCode unguarded
+  self~agentAsk("BODY")
+::method onAgentDoc unguarded
+  self~agentAsk("DOC")
+::method onAgentQuestion unguarded
+  self~agentAsk("ASK")
+::method agentAsk unguarded private       -- an ask: the open code, the task, the context, the program
+  use strict arg kind
+  if self~agentPlugin == .nil then do
+    self~status(.OodUi~text("studio.agent.noPlugin"))
+    return
+  end
+  if \self~commitCode then return
+  target = self~codeTarget
+  if target == .nil, kind \== "ASK" then do
+    self~status(.OodUi~text("studio.agent.noCode"))
+    return
+  end
+  code = ""
+  if target \== .nil then code = self~editor~text
+  task = self~newEdit(self~IDTASK)~getText~strip
+  i = self~newComboBox(self~IDAGENT)~selectedIndex
+  agentId = ""
+  if i > 0 then agentId = self~agentIds[i]
+  d = self~design
+  job = self~agentPlugin~newJob(task, code, self~bridge~agentContext(target), kind, self~bridge~agentMember(target), self~formProgram, d~getProp("form", "name") || ".rex")
+  signal on syntax name refused
+  self~newListBox(self~IDALOG)~deleteAll
+  self~agentTarget = target
+  self~agentPutBack = .nil
+  self~newPushButton(self~IDAPPLY)~setText(.OodUi~text("studio.agent.apply"))
+  self~newPushButton(self~IDAPPLY)~disable
+  self~newPushButton(self~IDSHOW)~disable
+  self~agentRun = self~agentPlugin~ask(job, agentId, self)
+  self~agentButtons(.true)
+  self~status(.OodUi~text("studio.agent.asking", self~agentRun~agentTitles))
+  return
+refused:
+  why = refusalText(condition("O"))
+  self~agentSay(why)
+  self~status(why)
+  return
+::method agentLine unguarded              -- the run, as the agent works: one line in the box
+  use strict arg run, text
+  self~agentSay(text)
+::method agentEnded unguarded             -- the run, at its end: its notes (three lines), what can be done, the buttons
+  use strict arg run
+  o = run~outcome
+  self~agentButtons(.false)
+  if o == .nil then do                     -- stopped, or out of time: its last line says so
+    if run~lines~items > 0 then self~status(run~lines~lastItem~subWord(2))
+    return
+  end
+  n = 0
+  if o~hasIndex("SAID") then do l over o["SAID"]
+    n += 1
+    if n > self~agentPlugin~noteLines then do
+      self~agentSay(.OodUi~text("studio.agent.more"))
+      leave
+    end
+    self~agentSay(l)
+  end
+  if o["STATUS"] \== "failed" then do l over o["NOTES"]
+    if o["STATUS"] \== "evidence" then self~agentSay(l)
+  end
+  select
+    when o["STATUS"] == "ok" then do
+      self~newPushButton(self~IDAPPLY)~enable
+      self~newPushButton(self~IDSHOW)~enable
+      self~status(.OodUi~text("studio.agent.ready"))
+    end
+    when o["STATUS"] == "refused" then do
+      if o["CODE"] \== "" then self~newPushButton(self~IDSHOW)~enable
+      self~status(.OodUi~text("studio.agent.refused"))
+    end
+    when o["STATUS"] == "answer" then do
+      self~newPushButton(self~IDSHOW)~enable
+      self~status(.OodUi~text("studio.agent.answered"))
+    end
+    when o["STATUS"] == "evidence" then self~status(.OodUi~text("studio.agent.evidence"))
+    otherwise do
+      if o["NOTES"]~items > 0 then self~status(o["NOTES"]~lastItem)
+    end
+  end
+::method onAgentStop unguarded
+  if self~agentPlugin == .nil then return 0
+  self~agentPlugin~stop
+  return 0
+::method onAgentApply unguarded           -- the proposal into the editor, checked; or, after Apply, the code put back
+  if self~agentPlugin == .nil | self~agentRun == .nil then return 0
+  ed = self~editor
+  b = self~newPushButton(self~IDAPPLY)
+  if self~agentPutBack \== .nil then do
+    if ed~text \== self~agentRun~outcome["CODE"] then do
+      self~status(.OodUi~text("studio.agent.typed"))
+      return 0
+    end
+    ed~setText(self~agentPutBack)
+    self~agentPutBack = .nil
+    b~setText(.OodUi~text("studio.agent.apply"))
+    self~markTree
+    self~showFlow
+    self~status(.OodUi~text("studio.agent.putBack"))
+    return 0
+  end
+  if \sameTarget(self~codeTarget, self~agentTarget) then do
+    self~status(.OodUi~text("studio.agent.otherCode"))
+    return 0
+  end
+  why = self~agentPlugin~mayApply(ed~text)
+  if why \== "" then do
+    self~agentSay(why)
+    self~status(why)
+    return 0
+  end
+  self~agentPutBack = ed~text
+  ed~setText(self~agentRun~outcome["CODE"])
+  b~setText(.OodUi~text("studio.agent.putBackButton"))
+  self~markTree
+  self~showFlow
+  self~status(.OodUi~text("studio.agent.applied"))
+  return 0
+::method onAgentShow unguarded            -- the proposal, or the answer, to read (asked for: a window of its own)
+  if self~agentRun == .nil then return 0
+  o = self~agentRun~outcome
+  if o == .nil then return 0
+  text = o["CODE"]
+  if text == "" then text = o["ANSWER"]
+  .OodTextViewDlg~new(.OodUi~text("studio.agent.showTitle"), text, "rexx")~execute("SHOWTOP")
+  return 0
+
+/* the agent box placed: the agent, the task, the asks and Stop, its lines, Apply and Show */
+::class OodStudioAgentBox public
+::method module_version class
+  return "0.1.0"
+::method module_lastChanged class
+  return "2026-12-12"
+::method module_version
+  return "0.1.0"
+::method module_lastChanged
+  return "2026-12-12"
+::method init
+  expose dlg
+  use arg dlg
+::method placeAt
+  expose dlg
+  use arg x, y, w, h
+  row = 22
+  c = dlg~newComboBox(dlg~IDAGENT); c~moveTo(x, y); c~resizeTo(w, 160)
+  e = dlg~newEdit(dlg~IDTASK); e~moveTo(x, y + row + 3); e~resizeTo(w, 36)
+  by = y + row + 42
+  bw = (w - 6) % 4
+  bx = x
+  do id over .array~of(dlg~IDASKCODE, dlg~IDASKDOC, dlg~IDASKQ, dlg~IDSTOP)
+    b = dlg~newPushButton(id); b~moveTo(bx, by); b~resizeTo(bw, row)
+    bx = bx + bw + 2
+  end
+  ly = by + row + 3
+  lh = max(h - (ly - y) - row - 3, 20)
+  l = dlg~newListBox(dlg~IDALOG); l~moveTo(x, ly); l~resizeTo(w, lh)
+  bw = (w - 2) % 2
+  b = dlg~newPushButton(dlg~IDAPPLY); b~moveTo(x, ly + lh + 3); b~resizeTo(bw, row)
+  b = dlg~newPushButton(dlg~IDSHOW); b~moveTo(x + bw + 2, ly + lh + 3); b~resizeTo(bw, row)
+
 /* the code editor, its proxy and scroll bars placed as one item */
 ::class OodStudioCodeBox public
 ::method init
@@ -1205,3 +1471,21 @@ refused:
   grid = dlg~surfaceControl(id)
   if grid \== .nil then grid~clientOrigin = .array~of(x, y)   -- (mapWindowPoints to a dialog with a menu bar is off in the page)
   b = dlg~newScrollBar(barId); b~moveTo(x + w - 14, y); b~resizeTo(14, h)
+
+-- the same code target: both .nil, or the same kind, name and event
+::routine sameTarget
+  use strict arg a, b
+  if a == .nil | b == .nil then return a == b
+  if a~items \= b~items then return .false
+  do i = 1 to a~items
+    if \a[i]~caselessEquals(b[i]) then return .false
+  end
+  return .true
+
+-- a refusal's own words: 93.900's text as given (its message adds a full stop)
+::routine refusalText
+  use strict arg c
+  a = c~at("ADDITIONAL")
+  if a \== .nil, a~items > 0 then return a[1]~string
+  if c~at("MESSAGE") \== .nil then return c~at("MESSAGE")
+  return c~at("ERRORTEXT")

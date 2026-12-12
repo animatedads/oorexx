@@ -1,0 +1,32 @@
+-- The agents the agent box can bring in (AgentboxPlugin.cls reads this).
+-- Each is an adapter, a subclass of AgentAdapter (AgentCore.cls), in a file
+-- of its own: a new agent is a new file here and its lines below.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+
+agent claude-code
+  class = ClaudeCodeAgent
+  file = ClaudeCodeAgent.cls
+  program = claude
+  title.en = Claude Code (Anthropic)
+  title.de = Claude Code (Anthropic)
+
+agent codex
+  class = CodexAgent
+  file = CodexAgent.cls
+  program = codex
+  title.en = Codex (OpenAI)
+  title.de = Codex (OpenAI)
+
+agent gemini
+  class = GeminiAgent
+  file = GeminiAgent.cls
+  program = gemini
+  title.en = Gemini CLI (Google)
+  title.de = Gemini CLI (Google)
+
+agent cornerman
+  class = CornermanAgent
+  file = CornermanAgent.cls
+  program = code-assist
+  title.en = Cornerman Code-Assist
+  title.de = Cornerman Code-Assist

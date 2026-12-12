@@ -76,3 +76,15 @@ plugin wire
   title.de = Alchemy-Wire-Anwendungen
   summary.en = Applications defined in Alchemy Wire (a .wire or XML definition, as Wire Direct Linux ran them on GTK4) run on ooDialog: Wire's own ooRexx runtime from the estate, with the behaviour bound as the Wire Builder binds it.
   summary.de = In Alchemy Wire definierte Anwendungen (eine .wire- oder XML-Definition, wie Wire Direct Linux sie unter GTK4 ausführte) laufen unter ooDialog: die eigene ooRexx-Laufzeit von Wire aus dem Bestand, mit dem Verhalten so gebunden, wie der Wire Builder es bindet.
+
+-- the agent box: design and code Claude (Opus 5.5), at Tom Dyer's brief (v0.49)
+plugin agentbox
+  class = AgentboxPlugin
+  main = agentbox/AgentboxPlugin.cls
+  files = @agentbox/files.txt
+  paths = agentbox common estate/oorexx_logging_v0.7/src
+  provides = assist agent
+  title.en = Agent box (Claude Code, Codex, Gemini CLI, Cornerman)
+  title.de = Agentenkasten (Claude Code, Codex, Gemini CLI, Cornerman)
+  summary.en = The coding agent you already use, in a box in the native designer: it helps when asked and is otherwise quiet.  It reads only what the box gives it (the task, the code, the program), read-only, with a time limit, and shows what it is doing a line at a time.  Cornerman Code-Assist says first where the code is defined and what uses it.  It never changes the code: you apply a proposal, and only one that compiles, passes Boston Crab and is for the code as it still is.  The agents run as programs on this computer, signed in as you: not in a browser.
+  summary.de = Der Coding-Agent, den Sie schon benutzen, in einem Kasten im nativen Designer: er hilft, wenn er gefragt wird, und ist sonst still.  Er liest nur, was der Kasten ihm gibt (die Aufgabe, den Code, das Programm), nur lesend, mit einer Zeitgrenze, und zeigt Zeile für Zeile, was er tut.  Cornerman Code-Assist sagt zuerst, wo der Code definiert ist und was ihn benutzt.  Er ändert den Code nie: Sie übernehmen einen Vorschlag, und nur einen, der sich übersetzen lässt, Boston Crab besteht und für den Code ist, wie er noch ist.  Die Agenten laufen als Programme auf diesem Rechner, unter Ihrer Anmeldung: nicht im Browser.

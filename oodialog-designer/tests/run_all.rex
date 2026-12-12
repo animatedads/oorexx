@@ -49,7 +49,8 @@
      plugins laid out with the estate files they use: with ESTATE_PACKAGES
      set (the estate's packages/), tools/plugins.rex lays them out in the
      scratch directory (if that fails, they fail); else the built
-     site/plugins is used; else they are skipped, and say so.  For t07 to t09 this adds the plugin's paths (plugins/index.txt) to REXX_PATH, since ooRexx
+     site/plugins is used; else they are skipped, and say so.  So is t27
+     (the agent box, v0.49), which also needs a POSIX system.  For t07 to t09 this adds the plugin's paths (plugins/index.txt) to REXX_PATH, since ooRexx
      reads REXX_PATH only as it starts.
    Exit: the number of tests that failed.
 
@@ -78,7 +79,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end
@@ -110,6 +111,7 @@ needs["T08_GIT"] = plugins
 needs["T09_SSC"] = plugins
 needs["T24_SCM_PLUGINS"] = plugins
 needs["T25_SCM_REAL"] = plugins
+needs["T27_AGENTBOX"] = plugins
 -- REXX_PATH entries a test needs beyond the caller's
 paths = .directory~new
 if plugins \== "" & plugins \== "FAILED" then do
@@ -118,6 +120,7 @@ if plugins \== "" & plugins \== "FAILED" then do
   paths["T09_SSC"] = pluginPaths(root, plugins, "ssc")
   paths["T24_SCM_PLUGINS"] = plugins"/svn" || .File~pathSeparator || plugins"/cvs"
   paths["T25_SCM_REAL"] = paths["T24_SCM_PLUGINS"]
+  paths["T27_AGENTBOX"] = pluginPaths(root, plugins, "agentbox")
 end
 -- t11 (OodGame.cls) also runs against the game core, oorexx_game_core, when
 -- the estate has it (its newest version); without it those checks skip (v0.29)
@@ -148,7 +151,7 @@ if hasParser then say "run_all: Rexx Parser" parserVersion "(ooRexx's parser.cls
 if \hasParser then say "run_all: this ooRexx has no parser.cls (the Rexx Parser, part of ooRexx since trunk r13591; ooRexx/WASM 0.2.5): t02 is skipped"
 -- t07 to t09 start their stand-in servers with a POSIX shell (node in the
 -- background, kill): on Windows they are skipped, and say so
-posixOnly = "T07_ASSIST T08_GIT T09_SSC T24_SCM_PLUGINS T25_SCM_REAL"
+posixOnly = "T07_ASSIST T08_GIT T09_SSC T24_SCM_PLUGINS T25_SCM_REAL T27_AGENTBOX"
 onWindows = .RexxInfo~platform~caselessPos("WINDOWS") > 0
 do t over tests
   file = root"/tests/"t".rex"

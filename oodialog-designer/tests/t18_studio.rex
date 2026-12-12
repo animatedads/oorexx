@@ -77,6 +77,14 @@ d~setProp("form", "w", 260)
 b~syncModel(m)
 call check "  a control gone, one added, the form's width", m~item(txt) == .nil & m~item(chk) \== .nil & m~formW = 260 & m~items~items = 2
 
+-- the agent box's context and member (v0.49): what an agent is told
+ring = d~addControl("PUSHBUTTON", 20, 60)
+d~setEventCode(ring, "CLICKED", "self~total")
+d~setMethod("total", "return 1")
+ctx = b~agentContext(.array~of("EVENT", ring, "CLICKED"))
+call check "agentContext: the form, its controls, its methods, the open method", ctx~pos("An ooDialog UserDialog") = 1 & ctx~pos(ring "(PUSHBUTTON)") > 0 & ctx~pos("Its other methods: total") > 0 & ctx~pos("The code is the method on_" || ring || "_clicked, run on CLICKED of" ring || ".") > 0
+call check "agentMember: Class.method, as the generated program has it", b~agentMember(.array~of("EVENT", ring, "CLICKED")) == d~getProp("form", "name") || ".on_" || ring || "_clicked" & b~agentMember(.array~of("METHOD", "total")) == d~getProp("form", "name") || ".total"
+call check "agentMember: none with nothing open", b~agentMember(.nil) == ""
 say "t18_studio:" checks - fails "of" checks "checks passed"
 return fails <> 0
 

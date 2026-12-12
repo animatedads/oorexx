@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.48.0
+# ooDialog Designer — v0.49.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,43 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.49.0)
+
+v0.49: **the agent box** (`docs/AGENTBOX.md`). The coding agent the person
+already uses sits in a box in the native designer and helps when asked:
+Claude Code, Codex or Gemini CLI, with the estate's Cornerman Code-Assist
+first. Architecture: Tom Dyer. Design and code: Claude (Opus 5.5).
+- **The plugin:** `plugins/agentbox`, with one adapter file per agent
+  (`agents.txt`: a new agent is a file and four lines). Each agent runs as
+  its own program in its read-only mode, in a scratch folder holding the
+  task, the code and the program. Its stream is read line by line, and each
+  line goes into the box through oorexx_logging. Stop ends its processes.
+  There is a time limit and Claude Code's budget.
+- **Its manners** (`AgentManners`): it starts only when asked, one ask at a
+  time, and never changes the code. Apply takes a proposal only when it
+  compiles, has no `::` line, passes Boston Crab and is for the code as it
+  still is; Put back undoes Apply. It shows three lines of notes and says
+  what failed once, with the remedy (sign in, the setting, the budget).
+- **Cornerman first:** Code-Assist indexes the program and says where the
+  open method is defined and what uses it. The agent is given that as
+  evidence, by the estate's rule of asking the estate before writing.
+- **In the studio:** the box sits under the class explorer: the agent, the
+  task, Code / Comment / Question / Stop, its lines, Apply / Put back and
+  Show. `OodStudioBridge~agentContext` and `agentMember` give the agent the
+  page's context. The studio, the bridge and OodUi answer `module_version`.
+- **Tests:** `t27_agentbox` passes 83 of 83: stand-ins for the three agents
+  in their real stream formats, the real `claude`, `codex` and `gemini`
+  signed out, and the real Code-Assist. `t18_studio` passes 20 of 20.
+  `tests/ood/st06_agentbox` passes on the Linux Qt6 renderer v0.23.0, as do
+  the other 15 `tests/ood` programs. run_all passes 27 of 27. All of this
+  ran on ooRexx 5.3.0 r13938.
+- **Not done:** no signed-in agent answered here (no account on this
+  machine). Stop ends processes on Linux only. The page's browser tests
+  were not run here. An MCP server of the designer's own, for an agent in a
+  terminal, is the next part. `docs/AGENTBOX.md` gives the reasons.
+- `tools/plugins.rex` copies a plugin's `.txt` data files too
+  (`agents.txt`). assist, git, ssc and wire lay out as before.
 
 ## State (2026-12-12, v0.48.0)
 

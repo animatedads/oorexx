@@ -47,6 +47,14 @@
 ::requires "OodFormCanvas.cls"
 
 ::class OodStudioBridge public
+::method module_version class
+  return "0.2.0"
+::method module_lastChanged class
+  return "2026-12-12"
+::method module_version
+  return "0.2.0"
+::method module_lastChanged
+  return "2026-12-12"
 ::attribute design
 ::method init
   use strict arg design
@@ -141,6 +149,48 @@
     t~readOnly = .true; t~data = name
   end
   return ps
+-- What the agent box tells an agent about the code it is asked about: the
+-- page's assistContext (site/designer.js), from the design.  target: the
+-- studio's codeTarget, .array("EVENT", control, event) or .array("METHOD", name)
+::method agentContext
+  use strict arg target
+  d = self~design
+  out = .array~new
+  f = d~getProp("form", "name")
+  title = d~getProp("form", "title")
+  line = "An ooDialog UserDialog" f
+  if title \== "" then line = line || ', titled "' || title || '"'
+  out~append(line || ".")
+  out~append("Its controls, each a method of self (self~name):")
+  do n over d~controlNames~makeArray(" ")
+    if n == "" then iterate
+    c = d~control(n)
+    line = "  " n "(" || c~type || ")"
+    if c~prop("text") \== "" then line = line '"' || c~prop("text") || '"'
+    out~append(line)
+  end
+  vars = ""
+  do v over d~varNames~makeArray("0a"x)
+    if v \== "" then vars = vars v~left(v~pos("09"x) - 1)
+  end
+  if vars \== "" then out~append("Its object variables:" vars~strip)
+  if d~methodNames \== "" then out~append("Its other methods:" d~methodNames)
+  if target \== .nil then do
+    if target[1] == "EVENT" then out~append("The code is the method" d~methodName(target[2], target[3]) || ", run on" target[3] "of" target[2] || ".")
+    else out~append("The code is the method" target[2] || ".")
+  end
+  return out~makeString("L", "0a"x)
+
+-- Class.method of the code the editor holds, as the generated program has
+-- it ("" for none): what Cornerman Code-Assist is asked about
+::method agentMember
+  use strict arg target
+  if target == .nil then return ""
+  d = self~design
+  if target[1] == "EVENT" then m = d~methodName(target[2], target[3])
+  else m = target[2]
+  return d~getProp("form", "name") || "." || m
+
 ::method apply                            -- a property set in the design: "" or why it was refused
   use strict arg name, key, value
   if value == .true then value = 1

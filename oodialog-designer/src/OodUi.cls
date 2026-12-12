@@ -55,13 +55,13 @@
 
 ::class OodUi public inherit OodNls
 ::method module_version class
-  return "0.10.0"
+  return "0.11.0"
 ::method module_lastChanged class
-  return "2026-11-15"
+  return "2026-12-12"
 ::method module_version
-  return "0.10.0"
+  return "0.11.0"
 ::method module_lastChanged
-  return "2026-11-15"
+  return "2026-12-12"
 
 ::attribute current class
 
@@ -281,6 +281,27 @@ studio.prevStep = &Previous step
 studio.nextStep = &Next step
 studio.endTrace = &End the trace
 studio.stepPrev = < Step
+studio.agent.asking = Asking %1...
+studio.agent.code = Code
+studio.agent.doc = Comment
+studio.agent.question = Question
+studio.agent.stop = Stop
+studio.agent.apply = Apply
+studio.agent.putBackButton = Put back
+studio.agent.show = Show
+studio.agent.showTitle = The agent's proposal
+studio.agent.none = No agent box here: %1
+studio.agent.noPlugin = The agent box could not be loaded: its list says why.
+studio.agent.noCode = Open an event or a method first: the agent is asked about the code in the editor.
+studio.agent.more = (more in the run's folder)
+studio.agent.ready = A proposal is ready: Apply puts it in the editor, Show shows it.
+studio.agent.refused = The proposal did not pass the checks: Show shows it, it cannot be applied.
+studio.agent.answered = Answered: the box has it; Show shows it all.
+studio.agent.evidence = Cornerman has said what it found.
+studio.agent.applied = Applied: Put back undoes it until you type.
+studio.agent.putBack = Put back as it was.
+studio.agent.typed = You have changed it since: it stays as it is.
+studio.agent.otherCode = The proposal is for other code: open that event or method to apply it.
 studio.stepNext = Step >
 studio.block = Block %1, line %2.
 studio.breakSet = Breakpoint at block %1 (line %2).
@@ -945,6 +966,27 @@ studio.prevStep = &Vorheriger Schritt
 studio.nextStep = &Nächster Schritt
 studio.endTrace = Verfolgung &beenden
 studio.stepPrev = < Schritt
+studio.agent.asking = Frage an %1...
+studio.agent.code = Code
+studio.agent.doc = Kommentar
+studio.agent.question = Frage
+studio.agent.stop = Halt
+studio.agent.apply = Übernehmen
+studio.agent.putBackButton = Zurück
+studio.agent.show = Zeigen
+studio.agent.showTitle = Der Vorschlag des Agenten
+studio.agent.none = Kein Agentenkasten hier: %1
+studio.agent.noPlugin = Der Agentenkasten konnte nicht geladen werden: seine Liste sagt warum.
+studio.agent.noCode = Zuerst ein Ereignis oder eine Methode öffnen: der Agent wird nach dem Code im Editor gefragt.
+studio.agent.more = (mehr im Ordner des Laufs)
+studio.agent.ready = Ein Vorschlag ist da: Übernehmen setzt ihn in den Editor, Zeigen zeigt ihn.
+studio.agent.refused = Der Vorschlag hat die Prüfungen nicht bestanden: Zeigen zeigt ihn, übernommen werden kann er nicht.
+studio.agent.answered = Beantwortet: der Kasten hat es; Zeigen zeigt alles.
+studio.agent.evidence = Cornerman hat gesagt, was er gefunden hat.
+studio.agent.applied = Übernommen: Zurück macht es rückgängig, bis Sie tippen.
+studio.agent.putBack = Wie es war.
+studio.agent.typed = Seitdem geändert: es bleibt, wie es ist.
+studio.agent.otherCode = Der Vorschlag ist für anderen Code: dieses Ereignis oder diese Methode öffnen, um ihn zu übernehmen.
 studio.stepNext = Schritt >
 studio.block = Block %1, Zeile %2.
 studio.breakSet = Haltepunkt bei Block %1 (Zeile %2).
