@@ -40,7 +40,7 @@
    the wire plugin, Wire's own ooRexx runtime from the estate, the
    examples' classes; and, given the laid-out plugins (tools/plugins.rex),
    the database plugin with its estate files (v0.51), all in one folder as
-   the page's /home/rexx is.  Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+   the page's /home/rexx is; and the plugins themselves in plugins/ (v0.54).  Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
    usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR [PLUGINS_DIR]
    then, from tests/ood:
@@ -84,6 +84,10 @@ if plugins \== "" then do                -- the database plugin and its files, f
     end
     n += 1
   end
+end
+if plugins \== "" then do                -- and the laid-out plugins as a folder of their own, for the studio's plugin host (v0.54)
+  address system 'cp -R "'plugins'" "'dst'/plugins"'
+  if rc \= 0 then do; say "wiretree: could not copy" plugins; return 1; end
 end
 say "wiretree:" n "files in" dst
 return 0

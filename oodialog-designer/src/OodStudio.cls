@@ -121,6 +121,7 @@
 ::constant IDSTAT  130
 ::constant IDOUT   134                    -- the run's output (v0.52)
 ::constant IDSLIDE 133                    -- the trace's step slider (v0.52)
+::constant IDFIND  135                    -- the plugins' findings on the open code (v0.54)
 ::constant IDAGENT 180                    -- the agent box: the agent, the task, Code, Comment, Question, Stop, its lines, Apply, Show
 ::constant IDTASK  181
 ::constant IDASKCODE 182
@@ -133,6 +134,7 @@
 ::attribute agentPlugin                   -- the agentbox plugin, or .nil when it cannot be had here
 ::attribute codeGraph                     -- the editor and graph split (Code, Graph, Both: v0.52)
 ::attribute viewMode                      -- CODE GRAPH BOTH
+::attribute askPlugin                     -- the assist plugin asked last (Ask chooses it again), v0.54
 ::attribute labRoot                       -- the Database Lab's disposable root (a test sets it; else one per studio, made under TMPDIR)
 ::attribute agentIds                      -- the agents in the box's list, in its order
 ::attribute agentRun                      -- the last ask (AgentRun), or .nil
@@ -180,6 +182,8 @@ unread:
   self~createStaticText(self~IDSTAT, 4, 308, 380, 10, "", "")
   self~createEdit(self~IDOUT, 0, 0, 10, 10, "MULTILINE READONLY VSCROLL HSCROLL")
   self~createTrackBar(self~IDSLIDE, 0, 0, 10, 10, "HORIZONTAL BOTTOM")
+  self~createListBox(self~IDFIND, 0, 0, 10, 10, "VSCROLL NOTIFY")
+  self~defineSplitBar(128, "bar9")
   self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
   self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
   self~createComboBox(self~IDAGENT, 0, 0, 10, 60, "LIST VSCROLL")
@@ -233,7 +237,10 @@ noDialogLib:
   edg~minFirst = 120; edg~minSecond = 80
   self~codeGraph = edg; self~viewMode = "BOTH"
   op = .OodSplitPane~new("output"); op~fill(self~newEdit(self~IDOUT), 2)
-  run = .OodSplit~new("H", edg, op, 0.8, 127)   -- the run's output under the code and its graph (v0.52)
+  fdp = .OodSplitPane~new("findings"); fdp~fill(self~newListBox(self~IDFIND), 2)
+  bottom = .OodSplit~new("V", op, fdp, 0.5, 128)  -- the run's output | the plugins' findings (v0.54)
+  bottom~minFirst = 40; bottom~minSecond = 40
+  run = .OodSplit~new("H", edg, bottom, 0.8, 127)   -- the run's output under the code and its graph (v0.52)
   run~minFirst = 100; run~minSecond = 30
   code = .OodSplit~new("V", tp, run, 150, 123)
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
@@ -254,10 +261,12 @@ noDialogLib:
   self~attachSplitter(self~splitter)
   self~connectResize("onStudioResize")
   self~connectTrackBarEvent(self~IDSLIDE, "ENDTRACK", "onSlider")
+  self~connectListBoxEvent(self~IDFIND, "DBLCLK", "onFinding")
   self~connectTrackBarEvent(self~IDSLIDE, "DRAG", "onSlider")
   self~placeStatus
   self~showTitle
   self~agentBoxStart
+  self~askPlugin = ""
   self~status(.OodUi~text("studio.ready"))
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
@@ -302,6 +311,9 @@ noDialogLib:
   m~addItem(363, T~text("studio.allCode"), "", "onAllCode")
   m~addItem(364, T~text("studio.program"), "", "onProgram")
   m~addItem(365, T~text("studio.portability"), "", "onPortability")
+  m~addItem(390, T~text("studio.ask"), "", "onAsk")
+  m~addItem(391, T~text("studio.check"), "", "onCheck")
+  m~addItem(392, T~text("studio.fix"), "", "onFinding")
   m~addSeparator(369)
   m~addItem(366, T~text("studio.viewCode"), "", "onViewCode")
   m~addItem(367, T~text("studio.viewGraph"), "", "onViewGraph")
@@ -311,7 +323,8 @@ noDialogLib:
   m~addItem(371, T~text("studio.shared"), "", "onShared")
   m~addItem(372, T~text("studio.requires"), "END", "onRequires")
   m~addPopup(308, T~text("studio.menu.tools"))
-  m~addItem(380, T~text("studio.dblab"), "END", "onDatabaseLab")
+  m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
+  m~addItem(381, T~text("studio.plugins"), "END", "onPlugins")
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")
@@ -640,6 +653,7 @@ refused:
   self~editor~setText(code)
   self~editor~after
   self~showFlow
+  self~checkCode                           -- the plugins' findings on it (v0.54)
   self~status(head)
 ::method commitCode unguarded             -- what the editor holds, kept in the design: .true if kept
   t = self~codeTarget
@@ -659,6 +673,7 @@ refused:
   self~showTitle
   self~bridge~chrome(self~canvas~model)    -- the code marks follow (v0.52)
   self~canvas~redraw
+  self~checkCode                           -- and the findings (v0.54)
   return .true
 refused:
   self~status(condition("O")~message)
@@ -1042,6 +1057,96 @@ noLab:
   menuBar~check(wordPos(mode, "CODE GRAPH BOTH") + 365)
 noCheck:
   self~status(.OodUi~text("studio.view." || mode~lower))
+/* ---- plugins, findings, Ask (v0.54: the page's Plugins..., its findings
+   under the code with their fixes, and Ask...) ---- */
+::method plugins unguarded                -- the plugin host, made on first use (OOD.PLUGINS, OOD_PLUGINS, site/plugins, plugins/)
+  if self~pluginHost \== .nil & self~pluginHost \== "PLUGINHOST" then return self~pluginHost
+  lang = "en"
+  if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
+  self~pluginHost = .OodPluginHost~new(self~agentPluginFolder, lang)
+  return self~pluginHost
+::method onPlugins unguarded
+  signal on syntax name noHost
+  host = self~plugins
+  signal off syntax
+  .OodPluginsDlg~new(host)~execute("SHOWTOP")
+  self~status(.OodUi~text("studio.pluginsOn", host~enabledIds))
+  self~checkCode
+  return 0
+noHost:
+  self~status(refusalText(condition("O")))
+  return 0
+::method onCheck unguarded
+  self~commitCode
+  self~checkCode
+  self~status(.OodUi~text("studio.checked", self~findings~items))
+  return 0
+::method findings unguarded               -- the findings shown: .array of .array(plugin, rule, line, column, severity, fixId, message)
+  expose findingRows
+  if \var("FINDINGROWS") then findingRows = .array~new
+  return findingRows
+::method checkCode unguarded              -- the open code read by every plugin that diagnoses; the findings under the code
+  expose findingRows
+  findingRows = .array~new
+  lb = self~newListBox(self~IDFIND)
+  lb~deleteAll
+  if self~codeTarget == .nil | self~pluginHost == .nil | self~pluginHost == "PLUGINHOST" then return
+  if self~pluginHost~enabledFor("diagnose") == "" then return
+  signal on syntax name failed
+  out = self~pluginHost~diagnose(self~editor~text, self~openMethod)
+  signal off syntax
+  do l over out~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l pl "09"x rule "09"x line "09"x col "09"x sev "09"x fixId "09"x msg
+    findingRows~append(.array~of(pl, rule, line, col, sev, fixId, msg))
+    t = .OodUi~text("studio.finding", line, msg)
+    if fixId \== "" then t = t .OodUi~text("studio.findingFix")
+    lb~add(t)
+  end
+  return
+failed:
+  lb~add(refusalText(condition("O")))
+::method onFinding unguarded              -- a finding double-clicked: its fix, if it has one, in the code
+  rows = self~findings
+  i = self~newListBox(self~IDFIND)~selectedIndex
+  if i < 1 | i > rows~items then do        -- (Code, Fix a finding, with none chosen: the first that has a fix)
+    i = 0
+    do j = 1 to rows~items
+      if rows[j][6] \== "" then do; i = j; leave; end
+    end
+    if i = 0 then do; self~status(.OodUi~text("studio.noFixes")); return 0; end
+  end
+  f = rows[i]
+  if f[6] == "" then do; self~status(.OodUi~text("studio.noFix", f[2])); return 0; end
+  signal on syntax name failed
+  fixed = self~pluginHost~fix(f[1], self~editor~text, f[6])
+  signal off syntax
+  self~editor~setText(fixed)
+  self~commitCode
+  self~status(.OodUi~text("studio.fixed", f[2], f[3]))
+  return 0
+failed:
+  self~status(refusalText(condition("O")))
+  return 0
+::method onAsk unguarded                  -- an assist plugin asked about the open code; its proposal, applied if the person says
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.askOpenFirst")); return 0; end
+  self~commitCode
+  signal on syntax name noHost
+  host = self~plugins
+  signal off syntax
+  if host~enabledFor("assist") == "" then do; self~status(.OodUi~text("studio.askNoPlugin")); return 0; end
+  dlg = .OodAskDlg~new(host, self~editor~text, self~openMethod, self~askPlugin)
+  dlg~execute("SHOWTOP")
+  if dlg~used \== "" then self~askPlugin = dlg~used
+  if dlg~applied \== .nil then do
+    self~editor~setText(dlg~applied)
+    self~commitCode
+    self~status(.OodUi~text("studio.askApplied"))
+  end
+  return 0
+noHost:
+  self~status(refusalText(condition("O")))
+  return 0
 ::method onRun unguarded
   self~startRun(.false)
 ::method onTrace unguarded

@@ -44,9 +44,9 @@ memory. Each row says:
 | 23 | Code mark on a control (DrDialog's count; click opens its events) | the count at its top right; a click opens its first event with code | **done (v0.52)** |
 | 24 | The menu bar drawn on the form from the menu items | under the form's title | **done (v0.52)** |
 | 25 | Texts too long for their controls, marked | a red line under the control | **done (v0.52)** |
-| 26 | Plugins... (switch on, settings) | missing | batch 3 |
-| 27 | Findings under the code (Boston Crab), with fixes | missing | batch 3 |
-| 28 | Ask... (code assistance plugin) | missing | batch 3 |
+| 26 | Plugins... (switch on, settings) | Tools, Plugins...: each plugin on or off, its summary, its settings; a secret from a password field into the host's secret store, never shown again | **done (v0.54)** |
+| 27 | Findings under the code (Boston Crab), with fixes | the findings pane beside the output, on opening and keeping code; Code, Fix a finding (or a double-click); Code, Check the code | **done (v0.54)** |
+| 28 | Ask... (code assistance plugin) | Code, Ask...: any plugin that assists (the agent box too, natively), its proposal beside the code, Apply only when the plugin passed it | **done (v0.54)** |
 | 29 | Repository... (git, SSC; svn and cvs from Muse since v0.46) | missing; the plugins it uses are in (v0.46) | batch 4 |
 | 30 | Strings... (languages, keys, export, import) | missing | batch 5 |
 | 31 | Show and run the design in a language | missing | batch 5 |

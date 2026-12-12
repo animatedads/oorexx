@@ -221,3 +221,224 @@
 ::requires "OodRichEditDlg.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodUi.cls"
+
+/* Plugins (v0.54, the page's Plugins... panel): every plugin of the index,
+   switched on or off; the chosen one's summary and settings.  A setting is
+   set from the field under the list; a secret goes to the host's secret
+   store (OodSecrets) from a password field and never comes back, as the
+   page keeps it.  host: an OodPluginHost. */
+::class OodPluginsDlg public subclass UserDialog
+::attribute host
+::attribute preselect                      -- a plugin's id chosen when it opens ("" none)
+::method init
+  use strict arg host, preselect = ""
+  forward class (super) arguments (.array~new) continue
+  self~host = host; self~preselect = preselect
+  self~create(30, 20, 300, 220, .OodUi~text("plugins.title"), "CENTER")
+::method defineDialog
+  self~createListBox(100, 6, 6, 288, 64, "VSCROLL NOTIFY")
+  self~createPushButton(101, 6, 72, 80, 14, "", .OodUi~text("plugins.switch"), "onSwitch")
+  self~createStaticText(102, 6, 90, 288, 34, "", "")
+  self~createListBox(103, 6, 126, 288, 40, "VSCROLL NOTIFY")
+  self~createEdit(104, 6, 170, 200, 12, "AUTOSCROLLH")
+  self~createPasswordEdit(105, 6, 170, 200, 12, "AUTOSCROLLH")
+  self~createPushButton(106, 210, 169, 40, 14, "", .OodUi~text("plugins.set"), "onSet")
+  self~createStaticText(107, 6, 188, 288, 10, "", "")
+  self~createPushButton(IDOK, 234, 202, 60, 14, "DEFAULT", .OodUi~text("btn.close"))
+::method initDialog
+  expose ids settings
+  ids = .array~new; settings = .array~new
+  self~connectListBoxEvent(100, "SELCHANGE", "onPick")
+  self~connectListBoxEvent(103, "SELCHANGE", "onSetting")
+  self~newEdit(105)~hide
+  self~fill
+  i = ids~index(self~preselect)
+  if i \== .nil then do; self~newListBox(100)~selectIndex(i); self~onPick; end
+::method fill private
+  expose ids
+  lb = self~newListBox(100)
+  at = lb~selectedIndex
+  lb~deleteAll
+  ids = .array~new
+  do l over self~host~catalogueLines~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l id "09"x title "09"x . "09"x . "09"x on
+    ids~append(id)
+    if on == 1 then lb~add(title .OodUi~text("plugins.isOn"))
+    else lb~add(title)
+  end
+  if at > 0 then lb~selectIndex(at)
+::method chosen private                     -- the chosen plugin's id, or ""
+  expose ids
+  i = self~newListBox(100)~selectedIndex
+  if i < 1 | i > ids~items then return ""
+  return ids[i]
+::method onPick unguarded
+  id = self~chosen
+  if id == "" then return 0
+  summary = ""; on = 0
+  do l over self~host~catalogueLines~makeArray("0a"x)
+    parse var l lid "09"x . "09"x s "09"x . "09"x lon
+    if lid == id then do; summary = s; on = lon; end
+  end
+  self~newStatic(102)~setText(summary)
+  self~fillSettings(on == 1)
+  return 0
+::method fillSettings private
+  expose settings
+  use strict arg on
+  lb = self~newListBox(103)
+  lb~deleteAll
+  settings = .array~new
+  if \on then return
+  do l over self~host~settingLines(self~chosen)~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l key "09"x kind "09"x label "09"x v
+    settings~append(.array~of(key, kind))
+    if kind == "secret" & v == "" then v = .OodUi~text("plugins.notSet")
+    lb~add(label":" v)
+  end
+::method onSwitch unguarded
+  id = self~chosen
+  if id == "" then do; self~say(.OodUi~text("plugins.chooseFirst")); return 0; end
+  signal on syntax name refused
+  on = self~host~enabledIds~wordPos(id) > 0
+  if on then self~host~disable(id)
+  else self~host~enable(id)
+  signal off syntax
+  self~fill
+  self~onPick
+  if on then self~say(.OodUi~text("plugins.off", id))
+  else self~say(.OodUi~text("plugins.on", id))
+  return 0
+refused:
+  self~say(dlgRefusal(condition("O")))
+  return 0
+::method onSetting unguarded               -- a setting chosen: its field (a password field for a secret)
+  expose settings
+  i = self~newListBox(103)~selectedIndex
+  if i < 1 | i > settings~items then return 0
+  secret = settings[i][2] == "secret"
+  if secret then do; self~newEdit(104)~hide; self~newEdit(105)~show; self~newEdit(105)~setText(""); end
+  else do
+    self~newEdit(105)~hide; self~newEdit(104)~show
+    parse value self~host~settingLines(self~chosen)~makeArray("0a"x)[i] with . "09"x . "09"x . "09"x v
+    self~newEdit(104)~setText(v)
+  end
+  return 0
+::method onSet unguarded
+  expose settings
+  i = self~newListBox(103)~selectedIndex
+  if i < 1 | i > settings~items then do; self~say(.OodUi~text("plugins.chooseSetting")); return 0; end
+  key = settings[i][1]
+  if settings[i][2] == "secret" then do
+    v = self~newEdit(105)~getText
+    self~newEdit(105)~setText("")          -- not kept here
+  end
+  else v = self~newEdit(104)~getText
+  signal on syntax name refused
+  why = self~host~setSetting(self~chosen, key, v)
+  signal off syntax
+  if why \== "" & why \== .nil then do; self~say(why); return 0; end
+  self~fillSettings(.true)
+  self~newListBox(103)~selectIndex(i)
+  self~say(.OodUi~text("plugins.setDone", key))
+  return 0
+refused:
+  self~say(dlgRefusal(condition("O")))
+  return 0
+::method say private
+  use strict arg text
+  self~newStatic(107)~setText(text)
+
+/* Ask (v0.54, the page's Ask... panel): a task for an assist plugin; its
+   proposal beside the code it was asked about, with its status, model,
+   cost and notes.  Apply only when the plugin passed it (STATUS ok: it
+   compiles, has no :: line, passes Boston Crab) and it changes something;
+   the studio then puts it in the editor.  host: an OodPluginHost; code and
+   context: the open code and what it is. */
+::class OodAskDlg public subclass UserDialog
+::attribute applied                        -- the code applied, or .nil
+::attribute used                           -- the plugin last asked ("" none)
+::method init
+  expose host code context ids preferred
+  use strict arg host, code, context = "", preferred = ""
+  forward class (super) arguments (.array~new) continue
+  ids = host~enabledFor("assist")~space~makeArray(" ")
+  self~applied = .nil
+  self~create(20, 16, 420, 260, .OodUi~text("ask.title"), "CENTER THICKFRAME")
+::method defineDialog
+  self~createEdit(101, 6, 6, 300, 12, "AUTOSCROLLH")          -- the task first: it has the focus
+  self~createComboBox(100, 310, 6, 104, 60, "LIST VSCROLL")
+  self~createPushButton(102, 310, 22, 50, 14, "", .OodUi~text("ask.propose"), "onAsk")
+  self~createStaticText(103, 6, 24, 300, 10, "", "")
+  self~createEdit(104, 6, 40, 202, 150, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createEdit(105, 212, 40, 202, 150, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createListBox(106, 6, 194, 408, 40, "VSCROLL")
+  self~createPushButton(107, 274, 240, 80, 14, "", .OodUi~text("studio.askApply"), "onApply")
+  self~createPushButton(IDCANCEL, 358, 240, 56, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose ids code preferred
+  cb = self~newComboBox(100)
+  do id over ids; cb~add(id); end
+  at = ids~index(preferred)                -- the plugin asked last time, else the first
+  if at == .nil then at = 1
+  if ids~items > 0 then cb~selectIndex(at)
+  self~used = ""
+  self~newEdit(104)~setText(code~changeStr("0a"x, "0d0a"x))
+  self~newPushButton(107)~disable
+  if ids~items = 0 then self~newStatic(103)~setText(.OodUi~text("ask.noPlugin"))
+::method onAsk unguarded
+  expose host code context ids proposal
+  i = self~newComboBox(100)~selectedIndex
+  if i < 1 then do; self~newStatic(103)~setText(.OodUi~text("ask.noPlugin")); return 0; end
+  task = self~newEdit(101)~getText
+  self~newStatic(103)~setText(.OodUi~text("ask.asking"))
+  self~newPushButton(107)~disable
+  signal on syntax name failed
+  self~used = ids[i]
+  out = host~assist(ids[i], task, code, context)
+  signal off syntax
+  status = "failed"; model = ""; cost = ""; notes = .array~new; proposal = ""
+  ls = out~makeArray("0a"x)
+  do j = 1 to ls~items
+    w = ls[j]~word(1); rest = ls[j]~subword(2)
+    select
+      when w == "CODE" then do
+        do k = j + 1 to ls~items
+          if k > j + 1 then proposal ||= "0a"x
+          proposal ||= ls[k]
+        end
+        leave
+      end
+      when w == "STATUS" then status = rest
+      when w == "MODEL" then model = rest
+      when w == "COST" then cost = rest
+      when w == "NOTE" then notes~append(rest)
+      otherwise nop
+    end
+  end
+  info = .OodUi~text("ask.status." || status)
+  if model \== "" then info = info " " .OodUi~text("ask.model", model)
+  if cost \== "" then info = info " " .OodUi~text("ask.cost", cost)
+  self~newStatic(103)~setText(info)
+  self~newEdit(105)~setText(proposal~changeStr("0a"x, "0d0a"x))
+  lb = self~newListBox(106); lb~deleteAll
+  do n over notes; lb~add(n); end
+  if status == "ok" & proposal \== code then self~newPushButton(107)~enable
+  return 0
+failed:
+  self~newStatic(103)~setText(dlgRefusal(condition("O")))
+  return 0
+::method onApply unguarded
+  expose proposal
+  self~applied = proposal
+  self~cancel
+  return 0
+
+::routine dlgRefusal                       -- a refusal's reason (93.900's text, or the condition's message)
+  use strict arg c
+  a = c~at("ADDITIONAL")
+  if a \== .nil, a~items > 0 then return a[1]~string
+  if c~at("MESSAGE") \== .nil then return c~at("MESSAGE")
+  return c~at("ERRORTEXT")

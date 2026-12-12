@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.53.0
+# ooDialog Designer — v0.54.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,29 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.54.0)
+
+v0.54: **parity batch 3, plugins, findings and Ask** (`docs/PARITY.md`).
+- **Tools > Plugins...** switches each plugin on or off and shows its
+  summary and settings. A secret goes from a password field into the
+  host's secret store and is never shown again.
+- **Findings:** each plugin that diagnoses (Boston Crab) reads the open
+  code when it is opened or kept. Its findings go in a pane beside the
+  output. Code > Fix a finding applies the first fix, or the one chosen;
+  double-clicking a finding also works. Code > Check the code reads it
+  again.
+- **Code > Ask...** lists every plugin that assists. Natively that
+  includes the agent box. The proposal is shown beside the code, with its
+  model, cost and notes. Apply is offered only when the plugin passed it.
+  The plugin asked last is chosen again next time.
+- **Tests:** `tests/ood/st10_plugins` passes on both runners. It switches
+  Boston Crab on, fixes its P1 finding, and asks a stand-in assistant
+  (written by the test, as the page's tests stand one in for a provider)
+  and applies the answer. `tools/wiretree.rex` now also carries the
+  laid-out plugins for the studio's plugin host.
+- **Fixed:** a control character from an unescaped `\v` in a code
+  generator of mine (caught by the compile before it shipped).
 
 ## State (2026-12-12, v0.53.0)
 

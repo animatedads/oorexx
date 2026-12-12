@@ -1,0 +1,3 @@
+code: n = 1 | say '"' || (n)'"' | say 'asked: greet'
+on: 1 1
+st10 ended
