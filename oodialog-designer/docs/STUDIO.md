@@ -159,6 +159,24 @@ changed, the breakpoints, Run to the end and the limit.
 
 It passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
 
+## The class explorer (v0.42)
+
+Under the property grid there is a class explorer: a second tree, with the
+model in `OodClassExplorer.cls` and no dialog in it. It has three groups:
+- **This form:** its classes, shown with what they subclass;
+- **ooDialog.cls:** its public classes and those it imports;
+- **ooRexx:** the rest of `.environment`'s classes.
+
+Choosing a group opens it. Choosing a class lists its own methods, with
+class methods marked "(class)", and shows its declaration and library in
+the status line. Choosing a method shows its signature; a method of the
+form opens its code. The form group is built again whenever the design
+changes. See `INTEGRATION.md`, which also covers how Muse's XML and JSON
+editors, documents, and phase 4 come in.
+
+`tests/t20_classes` has 16 checks. `tests/ood/st04_classes` passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+
 ## Not done yet
 
 - Boston Crab findings in the editor (the page shows them); the event

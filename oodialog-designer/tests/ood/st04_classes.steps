@@ -1,0 +1,21 @@
+# The native designer's class explorer, under the property grid: the form's
+# class (shown with what it subclasses), its event method (which opens its code), then ooDialog's DlgUtil and
+# one of its class methods.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=This form
+wait .ood-dlg >> .ood-tv >> text=Shop (UserDialog)
+click .ood-dlg >> .ood-tv >> text=Shop (UserDialog)
+wait .ood-dlg >> .ood-tv >> text=on_btn1_clicked
+click .ood-dlg >> .ood-tv >> text=on_btn1_clicked
+wait .ood-dlg >> text=Shop~on_btn1_clicked
+click .ood-dlg >> .ood-tv >> text=ooDialog.cls
+wait .ood-dlg >> .ood-tv >> text=DlgUtil
+click .ood-dlg >> .ood-tv >> text=DlgUtil
+wait .ood-dlg >> .ood-tv >> text=screenSize
+click .ood-dlg >> .ood-tv >> text=screenSize
+wait .ood-dlg >> text=.DlgUtil~screenSize
+sleep 500
+shot st04_classes
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

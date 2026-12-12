@@ -52,7 +52,9 @@
      eventEmpty    the same bolt, grey: an event with none
      methods       three lines: the form's methods
      method        a blue diamond: a method
-     newMethod     a green circle with a white plus                          */
+     newMethod     a green circle with a white plus
+     library       a folder: a library's classes (the class explorer)
+     class         a class box: a name band over a body                     */
 parse arg folder
 if folder == "" then folder = "src/icons"
 call SysMkDir folder
@@ -64,6 +66,8 @@ pics["event"]      = .array~of("poly #f2a516" bolt, "line 0.9 #9a5c00" bolt)
 pics["eventEmpty"] = .array~of("poly #e3e5e8" bolt, "line 0.9 #9aa0a6" bolt)
 pics["methods"]    = .array~of("rect 2 3 14 5 #3b78c4", "rect 2 7 14 9 #3b78c4", "rect 2 11 10 13 #3b78c4")
 pics["method"]     = .array~of("poly #3b78c4 8 1.5 14.5 8 8 14.5 1.5 8", "line 0.9 #22508a 8 1.5 14.5 8 8 14.5 1.5 8")
+pics["library"]    = .array~of("poly #c98a1a 1 3.5 6 3.5 7.5 5 15 5 15 14 1 14", "poly #f2c04f 1.8 6.5 14.2 6.5 14.2 13.2 1.8 13.2")
+pics["class"]      = .array~of("rect 1.5 1.5 14.5 14.5 #1f6f64", "rect 2.5 2.5 13.5 13.5 #ffffff", "rect 2.5 2.5 13.5 6 #2a9d8f", "rect 4.5 8.5 11.5 9.5 #7a8a88", "rect 4.5 11 9.5 12 #7a8a88")
 pics["newMethod"]  = .array~of("circle 8 8 6.6 #2e9d4a", "rect 7 4 9 12 #ffffff", "rect 4 7 12 9 #ffffff")
 do name over pics~allIndexes~sort
   px = .Picture~new(16)

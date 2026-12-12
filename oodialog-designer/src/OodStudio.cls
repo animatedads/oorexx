@@ -47,6 +47,9 @@
    Run and Trace in this interpreter, on a thread of their own; breakpoints,
    which stop a traced program in a dialog of their own; and the trace's
    steps walked afterwards, each lit on the chart, its variables in the grid.
+   The class explorer (under the grid): the form's classes, ooDialog's and
+   ooRexx's, each class's methods shown when it is chosen, with signatures
+   (OodClassExplorer.cls); a form method chosen there opens its code.
 
      studio = .OodStudio~new(file)          -- file: a designer program, or "" for a new form
      studio~execute("SHOWTOP")
@@ -63,6 +66,7 @@
 ::requires "OodRichEditDlg.cls"
 ::requires "OodEditRexx.cls"
 ::requires "OodCodeFlow.cls"
+::requires "OodClassExplorer.cls"
 ::requires "OodFlowChart.cls"
 
 /* ---- the main window ---- */
@@ -87,6 +91,9 @@
 ::attribute liveNode                      -- the block a running trace is at, on the chart
 ::constant IDTREE  140
 ::constant IDGRAPH 160
+::constant IDCLASSES 170
+::attribute explorer                      -- the class explorer's model (OodClassExplorer)
+::attribute classMap                      -- the explorer tree's handle -> .array(what, class, method, filled)
 ::constant IDPREV  131
 ::constant IDNEXT  132
 ::constant IDCODE  150
@@ -121,6 +128,8 @@ unread:
   self~defineSplitBar(122, "bar3")
   self~defineSplitBar(123, "bar4")
   self~defineSplitBar(124, "bar5")
+  self~defineSplitBar(125, "bar6")
+  self~createTreeView(self~IDCLASSES, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
   self~defineFlowChart(self~IDGRAPH, 0, 0, 10, 10)
   self~createTreeView(self~IDTREE, 0, 0, 10, 10, "LINES BUTTONS ATROOT SHOWSELALWAYS")
   self~defineRichEdit(self~IDCODE, 151, 0, 0, 40, 30, "code", 152, 153)
@@ -144,9 +153,17 @@ unread:
   self~editor~buffer~addListener(self)
   self~scopeCode
   self~treeMap = .table~new
+  self~classMap = .table~new
   self~treeImages
+  self~explorer = .OodClassExplorer~new
+  signal on syntax name noDialogLib
+  self~explorer~addLibrary(.UserDialog~package)
+noDialogLib:
+  signal off syntax
   self~connectTreeViewEvent(self~IDTREE, "SELCHANGED", "onTree")
+  self~connectTreeViewEvent(self~IDCLASSES, "SELCHANGED", "onClasses")
   self~fillTree
+  self~fillClasses
   self~chart = self~flowChart(self~IDGRAPH)
   self~chart~listener = self
   self~sink = .OodTraceSink~new
@@ -163,7 +180,10 @@ unread:
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
   centre = .OodSplit~new("H", cv, code, 0.55, 122)
   centre~minFirst = 80; centre~minSecond = 80
-  inner = .OodSplit~new("V", centre, gp, 0.66, 121)
+  xp = .OodSplitPane~new("classes"); xp~fill(self~newTreeView(self~IDCLASSES), 2)
+  right = .OodSplit~new("H", gp, xp, 0.5, 125)
+  right~minFirst = 60; right~minSecond = 60
+  inner = .OodSplit~new("V", centre, right, 0.66, 121)
   inner~keep = "SECOND"; inner~minSecond = 140
   outer = .OodSplit~new("V", pal, inner, 120, 120)
   outer~keep = "FIRST"; outer~minFirst = 80
@@ -339,8 +359,9 @@ refused:
 
 /* ---- code (phase 2): the tree of the form, its controls, their events and
    the form's methods; the editor holds one event's or method's code ---- */
-::method fillTree unguarded               -- the tree built again from the design
+::method fillTree unguarded               -- the tree built again from the design (and the explorer's form classes)
   expose treeItems treeShown
+  if self~classMap~items > 0 then self~fillFormClasses
   tv = self~newTreeView(self~IDTREE)
   tv~deleteAll
   self~treeMap = .table~new
@@ -388,7 +409,7 @@ refused:
   self~icons = .directory~new
   signal on syntax name noImages
   loc = filespec("location", .context~package~name)
-  names = .array~of("form", "control", "event", "eventEmpty", "methods", "method", "newMethod")
+  names = .array~of("form", "control", "event", "eventEmpty", "methods", "method", "newMethod", "library", "class")
   il = .ImageList~create(.Size~new(16, 16), .Image~toID(ILC_COLOR32), names~items, 0)
   found = .directory~new
   do n over names
@@ -398,6 +419,7 @@ refused:
     found[n] = found~items
   end
   self~newTreeView(self~IDTREE)~setImageList(il, .Image~toID(TVSIL_NORMAL))
+  self~newTreeView(self~IDCLASSES)~setImageList(il, .Image~toID(TVSIL_NORMAL))
   self~icons = found
 noImages:
   return
@@ -551,6 +573,109 @@ refused:
   codeScope~read(self~design~generate)
 noScope:
   return
+
+/* ---- the class explorer ---- */
+::method fillClasses unguarded private    -- every group: this form's classes, each library's, ooRexx's
+  expose formGroup
+  tv = self~newTreeView(self~IDCLASSES)
+  tv~deleteAll
+  self~classMap = .table~new
+  self~explorer~readForm(self~formProgram)
+  do g over self~explorer~groups
+    pic = "library"
+    flags = ""
+    if g["KEY"] == "FORM" then do; pic = "form"; flags = "EXPANDED"; end
+    h = self~classAdd("ROOT", "LAST", g["LABEL"], pic, flags)
+    if g["KEY"] == "FORM" then formGroup = h
+    self~classMap[h] = .array~of("GROUP", g["LABEL"], "", .true)
+    do c over g["CLASSES"]
+      k = self~classAdd(h, "LAST", self~classLabel(g, c), "class", "")
+      self~classMap[k] = .array~of("CLASS", c, "", .false)
+    end
+  end
+::method fillFormClasses unguarded private   -- this form's group built again (its program changed)
+  expose formGroup
+  tv = self~newTreeView(self~IDCLASSES)
+  signal on syntax name rebuild
+  tv~delete(formGroup)
+  self~explorer~readForm(self~formProgram)
+  g = self~explorer~groups[1]
+  formGroup = self~classAdd("ROOT", "FIRST", g["LABEL"], "form", "EXPANDED")
+  self~classMap[formGroup] = .array~of("GROUP", g["LABEL"], "", .true)
+  do c over g["CLASSES"]
+    k = self~classAdd(formGroup, "LAST", self~classLabel(g, c), "class", "")
+    self~classMap[k] = .array~of("CLASS", c, "", .false)
+  end
+  return
+rebuild:
+  self~fillClasses
+::method classLabel unguarded private     -- a form class with what it subclasses: "Shop (UserDialog)"
+  use strict arg group, name
+  if group["KEY"] \== "FORM" then return name
+  info = self~explorer~classInfo(name)
+  if info == .nil then return name
+  if info["SUPER"] == "" then return name
+  return .OodUi~text("studio.cx.from", name, info["SUPER"])
+::method formProgram unguarded private    -- the design's program, or "" if it cannot be generated now
+  signal on syntax name none
+  return self~design~generate
+none:
+  return ""
+::method classAdd unguarded private      -- insert(parent, after, text, picture, picture, options), the picture left out when there is none
+  use strict arg parent, after, text, picture, opts
+  a = .array~new
+  a[1] = parent; a[2] = after; a[3] = text
+  i = self~icon(picture)
+  if i \== .nil then do; a[4] = i; a[5] = i; end
+  if opts \== "" then a[6] = opts
+  return self~newTreeView(self~IDCLASSES)~sendWith("INSERT", a)
+::method onClasses unguarded             -- SELCHANGED in the explorer: a class shows its methods; a method its signature (a form method opens)
+  use arg id, old, oldData, new
+  w = self~classMap[new]
+  if w == .nil then return 0
+  x = self~explorer
+  select
+    when w[1] == "GROUP" then do
+      self~newTreeView(self~IDCLASSES)~expand(new)
+      self~status(w[2])
+    end
+    when w[1] == "CLASS" then do
+      info = x~classInfo(w[2])
+      if info == .nil then return 0
+      if \w[4] then do                   -- its methods, the first time it is chosen
+        w[4] = .true
+        do m over x~methodsOf(w[2])
+          pic = "method"
+          k = self~classAdd(new, "LAST", self~methodLabel(m), pic, "")
+          self~classMap[k] = .array~of("METHOD", w[2], m, .true)
+        end
+        self~newTreeView(self~IDCLASSES)~expand(new)
+      end
+      self~status(.OodUi~text("studio.cx.from", info["TEXT"], info["FROM"]))
+    end
+    when w[1] == "METHOD" then do
+      m = w[3]
+      sig = w[2]"~"m["SIG"]
+      if m["KIND"] == "CLASS" then sig = "."w[2]"~"m["SIG"]
+      t = .nil
+      if m["LINE"] > 0 then t = self~targetOf(m["NAME"])
+      if t \== .nil then do
+        self~openCode(t)
+        self~status(sig)
+      end
+      else if m["LINE"] > 0 then self~status(.OodUi~text("studio.cx.generated", sig))
+      else self~status(sig)
+    end
+    otherwise nop
+  end
+  return 0
+::method methodLabel unguarded private   -- name, or name (class), or name (attribute)
+  use strict arg m
+  select
+    when m["KIND"] == "CLASS" then return m["NAME"] .OodUi~text("studio.cx.classMethod")
+    when m["KIND"] == "ATTRIBUTE" then return m["NAME"] .OodUi~text("studio.cx.attribute")
+    otherwise return m["NAME"]
+  end
 
 /* ---- run and trace (phase 3) ---- */
 ::method openMethod unguarded             -- the generated method name of what the editor holds, or ""
