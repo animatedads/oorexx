@@ -1,0 +1,28 @@
+# Architecture: Tom Dyer. Code: ChatGPT GPT-6.
+# UK-resident catalogue audit, live killed, promotion and residency checked.
+MU LON uk-london
+MU MAN uk-manchester
+MU EDI uk-edinburgh
+MU GLA uk-glasgow
+MU NYC us-newyork
+MI MI1 LON
+MI MI2 MAN
+MI MI3 EDI
+MI MI4 GLA
+MI MI5 NYC
+LINK LON MAN
+LINK LON EDI
+LINK LON GLA
+LINK MAN EDI
+LINK MAN GLA
+LINK EDI GLA
+LINK LON NYC
+LINK MAN NYC
+JOB FLUENT uk-london FluentCatalogueAudit.cls FluentCatalogueAudit controls.tsv UK-RESIDENT 2 5
+AT FLUENT.P1 1 KILL @live
+TIMEOUT 180
+EXPECT PASS FLUENT UK-RESIDENT
+EXPECT PROMOTED: now RUNNING FLUENT.P1
+EXPECT AUDIT UK-RESIDENT items on non-UK MIs: 0
+EXPECT-NOT JOB ERROR
+EXPECT-NOT FAIL

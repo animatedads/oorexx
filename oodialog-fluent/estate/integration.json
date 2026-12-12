@@ -1,0 +1,32 @@
+{
+  "schema": "alchemy.autobuild.integration/0.3",
+  "package": {
+    "name": "oorexx_oodialog_fluent_estate",
+    "version": "0.1-dev1",
+    "kind": "oorexx"
+  },
+  "tests": [
+    {
+      "name": "genuine-ooRexx-5.3-fluent-contract",
+      "argv": [
+        "sh",
+        "tests/run_rexx.sh"
+      ],
+      "timeout_seconds": 90
+    },
+    {
+      "name": "grid-emulator-uk-failover",
+      "argv": [
+        "sh",
+        "tests/run_emulator.sh"
+      ],
+      "timeout_seconds": 300
+    }
+  ],
+  "publish": {
+    "tree": {
+      "source": ".",
+      "path": "packages/oorexx_oodialog_fluent_estate_v0.1-dev1"
+    }
+  }
+}
