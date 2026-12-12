@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.47.0
+# ooDialog Designer — v0.48.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,16 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.48.0)
+
+v0.48: v0.47 as published by Autobuild had the first cut of the MailReader,
+which rewrote ChatGPT's MailReader behaviour. A published version cannot be
+replaced, so the correction is v0.48: a message chosen goes to Wire's own
+`WireMailReaderBehaviour` (with `WireSelectionProjection`,
+`WireEventSubjectProjection` and `WireElementTarget`), unchanged, and
+`tools/plugins.rex` lays out all of Wire's ooRexx runtime for the wire
+plugin. Nothing else changed.
 
 ## State (2026-12-12, v0.47.0)
 
