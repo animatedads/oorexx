@@ -28,8 +28,8 @@ ooDialog/WASM and Qt6.
 | Part | Who | Where in the studio | State |
 |---|---|---|---|
 | Class explorer | Claude | under the property grid (right column) | **done, v0.42** |
-| XML editor | Muse | the editor area, as a language of OodRichEdit, in a document of its own | Muse writing |
-| JSON editor | Muse | the same | Muse writing |
+| XML editor | Muse | the editor area, as a language of OodRichEdit, in a document of its own | **in, v0.43** (`JSONXML.md`) |
+| JSON editor | Muse | the same | **in, v0.43** |
 | Documents (more than one text open) | Claude | tabs above the editor | next |
 | Program view (the generated `.rex`) | Claude | a read-only Rexx document | with documents |
 | Design source (the `::RESOURCE`) | Claude | a plain-text document in the design's own line format | with documents |
@@ -147,7 +147,8 @@ native host, and until then says they are in the page.
 ## Order
 
 1. Documents and tabs, with the Program view (Claude).
-2. The language registry. Muse's XML and JSON go in when they are delivered,
-   with their outline in the explorer's place.
+2. The language registry: done in v0.43 (`OodLanguages.cls`), with Muse's
+   XML and JSON. Their `check` and `outline` (points 3 and 4 above) are
+   still to come from Muse.
 3. Phase 4 dialogs (Claude).
 4. Tools launchers, as the Database Lab and Object Editor get native hosts.

@@ -15,6 +15,11 @@ Parts made by others, under their own terms:
   tools/database.rex, and the package oorexx_oodialog_database_lab it
   stages): code by ChatGPT (GPT-6), architecture Tom Dyer.  Its terms are
   stated by that package.
+- JSON and XML for the editor (src/OodEditJson.cls, src/OodEditXml.cls,
+  tests/t21_json_xml.rex, docs/JSONXML.md's first part): design and code by
+  Muse (Meta Muse), at Tom Dyer's invitation; architecture Tom Dyer.  Their
+  terms are for Tom Dyer to state; until he does, tools/licence.rex leaves
+  them as Muse delivered them.
 - The ooRexx/WASM runtime the page is built with (site/: ooRexx.js,
   ooRexx-worker.js, rexx.js, rexx.wasm, rexx.data, js-realm.js,
   polygon-clipping.umd.min.js, serve.mjs): Josep Maria Blasco's port of

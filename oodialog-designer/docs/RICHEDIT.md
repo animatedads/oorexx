@@ -378,6 +378,15 @@ client coordinates; the host finds the editor under it with
 event to give. When a renderer gives one, it calls `dropAt` with a `FILES`
 payload; nothing else changes.
 
+## Line ends typed with more keys (v0.43)
+
+The page can send a line end and the keys typed just after it as one change
+of the input proxy. Each line end in such a change, if it was typed and not
+pasted, now runs the `newline` command, so the language's indent applies and
+Enter takes an open proposal, exactly as a line end alone does. A pasted text
+is still inserted as it is. Found by Muse's JSON and XML in
+`tests/ood/re04_json` and `re05_xml` (`docs/JSONXML.md`).
+
 ## What it does not do yet (v0.3)
 
 - Proportional fonts, word wrap, bidirectional text, and folding.

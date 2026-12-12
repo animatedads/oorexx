@@ -98,7 +98,7 @@ files~append(root"/tests/qt/make.rex")
 do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css")
   files~append(root"/site/"f)
 end
-notOurs = "site/database-lab.css site/database-lab.js tools/database.rex"
+notOurs = "site/database-lab.css site/database-lab.js tools/database.rex src/OodEditJson.cls src/OodEditXml.cls tests/t21_json_xml.rex"
 haveFiles:
 missing = 0
 added = 0

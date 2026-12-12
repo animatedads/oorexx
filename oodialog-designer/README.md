@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.42.0
+# ooDialog Designer — v0.43.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,18 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.43.0)
+
+v0.43, **JSON and XML in the editor**: Muse's work (`docs/JSONXML.md`).
+- Muse's `OodEditJson.cls` and `OodEditXml.cls` are in `src/` as delivered.
+  Their 103 checks run as `tests/t21_json_xml`.
+- `tests/ood/re04_json` and `re05_xml` type into a live OodRichEdit on
+  ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+- The editor now keeps the indent when the page sends a line end together
+  with the keys typed after it.
+- New `OodLanguages.cls` chooses a language by file type, with its test
+  `t22_languages`.
 
 ## State (2026-12-12, v0.42.0)
 
