@@ -65,3 +65,14 @@ plugin cvs
   title.de = Versionsverwaltung mit CVS (cvs)
   summary.en = The program or class file in a CVS working copy: open the repository version, see whether the repository moved on, commit with a message, see its history and any earlier revision. Through the cvs command in a working copy outside a browser; its credentials are CVS's own.
   summary.de = Die Programm- oder Klassendatei in einer CVS-Arbeitskopie: die Fassung aus dem Repository öffnen, sehen, ob sich das Repository weiterbewegt hat, mit einer Nachricht committen, ihre Geschichte und jede frühere Revision sehen. Über den cvs-Befehl in einer Arbeitskopie außerhalb eines Browsers; die Zugangsdaten sind die eigenen von CVS.
+
+plugin wire
+  class = WirePlugin
+  main = wire/WirePlugin.cls
+  files = @wire/files.txt
+  paths = estate/wire_direct_linux_v0.1-dev45/rexx
+  provides = wire
+  title.en = Alchemy Wire applications
+  title.de = Alchemy-Wire-Anwendungen
+  summary.en = Applications defined in Alchemy Wire (a .wire or XML definition, as Wire Direct Linux ran them on GTK4) run on ooDialog: Wire's own ooRexx runtime from the estate, with the behaviour bound as the Wire Builder binds it.
+  summary.de = In Alchemy Wire definierte Anwendungen (eine .wire- oder XML-Definition, wie Wire Direct Linux sie unter GTK4 ausführte) laufen unter ooDialog: die eigene ooRexx-Laufzeit von Wire aus dem Bestand, mit dem Verhalten so gebunden, wie der Wire Builder es bindet.

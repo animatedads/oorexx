@@ -36,6 +36,9 @@ The plugins (plugins/, optional, none loaded until switched on):
 - ooRexx/WASM's fetch.cls and json.cls for every call out; git's cli way
   needs git and ooRexx outside a browser
 - their tests (t07-t09) need node for the stand-in servers in tests/fixtures/
+- Alchemy Wire (wire, v0.47): wire_direct_linux v0.1-dev45 (rexx/: Wire's
+  ooRexx runtime, unchanged); t26_wire and tests/ood/wi01, wi02 (tree from
+  tools/wiretree.rex)
 
 OodRichEdit's dialog tests (tests/ood/re01_editor.rex, re02_assist.rex; .steps, .expect)
 runs under ooDialog/WASM's tools/oodtest.py (--tree src) and the Linux Qt6

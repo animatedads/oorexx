@@ -48,7 +48,7 @@
      them all), or a folder of links to: oorexx_slam_bostoncrab_v0.26,
      alchemy_objects_v0.8, oorexx_crypto_v0.1, oorexx_secret_broker_v0.2,
      oorexx_ai_access_v0.6, oorexx_ai_provider_anthropic_v0.5,
-     oorexx_ai_provider_openai_compat_v0.6.
+     oorexx_ai_provider_openai_compat_v0.6, wire_direct_linux_v0.1-dev45.
    Used by tools/build.rex (OUT_DIR site/plugins) and tests/run_all.rex. */
 parse arg root estate dst .
 if dst == "" then do
@@ -72,7 +72,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc")
+do id over .array~of("assist", "git", "ssc", "wire")
   call layoutPlugin id, estate
 end
 call log "plugins: laid out in" dst
@@ -94,7 +94,7 @@ layoutPlugin: procedure expose src dst
   main = src"/"bpId"/"bpId~left(1)~upper || bpId~substr(2)"Plugin.cls"
   if bpId == "ssc" then main = src"/ssc/SscPlugin.cls"
   if \SysIsFile(main) then return                          -- not written yet
-  stack = .array~of("alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
+  stack = .array~of("wire_direct_linux_v0.1-dev45/rexx", "alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
     "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src")
   skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS"
   todo = .queue~new
@@ -107,8 +107,12 @@ layoutPlugin: procedure expose src dst
       if kind~caselessEquals("LIBRARY") | skip~wordPos(name~upper) > 0 then iterate
       found = ""; rel = ""
       if fromDir == src"/"bpId then do
-        if SysIsFile(fromDir"/"name) then iterate              -- its own, copied
+        if SysIsFile(fromDir"/"name) then do                   -- its own, copied: follow its ::requires too (v0.47)
+          if \seen~hasIndex("own:"name) then do; seen~put("own:"name); todo~queue(.array~of(fromDir, fromDir"/"name)); end
+          iterate
+        end
       end
+      if SysIsFile(src"/../src/"name) then iterate             -- the designer's own (v0.47: the wire plugin's OodWireRenderer.cls)
       else if fromDir~left(length(estate)) == estate then do  -- beside an estate file
         if SysIsFile(fromDir"/"name) then do; found = fromDir"/"name; rel = "estate/"found~substr(length(estate) + 2); end
       end

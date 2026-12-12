@@ -1,0 +1,76 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* wiretree.rex -- one folder holding what a Wire dialog test needs on the
+   page or the Qt runner (their --tree): the designer's src, the wire
+   plugin, Wire's own ooRexx runtime from the estate, and the examples'
+   classes.  Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+
+   usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR
+   then, from tests/ood:
+     python3 oodtest.py --tree OUT_DIR wi01_mailreader.rex wi02_greeter.rex   */
+parse arg root estate dst .
+if dst == "" then do
+  say "usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR"
+  return 1
+end
+call SysMkDir dst
+n = 0
+do from over .array~of(root"/src/*", root"/plugins/wire/*.cls", estate"/wire_direct_linux_v0.1-dev45/rexx/*.cls", -
+    root"/examples/wire/mailreader/*.cls", root"/examples/wire/greeter/*.cls")
+  call SysFileTree from, "f.", "FO"
+  do i = 1 to f.0
+    name = f.i~substr(f.i~lastPos("/") + 1)
+    if SysFileCopy(f.i, dst"/"name) \= 0 then do
+      say "wiretree: could not copy" f.i
+      return 1
+    end
+    n += 1
+  end
+end
+call SysFileTree root"/src/*", "d.", "DO"         -- src's folders (icons)
+do i = 1 to d.0
+  name = d.i~substr(d.i~lastPos("/") + 1)
+  call SysMkDir dst"/"name
+  call SysFileTree d.i"/*", "g.", "FO"
+  do j = 1 to g.0
+    call SysFileCopy g.j, dst"/"name"/"g.j~substr(g.j~lastPos("/") + 1)
+    n += 1
+  end
+end
+say "wiretree:" n "files in" dst
+return 0

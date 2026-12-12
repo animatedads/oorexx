@@ -98,7 +98,7 @@ say "mkpkg: 2. updated" n "files"
 -- 3. new files of the source folders
 n = 0
 have = .set~new~union(files)
-do d over .array~of("src", "plugins", "tests", "tools", "data", "docs")
+do d over .array~of("src", "plugins", "tests", "tools", "data", "docs", "examples")
   if \.File~new(work || sep || d)~isDirectory then iterate
   do f over treeOf(work || sep || d)
     rel = d || sep || f

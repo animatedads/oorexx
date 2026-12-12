@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.46.0
+# ooDialog Designer — v0.47.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,30 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.47.0)
+
+v0.47: **Alchemy Wire on ooDialog, phase 1** (`docs/WIRE.md`).
+Wire Direct Linux had stalled: its GTK4 renderer was never built or run
+natively. Its renderer is now ported to ooDialog.
+- **`src/OodWireDefinition.cls`:** the `.wire` and XML formats, loaded as
+  the C loader loads them.
+- **`src/OodWireRenderer.cls`:** the ABI-4 renderer contract on plain
+  ooDialog. It drives Windows ooDialog, the page and the Qt6 renderer.
+- **The plugin `wire`:** `plugins/wire` brings in Wire's own ooRexx runtime
+  from the estate unchanged (model, controller, event port, Builder session,
+  binding compiler). It composes a Wire application the way the C demo
+  host did.
+- **The examples:** ChatGPT's MailReader runs unchanged, and a Greeter adds
+  a TextInput and a Button.
+- **Tests:** `t26_wire` (20 checks) runs native and WASM.
+  `tests/ood/wi01_mailreader` and `wi02_greeter` pass on both runners: a
+  selection by stable identity, the next window of 200,000 messages, and a
+  button and text input.
+- **Fixed:** `tools/plugins.rex` now follows the `::requires` of a
+  plugin's own files.
+- **Next phases:** a Wire design mode in the studio (behaviour drafts in
+  OodRichEdit), structure editing, then the web path.
 
 ## State (2026-12-12, v0.46.0)
 

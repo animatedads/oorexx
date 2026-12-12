@@ -45,6 +45,14 @@ Parts made by others, under their own terms:
   code by Claude (Opus 5.5), architecture Tom Dyer; under the Common Public
   License v1.0 too, copyright Tom Dyer, since the Object Editor's v0.8.0
   (see its NOTICE).
+- Alchemy Wire (plugins/wire, examples/wire, docs/WIRE.md): Wire's ooRexx
+  runtime the wire plugin lays out (WireApplicationModel and the classes it
+  requires) and the MailReader definitions (examples/wire/mailreader/
+  mailreader.xml and mailreader.wire, copied unchanged) are ChatGPT's, from
+  the estate package wire_direct_linux_v0.1-dev45, architecture Tom Dyer,
+  under the terms of that package.  The ooDialog renderer, the definition
+  reader and loader, the plugin and the behaviours: Claude (Opus 5.5), under
+  the Common Public License v1.0, copyright Tom Dyer.
 - The plugins' estate files (Boston Crab's PitfallChecker.cls and the AI,
   secret broker, crypto and objects packages they require): under the terms
   of their own packages.
