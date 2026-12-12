@@ -32,7 +32,7 @@ ooDialog/WASM and Qt6.
 | JSON editor | Muse | the same | Muse writing |
 | Documents (more than one text open) | Claude | tabs above the editor | next |
 | Program view (the generated `.rex`) | Claude | a read-only Rexx document | with documents |
-| Design source (the `::RESOURCE`) | Claude | a JSON document (Muse's editor) | after JSON |
+| Design source (the `::RESOURCE`) | Claude | a plain-text document in the design's own line format | with documents |
 | Libraries, Plugins, Repository, Strings | Claude | dialogs from a Project menu (phase 4) | planned |
 | Insert (snippets) and Ask | Claude | the Edit menu, into the editor | planned |
 | Chart editing (Wrap in do...end, Delete) | Claude | the flow chart's own menu (OodFlowChart commands) | planned |
@@ -127,8 +127,9 @@ The first documents:
 - the event and method code (as now);
 - **Program**, the generated `.rex`, read-only (the page's Program button);
 - **File, Open file...** for any text, with the language chosen by its type;
-- once Muse's JSON editor is in, **Design source**: the design's JSON,
-  editable, read back through `.OodDesign~fromSource` when it is saved.
+- **Design source**: the `::RESOURCE oodDesign` text. This is the design's
+  own line format (`form name=Order title=...`), not JSON. It is editable,
+  and read back through `.OodDesign~fromSource` when it is saved.
 
 ## Phase 4 and the rest
 
