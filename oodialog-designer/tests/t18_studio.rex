@@ -103,6 +103,26 @@ call check "  the code marks: how many events have code", cm~marks[bt~upper] = 1
 d2~setEventCode(bt, "CLICKED", "")
 b2~syncModel(cm)
 call check "  followed by syncModel: code gone, mark gone", \cm~marks~hasIndex(bt~upper)
+
+-- the Repository's Changes (v0.55): a line diff
+df = oodLineDiff(.array~of("a", "b", "c"), .array~of("a", "x", "c", "d"))
+call check "oodLineDiff: kept, gone, added, in order", df~items = 5 & df[1][1] == " " & df[2][1] == "-" & df[2][2] == "b" & df[3][1] == "+" & df[3][2] == "x" & df[5][1] == "+" & df[5][2] == "d"
+-- the form in another language (v0.55)
+d3 = .OodDesign~new("Till")
+b3 = d3~addControl("PUSHBUTTON", 10, 10)
+d3~setLanguages("en de")
+d3~setString("de", b3".text", "&Klingeln")
+d3~setString("de", "form.title", "Kasse")
+br3 = .OodStudioBridge~new(d3)
+m3 = br3~canvasModel
+call check "the form in its base language", m3~item(b3)~text == "Button" & m3~title == "My Dialog"
+br3~lang = "de"
+br3~syncModel(m3)
+call check "  and in de: its texts and its title", m3~item(b3)~text == "Klingeln" & m3~title == "Kasse"
+br3~lang = ""
+br3~syncModel(m3)
+call check "  and back", m3~item(b3)~text == "Button"
+call check "  nothing changed: every line kept", oodLineDiff(.array~of("p", "q"), .array~of("p", "q"))~items = 2 & oodLineDiff(.array~new, .array~of("n"))[1][1] == "+"
 say "t18_studio:" checks - fails "of" checks "checks passed"
 return fails <> 0
 

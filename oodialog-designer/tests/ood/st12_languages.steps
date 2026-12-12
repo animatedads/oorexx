@@ -1,0 +1,38 @@
+# Strings: en de, btn1.text in German, exported; the form and a run in German; the designer in German.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Project
+click .ood-menu >> text=Strings
+wait .ood-dlg >> button:text-is("Set languages")
+sleep 800
+type en de
+click .ood-dlg >> button:text-is("Set languages")
+wait .ood-dlg >> text=Languages: en de
+type btn1.text
+press Tab
+type Klingeln
+click .ood-dlg >> button:text-is("Set text")
+wait .ood-dlg >> text=btn1.text in de set
+click .ood-dlg >> button:text-is("Export for a translator")
+wait .ood-dlg >> text=for the translator
+sleep 500
+shot st12_strings
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=Project
+click .ood-menu >> text=Show in the
+wait .ood-dlg >> text=The design shown in de
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> button:text-is("Klingeln")
+sleep 800
+shot st12_run_de
+press Escape
+wait .ood-dlg >> text=ended
+click .ood-menubar >> text=Help
+click .ood-menu >> text=Designer
+wait .ood-dlg >> text=Der Designer spricht de
+sleep 500
+shot st12_designer_de
+click .ood-menubar >> text=Datei
+click .ood-menu >> text=Beenden

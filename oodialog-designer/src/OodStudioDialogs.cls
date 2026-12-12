@@ -221,6 +221,7 @@
 ::requires "OodRichEditDlg.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodUi.cls"
+::requires "OodStudioBridge.cls"
 
 /* Plugins (v0.54, the page's Plugins... panel): every plugin of the index,
    switched on or off; the chosen one's summary and settings.  A setting is
@@ -442,3 +443,408 @@ failed:
   if a \== .nil, a~items > 0 then return a[1]~string
   if c~at("MESSAGE") \== .nil then return c~at("MESSAGE")
   return c~at("ERRORTEXT")
+
+/* Repository (v0.55, the page's Repository... panel): the open design in a
+   plugin's repository or store (git, SSC, svn, cvs: OodPluginHost~scm).
+   Open a file from it (it becomes the design), Check whether it moved on,
+   the Changes since it was opened, Commit with a message, its History, and
+   any earlier version viewed or opened.  The studio gives:
+     studio~repoOpen(name, text)   .true when the text was a design and opened
+     studio~repoText               the program the design writes
+     studio~repoCurrent            .nil or .array(plugin, path, ref, base text), kept between openings
+     studio~repoPlugin             the plugin used last */
+::class OodRepoDlg public subclass UserDialog
+::method init
+  expose studio host ids files hist
+  use strict arg studio, host
+  forward class (super) arguments (.array~new) continue
+  ids = host~enabledFor("scm")~space~makeArray(" ")
+  files = .array~new; hist = .array~new
+  self~create(20, 14, 420, 296, .OodUi~text("scm.title"), "CENTER")
+::method defineDialog
+  self~createEdit(104, 32, 74, 200, 12, "AUTOSCROLLH")                     -- the file first: it has the focus
+  self~createComboBox(100, 6, 6, 160, 60, "LIST VSCROLL")
+  self~createPushButton(101, 170, 5, 60, 14, "", .OodUi~text("scm.refresh"), "onList")
+  self~createListBox(102, 6, 24, 226, 46, "VSCROLL NOTIFY")
+  self~createStaticText(-1, 6, 76, 26, 10, "", .OodUi~text("scm.path"))
+  self~createPushButton(103, 236, 24, 60, 14, "", .OodUi~text("scm.open"), "onOpen")
+  self~createPushButton(105, 236, 73, 60, 14, "", .OodUi~text("scm.check"), "onCheck")
+  self~createStaticText(106, 6, 90, 408, 10, "", "")
+  self~createStaticText(-1, 6, 104, 200, 10, "", .OodUi~text("scm.changes"))
+  self~createEdit(107, 6, 116, 408, 60, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createEdit(108, 6, 180, 344, 12, "AUTOSCROLLH")
+  self~createPushButton(109, 354, 179, 60, 14, "", .OodUi~text("scm.commit"), "onCommit")
+  self~createStaticText(-1, 6, 198, 60, 10, "", .OodUi~text("scm.history"))
+  self~createPushButton(111, 70, 196, 50, 13, "", .OodUi~text("scm.refresh"), "onHistory")
+  self~createListBox(110, 6, 212, 226, 54, "VSCROLL NOTIFY")
+  self~createPushButton(112, 236, 212, 60, 14, "", .OodUi~text("scm.view"), "onView")
+  self~createPushButton(114, 236, 230, 90, 14, "", .OodUi~text("scm.openVersion"), "onOpenVersion")
+  self~createStaticText(115, 6, 270, 340, 20, "", "")
+  self~createPushButton(IDCANCEL, 354, 276, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose studio ids
+  cb = self~newComboBox(100)
+  do id over ids; cb~add(id); end
+  at = ids~index(studio~repoPlugin)
+  if at == .nil then at = 1
+  if ids~items > 0 then cb~selectIndex(at)
+  else self~note(.OodUi~text("studio.repoNoPlugin"))
+  cur = studio~repoCurrent
+  if cur \== .nil then self~newEdit(104)~setText(cur[2])
+  self~showChanges
+::method pid private
+  expose ids
+  i = self~newComboBox(100)~selectedIndex
+  if i < 1 | i > ids~items then raise syntax 93.900 array(.OodUi~text("studio.repoNoPlugin"))
+  return ids[i]
+::method scm private                       -- one operation, its lines
+  expose host studio
+  use strict arg op, a1 = "", a2 = "", a3 = "", a4 = ""
+  id = self~pid
+  studio~repoPlugin = id
+  return host~scm(id, op, a1, a2, a3, a4)
+::method onList unguarded
+  expose files
+  signal on syntax name refused
+  out = self~scm("LIST")
+  signal off syntax
+  lb = self~newListBox(102); lb~deleteAll
+  files = .array~new
+  do l over out~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l path "09"x note
+    files~append(path)
+    if note == "" then lb~add(path); else lb~add(path " " note)
+  end
+  if files~items = 0 then self~note(.OodUi~text("scm.none"))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method chosenPath private                -- the file field, else the file chosen in the list
+  expose files
+  p = self~newEdit(104)~getText~strip
+  if p \== "" then return p
+  i = self~newListBox(102)~selectedIndex
+  if i >= 1 & i <= files~items then return files[i]
+  return ""
+::method onOpen unguarded
+  path = self~chosenPath
+  if path == "" then do; self~note(.OodUi~text("studio.repoChooseFile")); return 0; end
+  self~openFile(path, "")
+  return 0
+::method openFile private
+  expose studio
+  use strict arg path, ref
+  signal on syntax name refused
+  if ref == "" then do
+    out = self~scm("OPEN", path)
+    parse var out "REF" r "0a"x "TEXT" "0a"x text
+    r = r~strip
+  end
+  else do; text = self~scm("AT", path, ref); r = ref; end
+  signal off syntax
+  if \studio~repoOpen(filespec("name", path~translate("/", "\")), text) then do
+    self~note(.OodUi~text("scm.notOpened", path)); return
+  end
+  if ref == "" then studio~repoCurrent = .array~of(self~pid, path, r, text)
+  self~newEdit(104)~setText(path)
+  self~note(.OodUi~text("scm.opened", path, r~left(12)))
+  self~showChanges
+  self~onCheck
+  return
+refused:
+  self~note(dlgRefusal(condition("O")))
+::method onCheck unguarded
+  expose studio
+  st = self~newStatic(106)
+  cur = studio~repoCurrent
+  path = self~newEdit(104)~getText~strip
+  if cur == .nil then do; st~setText(.OodUi~text("scm.state.NEW")); return 0; end
+  if cur[2] \== path then do; st~setText(.OodUi~text("scm.state.NEW")); return 0; end
+  signal on syntax name refused
+  out = self~scm("STATUS", path, cur[3])
+  signal off syntax
+  state = "UNKNOWN"; notes = ""
+  do l over out~makeArray("0a"x)
+    if l~word(1) == "STATE" then state = l~word(2)
+    if l~word(1) == "NOTE" then notes = notes " " l~subword(2)
+  end
+  st~setText(.OodUi~text("scm.state." || state) || notes)
+  return 0
+refused:
+  st~setText(dlgRefusal(condition("O")))
+  return 0
+::method showChanges private               -- the lines changed since it was opened, two either side
+  expose studio
+  cur = studio~repoCurrent
+  base = ""
+  if cur \== .nil then if cur[2] == self~newEdit(104)~getText~strip then base = cur[4]
+  now = studio~repoText
+  d = oodLineDiff(base~changeStr("0d0a"x, "0a"x)~makeArray("0a"x), now~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
+  out = .array~new
+  changed = 0
+  do i = 1 to d~items
+    if d[i][1] \== " " then changed += 1
+  end
+  if changed = 0 then do; self~newEdit(107)~setText(.OodUi~text("scm.noChanges")); return 0; end
+  gap = .false
+  do i = 1 to d~items
+    near = .false
+    do j = max(1, i - 2) to min(d~items, i + 2)
+      if d[j][1] \== " " then near = .true
+    end
+    if \near then do; if \gap then out~append("..."); gap = .true; iterate; end
+    gap = .false
+    out~append(d[i][1] d[i][2])
+  end
+  self~newEdit(107)~setText(out~makeString("L", "0d0a"x))
+  return changed
+::method onCommit unguarded
+  expose studio
+  path = self~newEdit(104)~getText~strip
+  if path == "" then do; self~note(.OodUi~text("studio.repoChooseFile")); return 0; end
+  msg = self~newEdit(108)~getText
+  text = studio~repoText
+  cur = studio~repoCurrent
+  ref = ""
+  if cur \== .nil then if cur[2] == path then ref = cur[3]
+  signal on syntax name refused
+  out = self~scm("COMMIT", path, text, msg, ref)
+  signal off syntax
+  status = "failed"; newRef = ""; notes = ""
+  do l over out~makeArray("0a"x)
+    if l~word(1) == "STATUS" then status = l~word(2)
+    if l~word(1) == "REF" then newRef = l~subword(2)
+    if l~word(1) == "NOTE" then notes = notes " " l~subword(2)
+  end
+  self~note(.OodUi~text("scm.status." || status) || notes)
+  if status == "ok" then do
+    if newRef == "" then newRef = ref
+    studio~repoCurrent = .array~of(self~pid, path, newRef, text)
+    self~newEdit(108)~setText("")
+    self~showChanges
+    self~onCheck
+    self~onHistory
+  end
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onHistory unguarded
+  expose hist
+  path = self~newEdit(104)~getText~strip
+  if path == "" then return 0
+  signal on syntax name refused
+  out = self~scm("HISTORY", path)
+  signal off syntax
+  lb = self~newListBox(110); lb~deleteAll
+  hist = .array~new
+  do l over out~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l ref "09"x when "09"x who "09"x msg
+    hist~append(ref)
+    lb~add(ref~left(12) when who msg)
+  end
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method chosenRef private                 -- the version chosen in the history, else the newest
+  expose hist
+  if \var("HIST") then return ""
+  if hist~items = 0 then return ""
+  i = self~newListBox(110)~selectedIndex
+  if i < 1 | i > hist~items then i = 1
+  return hist[i]
+::method onView unguarded
+  ref = self~chosenRef
+  if ref == "" then do; self~note(.OodUi~text("studio.repoNoHistory")); return 0; end
+  signal on syntax name refused
+  text = self~scm("AT", self~newEdit(104)~getText~strip, ref)
+  signal off syntax
+  .OodTextViewDlg~new(ref~left(12), text)~execute("SHOWTOP")
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onOpenVersion unguarded
+  ref = self~chosenRef
+  if ref == "" then do; self~note(.OodUi~text("studio.repoNoHistory")); return 0; end
+  self~openFile(self~newEdit(104)~getText~strip, ref)
+  return 0
+::method note private
+  use strict arg text
+  self~newStatic(115)~setText(text)
+
+
+/* Strings (v0.55, the page's Strings panel): the design's languages and
+   every key's text in each.  The languages are set as a list, the base
+   first; a key's text is set in a language; a key of one's own added (for
+   self~nls(key) in event code) or removed; a language exported to a file
+   for a translator (<design>_<lang>.txt beside the design) and read back.
+   The fields come first, each followed by its button, so Tab walks them. */
+::class OodStringsDlg public subclass UserDialog
+::method init
+  expose studio
+  use strict arg studio
+  forward class (super) arguments (.array~new) continue
+  self~create(24, 16, 420, 270, .OodUi~text("strings.title"), "CENTER")
+::method defineDialog
+  self~createStaticText(-1, 6, 6, 60, 10, "", .OodUi~text("strings.langsLabel"))
+  self~createEdit(101, 70, 5, 120, 12, "AUTOSCROLLH")
+  self~createPushButton(102, 194, 4, 70, 14, "", .OodUi~text("strings.setLangs"), "onLanguages")
+  self~createStaticText(-1, 6, 24, 60, 10, "", .OodUi~text("strings.key"))
+  self~createEdit(103, 70, 23, 120, 12, "AUTOSCROLLH")
+  self~createEdit(104, 194, 23, 160, 12, "AUTOSCROLLH")
+  self~createPushButton(105, 358, 22, 56, 14, "", .OodUi~text("strings.setText"), "onSet")
+  self~createComboBox(106, 70, 40, 60, 60, "LIST VSCROLL")
+  self~createStaticText(-1, 6, 42, 60, 10, "", .OodUi~text("strings.inLang"))
+  self~createPushButton(107, 194, 39, 70, 14, "", .OodUi~text("strings.addKey"), "onAddKey")
+  self~createPushButton(108, 268, 39, 70, 14, "", .OodUi~text("strings.removeKey"), "onRemoveKey")
+  self~createListBox(100, 6, 58, 408, 150, "VSCROLL NOTIFY")
+  self~createPushButton(109, 6, 212, 90, 14, "", .OodUi~text("strings.export"), "onExport")
+  self~createPushButton(110, 100, 212, 90, 14, "", .OodUi~text("strings.import"), "onImport")
+  self~createStaticText(111, 6, 232, 408, 18, "", "")
+  self~createPushButton(IDCANCEL, 354, 250, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose studio
+  self~connectListBoxEvent(100, "SELCHANGE", "onPick")
+  self~newEdit(101)~setText(studio~design~languages~makeString("L", " "))
+  self~fill
+::method d private
+  expose studio
+  return studio~design
+::method fill private                      -- the table, a row a key; the language list for setting texts
+  expose rows langs
+  lines = self~d~stringLines~makeArray("0a"x)
+  langs = lines[1]~makeArray("09"x)
+  langs~delete(1)
+  cb = self~newComboBox(106)
+  had = cb~selected
+  cb~deleteAll
+  do l over langs; if l \== "" then cb~add(l); end
+  if langs~items > 0 then do
+    i = langs~index(had)
+    if i == .nil then i = langs~items     -- the newest language, where the work is
+    cb~selectIndex(i)
+  end
+  lb = self~newListBox(100)
+  lb~deleteAll
+  rows = .array~new
+  do i = 2 to lines~items
+    if lines[i] == "" then iterate
+    f = lines[i]~makeArray("09"x)
+    rows~append(f)
+    t = f[1]":"
+    do j = 2 to f~items - 1
+      v = f[j]; if v == "" then v = "-"
+      t = t v
+      if j < f~items - 1 then t = t "|"
+    end
+    lb~add(t)
+  end
+::method onPick unguarded
+  expose rows langs
+  i = self~newListBox(100)~selectedIndex
+  if i < 1 | i > rows~items then return 0
+  self~newEdit(103)~setText(rows[i][1])
+  j = self~newComboBox(106)~selectedIndex
+  if j >= 1 then self~newEdit(104)~setText(rows[i][j + 1])
+  return 0
+::method lang private
+  expose langs
+  j = self~newComboBox(106)~selectedIndex
+  if j < 1 | j > langs~items then return ""
+  return langs[j]
+::method onLanguages unguarded
+  expose studio
+  signal on syntax name refused
+  self~d~setLanguages(self~newEdit(101)~getText~space)
+  signal off syntax
+  studio~designChanged
+  self~fill
+  self~note(.OodUi~text("strings.langsSet", self~d~languages~makeString("L", " ")))
+  self~focusControl(103)                    -- the key next
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onSet unguarded
+  expose studio
+  key = self~newEdit(103)~getText~strip; lang = self~lang
+  if key == "" | lang == "" then do; self~note(.OodUi~text("strings.keyAndLang")); return 0; end
+  signal on syntax name refused
+  self~d~setString(lang, key, self~newEdit(104)~getText)
+  signal off syntax
+  studio~designChanged
+  self~fill
+  self~note(.OodUi~text("strings.set", key, lang))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onAddKey unguarded
+  expose studio
+  key = self~newEdit(103)~getText~strip
+  signal on syntax name refused
+  self~d~addString(key, self~newEdit(104)~getText)
+  signal off syntax
+  studio~designChanged
+  self~fill
+  self~note(.OodUi~text("strings.keyAdded", key))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onRemoveKey unguarded
+  expose studio
+  key = self~newEdit(103)~getText~strip
+  signal on syntax name refused
+  self~d~removeString(key)
+  signal off syntax
+  studio~designChanged
+  self~fill
+  self~note(.OodUi~text("strings.keyRemoved", key))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method fileFor private                   -- <design>_<lang>.txt, beside the design (or here, when it has no file)
+  expose studio
+  use strict arg lang
+  name = self~d~getProp("form", "name")"_"lang".txt"
+  if studio~path == "" then return name
+  return filespec("location", studio~path) || name
+::method onExport unguarded
+  lang = self~lang
+  if lang == "" then do; self~note(.OodUi~text("strings.keyAndLang")); return 0; end
+  f = self~fileFor(lang)
+  signal on syntax name refused
+  s = .stream~new(f); s~open("WRITE REPLACE"); s~charOut(self~d~exportLanguage(lang)); s~close
+  signal off syntax
+  self~note(.OodUi~text("strings.exportedTo", f))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onImport unguarded
+  expose studio
+  lang = self~lang
+  if lang == "" then do; self~note(.OodUi~text("strings.keyAndLang")); return 0; end
+  f = self~fileFor(lang)
+  if \SysFileExists(f) then do; self~note(.OodUi~text("strings.noFile", f)); return 0; end
+  signal on syntax name refused
+  s = .stream~new(f); s~open("READ"); t = s~charIn(1, s~chars); s~close
+  r = self~d~importLanguage(lang, t)
+  signal off syntax
+  studio~designChanged
+  self~fill
+  self~note(r~changeStr("0a"x, "  "))
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method note private
+  use strict arg text
+  self~newStatic(111)~setText(text)

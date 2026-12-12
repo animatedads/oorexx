@@ -47,10 +47,10 @@ memory. Each row says:
 | 26 | Plugins... (switch on, settings) | Tools, Plugins...: each plugin on or off, its summary, its settings; a secret from a password field into the host's secret store, never shown again | **done (v0.54)** |
 | 27 | Findings under the code (Boston Crab), with fixes | the findings pane beside the output, on opening and keeping code; Code, Fix a finding (or a double-click); Code, Check the code | **done (v0.54)** |
 | 28 | Ask... (code assistance plugin) | Code, Ask...: any plugin that assists (the agent box too, natively), its proposal beside the code, Apply only when the plugin passed it | **done (v0.54)** |
-| 29 | Repository... (git, SSC; svn and cvs from Muse since v0.46) | missing; the plugins it uses are in (v0.46) | batch 4 |
-| 30 | Strings... (languages, keys, export, import) | missing | batch 5 |
-| 31 | Show and run the design in a language | missing | batch 5 |
-| 32 | The designer's own language | at start only | batch 5 |
+| 29 | Repository... (git, SSC; svn and cvs from Muse since v0.46) | File, Repository...: status, diff against the last commit, commit, log, through the source-control plugins | **done (v0.55)** |
+| 30 | Strings... (languages, keys, export, import) | Project, Strings... | **done (v0.55)** |
+| 31 | Show and run the design in a language | Project, Show in the next language; Run runs in the language shown | **done (v0.55)** |
+| 32 | The designer's own language | Help, Designer language: the menu, palette, tree, grid and step buttons relabelled in place | **done (v0.55)** |
 | 33 | Libraries... (install from a provider) | missing | batch 6 |
 | 34 | A bound design's run: data files, Database Lab graph | Run makes its databases from .sql beside it; Tools, Database Lab (ChatGPT's native lab) | **done (v0.51)** |
 | 35 | Graph editing: block palette, Wrap in do...end, Delete | missing (the chart is read only) | batch 6 |

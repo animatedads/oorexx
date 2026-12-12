@@ -56,6 +56,7 @@
 ::method module_lastChanged
   return "2026-12-12"
 ::attribute design
+::attribute lang                            -- the language the form is shown in ("" its base; v0.55)
 ::method init
   use strict arg design
   self~design = design
@@ -107,6 +108,28 @@
     end
   end
   m~menuBar = bar; m~tray = tray; m~marks = marks
+  self~applyLanguage(m)
+::method applyLanguage                    -- the form's texts in the language shown (v0.55: the page's language view)
+  use strict arg m
+  l = self~lang
+  if l == .nil | l == "" | l == "LANG" then return
+  signal on syntax name none
+  text = self~design~textsIn(l)
+  signal off syntax
+  do line over text~makeArray("0a"x)
+    parse var line key "09"x val
+    if key == "" then iterate
+    owner = key~left(key~lastPos(".") - 1); prop = key~substr(key~lastPos(".") + 1)
+    if owner~caselessEquals("form") then do; if prop == "title" then m~title = val; iterate; end
+    it = m~item(owner)
+    if it \== .nil & prop == "text" then it~text = val~changeStr("&", "")
+    if prop == "popup" then do i = 1 to m~menuBar~items
+      c = self~design~control(owner)
+      if c \== .nil then if m~menuBar[i] == c~prop("popup") then m~menuBar[i] = val
+    end
+  end
+none:
+  return
 ::method itemFor
   use strict arg c
   it = .OodCanvasItem~new(c~name, c~type, c~x, c~y, c~w, c~h, self~shownText(c))
@@ -232,3 +255,26 @@ refused:
   if m == .nil then m = condition("O")~errortext
   return m
 
+-- a line diff (the Repository dialog's Changes, v0.55): .array of .array(" "|"-"|"+", line), by the longest common subsequence
+::routine oodLineDiff public
+  use strict arg a, b
+  n = a~items; m = b~items
+  L = .array~new((n + 1) * (m + 1))
+  do i = n to 0 by -1
+    do j = m to 0 by -1
+      k = i * (m + 1) + j + 1
+      if i = n | j = m then L[k] = 0
+      else if a[i + 1] == b[j + 1] then L[k] = L[(i + 1) * (m + 1) + j + 2] + 1
+      else L[k] = max(L[(i + 1) * (m + 1) + j + 1], L[i * (m + 1) + j + 2])
+    end
+  end
+  out = .array~new
+  i = 0; j = 0
+  do while i < n & j < m
+    if a[i + 1] == b[j + 1] then do; out~append(.array~of(" ", a[i + 1])); i += 1; j += 1; end
+    else if L[(i + 1) * (m + 1) + j + 1] >= L[i * (m + 1) + j + 2] then do; out~append(.array~of("-", a[i + 1])); i += 1; end
+    else do; out~append(.array~of("+", b[j + 1])); j += 1; end
+  end
+  do while i < n; out~append(.array~of("-", a[i + 1])); i += 1; end
+  do while j < m; out~append(.array~of("+", b[j + 1])); j += 1; end
+  return out

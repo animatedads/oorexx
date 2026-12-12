@@ -135,6 +135,8 @@
 ::attribute codeGraph                     -- the editor and graph split (Code, Graph, Both: v0.52)
 ::attribute viewMode                      -- CODE GRAPH BOTH
 ::attribute askPlugin                     -- the assist plugin asked last (Ask chooses it again), v0.54
+::attribute repoPlugin                    -- the source-control plugin used last (v0.55)
+::attribute repoCurrent                   -- what was opened from a repository: .nil or .array(plugin, path, ref, text) (v0.55)
 ::attribute labRoot                       -- the Database Lab's disposable root (a test sets it; else one per studio, made under TMPDIR)
 ::attribute agentIds                      -- the agents in the box's list, in its order
 ::attribute agentRun                      -- the last ask (AgentRun), or .nil
@@ -266,7 +268,7 @@ noDialogLib:
   self~placeStatus
   self~showTitle
   self~agentBoxStart
-  self~askPlugin = ""
+  self~askPlugin = ""; self~repoPlugin = ""; self~repoCurrent = .nil
   self~status(.OodUi~text("studio.ready"))
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right
   r = self~clientRect
@@ -281,8 +283,9 @@ noDialogLib:
   self~placeStatus
   return 0
 ::method buildMenu private
-  T = .OodUi
-  m = .UserMenuBar~new(300, , , .false)
+  T = .OodMenuLabels~new                   -- (it records each item's key, so the designer's language can relabel them, v0.55)
+  m = .OodLabelledMenuBar~new(300, , , .false)
+  m~labels = T
   m~addPopup(301, T~text("studio.menu.file"))
   m~addItem(310, T~text("studio.new"), "", "onNew")
   m~addItem(311, T~text("studio.open"), "", "onOpen")
@@ -290,6 +293,7 @@ noDialogLib:
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
   m~addItem(316, T~text("studio.example"), "", "onExample")
   m~addItem(317, T~text("studio.wire"), "", "onWire")
+  m~addItem(318, T~text("studio.repository"), "", "onRepository")
   m~addSeparator(314)
   m~addItem(315, T~text("studio.exit"), "END", "onExit")
   m~addPopup(302, T~text("studio.menu.edit"))
@@ -321,7 +325,10 @@ noDialogLib:
   m~addPopup(307, T~text("studio.menu.project"))
   m~addItem(370, T~text("studio.variables"), "", "onVariables")
   m~addItem(371, T~text("studio.shared"), "", "onShared")
-  m~addItem(372, T~text("studio.requires"), "END", "onRequires")
+  m~addItem(372, T~text("studio.requires"), "", "onRequires")
+  m~addSeparator(375)
+  m~addItem(373, T~text("studio.strings"), "", "onStrings")
+  m~addItem(374, T~text("studio.nextLang"), "END", "onNextLanguage")
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
   m~addItem(381, T~text("studio.plugins"), "END", "onPlugins")
@@ -337,13 +344,27 @@ noDialogLib:
   m~addItem(357, T~text("studio.nextStep"), "", "onTraceNext")
   m~addItem(358, T~text("studio.endTrace"), "END", "onTraceEnd")
   m~addPopup(304, T~text("studio.menu.help"), "END")
+  m~addItem(341, T~text("studio.uiLang"), "", "onUiLanguage")
   m~addItem(340, T~text("studio.about"), "END", "onAbout")
   m~complete
   m~attachTo(self)
   self~setMenuBar(m)
+  self~menuLabels = T~used
 ::method setMenuBar private
   expose menuBar
   use arg menuBar
+::attribute menuLabels                    -- .array of .array(id, key): the menu's items and their texts' keys
+::method relabelMenu private              -- every item's text again, in the designer's language now
+  expose menuBar
+  do l over self~menuLabels
+    self~relabelItem(menuBar, l[1], .OodUi~text(l[2]))
+  end
+::method relabelItem private               -- (a runner without setText for an item keeps the old text)
+  use arg bar, id, text
+  signal on syntax name skip
+  bar~setText(id, text)
+skip:
+  return
 ::method status unguarded
   use strict arg text
   self~newStatic(self~IDSTAT)~setText(text)
@@ -1057,6 +1078,82 @@ noLab:
   menuBar~check(wordPos(mode, "CODE GRAPH BOTH") + 365)
 noCheck:
   self~status(.OodUi~text("studio.view." || mode~lower))
+/* ---- languages (v0.55: the page's Strings panel, its language view, the
+   designer's own language) ---- */
+::method designChanged unguarded           -- (the Strings dialog) the design's texts or languages changed
+  self~changed
+::method onStrings unguarded
+  self~commitCode
+  .OodStringsDlg~new(self)~execute("SHOWTOP")
+  return 0
+::method onNextLanguage unguarded          -- the form shown, and run, in the design's next language
+  langs = self~design~languages
+  if langs~items < 2 then do; self~status(.OodUi~text("studio.noLangs")); return 0; end
+  cur = self~bridge~lang
+  if cur == .nil | cur == "LANG" then cur = ""
+  i = langs~index(cur)
+  if i == .nil then i = 1
+  i = i // langs~items + 1
+  if i = 1 then self~bridge~lang = ""
+  else self~bridge~lang = langs[i]
+  self~bridge~syncModel(self~canvas~model)
+  self~canvas~refresh
+  if i = 1 then self~status(.OodUi~text("studio.shownBase", langs[1]))
+  else self~status(.OodUi~text("studio.shownIn", langs[i]))
+  return 0
+::method onUiLanguage unguarded            -- the designer's own language: the next it has
+  have = .OodUi~languages~space~makeArray(" ")
+  cur = .OodUi~current~nlsLanguage~left(2)
+  i = have~index(cur)
+  if i == .nil then i = 0
+  next = have[i // have~items + 1]
+  .OodUi~use(next)
+  self~relabelMenu
+  lb = self~newListBox(self~IDPAL)
+  lb~deleteAll
+  do t over self~kinds; lb~add(self~bridge~kindLabel(t)); end
+  self~newPushButton(self~IDPREV)~setText(.OodUi~text("studio.stepPrev"))
+  self~newPushButton(self~IDNEXT)~setText(.OodUi~text("studio.stepNext"))
+  self~fillTree
+  self~showProperties("form")
+  self~bridge~syncModel(self~canvas~model)
+  self~canvas~refresh
+  self~showTitle
+  self~status(.OodUi~text("studio.uiLangSet", next))
+  return 0
+
+/* ---- the repository (v0.55: the page's Repository...) ---- */
+::method onRepository unguarded
+  self~commitCode
+  signal on syntax name noHost
+  host = self~plugins
+  signal off syntax
+  if host~enabledFor("scm") == "" then do; self~status(.OodUi~text("studio.repoNoPlugin")); return 0; end
+  .OodRepoDlg~new(self, host)~execute("SHOWTOP")
+  return 0
+noHost:
+  self~status(refusalText(condition("O")))
+  return 0
+::method repoText unguarded               -- (the Repository dialog) the program the design writes
+  self~commitCode
+  return self~design~generate
+::method repoOpen unguarded               -- (the Repository dialog) a text from the repository as the design: .true if it is one
+  use strict arg name, text
+  signal on syntax name notDesign
+  d = .OodDesign~fromSource(text)
+  signal off syntax
+  self~closeCode
+  self~design = d; self~bridge~design = d
+  self~path = ""; self~dirty = .false
+  self~canvas~setModel(self~bridge~canvasModel)
+  self~showProperties("form")
+  self~fillTree
+  self~showTitle
+  self~status(.OodUi~text("studio.repoOpened", name))
+  return .true
+notDesign:
+  return .false
+
 /* ---- plugins, findings, Ask (v0.54: the page's Plugins..., its findings
    under the code with their fixes, and Ask...) ---- */
 ::method plugins unguarded                -- the plugin host, made on first use (OOD.PLUGINS, OOD_PLUGINS, site/plugins, plugins/)
@@ -1179,13 +1276,15 @@ noHost:
   self~showFlow
   if traced then self~status(.OodUi~text("studio.tracing", name))
   else self~status(.OodUi~text("studio.running", name))
-  self~start("runProgram", src, name, traced)
+  lang = self~bridge~lang                 -- the language the form is shown in: the run's too (v0.55)
+  if lang == .nil | lang == "LANG" then lang = ""
+  self~start("runProgram", src, name, traced, lang)
   return
 refused:
   self~running = .false
   self~status(condition("O")~message)
 ::method runProgram unguarded             -- on the run's own thread: the program's main code, then what it left
-  use strict arg src, name, traced
+  use strict arg src, name, traced, lang = ""
   rc = ""
   lines = src~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
   do i = 1 to lines~items                 -- the program's dialog, known to Stop (v0.52): after its "dlg = .Form~new"
@@ -1200,7 +1299,8 @@ refused:
   signal on halt name halted
   signal on syntax name failed
   r = .Routine~new(name, lines)
-  rc = r~call
+  if lang == "" then rc = r~call
+  else rc = r~call(lang)
   if rc == .nil then rc = ""
   self~runOutputEnd
   self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc))
@@ -1482,8 +1582,11 @@ noPlugin:
   signal on syntax name noPlugin
   lang = "en"
   if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
-  host = .OodPluginHost~new(folder, lang)
-  self~pluginHost = host
+  host = self~pluginHost                  -- one host for the studio: plugins switched on before the dialog opens stay on (v0.55)
+  if host == .nil | host == "PLUGINHOST" then do
+    host = .OodPluginHost~new(folder, lang)
+    self~pluginHost = host
+  end
   self~agentPlugin = host~enable("agentbox")
   signal off syntax
   cb = self~newComboBox(self~IDAGENT)
@@ -1854,3 +1957,24 @@ refused:
   return 0
 ::method flush unguarded
   return 0
+
+/* the menu's texts, recorded as they are asked for: id -> key (v0.55) */
+::class OodMenuLabels public
+::attribute used
+::attribute last
+::method init
+  self~used = .array~new
+::method text
+  use strict arg key, ...
+  self~last = key
+  forward to (.OodUi)
+::class OodLabelledMenuBar public subclass UserMenuBar   -- each popup's and item's id with the key of its text
+::attribute labels
+::method addPopup
+  use arg id
+  self~labels~used~append(.array~of(id, self~labels~last))
+  forward class (super)
+::method addItem
+  use arg id
+  self~labels~used~append(.array~of(id, self~labels~last))
+  forward class (super)

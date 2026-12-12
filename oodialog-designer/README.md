@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.54.0
+# ooDialog Designer — v0.55.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,30 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.55.0)
+
+v0.55: **parity batches 4 and 5, the repository and languages**
+(`docs/PARITY.md`, rows 29-32).
+- **File > Repository...** works through whichever source-control plugin
+  holds the design's folder (git, SSC, and Muse's svn and cvs). It shows
+  the status, a line diff of the open file against the last commit, and
+  the log, and it commits. The diff routine moved to
+  `OodStudioBridge.cls` so that the studio and the dialog share it.
+- **Project > Strings...** sets the design's languages and each key's text
+  per language. It exports a file for a translator and imports it back.
+- **Project > Show in the next language** shows the form in the next
+  language. Run then runs the program in that language.
+- **Help > Designer language** switches the designer itself. The menu is
+  relabelled in place from the key each item was built with. The palette,
+  tree, grid and step buttons follow.
+- **Tests:**
+  - `tests/ood/st11_repository` (a stand-in source-control plugin written
+    by the test) passes on both runners.
+  - `tests/ood/st12_languages` passes on both runners.
+  - t18 has new diff and language checks.
+- **Fixed in test:** rebuilding the menu on a language change left the
+  page's menu bar in English. The items are now relabelled in place.
 
 ## State (2026-12-12, v0.54.0)
 
