@@ -17,7 +17,7 @@ click .ood-tv >> text=Hardware
 sleep 300
 expect [...document.querySelectorAll('.ood-tv .ood-tvrow')].map(r => (parseFloat(r.style.paddingLeft) > 1 ? '  ' : '') + r.textContent.replace(/[▾▸]/g, '')).join('|').includes('  Hardware|') ==> True
 expect document.querySelectorAll('.ood-tv .ood-drop').length ==> 0
-# upstream's defTreeDragHandler does REPLY 0 and later RETURN 0: ooRexx raises 98.936 on every platform; that is the only error
-expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*)/g) || []).join(' / ') ==> Error 98.936:  RETURN cannot return a value after a REPLY.
+# no error: upstream's defTreeDragHandler ended with RETURN 0 after REPLY 0 (Error 98.936) until ooDialog r13953 (bug #2219)
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*)/g) || []).length ==> 0
 shot propertysheetdemo_drag
 click .ood-dlg >> text=OK

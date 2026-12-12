@@ -8361,6 +8361,16 @@ syntax:
  */
 ::class 'EventNotification' mixinclass Object public
 ::attribute oodPeer unguarded
+-- An addition: upstream ooDialog has no file drop (no DragAcceptFiles, no WM_DROPFILES).
+-- connectDropFiles(method = "onDropFiles"): the dialog takes files dropped on it from the
+-- desktop.  The method gets (files, point, id): files an .array of file names, point a .Point
+-- in the dialog's client area, id the control under the point (0: the dialog).  In the
+-- browser the names are of copies in the file system, under /drop/N/.
+-- disconnectDropFiles: it takes them no more.  Both answer .true.
+::method connectDropFiles
+  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))
+::method disconnectDropFiles
+  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "DISCONNECTDROPFILES", arg(1, "A")))
 
 ::method init_eventNotification 
   forward to (.oodn) message "en_init_eventNotification" arguments (.array~of(self, "INIT_EVENTNOTIFICATION", arg(1, "A")))
@@ -8564,7 +8574,7 @@ syntax:
    pos = self~CursorPos
    parse var pos x y
    self~SetCursorPos(x+1, y+1)  /* move cursor to force redraw */
-   return 0
+   return
 
 
 -- DEPRECATED (all methods to end of file.)

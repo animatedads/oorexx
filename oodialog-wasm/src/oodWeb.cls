@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.37.0"
+  return "0.38.1"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -106,9 +106,9 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.37.0"
+  return "0.38.1"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::attribute rexxSelf unguarded
 ::attribute isBar unguarded
 ::attribute wID unguarded
@@ -135,9 +135,9 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.37.0"
+  return "0.38.1"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::attribute dlg unguarded             -- its dialog's OodDlg
 ::attribute id unguarded
 ::attribute kind unguarded
@@ -153,9 +153,9 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.37.0"
+  return "0.38.1"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::method module_version unguarded
   return self~class~module_version
 ::method module_lastChanged unguarded
@@ -346,6 +346,7 @@ noBatch:
     when kind == "TT" then self~ttEvent(key, id, code, extra)
     when kind == "CD" then self~cdEvent(key, id, extra)
     when kind == "SB" then self~sbEvent(key, id, code, extra)
+    when kind == "DROP" then self~dropEvent(key, id, code, extra)
     otherwise nop
   end
 
@@ -373,6 +374,78 @@ noBatch:
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
+/* Files dropped from the desktop (v0.38.0): an addition, see connectDropFiles in patches.txt.
+   The page keeps the dropped files' bytes and sends ("DROP", id, n, "x y count"): n names the
+   drop, id is the control under the point.  Here each file is copied, in pieces of 768 KiB
+   (dropFile answers base64), to /drop/n/name; then the page forgets the drop and the
+   dialog's method gets (files, point, id).  A renderer whose files are on a real disk (Qt)
+   may answer dropPath(n, i) with the file's own name: then that name is given, not a copy. */
+::method en_connectDropFiles unguarded
+  use arg self_, msg, a
+  d = self_~oodPeer
+  do i = d~cmdTable~items to 1 by -1
+    if d~cmdTable[i][2] == "DROPFILES" then d~cmdTable~delete(i)
+  end
+  if msg == "DISCONNECTDROPFILES" then do
+    d~store~remove("DROPFILES")
+    if d~live then self~ctlOp(d, 0, "dropFiles", 0)
+    return .true
+  end
+  method = self~opt(a, 1)
+  if method == "" then method = "onDropFiles"
+  d~store["DROPFILES"] = method~upper
+  d~cmdTable~append(.array~of(0, "DROPFILES", ""))
+  if d~live then self~ctlOp(d, 0, "dropFiles", 1)
+  return .true
+::method dropEvent unguarded
+  use arg key, id, n, extra
+  parse var extra x y count .
+  d = self~dialogOf(key)
+  method = .nil
+  if d \== .nil then method = d~store["DROPFILES"]
+  if method == .nil then do
+    self~web~dropFree(n)
+    return
+  end
+  hasPath = .false                     -- (does the renderer give real file names?)
+  signal on syntax name noPath
+  hasPath = (self~web~typeof("dropPath") == "function")
+noPath:
+  signal off syntax
+  dir = "/drop/"n"/"
+  made = .false
+  files = .array~new
+  do i = 0 to count - 1
+    if hasPath then do
+      path = self~web~dropPath(n, i)
+      if path \== "" then do
+        files~append(path)
+        iterate
+      end
+    end
+    name = self~web~dropName(n, i)~translate("__", "/\")
+    if name == "" | name == "." | name == ".." then name = "file"i
+    size = self~web~dropSize(n, i)
+    if \made then do
+      call SysMkDir "/drop"
+      call SysMkDir dir~strip("T", "/")
+      made = .true
+    end
+    out = .stream~new(dir || name)
+    if out~open("WRITE REPLACE") \== "READY:" then do
+      say "ooDialog/WASM: a dropped file could not be written to" dir || name
+      iterate
+    end
+    do at = 0 by 786432 while at < size
+      out~charOut(self~web~dropFile(n, i, at, 786432)~decodeBase64)
+    end
+    out~close
+    files~append(dir || name)
+  end
+  self~web~dropFree(n)
+  if files~items == 0 then return
+  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id))
+
 ::method wmEvent unguarded         -- the arguments are wParam and lParam, as for WM_SIZE and WM_MOVE
   use arg key, event, extra
   d = self~dialogOf(key)

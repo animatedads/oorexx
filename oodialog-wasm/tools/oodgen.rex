@@ -48,6 +48,7 @@ return gen~run
   usedPatches = .set~new
   counts = .directory~new
   counts~natives = 0
+  counts~added = 0
   counts~privates = 0
   counts~classes = 0
   counts~replaced = 0
@@ -128,12 +129,14 @@ return gen~run
     if \usedPatches~hasIndex(key) then self~log("WARNING patch not applied:" key)
   end
   summary = "classes" counts~classes", native redirections" counts~natives "("natives~items "entry points)"
-  summary = summary", file access lines" counts~files", private removed" counts~privates", replaced" counts~replaced", dropped" counts~dropped
+  summary = summary", file access lines" counts~files", private removed" counts~privates", replaced" counts~replaced", dropped" counts~dropped", classes with additions" counts~added
   self~log(summary)
   return 0
 
-/* Patch file: blocks introduced by  --@replace Class member  or
- * --@drop Class member ; a replace block's text runs to the next --@ line. */
+/* Patch file: blocks introduced by  --@replace Class member ,  --@drop Class member  or
+ * --@add Class name ; a block's text runs to the next --@ line.  An add block holds members
+ * that upstream does not have (the port's additions, such as connectDropFiles); they are
+ * written straight after the class's ::class line.  Two add blocks for a class are joined. */
 ::method loadPatches
   expose patchFile patches drops
   in = .stream~new(patchFile)
@@ -151,6 +154,11 @@ return gen~run
       if verb~upper == "DROP" then do
         drops~put(key)
         body = .nil
+      end
+      else if verb~upper == "ADD" then do
+        key = "+"cls~upper
+        if \patches~hasIndex(key) then patches[key] = .array~new
+        body = patches[key]
       end
       else do
         body = .array~new
@@ -201,6 +209,13 @@ return gen~run
       counts~classes = counts~classes + 1
       out~lineout(line)
       out~lineout("::attribute oodPeer unguarded")
+      if patches~hasIndex("+"currentClass) then do     -- the port's additions to this class
+        do pl over patches["+"currentClass]
+          out~lineout(pl)
+        end
+        usedPatches~put("+"currentClass)
+        counts~added = counts~added + 1
+      end
       iterate
     end
 

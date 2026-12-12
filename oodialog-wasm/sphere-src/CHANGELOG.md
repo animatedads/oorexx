@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.30
+- Port v0.38.1: upstream is ooDialog trunk r13953 (bug #2219 fixed upstream: the three faults this port reported). Tests 87 of 87.
+- Written by Claude (Opus 5.5).
+
+## 0.29
+- New article ops.oodialog-wasm.flowchart: OodFlowChart v0.1.0 (oodialog-flowchart beside the port). The sphere tool archives oodialog-flowchart/README.md and takes evidence from ../ paths.
+- Written by Claude (Opus 5.5).
+
+## 0.28
+- Port v0.38.0: files dropped from the desktop (connectDropFiles, an addition). Renderer contract: dropFiles, the DROP event, dropName, dropSize, dropFile, dropFree, optional dropPath. A difference: copies in place of real paths.
+- Written by Claude (Opus 5.5).
+
 ## 0.27
 - Port v0.37.0: batched drawing (gdiBatch). Renderer contract: two optional calls, typeof and gdiBatch. State and release notes brought to v0.37.0.
 - Written by Claude (Opus 5.5).
