@@ -159,6 +159,31 @@ changed, the breakpoints, Run to the end and the limit.
 
 It passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
 
+## The page's panels as menus and dialogs (v0.45)
+
+The studio now has a Code menu and a Project menu, plus an example opener
+in File. These are the page's buttons and side panels, as dialogs
+(`src/OodStudioDialogs.cls`):
+- **Code, Insert an action...:** VisPro's actions on a control
+  (`actionsFor`). It opens on the open event's control with its first
+  action chosen. The action is inserted as a line of its own, as the page
+  inserts it.
+- **Code, Event on its own thread (on/off):** `setEventThread`. The
+  status line says what changed. The code's header shows "(its own
+  thread)", and so does All code.
+- **Code, All code...** and **Program...:** read-only OodRichEdit views
+  with Rexx colours.
+- **Project, Variables...** and **Shared scope...:** name = value lists.
+  **Libraries (::requires)...:** a list of files. Each is a dialog over the
+  design's own methods; it answers the design's reason when it refuses one
+  ("Name 0 must start with a letter or _").
+- **File, Open an example...:** the page's eight examples, from
+  `site/examples/`. The example opens as a new design, so Save as asks
+  where to write it.
+
+`tests/ood/st05_project` covers them all on both runners. See `PARITY.md`
+for every page feature and its state.
+
 ## The class explorer (v0.42)
 
 Under the property grid there is a class explorer: a second tree, with the

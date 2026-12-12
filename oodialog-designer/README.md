@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.44.0
+# ooDialog Designer — v0.45.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,22 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.45.0)
+
+v0.45 is the first batch toward **every feature of the page in the native
+designer**. The full list of page features and their state in the studio
+is in `docs/PARITY.md`.
+- File, Open an example...
+- Code, Insert an action... (opens on the open event's control and inserts
+  a line).
+- Code, Event on its own thread.
+- Code, All code... and Program... (read-only, with Rexx colours).
+- Project, Variables..., Shared scope... and Libraries (::requires)...
+- New file: `src/OodStudioDialogs.cls`.
+
+**Tests:** `tests/ood/st05_project` passes on ooDialog/WASM v0.36.0 and Qt6
+v0.17.0.
 
 ## State (2026-12-12, v0.44.0)
 

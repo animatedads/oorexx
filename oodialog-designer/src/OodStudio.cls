@@ -67,6 +67,7 @@
 ::requires "OodEditRexx.cls"
 ::requires "OodCodeFlow.cls"
 ::requires "OodClassExplorer.cls"
+::requires "OodStudioDialogs.cls"
 ::requires "OodFlowChart.cls"
 
 /* ---- the main window ---- */
@@ -90,6 +91,7 @@
 ::attribute traceAt                       -- the trace step shown (0: none)
 ::attribute liveNode                      -- the block a running trace is at, on the chart
 ::constant IDTREE  140
+::attribute exampleFolder                 -- where File, Open an example finds the examples
 ::constant IDGRAPH 160
 ::constant IDCLASSES 170
 ::attribute explorer                      -- the class explorer's model (OodClassExplorer)
@@ -212,6 +214,7 @@ noDialogLib:
   m~addItem(311, T~text("studio.open"), "", "onOpen")
   m~addItem(312, T~text("studio.save"), "", "onSave")
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
+  m~addItem(316, T~text("studio.example"), "", "onExample")
   m~addSeparator(314)
   m~addItem(315, T~text("studio.exit"), "END", "onExit")
   m~addPopup(302, T~text("studio.menu.edit"))
@@ -226,6 +229,16 @@ noDialogLib:
   m~addItem(335, T~text("studio.sameHeight"), "", "onSameHeight")
   m~addSeparator(336)
   m~addItem(337, T~text("studio.grid"), "CHECKED END", "onGrid")
+  m~addPopup(306, T~text("studio.menu.code"))
+  m~addItem(360, T~text("studio.insertAction"), "", "onInsert")
+  m~addItem(361, T~text("studio.threadToggle"), "", "onThread")
+  m~addSeparator(362)
+  m~addItem(363, T~text("studio.allCode"), "", "onAllCode")
+  m~addItem(364, T~text("studio.program"), "END", "onProgram")
+  m~addPopup(307, T~text("studio.menu.project"))
+  m~addItem(370, T~text("studio.variables"), "", "onVariables")
+  m~addItem(371, T~text("studio.shared"), "", "onShared")
+  m~addItem(372, T~text("studio.requires"), "END", "onRequires")
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")
@@ -528,6 +541,7 @@ refused:
     args = d~eventArgs(target[2], target[3])
     head = "::method" d~methodName(target[2], target[3])
     if args \== "" then head = head "-- use arg" args
+    if d~getEventThread(target[2], target[3]) == "background" then head = head .OodUi~text("studio.tree.ownThread")
   end
   else do
     code = d~getMethod(target[2])
@@ -573,6 +587,107 @@ refused:
   codeScope~read(self~design~generate)
 noScope:
   return
+
+/* ---- the page's panels, as dialogs: Program, All code, Insert, the thread,
+   Variables, Shared scope, Libraries (::requires), the examples ---------- */
+::method onProgram unguarded              -- the ooRexx this design writes, to read
+  if \self~commitCode then return
+  d = self~design
+  .OodTextViewDlg~new(d~getProp("form", "name")".rex", d~generate, "rexx")~execute("SHOWTOP")
+::method onAllCode unguarded              -- every event and method, to read straight through
+  if \self~commitCode then return
+  t = ""
+  do line over self~design~allCode~makeArray("0a"x)
+    if line~left(2) == "@@" then do
+      parse var line "@@" "09"x what "09"x owner "09"x ev "09"x meth "09"x thread
+      head = "::method" meth
+      if what == "EVENT" then do
+        head = head "  --" owner ev
+        if thread == "background" then head = head .OodUi~text("studio.tree.ownThread")
+      end
+      if t \== "" then t = t || "0a"x
+      t = t || head || "0a"x
+    end
+    else t = t || "  " || line || "0a"x
+  end
+  .OodTextViewDlg~new(.OodUi~text("studio.allCode.title"), t, "rexx")~execute("SHOWTOP")
+::method onInsert unguarded               -- an action on a control, at the caret
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  names = .array~of("form")
+  do c over self~design~controls
+    names~append(c~name)
+  end
+  first = 1
+  if self~codeTarget[1] == "EVENT" then do i = 1 to names~items
+    if names[i]~caselessEquals(self~codeTarget[2]) then first = i
+  end
+  dlg = .OodInsertDlg~new(self~design, names, first)
+  dlg~execute("SHOWTOP")
+  code = dlg~chosen
+  if code == "" then return
+  ed = self~editor                        -- as a line of its own, as the page inserts it
+  s = ed~sel
+  a = s~start
+  atLineStart = (a = 1)
+  if \atLineStart then atLineStart = (ed~buffer~text~substr(a - 1, 1) == "0a"x)
+  if \atLineStart then code = "0a"x || code
+  ed~edit(s~start, s~end, code || "0a"x)
+  ed~after
+  ed~proxy~focus
+  self~status(.OodUi~text("studio.inserted", code~changeStr("0a"x, " ")))
+::method onThread unguarded               -- the open event on its own thread, or back on the dialog's
+  t = self~codeTarget
+  if t == .nil then do; self~status(.OodUi~text("studio.noCode")); return; end
+  if t[1] \== "EVENT" then do; self~status(.OodUi~text("studio.threadEventsOnly")); return; end
+  if \self~commitCode then return
+  d = self~design
+  if d~getEventCode(t[2], t[3]) == "" then do; self~status(.OodUi~text("err.thread.noCode")); return; end
+  now = "background"
+  if d~getEventThread(t[2], t[3]) == "background" then now = "ui"
+  signal on syntax name refused
+  got = d~setEventThread(t[2], t[3], now)
+  self~dirty = .true
+  self~showTitle
+  if got == "timer" then self~status(.OodUi~text("studio.threadTimer"))
+  else if now == "background" then self~status(.OodUi~text("thread.nowBg", t[2], t[3]))
+  else self~status(.OodUi~text("thread.nowUi", t[2], t[3]))
+  return
+refused:
+  self~status(condition("O")~message)
+::method onVariables unguarded            -- the dialog's attributes: name = first value
+  m = .OodStudioListModel~new(self~design, "setVar", "removeVar", "varNames")
+  .OodNameValueDlg~new(.OodUi~text("side.variables") .OodUi~text("side.variables.hint"), m, .OodUi~text("var.value.tip"))~execute("SHOWTOP")
+  if m~changed then self~changed
+::method onShared unguarded               -- sharedScope: name = a Rexx expression, made once in init
+  m = .OodStudioListModel~new(self~design, "setShared", "removeShared", "sharedNames")
+  .OodNameValueDlg~new(.OodUi~text("side.shared") "(expose sharedScope)", m, .OodUi~text("shared.value.tip"))~execute("SHOWTOP")
+  if m~changed then self~changed
+::method onRequires unguarded             -- the program's ::requires besides ooDialog.cls
+  m = .OodStudioListModel~new(self~design, "addRequire", "removeRequire", "requireNames")
+  .OodNameValueDlg~new(.OodUi~text("side.libraries") "(::requires)", m, .OodUi~text("studio.requires.hint"), .true)~execute("SHOWTOP")
+  if m~changed then do
+    self~changed
+    self~fillClasses
+  end
+::method onExample unguarded              -- one of the examples, opened as a new design (Save asks where)
+  names = .array~of("Calculator", "Threads", "Contacts", "Gadgets", "ContactsDE", "People", "Mover", "Platformer")
+  keys = .array~of("calculator", "threads", "contacts", "gadgets", "contactsDE", "people", "mover", "platformer")
+  labels = .array~new
+  do k over keys
+    labels~append(.OodUi~text("ex."k))
+  end
+  dlg = .OodPickDlg~new(.OodUi~text("studio.example.title"), labels)
+  dlg~execute("SHOWTOP")
+  i = dlg~chosen
+  if i = 0 then return
+  folder = self~exampleFolder
+  if folder == .nil then folder = filespec("location", .context~package~name)"../site/examples/"
+  f = folder || names[i]".rex"
+  if \self~openFile(f) then return
+  self~path = ""
+  self~dirty = .true
+  self~showTitle
+  self~status(.OodUi~text("studio.exampleOpened", labels[i]))
 
 /* ---- the class explorer ---- */
 ::method fillClasses unguarded private    -- every group: this form's classes, each library's, ooRexx's
@@ -1045,6 +1160,38 @@ noCheck:
   expose sink
   sink~runToEnd = .true
   self~ok
+
+/* The model OodNameValueDlg edits, over three of the design's methods:
+   put (setVar, setShared, addRequire), remove and the rows.  It answers ""
+   or the design's reason, and remembers whether anything changed. */
+::class OodStudioListModel public
+::attribute changed
+::method init
+  expose design putMsg removeMsg rowsMsg
+  use strict arg design, putMsg, removeMsg, rowsMsg
+  self~changed = .false
+::method rows
+  expose design rowsMsg
+  return design~send(rowsMsg)
+::method put
+  expose design putMsg
+  use strict arg name, value
+  signal on syntax name refused
+  if putMsg~caselessEquals("addRequire") then design~send(putMsg, name)
+  else design~send(putMsg, name, value)
+  self~changed = .true
+  return ""
+refused:
+  return condition("O")~message
+::method remove
+  expose design removeMsg
+  use strict arg name
+  signal on syntax name refused
+  design~send(removeMsg, name)
+  self~changed = .true
+  return ""
+refused:
+  return condition("O")~message
 
 /* the grid and its scroll bar placed as one item */
 ::class OodStudioGridBox public
