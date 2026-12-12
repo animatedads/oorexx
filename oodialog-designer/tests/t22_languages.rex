@@ -43,9 +43,12 @@
 checks = 0
 fails = 0
 L = .OodLanguages
-call check "three languages registered from the start", L~names~makeString("L", " ") == "json rexx xml"
+call check "four languages registered from the start", L~names~makeString("L", " ") == "json markdown rexx xml"
 call check "file types: rexx", L~forFile("calc.rex") == "rexx" & L~forFile("C:\x\OodStudio.CLS") == "rexx"
 call check "file types: json and xml (Muse's)", L~forFile("data/people.json") == "json" & L~forFile("plugin.xml") == "xml" & L~forFile("pic.svg") == "xml"
+call check "file types: markdown (Muse's)", L~forFile("README.md") == "markdown"
+ed = .FakeEditor~new
+call check "an editor made a Markdown one", L~use(ed, "markdown")~name == "markdown" & ed~broker~first~id == "markdown"
 call check "no type, or an unknown one: plain", L~forFile("README") == "plain" & L~forFile("notes.txt") == "plain"
 ed = .FakeEditor~new
 call check "an editor made a JSON one", L~use(ed, "json")~name == "json" & ed~lang~name == "json" & ed~broker~first~id == "json"

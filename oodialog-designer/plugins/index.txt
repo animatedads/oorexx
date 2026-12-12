@@ -44,3 +44,24 @@ plugin ssc
   title.de = Semantische Versionsverwaltung (SSC)
   summary.en = The file from a Semantic Source Control store, as the store holds it: objects with their own revisions.  A commit proposes a new edition of each class, method or routine you changed, against the revision you opened, for review; a stale base is the store's to settle on a conflict branch.  Your session token (from the signed-challenge authenticator) stays in this page's memory: never saved, never shown again.
   summary.de = Die Datei aus einem Speicher der semantischen Versionsverwaltung, wie der Speicher sie hält: Objekte mit eigenen Revisionen.  Ein Commit schlägt für jede geänderte Klasse, Methode oder Routine eine neue Fassung vor, auf der geöffneten Revision, zur Prüfung; eine veraltete Basis klärt der Speicher in einem Konfliktzweig.  Ihr Sitzungs-Token (vom Authentifikator mit signierter Herausforderung) bleibt im Speicher dieser Seite: nie gespeichert, nie wieder gezeigt.
+
+-- svn and cvs: design and code by Muse (Meta Muse), at Tom Dyer's invitation (v0.46)
+plugin svn
+  class = SvnPlugin
+  main = svn/SvnPlugin.cls
+  files = svn/SvnPlugin.cls
+  provides = scm
+  title.en = Subversion source control (svn)
+  title.de = Versionsverwaltung mit Subversion (svn)
+  summary.en = The program or class file in a Subversion working copy: open the repository version, see whether the repository moved on, commit with a message, see its history and any earlier revision. Through the svn command in a working copy outside a browser; its credentials are svn's own.
+  summary.de = Die Programm- oder Klassendatei in einer Subversion-Arbeitskopie: die Fassung aus dem Repository öffnen, sehen, ob sich das Repository weiterbewegt hat, mit einer Nachricht committen, ihre Geschichte und jede frühere Revision sehen. Über den svn-Befehl in einer Arbeitskopie außerhalb eines Browsers; die Zugangsdaten sind die eigenen von svn.
+
+plugin cvs
+  class = CvsPlugin
+  main = cvs/CvsPlugin.cls
+  files = cvs/CvsPlugin.cls
+  provides = scm
+  title.en = CVS source control (cvs)
+  title.de = Versionsverwaltung mit CVS (cvs)
+  summary.en = The program or class file in a CVS working copy: open the repository version, see whether the repository moved on, commit with a message, see its history and any earlier revision. Through the cvs command in a working copy outside a browser; its credentials are CVS's own.
+  summary.de = Die Programm- oder Klassendatei in einer CVS-Arbeitskopie: die Fassung aus dem Repository öffnen, sehen, ob sich das Repository weiterbewegt hat, mit einer Nachricht committen, ihre Geschichte und jede frühere Revision sehen. Über den cvs-Befehl in einer Arbeitskopie außerhalb eines Browsers; die Zugangsdaten sind die eigenen von CVS.

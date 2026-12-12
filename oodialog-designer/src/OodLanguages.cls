@@ -51,8 +51,9 @@
                      plain text or a language that cannot be loaded (the
                      editor is then plain)
    .OodLanguages~names               the registered names, sorted
-   Registered from the start: rexx (OodEditRexx.cls), json (OodEditJson.cls)
-   and xml (OodEditXml.cls); the last two are Muse's.                        */
+   Registered from the start: rexx (OodEditRexx.cls), json (OodEditJson.cls),
+   xml (OodEditXml.cls) and markdown (OodEditMarkdown.cls); the last three
+   are Muse's.                        */
 
 ::class OodLanguages public
 ::method init class
@@ -62,6 +63,7 @@
   self~register("rexx", "OodEditRexx.cls", "oodUseRexx", "rex rexx cls rxj orx")
   self~register("json", "OodEditJson.cls", "oodUseJson", "json")
   self~register("xml",  "OodEditXml.cls",  "oodUseXml",  "xml xsd xsl xslt svg xhtml rss")
+  self~register("markdown", "OodEditMarkdown.cls", "oodUseMarkdown", "md markdown mkd")
 ::method register class
   expose byName byType
   use strict arg name, file, routine, types

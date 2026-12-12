@@ -30,6 +30,8 @@ ooDialog/WASM and Qt6.
 | Class explorer | Claude | under the property grid (right column) | **done, v0.42** |
 | XML editor | Muse | the editor area, as a language of OodRichEdit, in a document of its own | **in, v0.43** (`JSONXML.md`) |
 | JSON editor | Muse | the same | **in, v0.43** |
+| Markdown editor | Muse | the same | **in, v0.46** (`MARKDOWN.md`) |
+| svn and cvs plugins | Muse | Repository (phase 4), and the page's Repository... now | **in, v0.46** (`SCM_PLUGINS.md`) |
 | Documents (more than one text open) | Claude | tabs above the editor | next |
 | Program view (the generated `.rex`) | Claude | a read-only Rexx document | with documents |
 | Design source (the `::RESOURCE`) | Claude | a plain-text document in the design's own line format | with documents |

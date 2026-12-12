@@ -67,6 +67,11 @@ call SysFileTree src"/common/*.cls", "cm.", "FO"
 do i = 1 to cm.0
   call copy cm.i, dst"/common/"cm.i~substr(cm.i~lastPos("/") + 1)
 end
+-- Muse's svn and cvs: one file each, needing only OodPlugins.cls (v0.46)
+do id over .array~of("svn", "cvs")
+  call SysMkDir dst"/"id
+  call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
+end
 do id over .array~of("assist", "git", "ssc")
   call layoutPlugin id, estate
 end

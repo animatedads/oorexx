@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.45.0
+# ooDialog Designer — v0.46.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,22 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.46.0)
+
+v0.46: **Muse's Markdown, svn and cvs** (`docs/MARKDOWN.md`,
+`docs/SCM_PLUGINS.md`).
+- **Markdown in the editor:** `src/OodEditMarkdown.cls`, registered in
+  `OodLanguages` for `.md`. Muse's 148 checks run as `t23_markdown`.
+  `tests/ood/re06_markdown` passes in a live editor on both runners.
+- **svn and cvs source-control plugins:** `plugins/svn`, `plugins/cvs`,
+  laid out and indexed. Muse's 76 checks against stand-ins run as
+  `t24_scm_plugins`.
+- **The real tools:** the new `t25_scm_real` drives both plugins against
+  svn 1.14.3 and cvs 1.12.13 in scratch repositories. 24 of 24 checks pass,
+  and each tool's half is skipped where it is not installed.
+- **The git plugin:** listing a folder that held a `.cls` failed. Muse
+  found it. It is fixed, with a check in `t08_git`.
 
 ## State (2026-12-12, v0.45.0)
 

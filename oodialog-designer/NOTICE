@@ -15,9 +15,13 @@ Parts made by others, under their own terms:
   tools/database.rex, and the package oorexx_oodialog_database_lab it
   stages): code by ChatGPT (GPT-6), architecture Tom Dyer.  Its terms are
   stated by that package.
-- JSON and XML for the editor (src/OodEditJson.cls, src/OodEditXml.cls,
-  tests/t21_json_xml.rex, and the part of docs/JSONXML.md headed "Muse's
-  README"): design and code by Muse (Meta Muse), at Tom Dyer's invitation;
+- JSON, XML and Markdown for the editor, and the svn and cvs source-control
+  plugins (src/OodEditJson.cls, src/OodEditXml.cls, src/OodEditMarkdown.cls,
+  plugins/svn/SvnPlugin.cls, plugins/cvs/CvsPlugin.cls, tests/t21_json_xml.rex,
+  tests/t23_markdown.rex, tests/t24_scm_plugins.rex, tests/fakesvn,
+  tests/fakecvs, and the parts of docs/JSONXML.md, docs/MARKDOWN.md and
+  docs/SCM_PLUGINS.md headed "Muse's README"): design and code by Muse
+  (Meta Muse), at Tom Dyer's invitation;
   architecture Tom Dyer.  Under the Common Public License v1.0, copyright
   Tom Dyer, as the rest of the designer (Tom Dyer's decision, 12 Dec 2026);
   each carries the notice.

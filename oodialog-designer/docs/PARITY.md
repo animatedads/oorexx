@@ -47,7 +47,7 @@ memory. Each row says:
 | 26 | Plugins... (switch on, settings) | missing | batch 3 |
 | 27 | Findings under the code (Boston Crab), with fixes | missing | batch 3 |
 | 28 | Ask... (code assistance plugin) | missing | batch 3 |
-| 29 | Repository... (git, SSC; CVS and SVN from Muse) | missing | batch 4 |
+| 29 | Repository... (git, SSC; svn and cvs from Muse since v0.46) | missing; the plugins it uses are in (v0.46) | batch 4 |
 | 30 | Strings... (languages, keys, export, import) | missing | batch 5 |
 | 31 | Show and run the design in a language | missing | batch 5 |
 | 32 | The designer's own language | at start only | batch 5 |
@@ -56,7 +56,7 @@ memory. Each row says:
 | 35 | Graph editing: block palette, Wrap in do...end, Delete | missing (the chart is read only) | batch 6 |
 | 36 | Autosave | missing (a recovery file in the native one) | batch 6 |
 | — | Class explorer | the studio only | done (v0.42) |
-| — | JSON and XML documents (Muse) | the editor; a document for them comes with batch 2's documents | v0.43 |
+| — | JSON, XML and Markdown documents (Muse) | the editor; a document for them comes with batch 2's documents | v0.43, v0.46 |
 
 ## Batches
 

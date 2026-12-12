@@ -156,6 +156,8 @@ call check "cli AT: the first", host~scm("git", "AT", "designs/One.rex", h[2]~ma
 call check "cli COMMIT from a blob it moved past: refused", lines(host~scm("git", "COMMIT", "designs/One.rex", "say 3", "x", o["REF"]))["STATUS"] == "refused"
 call check "cli COMMIT with nothing changed: refused", lines(host~scm("git", "COMMIT", "designs/One.rex", "say 2" || "0a"x, "same", c["REF"]))["STATUS"] == "refused"
 call check "cli STATUS: current", host~scm("git", "STATUS", "designs/One.rex", c["REF"]) == "STATE CURRENT"
+k = lines(host~scm("git", "COMMIT", "designs/Two.cls", "::class Two" || "0a"x, "A class file", ""))
+call check "cli LIST with a .cls and a .rex (Muse found \wordpos() > 0 failing on .cls)", k["STATUS"] == "ok" & host~scm("git", "LIST")~pos("designs/Two.cls") > 0 & host~scm("git", "LIST")~pos("designs/One.rex") > 0
 host~setLanguage("de")
 .OodUi~use("de")
 call refusesWith "cli: a file not there, in German", "host~scm('git', 'OPEN', 'designs/None.rex')", "nicht im Zweig"
