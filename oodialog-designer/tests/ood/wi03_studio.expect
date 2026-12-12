@@ -1,0 +1,5 @@
+bound: greet.Click greet Click on_greet_Click
+answer: Waiting
+ran: Hello from the studio
+saved: -- wire.bind greet.Click greet Click on_greet_Click
+wi03 ended

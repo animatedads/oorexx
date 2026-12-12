@@ -134,8 +134,10 @@
   use strict arg path = ""
   forward class (super) arguments (.array~new) continue
   self~path = path; self~dirty = .false
-  if path \== "" then self~design = self~readDesign(path)
-  if self~design == .nil then do; self~design = .OodDesign~new; self~path = ""; end
+  d = .nil                                 -- (an attribute never set answers its own name, not .nil: started with no file, v0.50)
+  if path \== "" then d = self~readDesign(path)
+  if d == .nil then do; d = .OodDesign~new; self~path = ""; end
+  self~design = d
   self~bridge = .OodStudioBridge~new(self~design)
   self~running = .false; self~traceAt = 0; self~liveNode = .nil
   self~create(10, 10, 480, 320, "ooDialog Designer", "CENTER THICKFRAME")
@@ -258,6 +260,7 @@ noDialogLib:
   m~addItem(312, T~text("studio.save"), "", "onSave")
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
   m~addItem(316, T~text("studio.example"), "", "onExample")
+  m~addItem(317, T~text("studio.wire"), "", "onWire")
   m~addSeparator(314)
   m~addItem(315, T~text("studio.exit"), "END", "onExit")
   m~addPopup(302, T~text("studio.menu.edit"))
@@ -712,6 +715,26 @@ refused:
     self~changed
     self~fillClasses
   end
+::method onWire unguarded                 -- a Wire application, in the Wire studio (the wire plugin)
+  f = fileNameDialog("*.wire", self~hwnd, "Wire definitions (*.wire;*.xml)'0'*.wire;*.xml'0'All files'0'*.*'0'", "LOAD")
+  if f == "" | f == 0 then return
+  self~openWire(f)
+::method openWire unguarded               -- the Wire studio's class is loaded only now: the designer needs no Wire to start
+  use strict arg f
+  signal on syntax name noWire
+  pkg = .context~package~loadPackage("OodWireStudio.cls")
+  w = pkg~findClass("OodWireStudio")~new(f)
+  signal off syntax
+  self~status(.OodUi~text("studio.wireOpened", f))
+  w~execute("SHOWTOP")
+  return .true
+noWire:
+  c = condition("O")
+  why = c~at("MESSAGE")
+  a = c~at("ADDITIONAL")
+  if c~at("CODE") == 88.900 & a \== .nil then why = a~makeString("L", " ")
+  self~status(.OodUi~text("studio.noWire", why))
+  return .false
 ::method onExample unguarded              -- one of the examples, opened as a new design (Save asks where)
   names = .array~of("Calculator", "Threads", "Contacts", "Gadgets", "ContactsDE", "People", "Mover", "Platformer")
   keys = .array~of("calculator", "threads", "contacts", "gadgets", "contactsDE", "people", "mover", "platformer")

@@ -104,6 +104,7 @@ call check "  the next line closes it", styles(t[1]) == "comment keyword" & t[2]
 t = r~tokens("::method draw unguarded", "")
 call check "  a directive", styles(t[1])~word(1) == "directive"
 call check "  indent after 'do'", r~indentAfter("  do i = 1 to 3") == "    " & r~indentAfter("  say x") == "  "
+call check "  Enter on a blank line (found by the Wire studio, v0.50)", r~indentAfter("") == "" & r~indentAfter("    ") == "    "
 call check "  keywords for completion", r~keywords~items > 30
 b = .OodTextBuffer~new("a = 1 /* open" || nl || "inside" || nl || "*/ say a")
 st = .OodLineStates~new(r)

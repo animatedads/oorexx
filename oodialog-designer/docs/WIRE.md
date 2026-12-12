@@ -85,15 +85,32 @@ Behaviour changes made through `event~ui` reach the renderer through the model's
   rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR
   ```
 
+## Phase 2 (v0.50): the Wire studio
+
+| Piece | Where | What |
+|---|---|---|
+| `OodWireDesign` | `plugins/wire/` | The design, with no dialog. It holds the definition and its elements (tree order and depth). It knows each kind's events (Button: Click; TextInput: Changed; VirtualList: SelectionChanged, RangeRequested) and editable properties, and checks a value before setting it. It drafts behaviour from Wire's own scaffold (`WireBuilderSession~newBehaviourDraft`), commits through Wire's checks (`acceptEditorSource`: the same entry point, no other directive) and checks that the method compiles. It saves and reads the behaviour class file, and builds the application for Run. |
+| `OodWireStudio` | `plugins/wire/` | The dialog: tree, property grid, events, OodRichEdit, and the buttons Commit, Remove, Run and Save. |
+| File > Open a Wire application | `src/OodStudio.cls` | Loads `OodWireStudio.cls` only when it is chosen. |
+
+The behaviour file (`greeter.wire` gives `greeter_behaviour.cls`) is ordinary ooRexx:
+
+    -- wire.bind greet.Click greet Click on_greet_Click
+
+    ::class GreeterWireBehaviour public
+    ::method on_greet_Click
+      use strict arg event
+      event~ui~byId("answer")~text = "Hello from the studio"
+
+At Run, each committed method is defined on a new class (`.Method~new`) and bound through WireBindingCompiler. What runs is what passed Wire's checks.
+
+Found in Wire's runtime, reported (REQ-00010885), and worked around here:
+- `WireBuilderSession~commitBehaviourDraft` cannot succeed. `WireBuilderBindingSpec` makes its metadata with `.collection~new`, which is abstract, so the commit raises "Method []= is ABSTRACT". `t28` reports on each run whether this is still so.
+- `WireApplicationController~dispatch` keeps each behaviour's result, and Wire's scaffold has no RETURN, so a behaviour as drafted would raise. The run appends `return .nil` to the committed source.
+
 ## Next phases
 
-1. **Wire design mode in the studio.** Open a `.wire` or XML definition as a design:
-   - the structure tree (kinds with their icons);
-   - the property grid (each kind's properties, as the renderer accepts them);
-   - each kind's events (Click, SelectionChanged, RangeRequested, Changed);
-   - an event's behaviour edited in OodRichEdit as a `WireBuilderSession` draft (`newBehaviourDraft`, `acceptEditorSource`, `commitBehaviourDraft`). This is the editor round trip that Wire Direct Linux's acceptance list asks for, without giving the editor dispatch authority;
-   - Run, which previews through `WirePlugin~preview` or runs with the behaviours bound;
-   - Save, which writes the `.wire` file, the behaviour class and the binding specs.
+1. **Done in v0.50** (see above): the Wire design mode. Not yet in it: tree icons per kind, completion in the behaviour editor, and the switch to `commitBehaviourDraft` once Wire fixes it.
 2. **Structure editing:** add, move and remove elements, and Split inside Stack.
 3. **The web path:** the same design published to the Wire UI server (WIRE-UI/0.1) and shown by its JS renderer, so one definition runs on ooDialog (Windows, page, Qt6) and in a browser.
 4. **Qualification against Wire's own conformance package** (`wire_ui_renderer_conformance`), and reconciliation with the Wire UI Builder's model (WIRE-UI-DESIGN/0.7: drafts and published releases).

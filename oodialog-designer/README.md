@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.49.0
+# ooDialog Designer — v0.50.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,44 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.50.0)
+
+v0.50: **the Wire studio, phase 2** (`docs/WIRE.md`). A Wire application
+is now designed in the manner of VisPro/REXX:
+- **The studio:** File > Open a Wire application opens the Wire studio
+  (`plugins/wire/OodWireStudio.cls`). The studio loads its class only then,
+  so the designer still starts with no Wire.
+- **What the Wire studio shows:**
+  - the structure as a tree;
+  - the chosen element's properties in the designer's property grid;
+  - its events;
+  - an event's behaviour in OodRichEdit, drafted from Wire's own
+    scaffold.
+- **Its buttons:**
+  - Commit checks the behaviour with Wire's own draft checks (its entry
+    point, no other directive) and that it compiles, then binds it.
+  - Run shows the application on the ooDialog renderer, with what was
+    committed.
+  - Save writes the `.wire` file and a behaviour class file beside it.
+    The bindings are `-- wire.bind` lines and each behaviour is a method.
+- **The model:** `plugins/wire/OodWireDesign.cls`, tested with no dialog
+  by `t28_wire_design` (20 checks).
+- **Dialog tests:** `tests/ood/wi03_studio` (element, event, typed
+  behaviour, Commit, a property set, Run, Save) and `st07_wire` (the
+  studio's menu) pass on both runners.
+- **Two defects in Wire's runtime, worked around, reported (REQ-00010885):**
+  - `commitBehaviourDraft` always fails: its spec's metadata is
+    `.collection~new`, an abstract class. A commit here runs Wire's draft
+    checks, then binds with `bindBehaviour`; the design keeps the source.
+  - Wire's controller needs a result from each behaviour, and its
+    scaffold returns none. The run adds `return .nil` after the committed
+    source.
+- **Fixed on the way:**
+  - OodRichEdit: Enter on a blank line in ooRexx raised an error (`word(0)`).
+    A check was added to `t12`.
+  - The studio started with no file failed: an attribute never set
+    answers its own name, not `.nil`.
 
 ## State (2026-12-12, v0.49.0)
 

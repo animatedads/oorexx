@@ -79,7 +79,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end
@@ -138,8 +138,11 @@ end
 -- t26 (Wire): the wire plugin, with Wire's own ooRexx runtime from the
 -- estate package wire_direct_linux, laid out by tools/plugins.rex (v0.47)
 needs["T26_WIRE"] = plugins
-if plugins \== "" & plugins \== "FAILED" then
+needs["T28_WIRE_DESIGN"] = plugins
+if plugins \== "" & plugins \== "FAILED" then do
   paths["T26_WIRE"] = plugins"/wire" || .File~pathSeparator || pluginPaths(root, plugins, "wire") || .File~pathSeparator || root"/examples/wire/mailreader"
+  paths["T28_WIRE_DESIGN"] = paths["T26_WIRE"]
+end
 skipped = .array~new
 failed = .array~new
 -- t02 (the graph) needs ooRexx's parser.cls, which uses THROW: an older
