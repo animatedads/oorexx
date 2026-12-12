@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t42_oopaint.steps (ooPaint v0.3.0, oodialog-wasm a34ec04): the demo, a stroke, undo,
+# then File, Exit and "No" to saving.
+wait .ood-dlg >> text=Paint the demo
+sleep 9000
+expect checks ==> Tilt the canvas (watercolour runs)=false, Show the sketch=true
+shot t42_oopaint_demo
+mouse down .ood-dlg .ood-c >> nth=0 @ 60 300
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 270
+mouse move .ood-dlg .ood-c >> nth=0 @ 260 320
+mouse move .ood-dlg .ood-c >> nth=0 @ 360 280
+mouse up .ood-dlg .ood-c >> nth=0 @ 440 300
+sleep 1500
+shot t42_oopaint_stroke
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=/Undone: repainted \d+ commands/
+shot t42_oopaint_undo
+click .ood-menubar >> text=File
+shot t42_oopaint_menu
+click .ood-menu >> text=Exit
+wait .ood-msgbox >> text=Save them first?
+click .ood-msgbox >> text="No"

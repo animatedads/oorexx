@@ -1,0 +1,85 @@
+--- a/oodialog-wasm/src/oodWeb.cls	2026-12-11 10:24:25.469002332 +0000
++++ b/oodialog-wasm/src/oodWeb.cls	2026-12-12 09:12:03.785149983 +0000
+@@ -346,6 +346,10 @@
+     when kind == "TT" then self~ttEvent(key, id, code, extra)
+     when kind == "CD" then self~cdEvent(key, id, extra)
+     when kind == "SB" then self~sbEvent(key, id, code, extra)
++    when kind == "DRAW" then do        -- (proposed) an owner-drawn control sized again: its draw method, as Windows' WM_DRAWITEM
++      d = self~dialogOf(key)
++      if d \== .nil then self~gdiPaint(d, id, .true)
++    end
+     otherwise nop
+   end
+ 
+@@ -363,6 +367,7 @@
+   if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
+   if msg == "CONNECTRESIZING" then event = "RESIZING"
+   if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
++  if msg == "CONNECTDROPFILES" then event = "DROPFILES"     -- (proposed: files dropped from the desktop)
+   if event == "" then do
+     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
+     return .true
+@@ -388,6 +393,18 @@
+       self~invoke(d~rexxSelf, entry[2], .array~of(id, "WINDOW", x, y, 0, sender))
+       iterate
+     end
++    if event == "DROPFILES" then do    -- (files, point, id, control), as the proposed upstream connectDropFiles
++      parse var extra x (sep) y (sep) id (sep) rest
++      files = .array~new
++      do while rest \== ""
++        parse var rest f (sep) rest
++        files~append(f)
++      end
++      control = .nil
++      if id > 0 then if d~kinds[id] \== .nil then control = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
++      self~invoke(d~rexxSelf, entry[2], .array~of(files, self~classOf("Point")~new(x, y), id, control))
++      iterate
++    end
+     if event == "ACTIVATE" then do     -- (flag, the other dialog's handle, the focused control's handle, isMinimized); it must reply
+       parse var extra flag (sep) other (sep) focusId
+       hOther = self~handleOf(other, 0)
+@@ -2139,8 +2156,21 @@
+   else dlg~oodPeer~store["ownerData"] = ownerData
+   if dlg~isA(self~classOf("TabOwnerDialog")) then self~tod_tabOwnerDlgInit(dlg)
+ ::method dialogInit                -- from PlainBaseDialog~init (patches.txt)
+-  expose defFontName defFontSize
++  expose defFontName defFontSize dropFilesGiven
+   use arg dlg, library, resource
++  if \var("DROPFILESGIVEN") then do         -- (the first dialog: every class of ooDialog.cls exists now)
++    dropFilesGiven = .true
++    en = self~classOf("EventNotification")  -- connectDropFiles, proposed to the RexxLA developers on 11 Dec 2026, is not in
++    if en \== .nil then do                    -- upstream's EventNotification yet: given here, as the patch has it, until it is
++      has = .false                            -- (an ooDialog.cls from a patched upstream keeps its own)
++      m = en~instanceMethods(en)
++      do while m~available
++        if m~index == "CONNECTDROPFILES" then has = .true
++        m~next
++      end
++      if \has then en~define("CONNECTDROPFILES", 'forward to (.oodn) message "en_connectWmEvent" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))')
++    end
++  end
+   d = .OodDlg~new(self~newKey, dlg, library, resource)
+   d~fontName = defFontName
+   d~fontSize = defFontSize
+--- a/oodialog-wasm/src/oodialog-web.js	2026-12-11 10:24:25.469002332 +0000
++++ b/oodialog-wasm/src/oodialog-web.js	2026-12-12 09:12:33.880783984 +0000
+@@ -1754,7 +1754,18 @@
+         }
+         g.putImageData(img, 0, 0);
+         return '1'; }
+-      case 'ownerDraw': if (c) (c.textEl || c.main || el).style.color = 'transparent'; return '1';   // the program draws it: no text of its own
++      case 'ownerDraw':                                        // the program draws it: no text of its own
++        if (c) (c.textEl || c.main || el).style.color = 'transparent';
++        if (c && W.ResizeObserver && !c.drawWatch) {           // (proposed) sized again: DRAW key id SIZE, and oodWeb asks the draw method again, as WM_DRAWITEM
++          let w0 = el.offsetWidth, h0 = el.offsetHeight;
++          c.drawWatch = new W.ResizeObserver(() => {
++            if (el.offsetWidth === w0 && el.offsetHeight === h0) return;
++            w0 = el.offsetWidth; h0 = el.offsetHeight;
++            if (el.offsetParent && ood.dialogs.has(dlg.key)) fire(dlg.key, 'DRAW', c.id, 'SIZE');
++          });
++          c.drawWatch.observe(el);
++        }
++        return '1';
+       case 'image': {                                          // BitBlt(): key, x, y, xSource, ySource, width, height (0: all of it)
+         const url = ood.images.get(v[0]); if (!url) return '0';
+         ood.imgEls = ood.imgEls || new Map();

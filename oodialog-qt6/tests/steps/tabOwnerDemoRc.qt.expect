@@ -1,0 +1,7 @@
+changed 6 10 -> 6 10
+In ControlDialog::tabPageKillActive dlg: a ListViewDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageKillActive dlg: a TreeViewDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageSetActive dlg: a TrackBarDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageKillActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
+In ControlDialog::tabPageSetActive dlg: a BlankDlg owner: a NewControlsDialog tab: a Tab
+ended

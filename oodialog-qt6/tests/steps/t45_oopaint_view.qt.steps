@@ -1,0 +1,53 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t45_oopaint_view.steps (ooPaint v0.3.0, a34ec04): the canvas is a view of a
+# 1200 x 800 picture with scroll bars.  The page's JavaScript checks are the words oopaintView (the status's view is
+# the canvas's size; the bars reach the picture's edges from 0, 0), oopaintStatus (the view's x written R when it is
+# 1200 - the canvas's width), delta and right (after marklayout) and canvasCount blue (the page's oopaintBlue box,
+# 13 x 13 around the point; R+N: N from the view's right).  Qt (12 Dec 2026), Claude (Opus 5.5).
+wait .ood-dlg >> text=Paint the demo
+sleep 12000
+shot t45_view_start
+# the window made larger: the canvas, its scroll bars and the palette follow; the panel keeps to the right
+marklayout .ood-dlg
+resize .ood-dlg => +300 +200
+sleep 1500
+expect delta 0 ==> 0 0 300 200
+expect oopaintView ==> fits
+expect right 29 ==> 300
+shot t45_view_larger
+# the horizontal bar: End takes the view to the right edge of the picture
+focus .ood-sbar >> nth=1
+press End
+wait .ood-dlg >> text=/View from \d+, 0 of 1200 x 800/
+expect oopaintStatus ==> View from R, 0 of 1200 x 800.
+# the wheel: one notch down
+mouse wheel .ood-dlg .ood-c >> nth=0 @ 200 200 360
+wait .ood-dlg >> text=/View from \d+, 48 of 1200 x 800/
+expect oopaintStatus ==> View from R, 48 of 1200 x 800.
+expect sbars 0 ==> 48
+shot t45_view_scrolled
+# a stroke in the scrolled view lands at its place in the picture.  The palette grew with the window: its swatches
+# are now 50 Qt pixels apart (measured on the shot, 12 Dec 2026), Ultramarine's centre at 275
+mouse down .ood-dlg .ood-c >> nth=3 @ 275 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 275 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 160 104
+mouse up .ood-dlg .ood-c >> nth=0 @ 220 100
+sleep 1500
+expect canvasCount blue 154,96 167,109 ==> >20
+# back to the top left: the stroke is not in view there; the view is drawn from the recorded marks
+focus .ood-sbar >> nth=1
+press Home
+wait .ood-dlg >> text=/View from 0, 48 of 1200 x 800/
+focus .ood-sbar >> nth=0
+press Home
+wait .ood-dlg >> text=/View from 0, 0 of 1200 x 800/
+expect canvasCount blue R+154,144 R+167,157 ==> >20
+shot t45_view_home
+click .ood-dlg >> text="Undo"
+wait .ood-dlg >> text=/Undone: repainted/
+click .ood-dlg >> text="Close"
+wait .ood-msgbox >> text=Save them first?
+click .ood-msgbox >> text="No"

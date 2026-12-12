@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t50_player (Qt only): quoted text= on rows, nodes and tabs; mouse rclick
+wait .ood-dlg >> text=Close
+click .ood-dlg >> text="Beta"
+sleep 200
+click .ood-dlg >> text="Gamma"
+sleep 200
+click .ood-dlg >> text="Delta"
+sleep 200
+mouse rclick .ood-lv @ 40 40
+sleep 300
+click .ood-dlg >> text=Close
