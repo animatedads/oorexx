@@ -88,3 +88,14 @@ plugin agentbox
   title.de = Agentenkasten (Claude Code, Codex, Gemini CLI, Cornerman)
   summary.en = The coding agent you already use, in a box in the native designer: it helps when asked and is otherwise quiet.  It reads only what the box gives it (the task, the code, the program), read-only, with a time limit, and shows what it is doing a line at a time.  Cornerman Code-Assist says first where the code is defined and what uses it.  It never changes the code: you apply a proposal, and only one that compiles, passes Boston Crab and is for the code as it still is.  The agents run as programs on this computer, signed in as you: not in a browser.
   summary.de = Der Coding-Agent, den Sie schon benutzen, in einem Kasten im nativen Designer: er hilft, wenn er gefragt wird, und ist sonst still.  Er liest nur, was der Kasten ihm gibt (die Aufgabe, den Code, das Programm), nur lesend, mit einer Zeitgrenze, und zeigt Zeile für Zeile, was er tut.  Cornerman Code-Assist sagt zuerst, wo der Code definiert ist und was ihn benutzt.  Er ändert den Code nie: Sie übernehmen einen Vorschlag, und nur einen, der sich übersetzen lässt, Boston Crab besteht und für den Code ist, wie er noch ist.  Die Agenten laufen als Programme auf diesem Rechner, unter Ihrer Anmeldung: nicht im Browser.
+
+plugin database
+  class = DatabasePlugin
+  main = database/DatabasePlugin.cls
+  files = @database/files.txt
+  paths = estate/oorexx_oodialog_database_lab_native_v0.2/src estate/oorexx_oodialog_database_lab_v0.1.3/src estate/oorexx_mapped_objects_v0.1/src estate/nosqlserver_v0.92-dev1/src estate/alchemy_objects_v0.8/src estate/oorexx_crypto_v0.1/src
+  provides = database
+  title.en = Databases: the Database Lab, bound designs, Wire lists
+  title.de = Datenbanken: Database Lab, gebundene Entwürfe, Wire-Listen
+  summary.en = The database side in the native designer: ChatGPT's native Database Lab under Tools, bound designs run with their databases (made from a .sql file beside the design when missing), and Wire lists fed from a table.  NoSQLServer's FILE engine, test databases only.
+  summary.de = Die Datenbankseite im nativen Designer: das native Database Lab von ChatGPT unter Werkzeuge, gebundene Entwürfe laufen mit ihren Datenbanken (aus einer .sql-Datei neben dem Entwurf angelegt, wenn sie fehlen), und Wire-Listen aus einer Tabelle.  Die FILE-Engine von NoSQLServer, nur Testdatenbanken.

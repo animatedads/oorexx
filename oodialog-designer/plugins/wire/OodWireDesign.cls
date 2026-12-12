@@ -57,6 +57,12 @@
      d~behaviourSource          the behaviour class file: bindings as "-- wire.bind" lines, then the methods
      d~save                     the .wire file and the behaviour class file beside it
      d~application(renderer[, sources])  an OodWireApp, loaded and bound, ready to run
+     d~dataOf(id)               a VirtualList's database feed: .array of .array(key, value):
+                                database table key subject from date ("" when not set)
+     d~setData(id, key, value)  "" or why; the feed is kept in the behaviour file as
+                                -- wire.source <source> <database> <table> <key> <subject> <from> <date>
+                                ("-" for none); at Run that list is the table (the database
+                                plugin's OodWireTableSource), the others synthetic rows
 
    The behaviour class file is ordinary ooRexx: one class, a method for
    each binding, named on_<element>_<event>; above it a line for each
@@ -69,6 +75,7 @@
 ::attribute definition get
 ::attribute path get
 ::attribute dirty
+::attribute data                           -- the list sources fed from a database table
 ::method events class                      -- the events each kind reports (the ooDialog renderer's)
   d = .directory~new
   d["Button"] = "Click"
@@ -104,6 +111,7 @@
   use strict arg definition, path = ""
   bound = .directory~new                   -- element"."trigger -> .array(method, source)
   order = .array~new                       -- the binding ids, in the order committed
+  self~data = .directory~new               -- a list source's name -> directory DATABASE TABLE KEY SUBJECT FROM DATE (v0.51)
   self~dirty = .false
 ::method name                              -- the root element's id
   expose definition
@@ -203,6 +211,63 @@
   self~dirty = .true
   return ""
 
+-- a list fed from a database table (the database plugin)
+::method dataKeys class
+  return "database table key subject from date"
+::method sourceOf private
+  expose definition
+  use strict arg id
+  n = self~node(id)
+  if n["KIND"] \== "VirtualList" then raise syntax 88.900 array("WIRE_NOT_A_LIST", id)
+  return definition~prop(n, "source", "")
+::method dataOf
+  use strict arg id
+  src = self~sourceOf(id)
+  f = self~data[src]
+  out = .array~new
+  do k over .OodWireDesign~dataKeys~makeArray(" ")
+    v = ""
+    if f \== .nil then v = f[k~upper]
+    out~append(.array~of(k, v))
+  end
+  return out
+::method setData
+  use strict arg id, key, value
+  if self~kindOf(id) \== "VirtualList" then return id "is not a list"
+  src = self~sourceOf(id)
+  if src == "" then return "set the list's source first"
+  if .OodWireDesign~dataKeys~wordPos(key) = 0 then return key "is not a database setting"
+  value = value~string~strip
+  if key == "database" then do
+    if value~verify(" " || "09"x, "MATCH") > 0 then return key "is a folder name without blanks"
+  end
+  else if value \== "" & value~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") > 0 then
+    return key "is a table or column name"
+  f = self~data[src]
+  if f == .nil then do
+    f = .directory~new
+    do k over .OodWireDesign~dataKeys~makeArray(" "); f[k~upper] = ""; end
+    self~data[src] = f
+  end
+  f[key~upper] = value
+  if f["DATABASE"] == "" & f["TABLE"] == "" & f["KEY"] == "" & f["SUBJECT"] == "" then self~data~remove(src)
+  self~dirty = .true
+  return ""
+::method feeds                              -- .array of .array(source, database, table, key, subject, from, date), complete ones
+  out = .array~new
+  do src over self~data~allIndexes~sort
+    f = self~data[src]
+    if f["DATABASE"] == "" | f["TABLE"] == "" | f["KEY"] == "" | f["SUBJECT"] == "" then iterate
+    out~append(.array~of(src, f["DATABASE"], f["TABLE"], f["KEY"], f["SUBJECT"], f["FROM"], f["DATE"]))
+  end
+  return out
+::method dataFolder private                 -- a database folder: as given if absolute, else beside the .wire file
+  expose path
+  use strict arg folder
+  if folder~left(1) == "/" | folder~left(1) == "\" | folder~substr(2, 1) == ":" then return folder
+  if path == "" then return folder
+  return .File~new(path)~absoluteFile~parent || .File~separator || folder
+
 -- behaviour: drafted, checked and committed through Wire's own Builder
 ::method bound
   expose bound
@@ -287,6 +352,14 @@ refused:
   do b over self~bindings
     t ||= "-- wire.bind" b[1] b[2] b[3] b[4] || nl
   end
+  do f over self~feeds
+    line = "-- wire.source"
+    do v over f
+      if v == "" then v = "-"
+      line = line v
+    end
+    t ||= line || nl
+  end
   t ||= nl"::class" self~className "public" || nl
   do bid over order
     t ||= bound[bid][2]
@@ -302,6 +375,17 @@ refused:
   do l over lines
     if l~word(1) == "--" & l~word(2) == "wire.bind" then do
       binds[l~word(6)] = .array~of(l~word(3), l~word(4), l~word(5))
+      iterate
+    end
+    if l~word(1) == "--" & l~word(2) == "wire.source" then do
+      f = .directory~new
+      ks = .OodWireDesign~dataKeys
+      do i = 1 to ks~words
+        v = l~word(3 + i)
+        if v == "-" then v = ""
+        f[ks~word(i)~upper] = v
+      end
+      self~data[l~word(3)] = f
       iterate
     end
     if l~word(1)~caselessEquals("::method") then do
@@ -341,9 +425,20 @@ refused:
     c~define(bound[bid][1], .Method~new(bound[bid][1], body))
   end
   return c~new
-::method previewSources
+::method previewSources                      -- each list's rows: its database table when it is fed from one, else synthetic
   expose definition
   out = .directory~new
+  feeds = self~feeds
+  if feeds~items > 0 then do                -- the database plugin, loaded only when a list is fed from a table
+    pkg = .context~package~loadPackage("DatabasePlugin.cls")
+    db = pkg~findClass("DatabasePlugin")~new("database")
+    do f over feeds
+      folder = self~dataFolder(f[2])
+      why = db~seed(folder, folder".sql")  -- a database not there yet is made from <folder>.sql beside it, if there is one
+      if why \== "" then raise syntax 88.900 array("WIRE_DB_MISSING", why)
+      out[f[1]] = db~tableSource(folder, f[3], f[4], f[5], f[6], f[7])
+    end
+  end
   do n over definition~nodes
     if n["KIND"] \== "VirtualList" then iterate
     nm = definition~prop(n, "source", "")

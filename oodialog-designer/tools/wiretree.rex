@@ -35,15 +35,17 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* wiretree.rex -- one folder holding what a Wire dialog test needs on the
-   page or the Qt runner (their --tree): the designer's src, the wire
-   plugin, Wire's own ooRexx runtime from the estate, and the examples'
-   classes.  Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+/* wiretree.rex -- one folder holding what a Wire or database dialog test
+   needs on the page or the Qt runner (their --tree): the designer's src,
+   the wire plugin, Wire's own ooRexx runtime from the estate, the
+   examples' classes; and, given the laid-out plugins (tools/plugins.rex),
+   the database plugin with its estate files (v0.51), all in one folder as
+   the page's /home/rexx is.  Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
-   usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR
+   usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR [PLUGINS_DIR]
    then, from tests/ood:
      python3 oodtest.py --tree OUT_DIR wi01_mailreader.rex wi02_greeter.rex   */
-parse arg root estate dst .
+parse arg root estate dst plugins .
 if dst == "" then do
   say "usage: rexx tools/wiretree.rex DESIGNER_ROOT ESTATE_PACKAGES_DIR OUT_DIR"
   return 1
@@ -69,6 +71,17 @@ do i = 1 to d.0
   call SysFileTree d.i"/*", "g.", "FO"
   do j = 1 to g.0
     call SysFileCopy g.j, dst"/"name"/"g.j~substr(g.j~lastPos("/") + 1)
+    n += 1
+  end
+end
+if plugins \== "" then do                -- the database plugin and its files, flat
+  do f over .stream~new(plugins"/database/files.txt")~arrayIn
+    if f~strip == "" then iterate
+    name = f~substr(f~lastPos("/") + 1)
+    if SysFileCopy(plugins"/"f, dst"/"name) \= 0 then do
+      say "wiretree: could not copy" plugins"/"f
+      return 1
+    end
     n += 1
   end
 end

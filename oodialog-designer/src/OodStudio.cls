@@ -126,6 +126,7 @@
 ::constant IDAPPLY 187
 ::constant IDSHOW  188
 ::attribute agentPlugin                   -- the agentbox plugin, or .nil when it cannot be had here
+::attribute labRoot                       -- the Database Lab's disposable root (a test sets it; else one per studio, made under TMPDIR)
 ::attribute agentIds                      -- the agents in the box's list, in its order
 ::attribute agentRun                      -- the last ask (AgentRun), or .nil
 ::attribute agentTarget                   -- what the editor held when it was asked
@@ -285,6 +286,8 @@ noDialogLib:
   m~addItem(370, T~text("studio.variables"), "", "onVariables")
   m~addItem(371, T~text("studio.shared"), "", "onShared")
   m~addItem(372, T~text("studio.requires"), "END", "onRequires")
+  m~addPopup(308, T~text("studio.menu.tools"))
+  m~addItem(380, T~text("studio.dblab"), "END", "onDatabaseLab")
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")
@@ -937,6 +940,42 @@ none:
   end
   self~chart~redraw
   self~status(.OodUi~text("studio.breaksCleared"))
+/* ---- the database side (v0.51): the database plugin, loaded only when wanted ---- */
+::method databasePlugin unguarded         -- the plugin, or .nil (and why, in the status line)
+  expose dbPlugin
+  if var("dbPlugin") then if dbPlugin \== .nil then return dbPlugin
+  signal on syntax name noPlugin
+  pkg = .context~package~loadPackage("DatabasePlugin.cls")
+  dbPlugin = pkg~findClass("DatabasePlugin")~new("database")
+  return dbPlugin
+noPlugin:
+  self~status(.OodUi~text("studio.noDatabase", condition("O")~at("MESSAGE")))
+  return .nil
+::method runFolder unguarded              -- where a run's program is: beside the design's file, or here
+  if self~path \== "" then return .File~new(self~path)~absoluteFile~parent || .File~separator
+  return directory() || .File~separator
+::method onDatabaseLab unguarded          -- ChatGPT's native Database Lab, on a disposable root
+  p = self~databasePlugin
+  if p == .nil then return
+  root = self~labRoot
+  if root == "LABROOT" | root == .nil | root == "" then do
+    tmp = value("TMPDIR", , "ENVIRONMENT")
+    if tmp == "" then tmp = "/tmp"
+    root = SysTempFileName(tmp"/ood-dblab-?????")
+    self~labRoot = root
+  end
+  signal on syntax name noLab
+  dlg = p~labDialog(root)
+  signal off syntax
+  self~status(.OodUi~text("studio.dblabOpened", root))
+  dlg~execute("SHOWTOP")
+  return
+noLab:
+  c = condition("O")
+  why = c~at("MESSAGE")
+  a = c~at("ADDITIONAL")
+  if c~at("CODE") == 88.900 & a \== .nil then why = a~makeString("L", " ")
+  self~status(.OodUi~text("studio.noDatabase", why))
 ::method onRun unguarded
   self~startRun(.false)
 ::method onTrace unguarded
@@ -948,10 +987,18 @@ none:
   d = self~design
   why = d~catchRefusal
   if why \== "" then do; self~status(why); return; end
+  name = d~getProp("form", "name")".rex"
+  if d~isBound then do                     -- a bound design: its class and databases ready where it runs (the database plugin, v0.51)
+    dir = self~runFolder
+    p = self~databasePlugin
+    if p == .nil then return
+    why = p~prepareBound(d, dir)
+    if why \== "" then do; self~status(why); return; end
+    name = dir || name                     -- the program's own name places its databases (oodBeside) and finds its class
+  end
   signal on syntax name refused
   if traced then src = d~generate(.OodTraceFilter~new)
   else src = d~generate
-  name = d~getProp("form", "name")".rex"
   self~running = .true
   self~traceEnd
   self~sink~restart

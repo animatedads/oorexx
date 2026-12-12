@@ -53,6 +53,11 @@ Parts made by others, under their own terms:
   under the terms of that package.  The ooDialog renderer, the definition
   reader and loader, the plugin and the behaviours: Claude (Opus 5.5), under
   the Common Public License v1.0, copyright Tom Dyer.
+- The database plugin's estate files (the native Database Lab and its model,
+  NoSQLServer: ChatGPT; mapped objects; Alchemy Objects and crypto): under
+  the terms of their own packages.  The plugin itself, the Wire table
+  source and examples/wire/people: Claude (Opus 5.5), under the Common
+  Public License v1.0, copyright Tom Dyer.
 - The plugins' estate files (Boston Crab's PitfallChecker.cls and the AI,
   secret broker, crypto and objects packages they require): under the terms
   of their own packages.

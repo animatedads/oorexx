@@ -36,6 +36,11 @@ The plugins (plugins/, optional, none loaded until switched on):
 - ooRexx/WASM's fetch.cls and json.cls for every call out; git's cli way
   needs git and ooRexx outside a browser
 - their tests (t07-t09) need node for the stand-in servers in tests/fixtures/
+- the database plugin (database, v0.51): oorexx_oodialog_database_lab_native
+  v0.2, oorexx_oodialog_database_lab v0.1.3, oorexx_mapped_objects v0.1,
+  nosqlserver v0.92-dev1, alchemy_objects v0.8, oorexx_crypto v0.1;
+  t29_database and tests/ood/db01, db02, wi04 (tree from tools/wiretree.rex
+  with the laid-out plugins)
 - Alchemy Wire (wire, v0.47): wire_direct_linux v0.1-dev45 (rexx/: Wire's
   ooRexx runtime, unchanged); t26_wire and tests/ood/wi01, wi02 (tree from
   tools/wiretree.rex)

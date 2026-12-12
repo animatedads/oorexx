@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.50.0
+# ooDialog Designer — v0.51.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,25 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-12, v0.51.0)
+
+v0.51: **the database side in the native designer** (`docs/DATABASE.md`).
+It all comes through a new optional plugin, `database`, which the studio
+loads only when it is wanted.
+- **Tools > Database Lab** opens ChatGPT's native Database Lab (v0.2, as
+  its README asked) on a disposable root. `tests/ood/db01_lab` passes on
+  both runners.
+- **Bound designs run from the studio.** The object class must be beside
+  the design. A missing database is made from `<folder>.sql` beside it.
+  The program runs under its full name, so it finds both.
+  `tests/ood/db02_bound` runs the People example on both runners.
+- **Wire lists fed from a table.** In the Wire studio, a VirtualList has
+  data rows: database, table, key, subject, from and date. At Run the list
+  is the table, in key order, with identities like `per:2`.
+  `examples/wire/people` and `tests/ood/wi04_dbwire` show it on both
+  runners.
+- **Tests:** `t29_database` (21 checks).
 
 ## State (2026-12-12, v0.50.0)
 

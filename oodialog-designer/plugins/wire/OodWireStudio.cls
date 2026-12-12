@@ -124,7 +124,7 @@
   top~minFirst = 80; top~minSecond = 60
   right = .OodSplit~new("H", top, cp, 0.42, 121)
   right~minFirst = 60; right~minSecond = 100
-  outer = .OodSplit~new("V", tp, right, 150, 120)
+  outer = .OodSplit~new("V", tp, right, 180, 120)
   outer~keep = "FIRST"; outer~minFirst = 80
   sp = .OodSplitter~new(outer)
   sp~margins = "2 2 2 2"
@@ -244,6 +244,10 @@ failed:
     prop = ps~add(.OodProperty~new(key, key, kind, v, "", choices))
     prop~data = eid
   end
+  if self~design~kindOf(eid) == "VirtualList" then do p over self~design~dataOf(eid)   -- fed from a database table (v0.51)
+    prop = ps~add(.OodProperty~new("data."p[1], .OodWireTexts~text("wire.data."p[1]), "TEXT", p[2]))
+    prop~data = eid
+  end
   k = ps~add(.OodProperty~new("kind", .OodWireTexts~text("wire.kind"), "TEXT", self~design~kindOf(eid)))
   k~readOnly = .true; k~data = eid
   return ps
@@ -253,7 +257,8 @@ failed:
     if new == .true then new = "true"
     else new = "false"
   end
-  why = self~design~setProperty(prop~data, prop~name, new)
+  if prop~name~left(5) == "data." then why = self~design~setData(prop~data, prop~name~substr(6), new)
+  else why = self~design~setProperty(prop~data, prop~name, new)
   if why \== "" then return why
   return .true
 ::method propertyChanged unguarded
@@ -277,6 +282,12 @@ wire.runFailed = Could not run: %1
 wire.saved = Saved %1 and %2.
 wire.set = Set %1 of %2.
 wire.kind = Kind
+wire.data.database = Data: database folder
+wire.data.table = Data: table
+wire.data.key = Data: key column
+wire.data.subject = Data: subject column
+wire.data.from = Data: from column
+wire.data.date = Data: date column
 wire.commit = Commit
 wire.remove = Remove
 wire.run = Run
@@ -299,6 +310,12 @@ wire.runFailed = Konnte nicht laufen: %1
 wire.saved = %1 und %2 gespeichert.
 wire.set = %1 von %2 gesetzt.
 wire.kind = Art
+wire.data.database = Daten: Datenbankordner
+wire.data.table = Daten: Tabelle
+wire.data.key = Daten: Schlüsselspalte
+wire.data.subject = Daten: Betreffspalte
+wire.data.from = Daten: Von-Spalte
+wire.data.date = Daten: Datumsspalte
 wire.commit = Übernehmen
 wire.remove = Entfernen
 wire.run = Ausführen
