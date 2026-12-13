@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.57.0
+# ooDialog Designer — v0.58.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,35 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.58.0)
+
+v0.58: **the evidence reader, SLAM (or a model) in place**
+(`docs/PREPACKAGED.md`).
+- **Evidence reader** (plugin `reader`): a document, a question and its
+  choices, then Ask.
+  - **SLAM engine.** The estate's SLAM reader (Boston Crab v0.61) answers on
+    this computer: only what the document supports, with how firmly. Where
+    the document does not support an answer, it says CANNOT TELL with each
+    choice's standing.
+  - **Command engine.** A model command (for example `claude -p`) is given
+    the same on standard input. Its endpoint and residency are declared, and
+    a UK form refuses a US endpoint when the program is made and when it
+    runs.
+  - The SLAM reader runs as a child process with the package's environment.
+    It needs native ooRexx and the estate. Its vocabulary is compiled once
+    into the temporary folder, never into the estate.
+- **The `local:` endpoint scheme** (a program on this computer) is LOCAL in
+  the data map.
+- **Example:** `examples/components/ReaderDemo.rex`. The SLAM reader will
+  not say Molly was found in the bush, because the story never says so.
+- **Tests:**
+  - `t32_reader` has 13 checks. The SLAM and command checks are native
+    only, and are skipped and said so under ooRexx/WASM.
+  - `tests/ood/st17_reader` (Native only) passes on the Qt6 runner: data
+    map, then a run to the answer "Tim the rabbit [SUPPORTED (inferred, not
+    settled)]".
+  - `tools/dialogtests.rex` now gives the Qt6 runner `ESTATE_PACKAGES`.
 
 ## State (2026-12-12, v0.57.0)
 

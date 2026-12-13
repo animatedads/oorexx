@@ -133,7 +133,7 @@
   if endpoint~pos("://") > 0 then return endpoint~left(endpoint~pos("://") - 1)~lower
   if endpoint~pos(":") > 0 then do
     w = endpoint~left(endpoint~pos(":") - 1)~lower
-    if wordpos(w, "file scripted") > 0 then return w
+    if wordpos(w, "file scripted local") > 0 then return w
   end
   return "tcp"
 
@@ -145,7 +145,7 @@
 ::routine oodEndpointProtection public
   use strict arg endpoint, plain = ""
   sch = oodEndpointScheme(endpoint)
-  if endpoint == "" | wordpos(sch, "file scripted") > 0 then return "LOCAL"
+  if endpoint == "" | wordpos(sch, "file scripted local") > 0 then return "LOCAL"   -- (local: a program on this computer)
   if sch~right(1) == "s" then return "TLS"           -- ldaps, tn3270s, https
   if oodIsLocalHost(oodEndpointHost(endpoint)) then return "LOCAL"
   return "PLAIN"

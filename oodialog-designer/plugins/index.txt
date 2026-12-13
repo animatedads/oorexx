@@ -133,3 +133,14 @@ plugin mainframe
   title.de = Großrechner-Bildschirm (Komponente)
   summary.en = An IBM 3270 screen as an object data source on a form, through the Terminal Machine's TN3270 wire (ChatGPT): a host over TLS (tn3270s), signed on with a logon panel's user, its fields read into named values and shown in the form's controls.  Recorded screens (scripted:) for demonstrations and tests.
   summary.de = Ein IBM-3270-Bildschirm als Objekt-Datenquelle auf einem Formular, über die TN3270-Leitung der Terminal Machine (ChatGPT): ein Host über TLS (tn3270s), angemeldet mit dem Benutzer eines Anmeldefelds, seine Felder als benannte Werte gelesen und in den Steuerelementen des Formulars gezeigt.  Aufgezeichnete Bildschirme (scripted:) für Vorführungen und Tests.
+
+plugin reader
+  class = ReaderPlugin
+  main = reader/ReaderPlugin.cls
+  files = @reader/files.txt
+  provides = component
+  components = reader
+  title.en = Evidence reader (component)
+  title.de = Beweisleser (Komponente)
+  summary.en = A document, a question and its choices on a form, answered by the estate's SLAM reader (Boston Crab) on this computer, which says CANNOT TELL rather than guess, or by a model command whose endpoint and residency are declared and checked against the form's.
+  summary.de = Ein Dokument, eine Frage und ihre Antworten auf einem Formular, beantwortet vom SLAM-Leser des Bestands (Boston Crab) auf diesem Rechner, der CANNOT TELL sagt statt zu raten, oder von einem Modellbefehl, dessen Endpunkt und Datenstandort angegeben und gegen den des Formulars geprüft werden.

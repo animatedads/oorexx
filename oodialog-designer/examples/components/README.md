@@ -1,4 +1,4 @@
-# The bank demonstration: two components on one form
+# Component demonstrations
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). TN3270 wire: ChatGPT
 (Terminal Machine).
@@ -30,3 +30,22 @@ To point the screen at a real host, set its endpoint to
 `tn3270s://host:992` and its residency to where the host is. The form's
 residency is UK, so a host labelled anything else is refused: the program
 is not made.
+
+
+## The evidence reader: SLAM in place of a model
+
+`ReaderDemo.rex` is a form with an **evidence reader**. It asks the
+estate's SLAM reader, Boston Crab, who Pip found in the bush. The story says
+a nose appeared and that it was Molly the mouse. It never says she was
+found in the bush. So the reader answers CANNOT TELL and shows each
+choice's standing: it will not guess. Change the story ("Pip found Molly
+the mouse in the bush.") and ask again.
+
+The SLAM reader runs on this computer (endpoint `local:boston-crab`,
+LOCAL), so it passes the form's UK residency. It runs as a child process,
+which needs native ooRexx and `ESTATE_PACKAGES`.
+
+The reader's builder can instead name a model command, such as
+`claude -p`. Its endpoint is then declared, for example
+`https://api.anthropic.com` in the US. Under this form's UK residency, that
+program is not made: Project > Data map says why.

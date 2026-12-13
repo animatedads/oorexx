@@ -119,7 +119,7 @@ return .DialogTests~new(root, estate, wasm, qt)~run(which, names)
     stream = "/home/claude/src/alch146/packages/oorexx_logging_stream_target_v0.1/src"
     if SysIsFileDirectory(estate"/oorexx_logging_stream_target_v0.1/src") then stream = estate"/oorexx_logging_stream_target_v0.1/src"
     rp = rp":"stream
-    env = 'LD_LIBRARY_PATH="'qt'/build:$LD_LIBRARY_PATH" REXX_PATH="'rp'" OOD_PLUGINS="'plugins'" QT_QPA_PLATFORM=offscreen'
+    env = 'LD_LIBRARY_PATH="'qt'/build:$LD_LIBRARY_PATH" REXX_PATH="'rp'" OOD_PLUGINS="'plugins'" ESTATE_PACKAGES="'estate'" QT_QPA_PLATFORM=offscreen'   -- (the estate: components that run its packages, v0.58)
     address system 'cd "'qt'" &&' env 'rexx tools/oodqt_test.rex --shots "'shots'" --tree "'tree'"' list '> "'work'/qt.log" 2>&1'
     failed += self~report("Qt6", work"/qt.log", "FAIL", "passed")
   end

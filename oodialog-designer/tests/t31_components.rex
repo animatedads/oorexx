@@ -64,7 +64,7 @@ call SysMkDir tmp
 shelf = .OodComponentShelf~new(plugins)
 ids = ""
 do e over shelf~entries; ids = ids e["ID"]; end
-call check "the shelf has the logon panel and the mainframe screen", ids~strip == "logon mainframe"
+call check "the shelf has the logon panel and the mainframe screen", wordpos("logon", ids) > 0 & wordpos("mainframe", ids) > 0
 call check "  their labels in the designer's language", shelf~label("logon", "de") == "Anmeldefeld" & shelf~label("mainframe") == "Mainframe screen (3270)"
 
 -- placed on a design

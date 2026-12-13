@@ -149,10 +149,33 @@ The Terminal Machine's `TN3270LiveSession.cls` does not load at present
 mended, the component drives `TN3270Wire` and the transport itself. It
 honours the same one-writer rule, because only the component writes.
 
+### Evidence reader (`plugins/reader`, v0.58)
+
+It has a document, a question, its choices (one per line), an Ask button
+and the answer. The **engine** setting chooses what reads it:
+- **slam:** the estate's SLAM reader, Boston Crab (`setting slam`: its
+  package), on this computer.
+  - It answers only what the document supports, with how firmly (SUPPORTED,
+    inferred, not settled). Otherwise it says CANNOT TELL and gives each
+    choice's standing.
+  - Its endpoint is `local:boston-crab`, LOCAL, so any residency allows it.
+  - It runs as a child process with the package's own environment
+    (`wordnet/env.sh`). So it needs native ooRexx, not ooDialog/WASM, and an
+    estate checkout (`ESTATE_PACKAGES`, its packages folder).
+  - Its vocabulary is compiled once into a cache in the temporary folder,
+    never into the estate's package.
+- **command:** a model command (for example `claude -p`). It is given the
+  document, the question and the choices on standard input, and its
+  standard output is the answer.
+  - The command sends them to its endpoint, so the endpoint and its
+    residency are declared, and the form's residency decides whether the
+    program is made at all.
+  - The command keeps its own credentials. The design holds none.
+
+Its events are ANSWERED(answer) and ERROR(why).
+
 ## Not yet
 
 - 5250 screens (the Terminal Machine has them): the component's next
   setting.
-- A component that puts a SLAM or language model in place, with the same
-  data map entry and residency check: the next component.
 - The page designer's palette: components are native studio only, for now.
