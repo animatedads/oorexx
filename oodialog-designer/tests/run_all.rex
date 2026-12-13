@@ -79,7 +79,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design t29_database t30_portable t31_components t32_reader t33_project t34_views t35_layout t36_rules"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design t29_database t30_portable t31_components t32_reader t33_project t34_views t35_layout t36_rules t37_rule_library"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end
@@ -144,6 +144,7 @@ needs["T31_COMPONENTS"] = plugins                 -- the components (v0.57): log
 needs["T32_READER"] = plugins                     -- the evidence reader (v0.58)
 needs["T34_VIEWS"] = plugins                      -- plugin views (v0.62): Queue Fabric, Storage Fabric, Inspector Clouseau
 needs["T36_RULES"] = plugins                      -- business rules (v0.64): ChatGPT's engine, laid out with the plugins
+needs["T37_RULE_LIBRARY"] = plugins               -- the rule library (v0.65): the engine's dev6 or later (else its checks skip, said)
 -- t30 (portability, v0.52): the plugin's own folder, from the source; it needs nothing laid out
 paths["T30_PORTABLE"] = root"/plugins/portable"
 if plugins \== "" & plugins \== "FAILED" then do

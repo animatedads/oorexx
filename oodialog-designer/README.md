@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.64.0
+# ooDialog Designer — v0.65.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,32 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.65.0)
+
+v0.65: **the rule library, on the engine's class resolution** (`docs/RULES.md`).
+- **Rule library tab.** Tom Dyer's three dimensions of a rule, each as
+  ChatGPT's engine (dev6) resolves it. **Show** cycles the modes:
+  - **Classes**: the application's classes, loaded from a classes file and
+    not changed. For a chosen class: each slot, the rule selected, every
+    candidate with its owner, state and reason, and the class hierarchy on
+    the chart. Run object runs every rule that applies to an object.
+  - **Kinds**: native rule classes, such as EligibilityRule < DecisionRule
+    < Rule.
+  - **Groups**: a rule can be in several groups. The chart is the engine's
+    group graph.
+  - **Languages**: rules by language, with each plugin's own description.
+- **Editing the set.** Classes file, Associate, Group and Kind change the
+  rule set. Every view of the set hears the change, and the Business rules
+  tab gained a Kind column.
+- **The designer resolves nothing.** Inheritance, overrides and conflicts
+  are the engine's, including PROTECTED_RULE and ambiguous inheritance.
+- **Engine versions.** The newest engine in the estate is used: dev6, else
+  dev3. With dev3 the library says what it needs.
+- **Tests:**
+  - `t37_rule_library` has 58 checks against dev6.
+  - `t36_rules` passes against both dev3 and dev6.
+  - `tests/ood/st23_rule_library` passes on Qt6.
 
 ## State (2026-12-13, v0.64.0)
 

@@ -66,6 +66,7 @@
 ::requires "OodPluginViews.cls"
 ::requires "OodFlowModel.cls"
 ::requires "RulesSet.cls"
+::requires "RulesLibrary.cls"
 
 ::class RulesPlugin public subclass OodPlugin
 ::method resources
@@ -77,10 +78,11 @@
   self~init:super(id)
   self~language("")
 ::method views
-  return .array~of(.array~of("rules", self~nls("r.label")), .array~of("rulemonitor", self~nls("m.label")))
+  return .array~of(.array~of("rules", self~nls("r.label")), .array~of("rulelibrary", self~nls("l.label")), .array~of("rulemonitor", self~nls("m.label")))
 ::method openView
   use strict arg kind, context
   if kind == "rulemonitor" then return .OodRuleMonitorView~new(self, context)
+  if kind == "rulelibrary" then return .OodRuleLibraryView~new(self, context)
   return .OodRulesView~new(self, context)
 ::method estate                            -- the engine loaded (once): "" or why not
   dir = ""
@@ -109,30 +111,30 @@
   self~engine = .OodRulesEstate~shared
   self~open(self~setPath)
 ::method setPath                           -- the rule set's file
-  f = .local["OOD.RULES.FILE"]
-  if f \== .nil then return f
-  c = self~context
-  pr = .nil
-  if c \== .nil then pr = c~project
-  if pr \== .nil then if pr~path \== "" then return pr~folder"/"pr~name".rules"
-  if c \== .nil then return c~runFolder"/rules.rules"
-  return "rules.rules"
-::method open                              -- a set read, its sources read, checked, given to the engine
+  return oodRulesSetPath(self~context)
+::method open                              -- the shared set of a file, its sources read, checked, given to the engine
   use strict arg path
-  self~set = .OodRuleSet~read(path)
+  self~set = .OodRuleSet~shared(path)
+  self~set~listen(self)
+  self~source
+  self~renew
+::method source private                    -- the sources not read yet: from the project's document, else the file
   do r over self~set~rules
+    if r~sourced then iterate
     d = self~docOf(r)
     if d \== .nil then r~source = d~text
     else r~source = self~set~readSource(r)
-    r~revSource = r~source
+    r~revSource = r~source; r~sourced = .true
   end
+::method setChanged unguarded              -- (the set) another view changed it: read and checked again
+  use strict arg s
+  self~source
   self~renew
+  self~changed
 ::method renew private                     -- the vocabulary and every rule checked again; the engine given them
-  b = self~set~bindings
-  .local["OOD.RULES.BINDINGS"] = b
+  b = self~set~apply(self~engine)
   do k over self~kits~allItems; k~bindings = b; end
   do r over self~set~rules; self~recheck(r); end
-  self~engine~library = self~set~library
 ::method recheck                           -- one rule's check, by its plugin
   use strict arg r
   p = self~engine~plugin(r~language, r~version)
@@ -151,8 +153,10 @@ failed:
     end
   end
   self~engine~library = self~set~library
-  if changed then return self~set~save
-  return ""
+  if \changed then return ""
+  why = self~set~save
+  self~set~tell(self)
+  return why
 ::method docOf                             -- the project's document a rule is edited in, or .nil
   use strict arg r
   d = self~docs[r~id]
@@ -195,16 +199,17 @@ failed:
   self~changed
 ::method close
   do d over self~docs~allItems; d~removeView(self); end
+  if self~set \== .nil then self~set~unlisten(self)
 
 ::method columns
   p = self~plugin
   return .array~of(.array~of(p~nls("r.col.rule"), 40), .array~of(p~nls("r.col.language"), 55), -
-    .array~of(p~nls("r.col.check"), 70), .array~of(p~nls("r.col.tests"), 25), .array~of(p~nls("r.col.revision"), 22))
+    .array~of(p~nls("r.col.check"), 70), .array~of(p~nls("r.col.tests"), 25), .array~of(p~nls("r.col.revision"), 22), .array~of(p~nls("r.col.kind"), 45))
 ::method rows
   out = .array~new
   if self~set == .nil then return out
   do r over self~set~rules
-    out~append(.array~of(r~id, r~languageName, self~checkWord(r), self~testsWord(r), r~revision))
+    out~append(.array~of(r~id, r~languageName, self~checkWord(r), self~testsWord(r), r~revision, r~kind))
   end
   return out
 ::method checkWord                         -- a rule's check in a word or two
@@ -236,6 +241,7 @@ failed:
     if self~set~binds~items == 0 then t = t || nl || "  " || p~nls("r.none")
     do bd over self~set~binds; t = t || nl || "  " || bd[1] "=" bd[2] || "~" || bd[3] "(" || bd[4] || ")"; end
     do bl over self~set~bad; t = t || nl || p~nls("r.bad", bl); end
+    do bl over self~set~refused; t = t || nl || p~nls("r.refused", bl); end
     return t
   end
   r = self~set~rules[n]
@@ -272,7 +278,10 @@ failed:
 ::method inputCue
   return self~plugin~nls("r.cue")
 ::method refresh
-  if self~set \== .nil then self~open(self~set~path)
+  if self~set == .nil then return
+  self~set~reload
+  self~open(self~set~path)
+  self~set~tell(self)
 
 ::method act
   use strict arg id, n, input
@@ -298,24 +307,29 @@ failed:
 ::method newRule private
   use strict arg input
   p = self~plugin
-  parse var input rid lv .
+  parse var input rid lv kd .
   if rid == "" then return p~nls("r.needId")
   if \rid~datatype("S") | rid~pos(".") > 0 then return p~nls("r.badId", rid)
   if self~set~rule(rid) \== .nil then return p~nls("r.twice", rid)
   if lv == "" then lv = "FEEL/1.5-profile2"
   parse var lv lang "/" ver
   if self~engine~plugin(lang, ver) == .nil then return p~nls("r.noPlugin", lv, self~languages)
+  if kd == "" then kd = "Rule"
+  if self~set~ruleClass(kd) == .nil then return p~nls("r.noKind", kd)
   ext = ".rule"
   if lang~caselessEquals("FEEL") then ext = ".feel"
-  r = .OodRuleEntry~new(rid, lang, ver, rid || ext)
+  if lang~caselessEquals("DATALOG") then ext = ".dl"
+  r = .OodRuleEntry~new(rid, lang, ver, rid || ext, 1, oodRulesKindName(kd))
   why = self~set~writeSource(r, "")
   if why \== "" then return why
   self~set~rules~append(r)
   r~revSource = ""
   why = self~set~save
   if why \== "" then return why
+  r~sourced = .true
   self~recheck(r)
   self~engine~library = self~set~library
+  self~set~tell(self)
   self~chosenRow = self~set~rules~items
   return p~nls("r.made", rid, r~languageName, r~file)
 ::method languages                         -- the registered languages, for a refusal
@@ -412,6 +426,7 @@ failed:
   why = self~set~save
   if why \== "" then return why
   self~renew
+  self~set~tell(self)
   return p~nls("r.bound", path, root~upper, meth)
 ::method addTest private
   use strict arg r, input
@@ -549,11 +564,6 @@ none:
   end
   return p~nls("m.refreshed", self~events~items)
 
-::routine oodRulesValue public              -- a result's value in words
-  use strict arg v
-  if v == .nil then return "-"
-  return v~string
-
 ::resource strings.en
 r.label = Business rules
 m.label = Rule runs
@@ -562,14 +572,17 @@ r.col.language = Language
 r.col.check = Check
 r.col.tests = Tests
 r.col.revision = Rev.
+r.col.kind = Kind
 m.col.status = Status
 m.col.steps = Steps
 r.noEngine = The business rules engine cannot be used here: %1
-r.howTo = Choose a rule: its source is in the editor above the buttons, checked as it is typed; its check, last run and tests are here, and its graph is on the chart.  New rule takes the id typed in the input line (and LANGUAGE/VERSION, FEEL/1.5-profile2 when none); Edit opens its source on a tab, checked as it is typed; Run runs it on the objects typed (ROOT:name=value,name=value;ROOT2:...), else the last ones, else its first test's; Bind takes PATH ROOT METHOD; Add test takes NAME STATUS VALUE FIXTURE.  A program run in the studio finds the engine in .local["OOD.RULES.ENGINE"] and the vocabulary in .local["OOD.RULES.BINDINGS"].
+r.howTo = Choose a rule: its source is in the editor above the buttons, checked as it is typed; its check, last run and tests are here, and its graph is on the chart.  New rule takes the id typed in the input line (and LANGUAGE/VERSION, FEEL/1.5-profile2 when none, and a rule class, Rule when none); Edit opens its source on a tab, checked as it is typed; Run runs it on the objects typed (ROOT:name=value,name=value;ROOT2:...), else the last ones, else its first test's; Bind takes PATH ROOT METHOD; Add test takes NAME STATUS VALUE FIXTURE.  A program run in the studio finds the engine in .local["OOD.RULES.ENGINE"] and the vocabulary in .local["OOD.RULES.BINDINGS"].
 r.file = The rule set: %1
 r.vocabulary = Its vocabulary:
 r.none = (none)
 r.bad = Not read: line %1
+r.refused = Refused: %1
+r.noKind = No rule class %1: Rule, EligibilityRule, PricingRule, ConstraintRule, InferenceRule, ObligationRule, ProhibitionRule, DecisionRule, or one of the application's (a subclass of Rule).
 r.rule = Rule %1, %2, revision %3, in %4:
 r.check = Check: %1
 r.checkAt = Check: %1, at %2+%3
@@ -615,6 +628,81 @@ m.act.refresh = Refresh
 m.act.clear = Clear
 m.cleared = The monitor emptied.
 m.refreshed = %1 run(s).
+l.label = Rule library
+l.needDev6 = The rule library needs the business rules engine's dev6 or later (rules on classes, rule classes, groups); this is %1.
+l.col.class = Class
+l.col.parents = Subclass of
+l.col.status = Status
+l.col.rules = Rules
+l.col.lineage = Rule class
+l.col.group = Group
+l.col.members = Its rules
+l.noKind = no rule class %1
+l.howTo.classes = Classes: the application's classes and the rules that apply to each, as the engine resolves them.  Choose a class for every slot, the rule selected, each candidate with where it was declared, its state and why; its hierarchy is on the chart.  Classes file takes a package of the application's classes (they are loaded, not changed); Associate takes CLASS SLOT RULE [overridable] [overrides] (-CLASS SLOT takes one away); Run object runs every rule that applies to a new object of the class (or to the object a program put in .local under the name typed).
+l.howTo.kinds = Kinds: each rule's native rule class, independent of its language.  Kind takes RULE KIND (or KIND for the rule chosen).  The chart: the rule classes and their rules.
+l.howTo.groups = Groups: the organisational library; a rule can be in several groups.  Group takes PATH RULE (Finance/Credit age-check; -PATH RULE takes it out).  The chart: the engine's group graph.
+l.howTo.languages = Languages: the rules by language and version, with what each language plugin says of itself.
+l.noClasses = No classes file yet: Classes file takes one.
+l.classesFile = Classes: %1
+l.group = Group %1:
+l.class = Class %1 (subclass of %2): %3; %4 rule(s) apply: %5
+l.noSlots = No rule is associated with it or its ancestors.
+l.slot = Slot %1: %2
+l.slotConflict = Slot %1: %2, %3; no rule of this class runs
+l.code.protected_rule = a rule above may not be overridden
+l.code.override_not_declared = a subclass's rule replaces one without declaring the override
+l.code.ambiguous_inheritance = two inheritance branches disagree
+l.code.ok = resolved
+l.mandatory = mandatory
+l.overridable = overridable
+l.declares = declares an override
+l.candidate = %1, on %2: %3 (%4)
+l.lastRun = Run on %1: %2
+l.rule = Rule %1: %2; %3
+l.ruleSlots = For classes: %1
+l.ruleGroups = In groups: %1
+l.language = %1: implementation %2, contract %3; can %4
+l.inLanguage = Rules: %1
+l.alsoIn = also in %1
+l.mode.classes = Classes
+l.mode.kinds = Kinds
+l.mode.groups = Groups
+l.mode.languages = Languages
+l.node = %1
+l.act.show = Show %1
+l.act.classes = Classes file
+l.act.associate = Associate
+l.act.group = Group
+l.act.kind = Kind
+l.act.run = Run object
+l.cue = The input line: a classes file, CLASS SLOT RULE, PATH RULE, RULE KIND, or the .local name of an object to run.
+l.showing = Showing %1: %2.
+l.needClasses = Type the file of the application's classes in the input line (beside the rule set).
+l.classesTwice = %1 is used already.
+l.classesRefused = %1 cannot be loaded: %2
+l.classesUsed = Classes from %1: %2 class(es).
+l.needAssociate = Type CLASS SLOT RULE [overridable] [overrides] in the input line.
+l.noClass = No class %1 in the classes files.
+l.noRule = The rule set has no rule %1.
+l.assocRefused = The engine refused %1 %2 %3: that slot has a rule for the class already.
+l.associated = %1 is %2's %3 (%4).
+l.unassociated = %1 has no %2 rule of its own now.
+l.noAssoc = %1 has no %2 rule of its own.
+l.ungrouped = %1 is out of %2.
+l.notGrouped = %1 is not in %2.
+l.needGroup = Type PATH RULE in the input line (Finance/Credit age-check).
+l.groupRefused = The engine refused %2 in %1: an unknown rule, a bad path, or there already.
+l.grouped = %1 is in %2.
+l.needKind = Type RULE KIND in the input line (or KIND, a rule chosen under Kinds).
+l.kindSet = %1 is %2.
+l.runClasses = Run object works on Classes: Show them first.
+l.chooseClass = Choose a class first.
+l.noLocal = There is no %1 in .local.
+l.notA = .local[%1] is not a %2.
+l.aNew = a new %1
+l.ranConflict = Run on %1: CONFLICT; the engine runs no rule while a slot is in conflict.
+l.ran = Run on %1: %2, %3 rule(s).
+l.cannotMake = A %1 cannot be made without arguments (%2): put one in .local and type its name.
 ::END
 ::resource strings.de
 r.label = Geschäftsregeln
@@ -624,14 +712,17 @@ r.col.language = Sprache
 r.col.check = Prüfung
 r.col.tests = Tests
 r.col.revision = Rev.
+r.col.kind = Art
 m.col.status = Status
 m.col.steps = Schritte
 r.noEngine = Die Regel-Engine kann hier nicht verwendet werden: %1
-r.howTo = Eine Regel wählen: ihre Quelle steht im Editor über den Knöpfen, beim Schreiben geprüft; ihre Prüfung, ihr letzter Lauf und ihre Tests stehen hier, und ihr Graph ist im Diagramm.  Neue Regel nimmt die in die Eingabezeile geschriebene Kennung (und SPRACHE/VERSION, sonst FEEL/1.5-profile2); Bearbeiten öffnet ihre Quelle auf einer Karte, beim Schreiben geprüft; Ausführen führt sie auf den geschriebenen Objekten aus (WURZEL:name=wert,name=wert;WURZEL2:...), sonst den letzten, sonst denen ihres ersten Tests; Binden nimmt PFAD WURZEL METHODE; Test hinzufügen nimmt NAME STATUS WERT OBJEKTE.  Ein im Studio laufendes Programm findet die Engine in .local["OOD.RULES.ENGINE"] und das Vokabular in .local["OOD.RULES.BINDINGS"].
+r.howTo = Eine Regel wählen: ihre Quelle steht im Editor über den Knöpfen, beim Schreiben geprüft; ihre Prüfung, ihr letzter Lauf und ihre Tests stehen hier, und ihr Graph ist im Diagramm.  Neue Regel nimmt die in die Eingabezeile geschriebene Kennung (und SPRACHE/VERSION, sonst FEEL/1.5-profile2, und eine Regelklasse, sonst Rule); Bearbeiten öffnet ihre Quelle auf einer Karte, beim Schreiben geprüft; Ausführen führt sie auf den geschriebenen Objekten aus (WURZEL:name=wert,name=wert;WURZEL2:...), sonst den letzten, sonst denen ihres ersten Tests; Binden nimmt PFAD WURZEL METHODE; Test hinzufügen nimmt NAME STATUS WERT OBJEKTE.  Ein im Studio laufendes Programm findet die Engine in .local["OOD.RULES.ENGINE"] und das Vokabular in .local["OOD.RULES.BINDINGS"].
 r.file = Der Regelsatz: %1
 r.vocabulary = Sein Vokabular:
 r.none = (keines)
 r.bad = Nicht gelesen: Zeile %1
+r.refused = Abgelehnt: %1
+r.noKind = Keine Regelklasse %1: Rule, EligibilityRule, PricingRule, ConstraintRule, InferenceRule, ObligationRule, ProhibitionRule, DecisionRule oder eine der Anwendung (eine Unterklasse von Rule).
 r.rule = Regel %1, %2, Revision %3, in %4:
 r.check = Prüfung: %1
 r.checkAt = Prüfung: %1, bei %2+%3
@@ -677,4 +768,79 @@ m.act.refresh = Auffrischen
 m.act.clear = Leeren
 m.cleared = Der Monitor ist geleert.
 m.refreshed = %1 Lauf/Läufe.
+l.label = Regelbibliothek
+l.needDev6 = Die Regelbibliothek braucht dev6 oder später der Regel-Engine (Regeln an Klassen, Regelklassen, Gruppen); dies ist %1.
+l.col.class = Klasse
+l.col.parents = Unterklasse von
+l.col.status = Status
+l.col.rules = Regeln
+l.col.lineage = Regelklasse
+l.col.group = Gruppe
+l.col.members = Ihre Regeln
+l.noKind = keine Regelklasse %1
+l.howTo.classes = Klassen: die Klassen der Anwendung und die Regeln, die für jede gelten, wie die Engine sie auflöst.  Eine Klasse wählen: jeder Platz, die gewählte Regel, jeder Kandidat mit seiner Herkunft, seinem Zustand und dem Grund; ihre Hierarchie ist im Diagramm.  Klassendatei nimmt ein Paket der Klassen der Anwendung (geladen, nicht verändert); Zuordnen nimmt KLASSE PLATZ REGEL [overridable] [overrides] (-KLASSE PLATZ nimmt eine weg); Objekt ausführen führt jede geltende Regel auf einem neuen Objekt der Klasse aus (oder auf dem, das ein Programm unter dem geschriebenen Namen in .local abgelegt hat).
+l.howTo.kinds = Arten: die native Regelklasse jeder Regel, unabhängig von ihrer Sprache.  Art nimmt REGEL ART (oder ART für die gewählte Regel).  Das Diagramm: die Regelklassen und ihre Regeln.
+l.howTo.groups = Gruppen: die organisatorische Bibliothek; eine Regel kann in mehreren Gruppen sein.  Gruppe nimmt PFAD REGEL (Finance/Credit age-check; -PFAD REGEL nimmt sie heraus).  Das Diagramm: der Gruppengraph der Engine.
+l.howTo.languages = Sprachen: die Regeln nach Sprache und Version, mit dem, was jedes Sprach-Plugin über sich sagt.
+l.noClasses = Noch keine Klassendatei: Klassendatei nimmt eine.
+l.classesFile = Klassen: %1
+l.group = Gruppe %1:
+l.class = Klasse %1 (Unterklasse von %2): %3; %4 Regel(n) gelten: %5
+l.noSlots = Ihr und ihren Vorfahren ist keine Regel zugeordnet.
+l.slot = Platz %1: %2
+l.slotConflict = Platz %1: %2, %3; keine Regel dieser Klasse läuft
+l.code.protected_rule = eine Regel darüber darf nicht ersetzt werden
+l.code.override_not_declared = die Regel einer Unterklasse ersetzt eine, ohne es zu erklären
+l.code.ambiguous_inheritance = zwei Vererbungszweige widersprechen sich
+l.code.ok = aufgelöst
+l.mandatory = verbindlich
+l.overridable = ersetzbar
+l.declares = erklärt die Ersetzung
+l.candidate = %1, an %2: %3 (%4)
+l.lastRun = Lauf auf %1: %2
+l.rule = Regel %1: %2; %3
+l.ruleSlots = Für Klassen: %1
+l.ruleGroups = In Gruppen: %1
+l.language = %1: Implementierung %2, Vertrag %3; kann %4
+l.inLanguage = Regeln: %1
+l.alsoIn = auch in %1
+l.mode.classes = Klassen
+l.mode.kinds = Arten
+l.mode.groups = Gruppen
+l.mode.languages = Sprachen
+l.node = %1
+l.act.show = Zeige %1
+l.act.classes = Klassendatei
+l.act.associate = Zuordnen
+l.act.group = Gruppe
+l.act.kind = Art
+l.act.run = Objekt ausführen
+l.cue = Die Eingabezeile: eine Klassendatei, KLASSE PLATZ REGEL, PFAD REGEL, REGEL ART oder der .local-Name eines Objekts.
+l.showing = %1: %2.
+l.needClasses = Die Datei mit den Klassen der Anwendung in die Eingabezeile schreiben (neben dem Regelsatz).
+l.classesTwice = %1 wird schon verwendet.
+l.classesRefused = %1 kann nicht geladen werden: %2
+l.classesUsed = Klassen aus %1: %2 Klasse(n).
+l.needAssociate = KLASSE PLATZ REGEL [overridable] [overrides] in die Eingabezeile schreiben.
+l.noClass = Keine Klasse %1 in den Klassendateien.
+l.noRule = Der Regelsatz hat keine Regel %1.
+l.assocRefused = Die Engine hat %1 %2 %3 abgelehnt: dieser Platz hat schon eine Regel für die Klasse.
+l.associated = %1 ist %3 von %2 (%4).
+l.unassociated = %1 hat jetzt keine eigene Regel %2.
+l.noAssoc = %1 hat keine eigene Regel %2.
+l.ungrouped = %1 ist nicht mehr in %2.
+l.notGrouped = %1 ist nicht in %2.
+l.needGroup = PFAD REGEL in die Eingabezeile schreiben (Finance/Credit age-check).
+l.groupRefused = Die Engine hat %2 in %1 abgelehnt: eine unbekannte Regel, ein falscher Pfad oder schon dort.
+l.grouped = %1 ist in %2.
+l.needKind = REGEL ART in die Eingabezeile schreiben (oder ART, eine Regel unter Arten gewählt).
+l.kindSet = %1 ist %2.
+l.runClasses = Objekt ausführen gilt unter Klassen: zuerst diese zeigen.
+l.chooseClass = Zuerst eine Klasse wählen.
+l.noLocal = Es gibt kein %1 in .local.
+l.notA = .local[%1] ist kein %2.
+l.aNew = ein neues %1
+l.ranConflict = Lauf auf %1: CONFLICT; die Engine führt keine Regel aus, solange ein Platz im Konflikt ist.
+l.ran = Lauf auf %1: %2, %3 Regel(n).
+l.cannotMake = Ein %1 lässt sich nicht ohne Argumente anlegen (%2): eines in .local ablegen und seinen Namen schreiben.
 ::END

@@ -35,24 +35,42 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* RulesSet.cls -- the business rules plugin's model (v0.64): a rule set file
-   (its vocabulary, its rules and their tests), the engine made from it,
+/* RulesSet.cls -- the business rules plugin's model (v0.64; v0.65 the rule
+   hierarchies): a rule set file (its vocabulary, its rules, their kinds,
+   their classes and groups, and their tests), the engine made from it,
    fixtures for tests and runs, and what the editor knows about a rule's
    language.  Every language fact (tokens, checks, completion, the graph, the
    result) is the rule language plugin's: nothing here parses a rule.
 
    The engine: ChatGPT's oorexx_business_rules (BusinessRulesEngine, its
-   language plugins, RuleBindings, RuleMonitor, RuleTestSuite), loaded from
-   the estate when first used (.OodRulesEstate~load).
+   language plugins, RuleBindings, RuleMonitor, RuleTestSuite; from dev6
+   the class applicability, rule classes and groups), loaded from the estate
+   when first used (.OodRulesEstate~load): the newest version there.
+   Inheritance, overrides and conflicts are resolved by the engine
+   (RuleLibrary~resolveClass), never here.
 
    A rule set file (.rules), a line each:
      bind PATH ROOT METHOD [KIND]      the vocabulary: a path a rule may read,
                                        the object it is read from (ROOT, a key
                                        of the objects given) and its getter;
                                        KIND NUMBER (the engine's only kind now)
-     rule ID LANGUAGE VERSION FILE [REVISION]
-                                       a rule: its language plugin, and the
-                                       file its source is in (beside the set)
+     rule ID LANGUAGE VERSION FILE [REVISION [KIND]]
+                                       a rule: its language plugin, the file
+                                       its source is in (beside the set), and
+                                       (v0.65) its native rule class: Rule,
+                                       EligibilityRule, PricingRule... or one
+                                       of the application's (a subclass of Rule)
+     classes FILE                      (v0.65) an ooRexx package of the
+                                       application's classes, loaded so rules
+                                       can be associated with them; the classes
+                                       are not changed
+     associate CLASS SLOT RULE [overridable] [overrides]
+                                       (v0.65) a rule for a class's slot; a
+                                       subclass may replace it only when it is
+                                       overridable and the subclass's says
+                                       overrides (the engine resolves this)
+     group PATH RULE                   (v0.65) a rule in an organisational
+                                       group (Finance/Credit); in many at once
      test NAME RULE STATUS VALUE [FIXTURE]
                                        a test: the status and value expected
                                        ("-": none); FIXTURE the objects it is
@@ -69,17 +87,22 @@
 
 /* ---- the engine, from the estate ---- */
 ::class OodRulesEstate public
-::constant package "oorexx_business_rules_v0.1-dev3"
+::constant versions "oorexx_business_rules_v0.1-dev6 oorexx_business_rules_v0.1-dev3"   -- newest first
 ::method load class                        -- the engine's packages loaded (once): "" or why not
-  expose packages why
+  expose packages why version
   use strict arg pluginsDir = ""
   if var("PACKAGES") then return ""
   signal on syntax name refused
-  f = oodEstateUse(pluginsDir, .array~of(self~package), "business_rules.cls")
+  f = ""
+  do v over self~versions~makeArray(" ") while f == ""
+    f = oodRulesFind(pluginsDir, v)
+    if f \== "" then version = v
+  end
+  if f == "" then f = oodEstateUse(pluginsDir, .array~of(self~versions~word(1)), "business_rules.cls")   -- (refused, saying which)
   dir = f~left(f~lastPos("/") - 1)
   packages = .array~new
-  do name over .array~of("business_rules.cls", "feel_rules.cls", "feel_expression.cls", "rule_tests.cls")
-    packages~append(.context~package~loadPackage(dir"/"name))
+  do name over .array~of("business_rules.cls", "feel_rules.cls", "feel_expression.cls", "datalog_rules.cls", "rule_tests.cls")
+    if SysFileExists(dir"/"name) then packages~append(.context~package~loadPackage(dir"/"name))
   end
   return ""
 refused:
@@ -87,6 +110,19 @@ refused:
   c = condition("O")
   if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then return c["ADDITIONAL"][1]
   return c["MESSAGE"]
+::method version class                     -- the engine package loaded ("" none)
+  expose version
+  if var("VERSION") then return version
+  return ""
+::method has class                         -- the engine has a class of that name
+  expose packages
+  use strict arg name
+  if \var("PACKAGES") then return .false
+  do p over packages; if p~findClass(name) \== .nil then return .true; end
+  return .false
+::method hierarchies class                 -- (v0.65) the engine resolves rules on classes, rule classes and groups (dev6)
+  if \self~has("RuleClassResolution") then return .false
+  return self~cls("RuleLibrary")~new~hasMethod("ASSOCIATE")
 ::method cls class                         -- a class of the engine, by name
   expose packages
   use strict arg name
@@ -96,10 +132,12 @@ refused:
     if c \== .nil then return c
   end
   raise syntax 93.900 array("the business rules engine has no class" name)
+::method plugins class                     -- the language plugins' classes this engine has
+  return .array~of("FeelExpressionPlugin", "FeelDecisionPlugin", "NumericDecisionPlugin", "LiteralDecisionPlugin", "DatalogPlugin", "DatalogRelationPlugin")
 ::method engine class                      -- a new engine, every language plugin registered
   e = self~cls("BusinessRulesEngine")~new
-  do n over .array~of("FeelExpressionPlugin", "FeelDecisionPlugin", "NumericDecisionPlugin", "LiteralDecisionPlugin")
-    e~register(self~cls(n)~new)
+  do n over self~plugins
+    if self~has(n) then e~register(self~cls(n)~new)
   end
   return e
 ::method shared class                      -- the engine a program run in the studio uses too, with its monitor
@@ -111,6 +149,13 @@ refused:
   end
   else if e~monitor == .nil then e~monitor = self~cls("RuleMonitor")~new(200)
   return e
+
+::routine oodRulesFind                     -- an engine version's business_rules.cls, laid out with the plugins or in the estate ("" none)
+  use strict arg pluginsDir, v
+  if pluginsDir \== "" then if SysFileExists(pluginsDir"/estate/"v"/business_rules.cls") then return oodEstateUse(pluginsDir, .array~of(v), "business_rules.cls")
+  e = value("ESTATE_PACKAGES", , "ENVIRONMENT")
+  if e \== "" then if SysFileExists(e"/"v"/business_rules.cls") then return oodEstateUse(pluginsDir, .array~of(v), "business_rules.cls")
+  return ""
 
 /* ---- a rule of the set ---- */
 ::class OodRuleEntry public
@@ -124,14 +169,18 @@ refused:
 ::attribute lastRun                        -- the last RuleResult of Run, or .nil
 ::attribute lastFixture                    -- the fixture it was run on
 ::attribute revSource                      -- the source its revision was given for
+::attribute kind                           -- (v0.65) its native rule class's name: Rule, EligibilityRule...
+::attribute sourced                        -- (v0.65) its source has been read (the set is shared by the views)
 ::method init
-  use strict arg id, language, version, file, revision = 1
+  use strict arg id, language, version, file, revision = 1, kind = "Rule"
   self~id = id; self~language = language~upper; self~version = version; self~file = file
   self~revision = revision; self~source = ""; self~revSource = ""; self~check = .nil; self~lastRun = .nil; self~lastFixture = ""
+  self~kind = kind; self~sourced = .false
 ::method languageName
   return self~language"/"self~version
 ::method line
-  return "rule" self~id self~language self~version self~file self~revision
+  if self~kind == "Rule" then return "rule" self~id self~language self~version self~file self~revision
+  return "rule" self~id self~language self~version self~file self~revision self~kind
 
 ::class OodRuleTest public
 ::attribute name
@@ -157,22 +206,75 @@ refused:
 ::attribute rules get                      -- .array of OodRuleEntry
 ::attribute tests get                      -- .array of OodRuleTest
 ::attribute bad get                        -- lines that could not be read: .array of "n: why"
+::attribute classFiles get                 -- (v0.65) the application's class packages: .array of files
+::attribute assocs get                     -- (v0.65) .array of .array(class name, slot, rule, overridable, overrides)
+::attribute groups get                     -- (v0.65) .array of .array(path, rule)
+::attribute refused get                    -- (v0.65) what the engine refused when the library was made: .array of text
+::attribute listeners get                  -- (v0.65) views of this set: told setChanged(set)
 ::method init
-  expose binds rules tests bad
+  expose binds rules tests bad classFiles assocs groups refused listeners loaded
   use strict arg path
   self~path = path
   binds = .array~new; rules = .array~new; tests = .array~new; bad = .array~new
+  classFiles = .array~new; assocs = .array~new; groups = .array~new; refused = .array~new; listeners = .array~new
+  loaded = .directory~new                  -- class file -> its Package (or the text of why not)
+::method shared class                      -- (v0.65) the one set of a file the views share (read the first time)
+  expose sets
+  use strict arg path
+  if \var("SETS") then sets = .directory~new
+  if sets~hasIndex(path) then return sets[path]
+  s = self~read(path)
+  sets[path] = s
+  return s
+::method forget class                      -- (tests) the shared sets dropped
+  expose sets
+  sets = .directory~new
+::method reload                            -- its file read again into it
+  expose binds rules tests bad classFiles assocs groups
+  binds~empty; rules~empty; tests~empty; bad~empty; classFiles~empty; assocs~empty; groups~empty
+  if \SysFileExists(self~path) then return
+  n = 0
+  do l over .stream~new(self~path)~arrayIn
+    n += 1
+    why = self~readLine(l)
+    if why \== "" then bad~append(n":" why)
+  end
+  .stream~new(self~path)~close
+::method tell                              -- its views told it changed (by: the one that changed it, not told)
+  expose listeners
+  use strict arg by = .nil
+  do l over listeners~copy; if l \== by then call oodRulesTell l, self; end
+::method listen                            -- a view hears its changes
+  expose listeners
+  use strict arg v
+  if \listeners~hasItem(v) then listeners~append(v)
+::method unlisten
+  expose listeners
+  use strict arg v
+  i = listeners~index(v)
+  if i \== .nil then listeners~delete(i)
+::method source                            -- the sources not read yet: from the project's document of that file, else the file
+  use strict arg project = .nil
+  do r over self~rules
+    if r~sourced then iterate
+    d = .nil
+    if project \== .nil then do x over project~docs
+      if project~fileOf(x~file) == self~sourceFile(r) then d = x
+    end
+    if d \== .nil then r~source = d~text
+    else r~source = self~readSource(r)
+    r~revSource = r~source; r~sourced = .true
+  end
+::method apply                             -- the engine given its rules (with their classes and groups) and .local its vocabulary
+  use strict arg engine
+  b = self~bindings
+  .local["OOD.RULES.BINDINGS"] = b
+  engine~library = self~library
+  return b
 ::method read class                        -- the set in a file (a new, empty one when it is not there)
   use strict arg path
   s = self~new(path)
-  if \SysFileExists(path) then return s
-  n = 0
-  do l over .stream~new(path)~arrayIn
-    n += 1
-    why = s~readLine(l)
-    if why \== "" then s~bad~append(n":" why)
-  end
-  .stream~new(path)~close
+  s~reload
   return s
 ::method readLine                          -- one line taken in: "" or why not
   use strict arg l
@@ -188,11 +290,29 @@ refused:
       self~binds~append(.array~of(p, r~upper, m, k~upper))
     end
     when kind == "rule" then do
-      parse var rest id lang ver file rev .
+      parse var rest id lang ver file rev kd .
       if file == "" then return "rule needs ID LANGUAGE VERSION FILE"
       if rev == "" | \rev~datatype("W") then rev = 1
+      if kd == "" then kd = "Rule"
       if self~rule(id) \== .nil then return "rule" id "twice"
-      self~rules~append(.OodRuleEntry~new(id, lang, ver, file, rev))
+      self~rules~append(.OodRuleEntry~new(id, lang, ver, file, rev, kd))
+    end
+    when kind == "classes" then do
+      parse var rest f .
+      if f == "" then return "classes needs FILE"
+      if \self~classFiles~hasItem(f) then self~classFiles~append(f)
+    end
+    when kind == "associate" then do
+      parse var rest cn slot rid flags
+      if rid == "" then return "associate needs CLASS SLOT RULE"
+      flags = flags~lower
+      if flags~words \= (wordPos("overridable", flags) > 0) + (wordPos("overrides", flags) > 0) then return "associate's flags are overridable and overrides:" flags
+      self~assocs~append(.array~of(cn, slot, rid, wordPos("overridable", flags) > 0, wordPos("overrides", flags) > 0))
+    end
+    when kind == "group" then do
+      parse var rest gp rid .
+      if rid == "" then return "group needs PATH RULE"
+      self~groups~append(.array~of(gp, rid))
     end
     when kind == "test" then do
       parse var rest name rule status value fixture .
@@ -201,13 +321,21 @@ refused:
       if fixture == "" then fixture = "-"
       self~tests~append(.OodRuleTest~new(name, rule, status, value, fixture))
     end
-    otherwise return "not bind, rule or test:" kind
+    otherwise return "not bind, rule, test, classes, associate or group:" kind
   end
   return ""
 ::method text                              -- the file's lines
   out = .array~of("-- business rules (ooDialog Designer, the rules plugin): bind, rule and test lines")
   do b over self~binds; out~append("bind" b[1] b[2] b[3] b[4]); end
+  do f over self~classFiles; out~append("classes" f); end
   do r over self~rules; out~append(r~line); end
+  do a over self~assocs
+    l = "associate" a[1] a[2] a[3]
+    if a[4] then l = l "overridable"
+    if a[5] then l = l "overrides"
+    out~append(l)
+  end
+  do g over self~groups; out~append("group" g[1] g[2]); end
   do t over self~tests; out~append(t~line); end
   return out
 ::method save                              -- the file written: "" or why not
@@ -269,12 +397,73 @@ refused:
   return ""
 refused:
   return "cannot write" p
-::method library                           -- the engine's RuleLibrary of the rules as they are now
+::method library                           -- the engine's RuleLibrary of the rules as they are now; what it refused in refused
+  expose refused
+  refused~empty
   lib = .OodRulesEstate~cls("RuleLibrary")~new
   do r over self~rules
-    lib~add(.OodRulesEstate~cls("Rule")~new(r~id, r~language, r~version, r~source, r~revision))
+    rc = self~ruleClass(r~kind)
+    if rc == .nil then do
+      refused~append("rule" r~id": no rule class" r~kind "(a subclass of Rule); made a Rule")
+      rc = .OodRulesEstate~cls("Rule")
+    end
+    lib~add(rc~new(r~id, r~language, r~version, r~source, r~revision))
+  end
+  if \.OodRulesEstate~hierarchies then do
+    if self~assocs~items + self~groups~items > 0 then refused~append("this engine (" || .OodRulesEstate~version || ") has no classes or groups: dev6 or later has")
+    return lib
+  end
+  do a over self~assocs
+    c = self~appClass(a[1])
+    if c == .nil then do; refused~append("associate" a[1] a[2]": no class" a[1] "in the classes files"); iterate; end
+    if \lib~associate(c, a[2], a[3], a[4], a[5]) then refused~append("associate" a[1] a[2] a[3]": refused by the engine (an unknown rule, or that slot twice)")
+  end
+  do g over self~groups
+    if \lib~addToGroup(g[1], g[2]) then refused~append("group" g[1] g[2]": refused by the engine (an unknown rule, a bad path, or twice)")
   end
   return lib
+/* ---- (v0.65) the application's classes, loaded, never changed ---- */
+::method classFile                         -- a classes file, as a path
+  use strict arg f
+  if f~left(1) == "/" | f~pos(":") = 2 then return f
+  return self~folder"/"f
+::method packages                          -- the class files' packages, loaded once (one that cannot be is said in refused)
+  expose loaded refused
+  out = .array~new
+  do f over self~classFiles
+    if \loaded~hasIndex(f) then loaded[f] = oodRulesLoad(self~classFile(f))
+    p = loaded[f]
+    if p~isA(.Package) then out~append(p)
+    else if \refused~hasItem("classes" f":" p) then refused~append("classes" f":" p)
+  end
+  return out
+::method appClass                          -- an application class by name, or .nil
+  use strict arg name
+  do p over self~packages
+    c = p~findClass(name)
+    if c \== .nil then return c
+  end
+  return .nil
+::method appClasses                        -- the application's own classes (defined in its class files), by name
+  out = .array~new
+  seen = .set~new
+  do p over self~packages
+    do c over p~classes~allItems
+      if seen~hasIndex(c) then iterate
+      seen~put(c); out~append(c)
+    end
+  end
+  return out~sortWith(.OodRulesClassOrder~new)
+::method ruleClass                         -- a rule class by name: the engine's, else the application's (a subclass of Rule); .nil
+  use strict arg name
+  base = .OodRulesEstate~cls("Rule")
+  if name~caselessEquals("Rule") then return base
+  c = .nil
+  if .OodRulesEstate~has(name) then c = .OodRulesEstate~cls(name)
+  else c = self~appClass(name)
+  if c == .nil then return .nil
+  if \c~isSubclassOf(base) then return .nil
+  return c
 
 /* ---- fixtures: the objects a test or a run is given ---- */
 /* OodRuleFixture: ROOT:name=value,name=value;ROOT2:name=value.  Each run
@@ -459,6 +648,43 @@ failed:
   return out
 failed:
   return out
+
+::routine oodRulesValue public              -- a result's value in words
+  use strict arg v
+  if v == .nil then return "-"
+  return v~string
+::routine oodRulesKindName public          -- a rule class's name as the engine spells it (an application's as typed)
+  use strict arg typed
+  do k over "Rule DecisionRule EligibilityRule PricingRule ConstraintRule InferenceRule ObligationRule ProhibitionRule"~makeArray(" ")
+    if k~caselessEquals(typed) then return k
+  end
+  return typed
+::routine oodRulesSetPath public           -- the rule set's file for a view's context
+  use strict arg c
+  f = .local["OOD.RULES.FILE"]
+  if f \== .nil then return f
+  pr = .nil
+  if c \== .nil then pr = c~project
+  if pr \== .nil then if pr~path \== "" then return pr~folder"/"pr~name".rules"
+  if c \== .nil then return c~runFolder"/rules.rules"
+  return "rules.rules"
+::routine oodRulesLoad public               -- (v0.65) a classes file's package, or why it cannot be loaded
+  use strict arg f
+  if \SysFileExists(f) then return "not there"
+  signal on syntax name refused
+  return .context~package~loadPackage(f)
+refused:
+  return condition("O")["MESSAGE"]
+::routine oodRulesTell
+  use strict arg l, set
+  signal on syntax name failed
+  l~setChanged(set)
+failed:
+  return
+::class OodRulesClassOrder                 -- classes by name
+::method compare
+  use strict arg a, b
+  return a~id~caselessCompareTo(b~id)
 
 ::routine oodRulesLex                       -- the plugin's tokens of a line: [kind, text, start, length]
   use strict arg p, text

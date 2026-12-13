@@ -62,7 +62,7 @@ ctx = .TestContext~new(.OodDesign~new("Shop"), dir, pr)
 .local~remove("OOD.RULES.ENGINE"); .local~remove("OOD.RULES.BINDINGS"); .local~remove("OOD.RULES.FILE")
 
 p = host~enable("rules")
-call check "the rules plugin offers two views", p~provides == "view" & p~views~items == 2 & p~views[1][2] == "Business rules" & p~views[2][2] == "Rule runs"
+call check "the rules plugin offers three views", p~provides == "view" & p~views~items == 3 & p~views[1][2] == "Business rules" & p~views[2][2] == "Rule library" & p~views[3][2] == "Rule runs"
 v = p~openView("rules", ctx)
 call check "  the engine loaded, shared in .local, with a monitor", v~why == "" & .local["OOD.RULES.ENGINE"] == v~engine & v~engine~monitor \== .nil
 call check "  the set is the project's Loans.rules, empty", v~set~path == dir"/Loans.rules" & v~rows~items == 0

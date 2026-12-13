@@ -95,6 +95,63 @@ A program run in the studio can use the same engine and rules:
 
 Its runs appear on the Rule runs tab.
 
+## The rule library (v0.65)
+
+Architecture: Tom Dyer. Resolution, rule classes and groups: ChatGPT's
+engine, dev6 or later. This tab: Claude (Opus 5.5).
+
+Tom Dyer's design gives a rule three independent dimensions. The **Rule
+library** tab shows each dimension as the engine resolves it. The designer
+resolves no inheritance itself. **Show** moves between four modes:
+
+| Mode | Rows | Chart |
+| --- | --- | --- |
+| Classes | the application's classes; status and how many rules apply | the class hierarchy. The chosen class is current and its ancestors are visited; a class in conflict is failed |
+| Kinds | each rule's native rule class (`EligibilityRule < DecisionRule < Rule`) | the rule classes and their rules |
+| Groups | organisational groups (`Finance/Credit`); one rule can be in several | the engine's `groupGraph` |
+| Languages | rules by language and version, with the plugin's own description | (none) |
+
+**Choosing a class** shows every slot the engine found for it:
+
+- the rule it selected;
+- each candidate, with:
+  - the class that declared it;
+  - its state: LOCAL, INHERITED, OVERRIDDEN or CONFLICT;
+  - whether it is mandatory or overridable, and whether it declares an
+    override.
+
+A conflict gives the engine's reason. PROTECTED_RULE means a rule above may
+not be overridden. While any slot is in conflict, the engine runs no rules
+for that class.
+
+The buttons. Each one that changes the rule set saves it, and every view of
+the set hears the change:
+
+| Button | Input line |
+| --- | --- |
+| Classes file | `FILE`: a package of the application's classes. It is loaded and not changed. |
+| Associate | `CLASS SLOT RULE [overridable] [overrides]`. `-CLASS SLOT` removes one. |
+| Group | `PATH RULE`. `-PATH RULE` removes it from the group. |
+| Kind | `RULE KIND`, or just `KIND` for the rule chosen under Kinds |
+| Run object | Runs every rule that applies to a new object of the chosen class, or to the object a program put in `.local` under the name typed (`evaluateApplicable`, with the object as THIS) |
+
+New rule on the Business rules tab takes the rule class as a third word.
+The tab shows each rule's rule class in a Kind column.
+
+The rule set file gained these lines:
+
+```
+classes customers.cls
+rule age FEEL 1.5-profile2 age.feel 1 EligibilityRule
+associate Customer Price stdprice overridable
+associate PremiumCustomer Price premprice overrides
+group Finance/Credit age
+```
+
+The plugin loads the newest engine it finds: dev6, else dev3. With dev3 the
+Business rules tab works as before. The Rule library says it needs dev6 and
+shows nothing.
+
 ## Limits, which are the engine's (for its own next stage)
 
 - One diagnostic per check, so only one mark at a time.
@@ -105,8 +162,15 @@ Its runs appear on the Rule runs tab.
 - Graph labels contain rule source. The plugin shows them only on the
   chart, never in prompts or shared logs.
 
+- Rule dependencies, execution order and library-wide explanation graphs
+  are the engine's next target, so the dependency graph waits for them.
+- Rule protection is trusted application metadata, not a security
+  boundary.
+
 ## Tests
 
-- **`t36_rules`**: 60 checks against the estate package, native and
+- **`t36_rules`**: 62 checks, against dev3 and dev6, native and
   ooRexx/WASM.
-- **`st22_rules`**: the studio, on Linux Qt6.
+- **`t37_rule_library`**: 58 checks against dev6. With an older engine
+  the checks skip and say why.
+- **`st22_rules`** and **`st23_rule_library`**: the studio, on Linux Qt6.
