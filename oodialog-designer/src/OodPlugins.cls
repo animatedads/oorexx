@@ -215,6 +215,10 @@
   self~readIndex
   return
 
+::method folder                            -- the folder this session reads the plugins' files from (the page writes them to /home/rexx/plugins)
+  expose base
+  if base~left(4)~caselessEquals("http") then return "/home/rexx/plugins"
+  return base
 ::method readIndex
   expose catalogue order
   cur = .nil

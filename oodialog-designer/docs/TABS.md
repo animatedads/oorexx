@@ -122,7 +122,7 @@ changed document.
   when it has room again (`OodSplit~layout`). A tree made narrow on one tab
   is as wide as it was on the next.
 
-## Plugin views (proposed for v0.62, to agree with the game and PCB work)
+## Plugin views (v0.62: see docs/PLUGINVIEWS.md; first proposed here)
 
 A plugin can offer a kind of tab of its own: a world canvas, a PCB board, a
 tile map. It would not be a second development environment, but a view of
@@ -179,4 +179,4 @@ the same project.
 - The page designer (`site/designer.js`) keeps one form; its tabs come after
   the native studio's.
 - Autosave keeps a recovery file for the form on the shown tab only.
-- Plugin views, above (v0.62).
+- Plugin views: done in v0.62, drawn from data (docs/PLUGINVIEWS.md).

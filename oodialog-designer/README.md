@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.61.0
+# ooDialog Designer — v0.62.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,35 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.62.0)
+
+v0.62: **plugin views, and the estate's fabrics on tabs**
+(`docs/PLUGINVIEWS.md`), for testing programs that use the estate's parts.
+- **The contract.** A plugin's own kind of tab, drawn from data:
+  - its columns, rows, the chosen row's detail, an input line and up to six
+    buttons;
+  - no ooDialog code in the plugin (`src/OodPluginViews.cls`);
+  - Tools > Plugin views... opens one.
+- **Queue Fabric** (`plugins/queues`):
+  - queues and their depths, a queue's packages and traffic;
+  - New queue, Put, Get, Delete queue;
+  - the same manager a program run in the studio uses
+    (`.local["OOD.QUEUE.MANAGER"]`); its triggers redraw the tab while the
+    program works.
+- **Storage Fabric** (`plugins/storage`), through its own command service:
+  - objects, virtual paths, metadata and copies;
+  - Add a file, Find, Unpublish (it never deletes a file or a copy).
+- **Inspector Clouseau** (`plugins/clouseau`): snapshots of the running
+  program, the design, or an object in `.local`, with each object's class,
+  methods and slots. It observes only.
+- **Layout.** Panes a tab puts away are sized to one pixel and redrawn with
+  erasing: both renderers kept an owner-drawn control's old drawing.
+- **Tests:**
+  - `t34_views` has 26 checks, native and WASM.
+  - `tests/ood/st20_views` runs on Qt6: a queue made and fed from the tab,
+    then by the program run in the studio; a file added to the catalogue;
+    a snapshot of the design.
 
 ## State (2026-12-13, v0.61.0)
 

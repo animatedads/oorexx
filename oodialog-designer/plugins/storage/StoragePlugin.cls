@@ -1,0 +1,283 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* StoragePlugin.cls -- the Alchemy Storage Fabric on a tab of the studio
+   (v0.62): the catalogue's objects with their names, sizes, virtual paths and
+   copies; an object's digest, metadata and locations; Add a file, Find,
+   All, Unpublish and Refresh.
+
+   It works through the Storage Fabric's own command service
+   (StorageCommandService, as its storage CLI does), on a state root:
+     STORAGE_CLI_STATE_ROOT        the root it shows (a node's, or a test's);
+                                   else storage-fabric-test in the run folder,
+                                   made the first time, its node "designer",
+                                   its local copies DISPOSABLE.
+   A program run in the studio finds the same service in
+   .local["OOD.STORAGE.SERVICE"], so a test can add an object and see it here.
+   Unpublish removes one virtual path; it never deletes a file or a copy.
+   Storage Fabric: oorexx_storage_fabric_v0.1-dev24-zoning2 (ChatGPT), with
+   Alchemy Objects v0.8 and crypto v0.1.  Its SHA-256 is the system's
+   (sha256sum): native ooRexx only.
+   Architecture: Tom Dyer.  Storage Fabric: ChatGPT.  This plugin: Claude
+   (Opus 5.5).                                                              */
+
+::requires "OodPlugins.cls"
+::requires "OodPluginViews.cls"
+
+::class StoragePlugin public subclass OodPlugin
+::method resources
+  return .resources
+::method provides
+  return "view"
+::method init
+  use strict arg id = "storage"
+  self~init:super(id)
+  self~language("")
+::method views
+  return .array~of(.array~of("storage", self~nls("s.label")))
+::method openView
+  use strict arg kind, context
+  return .StorageFabricView~new(self, context)
+::method estate                            -- the Storage Fabric's command service loaded (once): "" or why not
+  expose loaded
+  if var("LOADED") then return ""
+  dir = ""
+  if self~host \== .nil then dir = self~host~folder
+  signal on syntax name refused
+  f = oodEstateUse(dir, .array~of("oorexx_crypto_v0.1/src", "alchemy_objects_v0.8/src", "oorexx_storage_fabric_v0.1-dev24-zoning2/src"), "StorageCommand.cls")
+  .context~package~loadPackage(f)
+  loaded = .true
+  return ""
+refused:
+  c = condition("O")
+  if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then return c["ADDITIONAL"][1]
+  return c["MESSAGE"]
+
+::class StorageFabricView public subclass OodPluginView
+::attribute plugin
+::attribute service
+::attribute root
+::attribute why
+::attribute query                          -- Find's words ("" all)
+::method init
+  use strict arg plugin, context = .nil, root = ""
+  self~init:super(context)
+  self~plugin = plugin
+  self~label = plugin~nls("s.label")
+  self~service = .nil; self~query = ""
+  self~why = plugin~estate
+  if self~why \== "" then return
+  if root == "" then root = value("STORAGE_CLI_STATE_ROOT", , "ENVIRONMENT")
+  if root == "" then do
+    base = directory()
+    if context \== .nil then base = context~runFolder
+    root = base || .File~separator || "storage-fabric-test"
+  end
+  if \SysIsFileDirectory(root) then call SysMkDir root
+  self~root = root
+  signal on syntax name refused
+  self~service = .context~package~findClass("StorageCommandService")~new(root, "designer", "DISPOSABLE")
+  .local["OOD.STORAGE.SERVICE"] = self~service
+  return
+refused:
+  c = condition("O")
+  self~why = c["MESSAGE"]
+  if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then self~why = c["ADDITIONAL"][1]
+::method columns
+  p = self~plugin
+  return .array~of(.array~of(p~nls("s.col.name"), 35), .array~of(p~nls("s.col.size"), 18), .array~of(p~nls("s.col.paths"), 50), -
+    .array~of(p~nls("s.col.copies"), 15), .array~of(p~nls("s.col.object"), 55))
+::method shown                             -- the objects shown: all, or those Find matched
+  out = .array~new
+  if self~service == .nil then return out
+  q = self~query~lower
+  do o over self~service~objects
+    if q \== "" then do
+      text = (o~displayName self~pathsOf(o) o~ref~objectId)~lower
+      do ea over o~eas~all; text = text ea~name~lower ea~value~string~lower; end
+      if text~pos(q) = 0 then iterate
+    end
+    out~append(o)
+  end
+  return out
+::method pathsOf                           -- an object's virtual paths: "namespace:path ..."
+  use strict arg o
+  out = ""
+  do n over self~service~snapshot~allNamespaces
+    do b over n~localBindings
+      if b~ref~objectId == o~ref~objectId then out = out n~namespaceId || ":" || b~path
+    end
+  end
+  return out~strip
+::method rows
+  out = .array~new
+  do o over self~shown
+    out~append(.array~of(o~displayName, o~sizeBytes, self~pathsOf(o), o~locations~items, o~ref~objectId))
+  end
+  return out
+::method detail
+  use strict arg n
+  p = self~plugin
+  if self~service == .nil then return p~nls("s.none", self~why)
+  objs = self~shown
+  if n < 1 | n > objs~items then return p~nls("s.howTo", self~root)
+  o = objs[n]
+  out = .array~of(p~nls("s.object", o~displayName, o~sizeBytes, o~mediaType))
+  out~append("  " o~ref~objectId)
+  out~append(p~nls("s.paths", self~pathsOf(o)))
+  out~append(p~nls("s.meta"))
+  k = 0
+  do ea over o~eas~all
+    k += 1
+    out~append("   " ea~namespace || ":" || ea~name "=" ea~value)
+  end
+  if k = 0 then out~append("   " p~nls("s.nothing"))
+  out~append(p~nls("s.locations"))
+  do l over o~locations
+    out~append("   " l~providerId " " l~nodeId " " l~locator " " l~state " " l~safetyClass)
+  end
+  return out~makeString("L", "0a"x)
+::method actions
+  p = self~plugin
+  return .array~of(.array~of("add", p~nls("s.act.add")), .array~of("find", p~nls("s.act.find")), .array~of("all", p~nls("s.act.all")), -
+    .array~of("unpublish", p~nls("s.act.unpublish")), .array~of("refresh", p~nls("s.act.refresh")))
+::method inputCue
+  return self~plugin~nls("s.cue")
+::method refresh
+  if self~service \== .nil then self~service~refresh
+::method act
+  use strict arg id, n, input
+  p = self~plugin
+  s = self~service
+  if s == .nil then return p~nls("s.none", self~why)
+  select
+    when id == "refresh" then do
+      s~refresh
+      return p~nls("s.count", s~objects~items)
+    end
+    when id == "all" then do
+      self~query = ""
+      return p~nls("s.count", s~objects~items)
+    end
+    when id == "find" then do
+      self~query = input~strip
+      return p~nls("s.found", self~shown~items, self~query)
+    end
+    when id == "add" then do
+      f = input~strip
+      if f == "" then return p~nls("s.needFile")
+      if \SysIsFile(f) then return p~nls("s.noFile", f)
+      r = s~addFile(f, "", "/designer/" || filespec("name", f), "media", "", "", "")
+      if \r["ok"] then return p~nls("s.refused", p~nls("s.act.add"), r["code"])
+      self~query = ""
+      shown = self~shown
+      do k = 1 to shown~items; if shown[k]~ref~objectId == r["object"]~ref~objectId then self~chosenRow = k; end
+      return p~nls("s.added", filespec("name", f), "/designer/" || filespec("name", f))
+    end
+    when id == "unpublish" then do
+      objs = self~shown
+      if n < 1 | n > objs~items then return p~nls("s.choose")
+      paths = self~pathsOf(objs[n])
+      if paths == "" then return p~nls("s.noPath")
+      parse value paths~word(1) with ns ":" vp
+      r = s~removeBinding(vp, ns)
+      if \r["ok"] then return p~nls("s.refused", p~nls("s.act.unpublish"), r["code"])
+      return p~nls("s.unpublished", ns || ":" || vp)
+    end
+    otherwise return ""
+  end
+
+::resource strings.en
+s.label = Storage Fabric
+s.col.name = Name
+s.col.size = Bytes
+s.col.paths = Virtual paths
+s.col.copies = Copies
+s.col.object = Object
+s.none = The Storage Fabric cannot be used here: %1
+s.howTo = The catalogue at %1.  Choose an object for its metadata and copies.  A program run in the studio finds this service in .local["OOD.STORAGE.SERVICE"].
+s.object = %1: %2 bytes, %3
+s.paths = Virtual paths: %1
+s.meta = Metadata:
+s.nothing = (none)
+s.locations = Copies:
+s.act.add = Add a file
+s.act.find = Find
+s.act.all = All
+s.act.unpublish = Unpublish
+s.act.refresh = Refresh
+s.cue = The input line is a file to add (its full path), or the words to find.
+s.count = %1 object(s).
+s.found = %1 object(s) match "%2".
+s.needFile = Type the file's full path in the input line.
+s.noFile = There is no file %1.
+s.refused = %1 was refused: %2
+s.added = %1 added, at %2.
+s.choose = Choose an object first.
+s.noPath = It has no virtual path to unpublish.
+s.unpublished = %1 unpublished: the object and its copies stay.
+::END
+::resource strings.de
+s.label = Storage Fabric
+s.col.name = Name
+s.col.size = Bytes
+s.col.paths = Virtuelle Pfade
+s.col.copies = Kopien
+s.col.object = Objekt
+s.none = Die Storage Fabric kann hier nicht verwendet werden: %1
+s.howTo = Der Katalog in %1.  Ein Objekt wählen, um seine Metadaten und Kopien zu sehen.  Ein im Studio laufendes Programm findet diesen Dienst in .local["OOD.STORAGE.SERVICE"].
+s.object = %1: %2 Bytes, %3
+s.paths = Virtuelle Pfade: %1
+s.meta = Metadaten:
+s.nothing = (keine)
+s.locations = Kopien:
+s.act.add = Datei hinzufügen
+s.act.find = Suchen
+s.act.all = Alle
+s.act.unpublish = Zurückziehen
+s.act.refresh = Auffrischen
+s.cue = Die Eingabezeile ist eine hinzuzufügende Datei (ihr voller Pfad) oder die zu suchenden Wörter.
+s.count = %1 Objekt(e).
+s.found = %1 Objekt(e) passen zu "%2".
+s.needFile = Den vollen Pfad der Datei in die Eingabezeile schreiben.
+s.noFile = Es gibt keine Datei %1.
+s.refused = %1 wurde abgelehnt: %2
+s.added = %1 hinzugefügt, unter %2.
+s.choose = Zuerst ein Objekt wählen.
+s.noPath = Es hat keinen virtuellen Pfad zum Zurückziehen.
+s.unpublished = %1 zurückgezogen: das Objekt und seine Kopien bleiben.
+::END

@@ -213,6 +213,7 @@ unread:
   self~createListBox(self~IDFIND, 0, 0, 10, 10, "VSCROLL NOTIFY")
   self~defineSplitBar(128, "bar9")
   self~defineSplitBar(129, "bar10")        -- the form | its documentation (v0.60)
+  self~defineSplitBar(136, "bar11")        -- the documentation / a plugin view (v0.62)
   self~tabsDefine
   self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
   self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
@@ -278,7 +279,11 @@ noDialogLib:
   centre~minFirst = 80; centre~minSecond = 80
   self~centreSplit = centre
   dp = .OodSplitPane~new("docs"); dp~fill(.OodStudioDocBox~new(self), 2)
-  docs = .OodSplit~new("V", centre, dp, 0.5, 129)   -- the documentation beside the form (v0.60: tabs' DOCS mode)
+  pp = .OodSplitPane~new("pluginView"); pp~fill(.OodStudioPluginBox~new(self), 2)
+  side = .OodSplit~new("H", dp, pp, 0.5, 136)      -- the documentation, or a plugin view's tab (v0.62)
+  side~ratio = 1; side~position = .nil; side~minFirst = 120; side~minSecond = 0
+  self~pluginSplit = side
+  docs = .OodSplit~new("V", centre, side, 0.5, 129)   -- the documentation beside the form (v0.60: tabs' DOCS mode)
   docs~minFirst = 120; docs~minSecond = 0
   docs~ratio = 1; docs~position = .nil             -- (put away until a tab asks for it; a position of 1 would be a pixel)
   self~docsSplit = docs
@@ -404,7 +409,8 @@ noDialogLib:
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
   m~addItem(381, T~text("studio.plugins"), "", "onPlugins")
-  m~addItem(382, T~text("studio.libraries"), "END", "onLibraries")
+  m~addItem(382, T~text("studio.libraries"), "", "onLibraries")
+  m~addItem(383, T~text("tabs.views"), "END", "onPluginViews")   -- (v0.62)
   m~addPopup(305, T~text("studio.menu.run"))
   m~addItem(350, T~text("studio.run"), "", "onRun")
   m~addItem(351, T~text("studio.trace"), "", "onTrace")

@@ -65,6 +65,10 @@
 ::constant IDDOCP  191
 ::constant IDDOCVB 192
 ::constant IDDOCHB 193
+::constant IDPLV   197                     -- a plugin view (v0.62): its list, its detail, its input line, its buttons
+::constant IDPLD   198
+::constant IDPLI   199
+::constant IDPLB   240                     -- 240 to 245
 ::attribute project                        -- the OodProject
 ::attribute tabs                           -- .array of OodStudioTab, in the strip's order
 ::attribute tabAt                          -- the tab shown (its index)
@@ -74,6 +78,9 @@
 ::attribute docsSplit
 ::attribute formPaths                      -- a form (entry) -> its file, and whether it had changed, while another is shown
 ::attribute lastEditor                     -- CODE or DOC: the editor the keyboard was in last (the agent box works on it)
+::attribute pluginSplit                    -- the documentation | a plugin view (v0.62)
+::attribute pluginRow                      -- the plugin view's chosen row (0: none)
+::attribute pluginColumns                  -- how many columns its list has now
 
 /* ---- the start: the project the studio was given, a tab for its first form ---- */
 ::method tabsProject                       -- the project for a file: a project file, or a program as a project of one form
@@ -94,9 +101,15 @@ notProject:
   p~addForm(design)
   return p
 ::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
-  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"
+  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"; self~pluginActions = 0
   self~createTab(self~IDTABS, 0, 0, 10, 10, "")
   self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
+  self~createListView(self~IDPLV, 0, 0, 10, 10, "REPORT SHOWSELALWAYS SINGLESEL")   -- (a plugin view, v0.62)
+  self~createEdit(self~IDPLD, 0, 0, 10, 10, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createEdit(self~IDPLI, 0, 0, 10, 10, "AUTOSCROLLH")
+  do i = 1 to 6
+    self~createPushButton(self~IDPLB + i - 1, 0, 0, 10, 10, "", "", "onPluginAct" || i)
+  end
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
   self~docEditor = self~richEdit(self~IDDOCV, self~IDDOCP, self~IDDOCVB, self~IDDOCHB)
   self~docEditor~buffer~addListener(.OodStudioDocFeed~new(self))   -- (one listener for good: the buffer keeps its listeners)
@@ -110,6 +123,8 @@ noMarkdown:
   self~tabAt = 0
   self~project~addListener(self)
   self~connectTabEvent(self~IDTABS, "SELCHANGE", "onTabChosen")
+  self~connectListViewEvent(self~IDPLV, "SELECTCHANGED", "onPluginRow")
+  self~pluginRow = 0; self~pluginColumns = 0
   first = self~project~formOf(self~design)
   if first == .nil then first = self~project~forms[1]
   self~tabs~append(.OodStudioTab~new("FORM", first, "DESIGN"))
@@ -148,6 +163,7 @@ noMarkdown:
   was = self~tab
   self~commitCode
   if was \== .nil then if was~kind == "OVERVIEW" then self~leaveOverview
+  if was \== .nil then if was~kind == "PLUGIN" then was~item~inputText = self~newEdit(self~IDPLI)~getText   -- (each view its own input)
   self~tabAt = i
   t = self~tabs[i]
   if t~kind == "FORM" then self~bindForm(t~item)
@@ -156,7 +172,10 @@ noMarkdown:
   self~applyMode
   self~drawTabs
   self~showTitle
-  self~status(.OodUi~text("tabs.shown", t~label~strip("L", "*")))
+  said = .OodUi~text("tabs.shown", t~label~strip("L", "*"))
+  if t~kind == "PLUGIN" then said = said t~item~inputCue        -- (what its input line is for)
+  self~status(said~strip)
+  if t~kind == "PLUGIN" then self~focusPluginInput
 ::method openTab unguarded                  -- a tab onto an item in a mode: the one there is, else a new one; shown
   use strict arg kind, item, mode = ""
   do i = 1 to self~tabs~items
@@ -184,6 +203,7 @@ noMarkdown:
   t = self~tab
   self~commitCode
   if t~kind == "OVERVIEW" then self~leaveOverview
+  if t~kind == "PLUGIN" then call oodTabsClose t~item
   self~tabs~delete(self~tabAt)
   self~tabAt = 0
   self~showTab(min(self~tabs~items, max(1, self~tabAt)))
@@ -211,7 +231,13 @@ noMarkdown:
   cs = self~centreSplit; ds = self~docsSplit
   kind = t~kind; mode = t~mode
   doc = .nil
+  if kind == "PLUGIN" then call oodSplitSet self~pluginSplit, 0, 0, 160   -- (the plugin view, or the documentation, in the pane beside the form)
+  else call oodSplitSet self~pluginSplit, 1, 120, 0
   select
+    when kind == "PLUGIN" then do
+      call oodSplitSet cs, 0.55, 80, 80
+      call oodSplitSet ds, 0, 0, 160
+    end
     when kind == "DOC" then do
       call oodSplitSet cs, 0.55, 80, 80
       call oodSplitSet ds, 0, 0, 120
@@ -238,6 +264,10 @@ noMarkdown:
   end
   self~splitter~relayout                   -- (laid out first: the editor measures what it is shown in)
   self~bindDoc(doc)
+  if kind == "PLUGIN" then do
+    self~pluginRow = 0
+    self~drawPluginView(t~item)
+  end
   self~menuMode(mode, kind)
   self~agentRelabel
 ::method menuMode unguarded private         -- the View menu's mode checked
@@ -487,6 +517,129 @@ refused:
   self~docEditor~setText(text)
   self~docView~typed
 
+/* ---- plugin views (v0.62, OodPluginViews.cls): a plugin's own tab, drawn
+   from its data: its list, the chosen row's detail, an input line, its
+   buttons.  Tools > Plugin views... opens one. ---- */
+::method onPluginViews unguarded
+  host = self~plugins
+  if host == .nil then do; self~status(.OodUi~text("tabs.noViews")); return; end
+  offers = .array~new; names = .array~new
+  do l over host~catalogueLines~makeArray("0a"x)
+    parse var l id "09"x title "09"x . "09"x provides "09"x .
+    if wordPos("view", provides) = 0 then iterate
+    p = oodTabsEnable(host, id)
+    if p == .nil then iterate
+    do v over p~views
+      offers~append(.array~of(p, v[1], v[2])); names~append(v[2])
+    end
+  end
+  if offers~items = 0 then do; self~status(.OodUi~text("tabs.noViews")); return; end
+  i = self~pickOne(.OodUi~text("tabs.views")~strip("T", "."), names)
+  if i < 1 then return
+  self~openPluginView(offers[i][1], offers[i][2])
+::method openPluginView unguarded           -- a plugin's view on its tab (the one already open, else a new one)
+  use strict arg plugin, kind
+  do i = 1 to self~tabs~items
+    t = self~tabs[i]
+    if t~kind == "PLUGIN", t~mode == kind then do; self~showTab(i); return t~item; end
+  end
+  v = plugin~openView(kind, .OodStudioViewContext~new(self))
+  v~listener = self
+  t = .OodStudioTab~new("PLUGIN", v, kind)
+  self~tabs~append(t)
+  self~showTab(self~tabs~items)
+  return v
+::method drawPluginView unguarded           -- the view's columns, rows, buttons and detail on the controls
+  use strict arg v
+  lv = self~newListView(self~IDPLV)
+  if lv == .nil then return
+  lv~deleteAll
+  do self~pluginColumns; lv~deleteColumn(0); end
+  cols = v~columns
+  do i = 1 to cols~items
+    lv~insertColumn(i - 1, cols[i][1], cols[i][2])
+  end
+  self~pluginColumns = cols~items
+  do r over v~rows
+    a = .array~new
+    do c = 1 to r~items; a[c + 2] = r[c]~string; end
+    lv~sendWith("addRow", a)
+  end
+  rows = lv~items
+  if self~pluginRow > rows then self~pluginRow = 0
+  if self~pluginRow > 0 then lv~select(self~pluginRow - 1)
+  acts = v~actions
+  do i = 1 to 6
+    b = self~newPushButton(self~IDPLB + i - 1)
+    if i <= acts~items then b~setText(acts[i][2])
+    else b~setText("")
+  end
+  self~pluginActions = acts~items
+  self~newEdit(self~IDPLI)~setText(v~inputText)
+  self~splitter~relayout
+  self~drawPluginDetail(v)
+::method drawPluginDetail unguarded
+  use strict arg v
+  t = v~detail(self~pluginRow)~changeStr("0d0a"x, "0a"x)~changeStr("0a"x, "0d0a"x)
+  self~newEdit(self~IDPLD)~setText(t)
+::attribute pluginActions                  -- how many buttons the shown view has
+::method shownPluginView unguarded          -- the plugin view on the shown tab, or .nil
+  t = self~tab
+  if t == .nil then return .nil
+  if t~kind \== "PLUGIN" then return .nil
+  return t~item
+::method onPluginRow unguarded              -- a row chosen: its detail
+  v = self~shownPluginView
+  if v == .nil then return 0
+  self~pluginRow = self~newListView(self~IDPLV)~selected + 1
+  self~drawPluginDetail(v)
+  return 0
+::method pluginAct unguarded private        -- a button: the view acts; what it says on the status line; drawn again
+  use strict arg i
+  v = self~shownPluginView
+  if v == .nil then return 0
+  acts = v~actions
+  if i > acts~items then return 0
+  input = self~newEdit(self~IDPLI)~getText
+  signal on syntax name failed
+  said = v~act(acts[i][1], self~pluginRow, input)
+  signal off syntax
+  v~inputText = input
+  if v~chosenRow > 0 then do; self~pluginRow = v~chosenRow; v~chosenRow = 0; end   -- (what it made, chosen)
+  self~drawPluginView(v)
+  self~drawTabs
+  if said \== "" then self~status(said)
+  self~focusPluginInput                    -- (ready for the next thing typed)
+  return 0
+failed:
+  self~status(oodTabsRefusal(condition("O")))
+  return 0
+::method focusPluginInput unguarded private -- the input line has the keyboard, its text chosen (typing replaces it)
+  signal on syntax name skip
+  e = self~newEdit(self~IDPLI)
+  e~assignFocus
+  e~select(1, e~getText~length + 1)
+skip:
+  return
+::method onPluginAct1 unguarded
+  return self~pluginAct(1)
+::method onPluginAct2 unguarded
+  return self~pluginAct(2)
+::method onPluginAct3 unguarded
+  return self~pluginAct(3)
+::method onPluginAct4 unguarded
+  return self~pluginAct(4)
+::method onPluginAct5 unguarded
+  return self~pluginAct(5)
+::method onPluginAct6 unguarded
+  return self~pluginAct(6)
+::method pluginViewChanged unguarded        -- (a view) its data changed: drawn again when it is shown
+  use strict arg v
+  if self~shownPluginView == v then do
+    self~drawPluginView(v)
+    self~drawTabs
+  end
+
 /* ---- the project's file ---- */
 ::method onSaveProject unguarded            -- the project file, every changed form and document
   self~commitCode
@@ -551,9 +704,9 @@ refused:
 
 /* ---- a tab: what it shows and how ---- */
 ::class OodStudioTab public
-::attribute kind get                       -- FORM DOC OVERVIEW
-::attribute item get                       -- an OodProjectForm, an OodProjectDoc, or the project
-::attribute mode                           -- DESIGN CODE DOCS (FORM)
+::attribute kind get                       -- FORM DOC OVERVIEW PLUGIN
+::attribute item get                       -- an OodProjectForm, an OodProjectDoc, the project, or an OodPluginView
+::attribute mode                           -- DESIGN CODE DOCS (FORM); the view's kind (PLUGIN)
 ::method init
   expose kind item
   use strict arg kind, item, mode = "DESIGN"
@@ -562,6 +715,7 @@ refused:
   expose kind item
   select
     when kind == "OVERVIEW" then return .OodUi~text("tabs.overview")
+    when kind == "PLUGIN" then t = item~label
     when kind == "DOC" then t = .OodUi~text("tabs.docLabel", item~name)
     when self~mode == "CODE" then t = .OodUi~text("tabs.codeLabel", item~name)
     when self~mode == "DOCS" then t = .OodUi~text("tabs.docsLabel", item~name)
@@ -594,6 +748,64 @@ refused:
   loading = .true
   studio~docEditor~setText(doc~text)
   loading = .false
+
+/* ---- what a plugin view is given of the studio (no ooDialog in it) ---- */
+::class OodStudioViewContext public
+::method init
+  expose studio
+  use strict arg studio
+::method design
+  expose studio
+  return studio~design
+::method project
+  expose studio
+  return studio~project
+::method runDialog
+  return .local["OOD.RUN.DIALOG"]
+::method runFolder
+  expose studio
+  return studio~runFolder~strip("T", .File~separator)
+::method language
+  if .OodUi~current~isA(.OodUi) then return .OodUi~current~nlsLanguage~left(2)
+  return "en"
+
+/* ---- a plugin view placed: its list over its detail, the input line and
+   the buttons along the bottom ---- */
+::class OodStudioPluginBox public
+::method init
+  expose dlg
+  use arg dlg
+::method placeAt
+  expose dlg
+  use arg x, y, w, h
+  lv = dlg~newListView(dlg~IDPLV); de = dlg~newEdit(dlg~IDPLD); in = dlg~newEdit(dlg~IDPLI)
+  bs = .array~new
+  do i = 1 to 6; bs~append(dlg~newPushButton(dlg~IDPLB + i - 1)); end
+  if w < 60 | h < 80 then do
+    all = .array~of(lv, de, in)
+    do b over bs; all~append(b); end
+    call oodPark dlg, all
+    return
+  end
+  row = 22
+  n = dlg~pluginActions
+  if n~dataType("W") = 0 then n = 0
+  listH = trunc((h - row - 6) * 0.55)
+  lv~moveTo(x, y); lv~resizeTo(w, listH)
+  de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - row - 9)
+  by = y + h - row
+  inW = trunc(w * 0.28)
+  in~moveTo(x, by); in~resizeTo(inW, row)
+  bx = x + inW + 4
+  bw = 0
+  if n > 0 then bw = trunc((w - inW - 4 - (n - 1) * 3) / n)
+  do i = 1 to 6
+    b = bs[i]
+    if i <= n then do; b~moveTo(bx, by); b~resizeTo(bw, row); bx += bw + 3; end
+    else call oodPark dlg, .array~of(b)
+  end
+::method hideAll
+  self~placeAt(0, 0, 0, 0)
 
 /* ---- the documentation editor's buffer, heard for good: what is typed goes
    to the document shown, if any ---- */
@@ -653,12 +865,12 @@ refused:
   if tiny then do; call oodPark dlg, .array~of(item); return; end
   forward class (super)
 
-::routine oodPark public                  -- controls put away: no size, and redrawn with erasing
+::routine oodPark public                  -- controls put away: one pixel square, and redrawn with erasing
   use strict arg dlg, items                -- (not hidden: the Qt6 renderer showed a control hidden and shown again
-  do item over items                       --  empty; and ooDialog/WASM draws an owner-drawn control on a layer of
-    item~resizeTo(0, 0)                    --  its own, which a redraw with erasing at no size empties)
-    call oodErased dlg, item
-  end
+  do item over items                       --  empty.  Not 0 by 0: Qt warns of every paint of a control of no size.
+    item~resizeTo(1, 1)                    --  Both ooDialog/WASM and the Qt6 renderer keep an owner-drawn control's
+    call oodErased dlg, item               --  drawing where it was until it is drawn again: redrawn with erasing at
+  end                                      --  one pixel, nothing of it is left)
 ::routine oodErased
   use strict arg dlg, item
   signal on syntax name skip
@@ -681,13 +893,28 @@ skip:
   return d~generate
 none:
   return ""
+::routine oodTabsEnable                   -- a plugin enabled, or .nil when it cannot be here
+  use strict arg host, id
+  signal on syntax name skip
+  return host~enable(id)
+skip:
+  return .nil
+::routine oodTabsClose                    -- a plugin view's tab closed: it is told; its failure is its own
+  use strict arg v
+  signal on syntax name skip
+  v~close
+skip:
+  return
 ::routine oodRelativeTo                    -- a path relative to a folder, when it is inside it
   use strict arg folder, p
   f = folder~strip("T", .File~separator) || .File~separator
   if p~left(f~length) == f then return p~substr(f~length + 1)
   return p
 
+::requires "ooDialog.cls"                 -- (InputBox, for a new document's name)
+::requires "OodStudioDialogs.cls"         -- (OodPickDlg)
 ::requires "OodProject.cls"
+::requires "OodPluginViews.cls"
 ::requires "OodEditMarkdown.cls"
 ::requires "OodFlowMermaid.cls"
 ::requires "OodSplitter.cls"

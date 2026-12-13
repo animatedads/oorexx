@@ -144,3 +144,33 @@ plugin reader
   title.de = Beweisleser (Komponente)
   summary.en = A document, a question and its choices on a form, answered by the estate's SLAM reader (Boston Crab) on this computer, which says CANNOT TELL rather than guess, or by a model command whose endpoint and residency are declared and checked against the form's.
   summary.de = Ein Dokument, eine Frage und ihre Antworten auf einem Formular, beantwortet vom SLAM-Leser des Bestands (Boston Crab) auf diesem Rechner, der CANNOT TELL sagt statt zu raten, oder von einem Modellbefehl, dessen Endpunkt und Datenstandort angegeben und gegen den des Formulars geprüft werden.
+
+plugin queues
+  class = QueuesPlugin
+  main = queues/QueuesPlugin.cls
+  files = @queues/files.txt
+  provides = view
+  title.en = Queue Fabric (a tab)
+  title.de = Queue Fabric (eine Karte)
+  summary.en = The Alchemy Queue Fabric on a tab of the studio: its queues and their depths, a queue's waiting packages and its traffic; new queue, put, get, delete.  A program run in the studio uses the same queue manager (.local["OOD.QUEUE.MANAGER"]), so a test can watch and drive its queues while it runs.
+  summary.de = Die Alchemy Queue Fabric auf einer Karte des Studios: ihre Warteschlangen und deren Tiefe, die wartenden Pakete einer Schlange und ihr Verkehr; neue Schlange, einstellen, abholen, löschen.  Ein im Studio laufendes Programm verwendet denselben Manager (.local["OOD.QUEUE.MANAGER"]), so dass ein Test seine Schlangen während des Laufs beobachten und bedienen kann.
+
+plugin storage
+  class = StoragePlugin
+  main = storage/StoragePlugin.cls
+  files = @storage/files.txt
+  provides = view
+  title.en = Storage Fabric (a tab)
+  title.de = Storage Fabric (eine Karte)
+  summary.en = The Alchemy Storage Fabric's catalogue on a tab of the studio, through its own command service: objects, virtual paths, metadata and copies; add a file, find, unpublish.  A test catalogue in the run folder unless STORAGE_CLI_STATE_ROOT names another; a program run in the studio finds the same service in .local["OOD.STORAGE.SERVICE"].  Native ooRexx only.
+  summary.de = Der Katalog der Alchemy Storage Fabric auf einer Karte des Studios, über ihren eigenen Befehlsdienst: Objekte, virtuelle Pfade, Metadaten und Kopien; Datei hinzufügen, suchen, zurückziehen.  Ein Testkatalog im Laufordner, wenn STORAGE_CLI_STATE_ROOT keinen anderen nennt; ein im Studio laufendes Programm findet denselben Dienst in .local["OOD.STORAGE.SERVICE"].  Nur natives ooRexx.
+
+plugin clouseau
+  class = ClouseauPlugin
+  main = clouseau/ClouseauPlugin.cls
+  files = @clouseau/files.txt
+  provides = view
+  title.en = Inspector Clouseau (a tab)
+  title.de = Inspector Clouseau (eine Karte)
+  summary.en = Inspector Clouseau's snapshots on a tab of the studio: of the program running in the studio, of the design, or of an object in .local; each object with its class, methods and the slots Clouseau found, with its warnings and findings.  It observes only: its probes stay off.
+  summary.de = Momentaufnahmen von Inspector Clouseau auf einer Karte des Studios: des im Studio laufenden Programms, des Entwurfs oder eines Objekts in .local; jedes Objekt mit seiner Klasse, seinen Methoden und den gefundenen Feldern, mit Warnungen und Befunden.  Er beobachtet nur: seine Sonden bleiben aus.
