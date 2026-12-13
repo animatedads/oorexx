@@ -23,7 +23,8 @@
    What is passed over: subgraph and end (their nodes are kept),
    classDef, class, click, linkStyle.
    Our own, in a Mermaid comment so other tools pass it over:
-     %% ood: breakpoint A B      %% ood: state A CURRENT
+     %% ood: breakpoint A B      %% ood: state A CURRENT      %% ood: at A 120 40
+   (at: a place set by hand, in chart units; the layout keeps the node there)
 */
 
 ::class OodFlowMermaid public
@@ -266,6 +267,11 @@
     if ref \== .nil then n~fill = ref
   end
 
+::method place class                 -- a place to one decimal, without a trailing .0
+  use strict arg v
+  v = v~format(, 1)
+  if v~right(2) == ".0" then v = v~left(v~length - 2)
+  return v
 ::method colourRef class              -- #rgb or #rrggbb as a COLORREF; .nil if it is neither
   use strict arg v
   v = v~strip("L", "#")
@@ -286,6 +292,10 @@
   if verb == "state" then do
     n = graph~node(t~word(2))
     if n \== .nil then n~state = t~word(3)~upper
+  end
+  if verb == "at" then do
+    n = graph~node(t~word(2))
+    if n \== .nil & datatype(t~word(3), "N") & datatype(t~word(4), "N") then n~pinAt(t~word(3), t~word(4))
   end
 
 ::method inferEnds                    -- a stadium or a circle: START, END or a STEP
@@ -319,6 +329,9 @@
   if bp \== "" then out~append("%% ood: breakpoint" || bp)
   do n over graph~nodes
     if n~state \== "" then out~append("%% ood: state" n~id n~state)
+  end
+  do n over graph~nodes
+    if n~pinned then out~append("%% ood: at" n~id self~class~place(n~pinX) self~class~place(n~pinY))
   end
   return out
 ::method shaped

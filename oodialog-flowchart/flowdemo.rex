@@ -4,9 +4,11 @@
    decision it takes a way out at random), stopping at each breakpoint
    until Continue is chosen from the pop-up menu.
 
-   The mouse: click a node to select it; right button for the menu; drag the
+   The mouse: click a node or an edge to select it; right button for the
+   menu; drag a node to place it by hand (it stays there); drag the
    background to move the chart; the wheel zooms; double-click the
-   background to fit it again.
+   background to fit it again.  As JSON puts the chart, with places set by
+   hand, into the edit as JSON; Draw reads Mermaid or JSON.
 
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
@@ -33,8 +35,9 @@ d~execute("SHOWTOP")
   self~createPushButton(112, 48, 222, 40, 14, , "Run", "onRun")
   self~createPushButton(113, 92, 222, 40, 14, , "Stop", "onStop")
   self~createPushButton(114, 136, 222, 40, 14, , "Reset", "onReset")
+  self~createPushButton(115, 4, 244, 50, 14, , "As JSON", "onJson")
   self~createStaticText(102, 180, 225, 210, 10, "", "Right button on a node: breakpoints and marks.")
-  self~createStaticText(103, 4, 242, 386, 10, "", "")
+  self~createStaticText(103, 58, 246, 332, 10, "", "")
   self~createPushButton(1, 396, 244, 40, 14, "DEFAULT", "Close")
 ::method initDialog
   text = .array~of("flowchart TD", ,
@@ -60,9 +63,13 @@ d~execute("SHOWTOP")
     return
   end
   text = self~newEdit(110)~getText~changeStr("0d"x, "")
-  g = .OodFlowMermaid~read(text)
+  if text~strip~left(1) == "{" then g = .OodFlowJson~read(text)    -- JSON (ood-flow/1), as As JSON writes it
+  else g = .OodFlowMermaid~read(text)
   self~fc~setGraph(g)
   self~status(g~items "nodes," g~edges~items "edges.")
+::method onJson unguarded            -- the chart as JSON in the edit: places set by hand, breakpoints and marks with it
+  self~newEdit(110)~setText(.OodFlowJson~write(self~fc~graph))
+  self~status("The chart as JSON (ood-flow/1). Draw reads it back.")
 ::method onRun unguarded
   if self~running then return
   self~running = .true

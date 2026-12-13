@@ -1,4 +1,4 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.1.0
+# OodFlowChart: a flow chart control for ooDialog — v0.2.0
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
@@ -6,7 +6,14 @@
   - has plug-in pop-up behaviour on a click, for breakpoints and state;
   - lets us interrogate a SLAM's graph in real time.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0 on 13 December 2026.
+
+## New in v0.2.0
+
+- **Places set by hand.** Dragging a node moves it and pins it there: a new layout keeps it in place, and every edge that touches it runs straight between the two nodes' nearest sides. The listener is told MOVED. The menu has "Let the layout place it" for one node, and "Lay out again (forget places set by hand)" for the chart. Pinned places are saved as `"at"` in JSON and as `%% ood: at ID x y` in Mermaid.
+- **Edges can be clicked.** A click within 5 pixels of an edge selects it, drawn blue, and tells the listener EDGE, with the edge as the node argument. Over an edge the menu asks the inspectors' new methods: `edgeMenuItems(chart, edge)`, `performOnEdge(chart, edge, command)` and `clickedEdge(chart, edge, x, y)`. The built-in inspector offers "Mark as taken" and "Clear the mark"; `OodFlowSlamInspector` offers "Show this edge's scores".
+- **JSON.** `OodFlowJson.cls` reads and writes charts as JSON, `ood-flow/1`, with ooRexx's own `json.cls`. JSON keeps what Mermaid cannot: each node's and edge's `data` (any JSON value, such as a SLAM's output with its concept references), weights, tiers, places set by hand, breakpoints and marks. `fc~loadFile` and `fc~saveFile` choose the form by the file's extension: `.json`, or Mermaid for anything else.
+- The demo's **As JSON** button puts the chart into the edit as JSON, and **Draw** reads either Mermaid or JSON.
 
 ## What it runs on
 
@@ -32,6 +39,7 @@ OodFlowSources.cls  charts from objects: any object graph; a SLAM store's neighb
                     OodFlowSlamInspector
 OodFlowLayout.cls   layered layout (Sugiyama): loops, ranks, waypoints, ordering, placing, routes
 OodFlowMermaid.cls  Mermaid's flowchart text, read and written
+OodFlowJson.cls     JSON (ood-flow/1), read and written, with json.cls
 OodFlowModel.cls    nodes, edges, the graph (with versions), the gate
 ```
 
@@ -61,13 +69,16 @@ OodFlowModel.cls    nodes, edges, the graph (with versions), the gate
   - a state: TAKEN is drawn orange.
 - **Changes.** A change to what is drawn counts up `graph~version`. A change that needs a new layout also counts up `graph~structure`. A new state does not lay the chart out again.
 - **The mouse:**
-  - a click selects a node and asks the inspectors;
-  - the right button opens the inspectors' pop-up menu;
+  - a click selects a node or an edge and asks the inspectors;
+  - the right button opens the inspectors' pop-up menu, for a node, an edge or the chart;
+  - dragging a node moves it and pins it there;
   - dragging the background moves the chart;
   - the wheel zooms;
   - a double click on the background fits the chart to the control.
 - **Listener events:**
   - CLICK;
+  - EDGE, with the edge as the node argument and "fromId toId" as detail;
+  - MOVED, with the new x y in chart units as detail;
   - COMMAND, told when a menu item is chosen;
   - PAUSED and RESUMED;
   - INFO, from inspectors.
@@ -141,7 +152,7 @@ To run the model tests, from this directory:
 ```
 rexx tests/model.rex
 ```
-They make 18 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, and structure versus state.
+They make 25 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, and edge hits. They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
 
 Tests in the ooDialog/WASM harness, run from `oodialog-wasm/`:
 ```
@@ -154,19 +165,18 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - VISITED and PAUSED fills;
   - Continue from the pop-up menu;
   - a breakpoint set from the menu is drawn.
-- `fc02_flowdemo` and `fc03_slamwatch` run the demos. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
+- `fc04_edit` drags a node and checks that it stays where it was put, clicks an edge and marks it TAKEN from its menu, then saves the chart as JSON and reads it back with the place kept. It is browser only, like fc01.
+- `fc02_flowdemo` and `fc03_slamwatch` run the demos. fc02 also writes the chart as JSON and draws it again. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
 ```
 rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex
 ```
 - `fc01_chart` reads the drawing's pixels and works out click points with JavaScript in the page, so it runs only in the browser. A Qt run of it would need a Qt dialect file in `oodialog-qt6/tests/steps/`, which is the Qt6 lane's.
 
-## Not done yet (v0.1)
+## Not done yet (v0.2)
 
-- Dragging nodes by hand, and keeping their places.
-- Clicking an edge.
 - Scroll bars (the chart moves by dragging and the wheel).
 - Mermaid's subgraphs drawn as boxes (their nodes are kept).
-- A JSON form for charts.
 - Curved edges.
 - Keyboard use.
+- Undo for places set by hand.
 - A run on Windows.
