@@ -43,6 +43,35 @@
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                          */
 
 ::class OodMainframeMap public
+::method apply class                       -- a builder's settings (ENDPOINT RESIDENCY PLAIN SIGNON NAVIGATE FIELDS): "" or why not
+  use strict arg d, name, v
+  text = d~getProp(name, "settings")
+  ep = oodAt(v, "ENDPOINT")~strip
+  if ep == "" then return oodT("comp.mainframe.needEndpoint")
+  res = oodAt(v, "RESIDENCY")~strip~upper
+  sch = oodEndpointScheme(ep)
+  if sch == "scripted" | sch == "file" then res = "LOCAL"
+  plain = ""
+  if oodAt(v, "PLAIN")~caselessEquals("test") then plain = "test"
+  why = oodEndpointProblem(ep, res, d~getProp("form", "residency"), plain)
+  if why \== "" then return why
+  fields = oodAt(v, "FIELDS")~space
+  do spec over fields~makeArray(" ")
+    parse var spec fname "@" row "," col "," len
+    if \oodIsSymbol(fname) | \datatype(row, "W") | \datatype(col, "W") | \datatype(len, "W") then
+      return oodT("comp.mainframe.badField", spec)
+  end
+  signon = oodAt(v, "SIGNON")~strip
+  if signon \== "", \d~hasControl(signon) then return oodT("comp.mainframe.noPanel", signon)
+  text = oodSettingsAdd(text, "endpoint", ep)
+  text = oodSettingsAdd(text, "residency", res)
+  text = oodSettingsAdd(text, "plain", plain)
+  text = oodSettingsAdd(text, "signon", signon)
+  text = oodSettingsAdd(text, "navigate", oodAt(v, "NAVIGATE")~strip)
+  text = oodSettingsAdd(text, "fields", fields)
+  d~setProp(name, "settings", text)
+  self~mapFields(d, name, fields)
+  return ""
 ::method mapFields class                  -- the screen map's members on the design (see above): .true when it changed
   use strict arg d, name, fields
   members = d~getProp(name, "members")
@@ -92,4 +121,4 @@
   return .true
 
 
-::requires "OodDesigner.cls"
+::requires "OodComponents.cls"

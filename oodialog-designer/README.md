@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.58.0
+# ooDialog Designer — v0.59.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,42 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.59.0)
+
+v0.59: **components in the page designer's palette** (`docs/PREPACKAGED.md`).
+- **Palette.** The page's palette has a Components heading under the kinds.
+  It lists the components that run under ooRexx/WASM (logon panel, mainframe
+  screen). The evidence reader is native only (`runs=native`), so the page
+  does not offer it. Drag a component onto the form, or click it to place it
+  below what the form already has.
+- **Builders drawn from the descriptor.** Each `setting` line now says its
+  kind, label and choices (`choice`, `text`, `residency`, `check`, `panel`,
+  `users`). The page draws its setup form from them.
+  - Both the page's form and the native ooDialog builders hand their values
+    to one settings class per component: `OodLogonSettings`,
+    `OodMainframeMap`, `OodReaderSettings`. These are plain ooRexx, with no
+    ooDialog.
+  - That class checks the settings (endpoint, residency, plain, screen map,
+    sign-on panel) and applies them. The two builders cannot disagree.
+- **Add a user** (logon panel, users file). The password goes into the
+  session's HMAC-SHA-512 and its field is cleared at once. Only the users
+  file's `user:1:salt:tag` line is kept, among the page's run files.
+- **Properties.**
+  - A component shows Set up… and Data map….
+  - The form has `residency`, and the Data map button once it has a
+    component.
+  - The tree shows each component's own events, ready for code.
+- **Page runs.** These are given `OodComponent.cls`, the component's runtime
+  and samples, its plugin's estate files under `/home/rexx/estate`, and
+  `ESTATE_PACKAGES` pointing there.
+- **Tests:**
+  - `t31_components` has 55 checks, including the drawn builder through the
+    settings classes and Add a user.
+  - The new `dztest` scenario `components`: a logon panel and a 3270 screen
+    from the page's palette, a refused setting, a user added, the data map,
+    then a run that logs on and reaches ACCOUNT SUMMARY with the balance
+    read into the form.
 
 ## State (2026-12-13, v0.58.0)
 

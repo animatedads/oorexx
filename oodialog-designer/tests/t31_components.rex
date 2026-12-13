@@ -163,6 +163,29 @@ m2 = .OodMainframeComponent~new(dlg2, "mf2", "endpoint=scripted:"tmp"/bank-scree
 m2~connect
 call check "nobody logged on in the panel any more: refused, ERROR", \m2~connected & dlg2~fired~word(1) == "ERROR" & dlg2~ctl("mfStatus")~getText~pos("nobody has logged on") > 0
 
+-- a builder drawn from the descriptor (the page's), through the settings classes
+d4 = .OodDesign~new("Drawn")
+d4~setProp("form", "residency", "UK")
+l4 = shelf~place(d4, "logon", 10, 10)
+m4 = shelf~place(d4, "mainframe", 10, 80)
+lines = shelf~settingLines(d4, l4, "de")
+call check "the logon panel's settings for a drawn builder, in the designer's language", lines~pos("source" || "09"x || "choice" || "09"x || "Geprüft gegen") = 1
+call check "  the mainframe's sign-on offers the form's logon panels", shelf~settingLines(d4, m4)~pos("signon" || "09"x || "panel") > 0 & shelf~settingLines(d4, m4)~pos("|logon1") > 0
+tb = "09"x; nl = "0a"x
+call check "a directory without an endpoint: refused, said why", shelf~configure(d4, l4, "source"tb"ldap"nl"endpoint"tb) \== ""
+call check "  ldaps in the form's residency: taken", shelf~configure(d4, l4, "source"tb"ldap"nl"endpoint"tb"ldaps://dir.example.co.uk:636"nl"residency"tb"UK") == "" & d4~getProp(l4, "settings")~pos("endpoint=ldaps://dir.example.co.uk:636") > 0
+call check "  a US directory under a UK form: refused", shelf~configure(d4, l4, "source"tb"ldap"nl"endpoint"tb"ldaps://dir.example.com:636"nl"residency"tb"US")~pos("residency is UK") > 0
+call check "the mainframe's settings: a bad screen map entry refused", shelf~configure(d4, m4, "endpoint"tb"scripted:bank-screens.txt"nl"fields"tb"BALANCE@six,20,14")~pos("NAME@row") > 0
+call check "  taken: its sign-on, its screen map's members placed", shelf~configure(d4, m4, "endpoint"tb"scripted:bank-screens.txt"nl"signon"tb"logon1"nl"fields"tb"BALANCE@6,20,14") == "" & d4~hasControl("mainframe1Balance")
+call check "  a sign-on panel the form has not: refused", shelf~configure(d4, m4, "endpoint"tb"scripted:bank-screens.txt"nl"signon"tb"logon9")~pos("logon9") > 0
+
+-- the page's "Add a user": a users file's line, the password not kept
+ul = shelf~settingsClass(shelf~entry("logon"))~userLine(shelf, "TOM", "demo")
+parse var ul ulUser ":" ulV ":" ulSalt ":" ulTag
+call check "a user added: user:1:salt:tag, no password in it", ulUser == "TOM" & ulV == 1 & ulSalt~length == 32 & ulTag~length == 128 & ul~pos("demo") = 0
+call check "  the tag is HMAC-SHA-512 of the password under its salt", ulTag == .HMACSHA512~digest(ulSalt, "demo")
+call check "  a name with a colon, or no password: refused", shelf~settingsClass(shelf~entry("logon"))~userLine(shelf, "T:M", "demo") == "" & shelf~settingsClass(shelf~entry("logon"))~userLine(shelf, "TOM", "") == ""
+
 -- the mainframe builder's screen map onto the form
 mp = .OodMainframeMap
 d3 = .OodDesign~new("Map")

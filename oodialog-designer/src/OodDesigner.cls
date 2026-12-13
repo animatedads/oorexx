@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.58.0"
+  return "0.59.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.58.0"
+  return "0.59.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -2644,6 +2644,12 @@ refused:
     out~append(d)
   end
   return out
+::method dataMapLines                     -- the data map, one row a line: COMPONENT KIND ENDPOINT RESIDENCY PROTECTION PROBLEM FLOWS (TAB between)
+  out = .array~new
+  do r over self~dataMap
+    out~append(r["COMPONENT"] || "09"x || r["KIND"] || "09"x || r["ENDPOINT"] || "09"x || r["RESIDENCY"] || "09"x || r["PROTECTION"] || "09"x || r["PROBLEM"] || "09"x || r["FLOWS"])
+  end
+  return out~makeString("L", "0a"x)
 ::method checkComponents                  -- refused when made: an endpoint the form's residency or the TLS rule forbids
   do r over self~dataMap
     if r["PROBLEM"] \== "" then raise syntax 93.900 array(oodT("err.component.endpoint", r["COMPONENT"], r["PROBLEM"]))

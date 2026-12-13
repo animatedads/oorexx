@@ -62,6 +62,24 @@ In the file, each of these is one line: the component line above is wrapped
 only for display. `plugins/index.txt` names a plugin's components with
 `components = logon`.
 
+### Builders drawn from the descriptor (v0.59)
+
+A `setting` line can say how to ask for its value: `kind=` choice, text,
+residency, check (its value `test` when ticked), panel (one of the form's
+components of type `of=`), or users (a users file). It can also give
+`label=`/`label.de=` and `choices="value=Label|..."`. A setting with no kind
+is kept but not asked for.
+
+`settingsclass=` names the plugin's class (no ooDialog) whose class method
+`apply(design, name, values)` checks and applies a builder's values. It
+returns "" when they are taken, or why they are refused.
+`OodComponentShelf~configure` calls it with "key TAB value" lines. Both the
+native ooDialog builder and the page's drawn form go through it.
+
+`samples=` names files beside the descriptor that a page run is given (the
+mainframe's recorded screens). `runs=native` keeps a component off the page's
+palette.
+
 ## The program
 
 For each component object, the generated program:
@@ -178,4 +196,5 @@ Its events are ANSWERED(answer) and ERROR(why).
 
 - 5250 screens (the Terminal Machine has them): the component's next
   setting.
-- The page designer's palette: components are native studio only, for now.
+- A component with `runs=native` (the evidence reader) is not offered on the
+  page: its SLAM engine is a child process.

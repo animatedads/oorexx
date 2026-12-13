@@ -1146,7 +1146,56 @@ def sc_cratecrasher(pg):
     expect('Crate Crasher runs and draws', full > 0, True)
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher}
+def comp_field(pg, key, value):
+    i = pg.locator(f'#compPanel [data-key="{key}"]')
+    if i.evaluate('e => e.tagName') == 'SELECT': i.select_option(value)
+    else: i.fill(value)
+def sc_components(pg):
+    """Components (v0.59): a logon panel and a 3270 mainframe screen from the palette, set up
+    in their page builders (a user added, its password not kept), the data map, then a run:
+    log on, the LOGGEDON code connects the screen, which signs on and reaches the account."""
+    ready(pg)
+    pg.wait_for_selector('#kinds [data-component="logon"]', timeout=30000)
+    expect('no COMPONENT kind in the palette', pg.locator('#kinds div[data-kind="COMPONENT"]').count(), 0)
+    set_prop(pg, 'w', 360); set_prop(pg, 'h', 300); set_prop(pg, 'residency', 'UK')
+    pg.drag_and_drop('#kinds [data-component="logon"]', '#client', target_position={'x': 20, 'y': 12})
+    pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    names = [c['name'] for c in snap(pg)['controls']]
+    expect_in('logon members placed', 'logon1User', names); expect_in('the component', 'logon1', names)
+    # a refused setting: LDAP without a directory
+    comp_field(pg, 'source', 'ldap'); comp_field(pg, 'endpoint', ''); pg.click('#cpOk'); settle(pg, 600)
+    expect('refused while LDAP has no directory', pg.locator('#compPanel .cp-note.bad').count(), 1)
+    comp_field(pg, 'source', 'file'); comp_field(pg, 'endpoint', 'file:users.txt')
+    pg.fill('#compPanel .cp-users input[type="text"]', 'TOM'); pg.fill('#compPanel .cp-users input[type="password"]', 'demo')
+    pg.click('#compPanel .cp-users button'); settle(pg, 1500)
+    expect('password field cleared', pg.input_value('#compPanel .cp-users input[type="password"]'), '')
+    users = pg.evaluate('window.OodComponentsPage.files["users.txt"] || ""')
+    expect("a users line made (" + pg.inner_text("#compPanel .cp-users .hint") + ")", users.startswith("TOM:1:"), True); expect('no password kept', 'demo' in users, False)
+    pg.screenshot(path=str(SHOTS / 'dz_components_builder.png'))
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    pg.click('#kinds [data-component="mainframe"]'); pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    comp_field(pg, 'signon', 'logon1')
+    comp_field(pg, 'navigate', 'wait:USERID|field:1=%u|field:2=%p|enter|wait:ACCOUNT SUMMARY')
+    comp_field(pg, 'fields', 'BALANCE@6,20,14')
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    mf = [c for c in snap(pg)['controls'] if c['name'] == 'mainframe1'][0]
+    expect_in('mainframe settings applied', 'signon=logon1', mf.get('settings', ''))
+    # the data map: both endpoints, neither refused
+    pg.click('#tree [data-ctl="form"]'); settle(pg)
+    pg.click('#btnDataMap'); pg.wait_for_selector('#cpMap'); settle(pg)
+    mp = pg.inner_text('#cpMap'); expect_in('users file in the map', 'file:users.txt', mp); expect_in('screens in the map', 'scripted:bank-screens.txt', mp)
+    expect_in('nothing refused', ', 0', pg.inner_text('#cpMapSummary'))
+    pg.screenshot(path=str(SHOTS / 'dz_components_map.png'))
+    pg.click('#cpClose'); settle(pg)
+    pick_event(pg, 'logon1', 'LOGGEDON'); type_code(pg, 'self~mainframe1~connect')
+    run(pg)
+    pg.locator('.ood-dlg input').nth(0).fill('TOM'); pg.locator('.ood-dlg input').nth(1).fill('demo')
+    press(pg, 'Log on')
+    pg.wait_for_function("document.querySelector('.ood-dlg') && document.querySelector('.ood-dlg').innerText.includes('ACCOUNT SUMMARY')", timeout=60000)
+    settle(pg, 500); pg.screenshot(path=str(SHOTS / 'dz_components_run.png'))
+    expect_in('signed on to the account screen', 'ACCOUNT SUMMARY', dlg_text(pg))
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

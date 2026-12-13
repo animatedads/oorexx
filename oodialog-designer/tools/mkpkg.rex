@@ -109,6 +109,16 @@ do d over .array~of("src", "plugins", "tests", "tools", "data", "docs", "example
     n += 1
   end
 end
+-- the page's own sources (site/ is otherwise what the build makes): the list
+-- tools/licence.rex keeps
+do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css", "components.js", "components.css")
+  rel = "site" || sep || f
+  if have~hasIndex(rel) then iterate
+  if \SysFileExists(work || sep || rel) then iterate
+  call copyFile work || sep || rel, new || sep || rel
+  say "mkpkg:    added" rel
+  n += 1
+end
 do f over .array~of("CPLv1.0.txt", "NOTICE")
   if have~hasIndex(f) then iterate
   if \SysFileExists(work || sep || f) then iterate

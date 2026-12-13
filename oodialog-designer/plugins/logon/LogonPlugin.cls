@@ -107,42 +107,19 @@
   self~newEdit(105)~setText(oodAt(st, "RESIDENCY"))
   if oodAt(st, "PLAIN")~caselessEquals("test") then self~newCheckBox(106)~check
   self~newEdit(107)~setText(oodAt(st, "TRIES"))
-::method ok unguarded                     -- the settings into the design; refused, the dialog stays
+::method ok unguarded                     -- the settings, through the component's settings class; refused, the dialog stays
   expose studio name
-  d = studio~design
-  text = d~getProp(name, "settings")
-  ldap = (self~newComboBox(101)~selectedIndex = 2)
-  users = self~newEdit(102)~getText~strip
-  ep = self~newEdit(103)~getText~strip
-  if ldap then do
-    if ep == "" then return self~refuse(lgT("err.endpoint"))
-    text = oodSettingsAdd(text, "source", "ldap")
-    text = oodSettingsAdd(text, "endpoint", ep)
-  end
-  else do
-    if users == "" then users = "users.txt"
-    text = oodSettingsAdd(text, "source", "file")
-    text = oodSettingsAdd(text, "endpoint", "file:"users)
-  end
-  text = oodSettingsAdd(text, "users", users)
-  text = oodSettingsAdd(text, "dn", self~newEdit(104)~getText~strip)
-  res = self~newEdit(105)~getText~strip~upper
-  if \ldap then res = "LOCAL"
-  text = oodSettingsAdd(text, "residency", res)
-  if self~newCheckBox(106)~checked then text = oodSettingsAdd(text, "plain", "test")
-  else text = oodSettingsAdd(text, "plain", "")
-  n = self~newEdit(107)~getText~strip
-  if \datatype(n, "W") then n = 3
-  text = oodSettingsAdd(text, "tries", max(1, n))
-  why = oodEndpointProblem(oodAt(oodSettings(text), "ENDPOINT"), res, d~getProp("form", "residency"), oodAt(oodSettings(text), "PLAIN"))
+  tab = "09"x; nl = "0a"x
+  src = "file"
+  if self~newComboBox(101)~selectedIndex = 2 then src = "ldap"
+  plain = ""
+  if self~newCheckBox(106)~checked then plain = "test"
+  v = "source"tab || src || nl || "users"tab || self~newEdit(102)~getText || nl || "endpoint"tab || self~newEdit(103)~getText || nl ||,
+      "dn"tab || self~newEdit(104)~getText || nl || "residency"tab || self~newEdit(105)~getText || nl || "plain"tab || plain || nl || "tries"tab || self~newEdit(107)~getText
+  why = studio~componentShelf~configure(studio~design, name, v)
   if why \== "" then return self~refuse(why)
-  signal on syntax name refused
-  d~setProp(name, "settings", text)
-  signal off syntax
   studio~componentChanged(name)
   return self~ok:super
-refused:
-  return self~refuse(condition("O")~message)
 ::method refuse private
   use strict arg why
   self~newStatic(108)~setText(why)

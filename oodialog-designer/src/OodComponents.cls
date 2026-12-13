@@ -49,17 +49,25 @@
 ::method module_version class
   return "0.1.0"
 
+::attribute reader get                    -- what reads a plugin's file (the page: the plugin host, over fetch), or .nil
+
 ::method init
-  expose base entries
-  use strict arg base
+  expose base entries reader
+  use strict arg base, reader = .nil
   base = base~strip("T", "/")~strip("T", "\")
   entries = .array~new
   self~read
 
+::method text private                     -- a file of the plugins' folder, by its path there
+  expose base reader
+  use strict arg rel
+  if reader \== .nil then return reader~readText(rel)
+  return oodShelfText(base"/"rel)
+
 ::method read private                     -- every plugin's components = ..., each one's descriptor
   expose base entries
   plugin = ""
-  do l over oodShelfText(base"/index.txt")~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+  do l over self~text("index.txt")~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
     s = l~strip
     if s == "" | s~left(2) == "--" then iterate
     if s~word(1) == "plugin" then do; plugin = s~word(2); iterate; end
@@ -77,7 +85,7 @@
   e = .directory~new
   e["PLUGIN"] = plugin; e["ID"] = id
   e["SETTINGS"] = .array~new; e["MEMBERS"] = .array~new; e["HANDLES"] = ""
-  do l over oodShelfText(base"/"plugin"/"id"-component.txt")~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+  do l over self~text(plugin"/"id"-component.txt")~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
     if l~strip == "" | l~strip~left(2) == "--" then iterate
     f = oodFields(l)
     select
@@ -149,6 +157,119 @@
   end
   design~setProp(name, "settings", st)
   return name
+
+::method settingLines                     -- a placed component's settings, for a builder drawn from them (the page's):
+  use strict arg design, name, lang = "en"    -- one a line: key TAB kind TAB label TAB value TAB choices
+  e = self~entry(design~getProp(name, "component"))
+  st = oodSettings(design~getProp(name, "settings"))
+  out = .array~new
+  do s over e["SETTINGS"]
+    kind = oodAt(s, "KIND")
+    if kind == "" then iterate                -- (a setting a builder does not show: set by the settings class)
+    label = oodAt(s, "LABEL."lang~upper)
+    if label == "" then label = oodAt(s, "LABEL")
+    if label == "" then label = s["KEY"]
+    choices = oodAt(s, "CHOICES."lang~upper)
+    if choices == "" then choices = oodAt(s, "CHOICES")
+    if kind == "panel" then do               -- the form's components of a kind (a logon panel to sign on with)
+      choices = ""
+      do c over design~components
+        if c~prop("component")~caselessEquals(oodAt(s, "OF")) then choices = choices"|"c~name
+      end
+    end
+    out~append(s["KEY"] || "09"x || kind || "09"x || label || "09"x || oodAt(st, s["KEY"]~upper) || "09"x || choices)
+  end
+  return out~makeString("L", "0a"x)
+
+::method configure                        -- a builder's values into the component: "" when taken, else why not
+  use strict arg design, name, valueLines
+  values = .directory~new
+  do l over valueLines~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+    if l == "" then iterate
+    parse var l key "09"x value
+    values[key~strip~upper] = value
+  end
+  signal on syntax name refused
+  e = self~entry(design~getProp(name, "component"))
+  cls = self~settingsClass(e)
+  if cls \== .nil then return cls~apply(design, name, values)
+  text = design~getProp(name, "settings")  -- (no settings class: the values as they are, then the rules)
+  do k over values~allIndexes
+    text = oodSettingsAdd(text, k~lower, values[k])
+  end
+  st = oodSettings(text)
+  why = oodEndpointProblem(oodAt(st, "ENDPOINT"), oodAt(st, "RESIDENCY"), design~getProp("form", "residency"), oodAt(st, "PLAIN"))
+  if why \== "" then return why
+  design~setProp(name, "settings", text)
+  return ""
+refused:
+  return condition("O")~message
+
+::method settingsClass                    -- a component's settings class (its plugin's file, no ooDialog), or .nil
+  expose base reader
+  use strict arg e
+  f = oodAt(e, "SETTINGSCLASS")
+  if f == "" then return .nil
+  cname = f~left(f~lastPos(".") - 1)
+  if reader == .nil then path = base"/"e["PLUGIN"]"/"f
+  else do                                    -- the page: the file written where the session finds it
+    path = "/home/rexx/plugins/"e["PLUGIN"]"/"f
+    if \SysFileExists(path) then do
+      call SysMkDir "/home/rexx/plugins"
+      call SysMkDir "/home/rexx/plugins/"e["PLUGIN"]
+      s = .stream~new(path); s~open("write replace"); s~charOut(reader~readText(e["PLUGIN"]"/"f)); s~close
+    end
+  end
+  return .context~package~loadPackage(path)~findClass(cname)
+
+::method paletteLines                     -- for the page's palette: id TAB label, one a line, the components it can run
+  expose entries
+  use strict arg lang = "en"
+  out = .array~new
+  do e over entries
+    if self~runsHere(e["ID"]) then out~append(e["ID"] || "09"x || self~label(e["ID"], lang))
+  end
+  return out~makeString("L", "0a"x)
+
+::method runLines                         -- for the page's run: what each component needs beside the program
+  use strict arg design                   -- KIND TAB plugin path TAB name there: runtime, sample, plugin (its estate files)
+  out = .array~new; seen = .set~new
+  do c over design~components
+    e = self~entry(c~prop("component"))
+    if \seen~hasIndex("R"e["FILE"]~upper) then do
+      seen~put("R"e["FILE"]~upper)
+      out~append("runtime" || "09"x || e["PLUGIN"]"/"e["FILE"] || "09"x || e["FILE"])
+    end
+    do f over oodAt(e, "SAMPLES")~makeArray(" ")
+      if f == "" | seen~hasIndex("S"f~upper) then iterate
+      seen~put("S"f~upper)
+      out~append("sample" || "09"x || e["PLUGIN"]"/"f || "09"x || f)
+    end
+    if \seen~hasIndex("P"e["PLUGIN"]~upper) then do
+      seen~put("P"e["PLUGIN"]~upper)
+      out~append("plugin" || "09"x || e["PLUGIN"] || "09"x || "")
+    end
+  end
+  return out~makeString("L", "0a"x)
+
+::method localFile                        -- a file of the plugins' folder where this session reads it: its path
+  expose base reader
+  use strict arg rel
+  if reader == .nil then return base"/"rel
+  path = "/home/rexx/plugins/"rel
+  if \SysFileExists(path) then do
+    dir = ""
+    do part over ("plugins/"rel)~makeArray("/")~section(1, ("plugins/"rel)~countStr("/"))
+      dir = dir"/"part
+      call SysMkDir "/home/rexx"dir
+    end
+    s = .stream~new(path); s~open("write replace"); s~charOut(reader~readText(rel)); s~close
+  end
+  return path
+
+::method runsHere                         -- .false for a component the page cannot run (runs=native)
+  use strict arg id
+  return \oodAt(self~entry(id), "RUNS")~caselessEquals("native")
 
 ::method runtimeFile                      -- where a component's runtime file is (its plugin's folder)
   expose base

@@ -103,38 +103,17 @@
   if ep~left(6) == "local:" then ep = ""
   self~newEdit(104)~setText(ep)
   self~newEdit(105)~setText(oodAt(st, "RESIDENCY"))
-::method ok unguarded
+::method ok unguarded                     -- the settings, through OodReaderSettings
   expose studio name
-  d = studio~design
-  text = d~getProp(name, "settings")
-  byCommand = (self~newComboBox(101)~selectedIndex = 2)
-  slam = self~newEdit(102)~getText~strip
-  if slam == "" then slam = "oorexx_slam_bostoncrab_v0.61"
-  cmd = self~newEdit(103)~getText~strip
-  ep = self~newEdit(104)~getText~strip
-  res = self~newEdit(105)~getText~strip~upper
-  if byCommand then do
-    if cmd == "" then return self~refuse(rdT("err.command"))
-    if ep == "" | res == "" then return self~refuse(rdT("err.endpoint"))
-    text = oodSettingsAdd(text, "engine", "command")
-  end
-  else do
-    ep = "local:boston-crab"; res = "LOCAL"
-    text = oodSettingsAdd(text, "engine", "slam")
-  end
-  why = oodEndpointProblem(ep, res, d~getProp("form", "residency"))
+  tab = "09"x; nl = "0a"x
+  engine = "slam"
+  if self~newComboBox(101)~selectedIndex = 2 then engine = "command"
+  v = "engine"tab || engine || nl || "slam"tab || self~newEdit(102)~getText || nl || "command"tab || self~newEdit(103)~getText || nl ||,
+      "endpoint"tab || self~newEdit(104)~getText || nl || "residency"tab || self~newEdit(105)~getText
+  why = studio~componentShelf~configure(studio~design, name, v)
   if why \== "" then return self~refuse(why)
-  text = oodSettingsAdd(text, "slam", slam)
-  text = oodSettingsAdd(text, "command", cmd)
-  text = oodSettingsAdd(text, "endpoint", ep)
-  text = oodSettingsAdd(text, "residency", res)
-  signal on syntax name refused
-  d~setProp(name, "settings", text)
-  signal off syntax
   studio~componentChanged(name)
   return self~ok:super
-refused:
-  return self~refuse(condition("O")~message)
 ::method refuse private
   use strict arg why
   self~newStatic(106)~setText(why)

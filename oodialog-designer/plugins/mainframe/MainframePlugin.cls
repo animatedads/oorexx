@@ -114,42 +114,20 @@
   cb~selectIndex(i)
   self~newEdit(105)~setText(oodAt(st, "NAVIGATE"))
   self~newEdit(106)~setText(oodAt(st, "FIELDS"))
-::method ok unguarded
+::method ok unguarded                     -- the settings, through OodMainframeMap (also the screen map's members)
   expose studio name panels
-  d = studio~design
-  text = d~getProp(name, "settings")
-  ep = self~newEdit(101)~getText~strip
-  if ep == "" then return self~refuse(mfT("err.endpoint"))
-  res = self~newEdit(102)~getText~strip~upper
-  sch = oodEndpointScheme(ep)
-  if sch == "scripted" | sch == "file" then res = "LOCAL"
+  tab = "09"x; nl = "0a"x
   plain = ""
   if self~newCheckBox(103)~checked then plain = "test"
-  why = oodEndpointProblem(ep, res, d~getProp("form", "residency"), plain)
-  if why \== "" then return self~refuse(why)
-  fields = self~newEdit(106)~getText~space
-  do spec over fields~makeArray(" ")
-    parse var spec fname "@" row "," col "," len
-    if \oodIsSymbol(fname) | \datatype(row, "W") | \datatype(col, "W") | \datatype(len, "W") then
-      return self~refuse(mfT("err.field", spec))
-  end
   i = self~newComboBox(104)~selectedIndex
   signon = ""
   if i > 1 & i <= panels~items then signon = panels[i]
-  text = oodSettingsAdd(text, "endpoint", ep)
-  text = oodSettingsAdd(text, "residency", res)
-  text = oodSettingsAdd(text, "plain", plain)
-  text = oodSettingsAdd(text, "signon", signon)
-  text = oodSettingsAdd(text, "navigate", self~newEdit(105)~getText~strip)
-  text = oodSettingsAdd(text, "fields", fields)
-  signal on syntax name refused
-  d~setProp(name, "settings", text)
-  .OodMainframeMap~mapFields(d, name, fields)
-  signal off syntax
+  v = "endpoint"tab || self~newEdit(101)~getText || nl || "residency"tab || self~newEdit(102)~getText || nl || "plain"tab || plain || nl ||,
+      "signon"tab || signon || nl || "navigate"tab || self~newEdit(105)~getText || nl || "fields"tab || self~newEdit(106)~getText
+  why = studio~componentShelf~configure(studio~design, name, v)
+  if why \== "" then return self~refuse(why)
   studio~componentChanged(name)
   return self~ok:super
-refused:
-  return self~refuse(condition("O")~message)
 ::method refuse private
   use strict arg why
   self~newStatic(107)~setText(why)
