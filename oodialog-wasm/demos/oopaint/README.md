@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.4.0)
+# ooPaint: natural-media painting in ooDialog (v0.5.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -66,6 +66,26 @@ strokes on a new sketch layer, in the picture's own ink colour (`SketchTracer`):
    fewer are dropped; each line is simplified (Ramer, Douglas and Peucker).
 6. Areas of solid ink at least seven cells across are hatched at 45 degrees.
 
+**Photos of a sketch on paper (v0.5.0).** A phone photo of pencil on paper has shadow, uneven
+light and grey paper, and its pencil is faint: Otsu's threshold then takes the shadow for ink.
+The first, coarse look measures the paper: the 90th-percentile grey of each block that has
+paper in it. If those levels spread by more than 16 between the 10th and 90th percentile
+blocks, or their median is under 200, the picture is taken as a photo, and:
+
+- the greys are divided by the paper's grey around them (the block levels, gaps filled from
+  their neighbours, smoothed by a box of the block's size): the light is flattened;
+- ink is what is darker than the flattened paper's median by five median deviations (24 at
+  least), since a sparse sketch has too little ink for Otsu's two classes;
+- the pencil's colour comes from the flattened greys, twice as far from the paper as the
+  photo shows it, in graphite grey.
+
+For every picture, since v0.5.0: each cell is the darkest of 2 x 2 points, so a line thinner
+than a cell is kept; the ink grows by one cell before thinning, which bridges the gaps of a
+faint line; and the ink's colour keeps its hue but is made twice as far from white as the ink
+found (a sketch is a guide and must read; the layer's opacity lightens it). The test drawing
+traces to 128 lines and 132 hatches (157 and 121 in v0.4.0), the screenshot to 425 and 274
+(461 and 253).
+
 Each line is an ordinary `StrokeCommand`, so the record needs no picture afterwards, and the
 whole import is one step of undo. Pictures are read in ooRexx by registered readers that look
 at the content, not the name: BMP (8, 24 and 32 bits, uncompressed) and PGM / PPM (binary,
@@ -98,7 +118,7 @@ registry. A new brush, medium or mixer is one class and one `register` call.
 | `PigmentMixer` | `KubelkaMunkMixer`, `RgbMixer` | how two colours mix |
 | `PaintRenderer` | `DCRenderer`, `SvgRenderer`, `NullRenderer` | where the marks go |
 | `PaintCommand` | `StrokeCommand`, `DryCommand`, `ClearCommand` | one entry of the record |
-| `PaintKernels` | `JsKernels`, `RexxKernels` | who does the tracer's whole-grid raster work |
+| `PaintKernels` | `JsKernels`, `RexxKernels` | who does the tracer's whole-grid raster work (sample, histogram, crop, ink mask, solid, thin; since v0.5.0 paper levels, flatten, grow) |
 
 ## Natural behaviour
 
@@ -206,6 +226,7 @@ and Qt; a platform library would not promise that.
 | v0.2.0, undo of the last demo stroke | 1.7 to 2.1 s in the browser |
 | v0.4.0 against v0.3.0, WASM interpreter on Node | demo replay 2.41 s (4.68 s); trace of the 2340 x 1080 screenshot 2.80 s (18.74 s); trace of the test sketch 0.72 s (14.31 s) |
 | v0.4.0, ooRexx kernels only | trace of the screenshot 4.6 to 6.0 s over two runs (byte strings in place of arrays) |
+| v0.5.0, a 720 x 1280 phone photo of a pencil sketch, WASM interpreter on Node | taken as a photo; 144 lines in 0.75 s (JavaScript), 3.83 s (ooRexx), the same record |
 | v0.4.0, in the browser (t46) | the test sketch traced in 0.6 to 0.7 s with the JavaScript kernels in the worker; undo of the last demo stroke 2.4 s, now mostly drawing |
 
 A local edit on a sparse canvas repaints only its region. In a picture where every command
@@ -226,7 +247,15 @@ changed layer and the layers above it are worked again.
 Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest.rex`,
 `rexx tests/regiontest.rex`, `rexx tests/sketchtest.rex`,
 `rexx tests/tracetest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp` and
-`rexx tests/kerneltest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp`.
+`rexx tests/kerneltest.rex ../../tests/t46_oopaint_sketch.files/sketch.bmp` and
+`rexx tests/phototest.rex` (the clean test drawing is not taken as a photo;
+`sketch_photo.bmp`, the same drawing made dim, uneven and faint, is, and traces to at least
+half its lines; every provider gives the same record).
+
+**A test bundle for someone else.** `bundle/` holds the page, the local servers and the start
+scripts of a zip that runs ooPaint in a browser with nothing installed: `start-windows.bat`
+(PowerShell), `start-mac.command` and `start-linux.sh` (Python 3, or Node.js). `bundle/MANIFEST.txt`
+says which files go in it.
 
 The model was also checked without ooDialog, under the WASM interpreter on Node. It confirmed
 the mixing, a deterministic replay, a save/load round trip that replays to identical marks, and
@@ -257,6 +286,10 @@ reason they send no window message (status text is set only from button and list
 - **Bytes from JavaScript are cut at the first NUL.** In `js.cls` of oorexxwasm 0.2.5,
   `.js~bytes` stops at the first `"00"x`. `JsKernels` sends its grids as Base64 and takes
   results back through `~js.byteString`. Reported to the port lane.
+- **The paper's edge in a photo is traced as a line,** and where a shadow meets a dark border
+  short strokes are left at the edge.
+- **The import does not scroll the view to the sketch.** A tall photo is fitted to the
+  picture's height and centred; scroll to see it all.
 - **No native kernels on Windows or Qt yet.** There the tracer uses `RexxKernels`.
 - **The picture is a fixed 1200 x 800.** A document's size is chosen when it is made (`SIZE` in
   the `.oop` file); there is no control for it yet.

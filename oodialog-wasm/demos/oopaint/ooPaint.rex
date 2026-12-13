@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.4.0"
-::constant module_lastChanged "2026-12-12"
+::constant module_version "0.5.0"
+::constant module_lastChanged "2026-12-13"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -622,7 +622,9 @@ return 0
   k = doc~layers~items                                   -- the new sketch layer is the top one
   self~fitToolToLayer
   self~refreshLayers
-  what = "Sketch traced from" name "(" || tracer~lines "lines," tracer~hatches "hatching strokes," time("E")~format(, 1) "s," tracer~kernels~name "kernels)"
+  how = tracer~kernels~name "kernels"
+  if tracer~photo then how = how", a photo of paper"
+  what = "Sketch traced from" name "(" || tracer~lines "lines," tracer~hatches "hatching strokes," time("E")~format(, 1) "s," how || ")"
   self~repaintRegion(0 0 doc~width doc~height, .set~of(k), what, k)   -- its strokes have not been drawn yet: no box of their own
 
 -- ---------------------------------------------------------------- edit

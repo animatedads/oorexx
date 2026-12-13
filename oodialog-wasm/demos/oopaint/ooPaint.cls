@@ -2399,9 +2399,12 @@
   return self~new
 ::method name abstract
 ::method passes abstract           -- thin: the passes made by the last call
-::method sample abstract           -- sample(image, ix, iy, iw, ih, cols, rows): greys, cols x rows
+::method sample abstract           -- sample(image, ix, iy, iw, ih, cols, rows[, sub]): greys, cols x rows; each cell the darkest of sub x sub points (default 1)
 ::method histogram abstract        -- histogram(greys): .array of 256 counts, grey 0 at 1
 ::method cropBox abstract          -- cropBox(greys, cols, rows, threshold, percent): "x1 y1 x2 y2"
+::method paper abstract            -- paper(greys, cols, rows, block, percent, threshold): one byte a block, its percent-th grey, 0 where that is darker than threshold (no paper)
+::method grow abstract             -- grow(ink, w, h): the ink and every cell touching it (8 ways), the border kept empty
+::method flatten abstract          -- flatten(greys, cols, rows, block, levels): greys divided by the paper's level, levels (no 0) spread by a box of radius block
 ::method inkMask abstract          -- inkMask(greys, cols, x1, y1, x2, y2, threshold): ink, (x2-x1+3) x (y2-y1+3), border 0
 ::method solid abstract            -- solid(ink, w, h): cells with ink three away all round (and two on the diagonals)
 ::method thin abstract             -- thin(ink, w, h): the Zhang-Suen skeleton
@@ -2415,13 +2418,115 @@
 ::method name
   return "ooRexx"
 ::method sample
-  use strict arg image, ix, iy, iw, ih, cols, rows
+  use strict arg image, ix, iy, iw, ih, cols, rows, sub = 1
   numeric digits 12
   buf = .mutableBuffer~new(, cols * rows)
+  if sub == 1 then do
+    do y = 0 to rows - 1
+      py = iy + ((2 * y + 1) * ih) % (2 * rows)
+      do x = 0 to cols - 1
+        buf~append(image~grey(ix + ((2 * x + 1) * iw) % (2 * cols), py)~d2c)
+      end
+    end
+    return buf~string
+  end
+  n2 = 2 * sub
   do y = 0 to rows - 1
-    py = iy + ((2 * y + 1) * ih) % (2 * rows)
+    do j = 1 to sub
+      pys.j = iy + ((n2 * y + 2 * j - 1) * ih) % (n2 * rows)
+    end
     do x = 0 to cols - 1
-      buf~append(image~grey(ix + ((2 * x + 1) * iw) % (2 * cols), py)~d2c)
+      dark = 255
+      do i = 1 to sub
+        px = ix + ((n2 * x + 2 * i - 1) * iw) % (n2 * cols)
+        do j = 1 to sub
+          g = image~grey(px, pys.j)
+          if g < dark then dark = g
+        end
+      end
+      buf~append(dark~d2c)
+    end
+  end
+  return buf~string
+::method paper
+  use strict arg greys, cols, rows, block, percent, threshold
+  numeric digits 12
+  bc = (cols + block - 1) % block
+  br = (rows + block - 1) % block
+  buf = .mutableBuffer~new(, bc * br)
+  do brow = 0 to br - 1
+    do bcol = 0 to bc - 1
+      count. = 0
+      n = 0
+      do y = brow * block to min(rows, (brow + 1) * block) - 1
+        at = y * cols + bcol * block + 1
+        do x = bcol * block to min(cols, (bcol + 1) * block) - 1
+          g = greys~substr(at, 1)~c2d
+          count.g = count.g + 1
+          n = n + 1
+          at = at + 1
+        end
+      end
+      want = min(n - 1, (n * percent) % 100)          -- the place of the percent-th grey, from 0, in ascending order
+      seen = 0
+      do level = 0 to 255
+        seen = seen + count.level
+        if seen > want then leave
+      end
+      if level < threshold then level = 0
+      buf~append(level~d2c)
+    end
+  end
+  return buf~string
+::method grow
+  use strict arg ink, w, h
+  zero = "00"x
+  one = "01"x
+  out = .mutableBuffer~new(ink)
+  at = 0
+  do forever
+    at = ink~pos(one, at + 1)
+    if at == 0 then leave
+    q = at - 1
+    x = q // w
+    y = q % w
+    do dy = max(1, y - 1) to min(h - 2, y + 1)
+      do dx = max(1, x - 1) to min(w - 2, x + 1)
+        out~overlay(one, dy * w + dx + 1)
+      end
+    end
+  end
+  return out~string
+::method flatten
+  use strict arg greys, cols, rows, block, levels
+  numeric digits 12
+  bc = (cols + block - 1) % block
+  sums = .array~new((rows + 1) * (cols + 1))      -- the sums of the paper levels above and left of each corner
+  w = cols + 1
+  do x = 1 to w
+    sums[x] = 0
+  end
+  do y = 1 to rows
+    run = 0
+    row = (y - 1) % block * bc + 1
+    sums[y * w + 1] = 0
+    do x = 1 to cols
+      run = run + levels~substr(row + (x - 1) % block, 1)~c2d
+      sums[y * w + x + 1] = sums[(y - 1) * w + x + 1] + run
+    end
+  end
+  buf = .mutableBuffer~new(, cols * rows)
+  at = 0
+  do y = 0 to rows - 1
+    y0 = max(0, y - block)
+    y1 = min(rows, y + block + 1)
+    do x = 0 to cols - 1
+      x0 = max(0, x - block)
+      x1 = min(cols, x + block + 1)
+      total = sums[y1 * w + x1 + 1] - sums[y0 * w + x1 + 1] - sums[y1 * w + x0 + 1] + sums[y0 * w + x0 + 1]
+      bg = max(1, total % ((y1 - y0) * (x1 - x0)))
+      at = at + 1
+      buf~append(min(255, greys~substr(at, 1)~c2d * 255 % bg)~d2c)
     end
   end
   return buf~string
@@ -2596,21 +2701,55 @@ none:
   fn~sample = F~new("B", "P", "p", -
     "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
     "const bytes = un(B), pal = un(P);" -
-    "const [off, rowSize, step, bottomUp, width, height, ix, iy, iw, ih, cols, rows, order] = p.split(' ');" -
+    "const [off, rowSize, step, bottomUp, width, height, ix, iy, iw, ih, cols, rows, order, sub] = p.split(' ');" -
     "const o = +off - 1, rs = +rowSize, st = +step, bu = bottomUp === '1', H = +height;" -
-    "const X0 = +ix, Y0 = +iy, IW = +iw, IH = +ih, C = +cols, R = +rows;" -
+    "const X0 = +ix, Y0 = +iy, IW = +iw, IH = +ih, C = +cols, R = +rows, S = +sub, N2 = 2 * S;" -
+    "const grey = (px, py) => { const a = o + (bu ? H - 1 - py : py) * rs + px * st; let r, g, b;" -
+    "  if (order === 'BGR') { b = bytes[a]; g = bytes[a + 1]; r = bytes[a + 2]; }" -
+    "  else if (order === 'RGB') { r = bytes[a]; g = bytes[a + 1]; b = bytes[a + 2]; }" -
+    "  else if (order === 'PAL') { const q = bytes[a] * 3; r = pal[q]; g = pal[q + 1]; b = pal[q + 2]; }" -
+    "  else { r = g = b = bytes[a]; }" -
+    "  return Math.floor((r * 30 + g * 59 + b * 11) / 100); };" -
     "const out = new Uint8Array(C * R); let i = 0;" -
     "for (let y = 0; y < R; y++) {" -
-    "  const py = Y0 + Math.floor(((2 * y + 1) * IH) / (2 * R)); const base = o + (bu ? H - 1 - py : py) * rs;" -
-    "  for (let x = 0; x < C; x++) {" -
-    "    const a = base + (X0 + Math.floor(((2 * x + 1) * IW) / (2 * C))) * st; let r, g, b;" -
-    "    if (order === 'BGR') { b = bytes[a]; g = bytes[a + 1]; r = bytes[a + 2]; }" -
-    "    else if (order === 'RGB') { r = bytes[a]; g = bytes[a + 1]; b = bytes[a + 2]; }" -
-    "    else if (order === 'PAL') { const q = bytes[a] * 3; r = pal[q]; g = pal[q + 1]; b = pal[q + 2]; }" -
-    "    else { r = g = b = bytes[a]; }" -
-    "    out[i++] = Math.floor((r * 30 + g * 59 + b * 11) / 100);" -
+    "  const pys = []; for (let j = 1; j <= S; j++) pys.push(Y0 + Math.floor(((N2 * y + 2 * j - 1) * IH) / (N2 * R)));" -
+    "  for (let x = 0; x < C; x++) { let dark = 255;" -
+    "    for (let k = 1; k <= S; k++) { const px = X0 + Math.floor(((N2 * x + 2 * k - 1) * IW) / (N2 * C));" -
+    "      for (const py of pys) { const g = grey(px, py); if (g < dark) dark = g; } }" -
+    "    out[i++] = dark;" -
     "  }" -
     "}" -
+    "return out;")
+  fn~paper = F~new("G", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const g = un(G);" -
+    "const [cols, rows, block, pc, t] = p.split(' ').map(Number); const bc = Math.floor((cols + block - 1) / block), br = Math.floor((rows + block - 1) / block);" -
+    "const out = new Uint8Array(bc * br); const count = new Int32Array(256);" -
+    "for (let by = 0; by < br; by++) for (let bx = 0; bx < bc; bx++) { count.fill(0); let n = 0;" -
+    "  for (let y = by * block; y < Math.min(rows, (by + 1) * block); y++) for (let x = bx * block; x < Math.min(cols, (bx + 1) * block); x++) { count[g[y * cols + x]]++; n++; }" -
+    "  const want = Math.min(n - 1, Math.floor((n * pc) / 100)); let seen = 0, level = 0;" -
+    "  for (level = 0; level <= 255; level++) { seen += count[level]; if (seen > want) break; }" -
+    "  out[by * bc + bx] = level < t ? 0 : level; }" -
+    "return out;")
+  fn~grow = F~new("K", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const k = un(K); const [w, h] = p.split(' ').map(Number); const out = Uint8Array.from(k);" -
+    "for (let i = 0; i < k.length; i++) { if (!k[i]) continue; const x = i % w, y = Math.floor(i / w);" -
+    "  for (let dy = Math.max(1, y - 1); dy <= Math.min(h - 2, y + 1); dy++) for (let dx = Math.max(1, x - 1); dx <= Math.min(w - 2, x + 1); dx++) out[dy * w + dx] = 1; }" -
+    "return out;")
+  fn~flatten = F~new("G", "L", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "const g = un(G), lv = un(L);" -
+    "const [cols, rows, block] = p.split(' ').map(Number); const bc = Math.floor((cols + block - 1) / block), w = cols + 1;" -
+    "const sums = new Float64Array((rows + 1) * w);" -
+    "for (let y = 1; y <= rows; y++) { let run = 0; const row = Math.floor((y - 1) / block) * bc;" -
+    "  for (let x = 1; x <= cols; x++) { run += lv[row + Math.floor((x - 1) / block)]; sums[y * w + x] = sums[(y - 1) * w + x] + run; } }" -
+    "const out = new Uint8Array(cols * rows); let at = 0;" -
+    "for (let y = 0; y < rows; y++) { const y0 = Math.max(0, y - block), y1 = Math.min(rows, y + block + 1);" -
+    "  for (let x = 0; x < cols; x++) { const x0 = Math.max(0, x - block), x1 = Math.min(cols, x + block + 1);" -
+    "    const total = sums[y1 * w + x1] - sums[y0 * w + x1] - sums[y1 * w + x0] + sums[y0 * w + x0];" -
+    "    const bg = Math.max(1, Math.floor(total / ((y1 - y0) * (x1 - x0))));" -
+    "    out[at] = Math.min(255, Math.floor((g[at] * 255) / bg)); at++; } }" -
     "return out;")
   fn~histogram = F~new("G", -
     "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
@@ -2664,10 +2803,22 @@ none:
   return text~encodeBase64
 ::method sample
   expose fn
-  use strict arg image, ix, iy, iw, ih, cols, rows
+  use strict arg image, ix, iy, iw, ih, cols, rows, sub = 1
   d = image~layout
-  p = d~offset d~rowSize d~step (d~bottomUp == 1) d~width d~height ix iy iw ih cols rows d~order
+  p = d~offset d~rowSize d~step (d~bottomUp == 1) d~width d~height ix iy iw ih cols rows d~order sub
   return fn~sample~call(.nil, self~bytes(d~bytes), self~bytes(d~palette), p)~js.byteString
+::method paper
+  expose fn
+  use strict arg greys, cols, rows, block, percent, threshold
+  return fn~paper~call(.nil, self~bytes(greys), cols rows block percent threshold)~js.byteString
+::method grow
+  expose fn
+  use strict arg ink, w, h
+  return fn~grow~call(.nil, self~bytes(ink), w h)~js.byteString
+::method flatten
+  expose fn
+  use strict arg greys, cols, rows, block, levels
+  return fn~flatten~call(.nil, self~bytes(greys), self~bytes(levels), cols rows block)~js.byteString
 ::method histogram
   expose fn
   use strict arg greys
@@ -2695,11 +2846,20 @@ none:
 ::class SketchTracer public
 /* Turns a picture of a line drawing into pencil strokes on a sketch layer.
    1. A coarse look finds the drawing: edge rows and columns that are 85% dark
-      (a letterbox) are cut off.
+      (a letterbox) are cut off.  It also says whether the picture is a photo of
+      paper: the paper's grey (its 90th percentile in each block) varies by more
+      than PHOTO_SPREAD between its 10th and 90th percentile blocks (shadow,
+      uneven light), or the paper's median grey is under PHOTO_PAPER (paper
+      seen by a camera, not white).
    2. The drawing is sampled onto a grid at the document's scale (one cell per
       STEP pixels of the document), fitted and centred; its last dark edge rows
-      are cut off too.
-   3. Ink is what is darker than Otsu's threshold of the grid's greys.
+      are cut off too.  Each cell is the darkest of 2 x 2 points, so a line
+      thinner than a cell is not missed.
+   3. Ink is what is darker than Otsu's threshold of the grid's greys.  In a
+      photo the greys are first divided by the paper's own grey around them
+      (flattened), and ink is what is darker than the paper's median by five
+      times its median deviation (24 at least): a pencil sketch has too little
+      ink for Otsu's two classes.
    4. The ink is thinned to a skeleton one cell wide (Zhang and Suen, 1984).
    5. The skeleton is walked into lines between its ends and junctions; spurs
       are dropped; each line is simplified (Ramer, Douglas and Peucker) and
@@ -2710,16 +2870,20 @@ none:
    ooRexx; both give the same bytes.  The strokes are ordinary StrokeCommands
    with the Pencil medium in the picture's own ink colour: the record needs no
    picture afterwards. */
-::constant module_version "0.2.0"
-::constant module_lastChanged "2026-12-12"
+::constant module_version "0.3.0"
+::constant module_lastChanged "2026-12-13"
 ::constant STEP 2
+::constant PHOTO_SPREAD 16
+::constant PHOTO_PAPER 200
+::attribute photo get              -- after trace: whether the picture was taken as a photo of paper
 ::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
 ::attribute kernels                -- the PaintKernels used; .PaintKernels~best unless set
 ::attribute lines get              -- after trace: lines found
 ::attribute hatches get            -- after trace: hatching strokes
 ::method init
-  expose log lines hatches kernels
+  expose log lines hatches kernels photo
   log = .nil
+  photo = .false
   lines = 0
   hatches = 0
   kernels = .PaintKernels~best
@@ -2728,7 +2892,7 @@ none:
   use strict arg text
   if log \== .nil then log~say(text)
 ::method trace                     -- the picture as strokes on a new sketch layer of doc: one step of the history
-  expose lines hatches kernels
+  expose lines hatches kernels photo
   use strict arg image, doc, name, t0
   numeric digits 12
   step = self~STEP
@@ -2738,12 +2902,20 @@ none:
   cr = max(1, (cc * image~height / image~width) % 1)
   greys = k~sample(image, 0, 0, image~width, image~height, cc, cr)
   threshold = self~otsu(k~histogram(greys), cc * cr)
+  flat = self~flattened(k, greys, cc, cr, 8, threshold)
+  photo = flat \== .nil
+  if photo then do
+    greys = flat
+    threshold = self~paperThreshold(k~histogram(greys), cc * cr)
+  end
   parse value k~cropBox(greys, cc, cr, threshold, 85) with cx1 cy1 cx2 cy2
   ix = (cx1 * image~width / cc) % 1
   iy = (cy1 * image~height / cr) % 1
   iw = ((cx2 + 1) * image~width / cc) % 1 - ix
   ih = ((cy2 + 1) * image~height / cr) % 1 - iy
-  self~note("Picture" image~width "x" image~height image~format", drawing found at" ix"," iy "size" iw "x" ih "(kernels:" k~name || ")")
+  kind = "a drawing"
+  if photo then kind = "a photo of paper"
+  self~note("Picture" image~width "x" image~height image~format", taken as" kind", drawing found at" ix"," iy "size" iw "x" ih "(kernels:" k~name || ")")
   -- then the drawing alone, fitted to the document
   scale = min(doc~width / iw, doc~height / ih)
   cols = (iw * scale / step) % 1
@@ -2751,8 +2923,16 @@ none:
   ox = (doc~width - cols * step) / 2
   oy = (doc~height - rows * step) / 2
   self~note("Sampling it onto" cols "x" rows "cells of" step "pixels")
-  greys = k~sample(image, ix, iy, iw, ih, cols, rows)
-  threshold = self~otsu(k~histogram(greys), cols * rows)
+  if photo then do
+    greys = k~sample(image, ix, iy, iw, ih, cols, rows, 2)
+    flat = self~flattened(k, greys, cols, rows, 16, self~otsu(k~histogram(greys), cols * rows), .false)
+    if flat \== .nil then greys = flat
+    threshold = self~paperThreshold(k~histogram(greys), cols * rows)
+  end
+  else do
+    greys = k~sample(image, ix, iy, iw, ih, cols, rows, 2)
+    threshold = self~otsu(k~histogram(greys), cols * rows)
+  end
   parse value k~cropBox(greys, cols, rows, threshold, 85) with cx1 cy1 cx2 cy2   -- the letterbox's last rows, at this scale
   self~note("Ink is darker than" threshold"; cells" cx1 cy1 "to" cx2 cy2)
   ink = k~inkMask(greys, cols, cx1, cy1, cx2, cy2, threshold)   -- with an empty border of one cell all round
@@ -2768,6 +2948,7 @@ none:
   sr = 0
   sg = 0
   sb = 0
+  sv = 0
   m = 0
   at = 0
   do c = 1 to n
@@ -2777,14 +2958,31 @@ none:
     x = q // w - 1 + cx1
     y = q % w - 1 + cy1
     parse value image~rgb(ix + ((2 * x + 1) * iw) % (2 * cols), iy + ((2 * y + 1) * ih) % (2 * rows)) with r g b
+    v = greys~substr(y * cols + x + 1, 1)~c2d              -- the ink's grey as sampled (darkest point; flattened in a photo)
+    sv = sv + v
+    if photo then do
+      r = v
+      g = v
+      b = v
+    end
     sr = sr + r
     sg = sg + g
     sb = sb + b
     m = m + 1
   end
   colour = .PaintColour~new(sr / m, sg / m, sb / m)
+  if \photo then do                                        -- the ink found, twice as far from white as it is (a guide must read), same hue
+    grey = (sr * 30 + sg * 59 + sb * 11) / (100 * m)
+    f = max(40, 2 * min(grey, sv / m) - 255) / max(1, grey)
+    if f < 1 then colour = .PaintColour~new(sr / m * f, sg / m * f, sb / m * f)
+  end
+  if photo then do                                         -- the camera makes pencil faint: twice as far from the paper, graphite grey
+    v = max(40, 2 * sg / m - 255)
+    colour = .PaintColour~new(v, v, min(255, v + 4))
+  end
   self~note(n "cells of ink, colour" colour~makeString)
   solid = k~solid(ink, w, h)
+  ink = k~grow(ink, w, h)                                  -- bridge the gaps of a faint line before thinning
   skeleton = k~thin(ink, w, h)
   self~note("Thinned in" k~passes "passes to" skeleton~countStr(one) "cells")
   paths = self~walk(skeleton, w, h)
@@ -2833,6 +3031,85 @@ none:
     py = y
   end
   return cmd
+::method flattened                 -- greys divided by the paper's grey around them; .nil if no paper is found, or, with test, if the paper is even and white
+  use strict arg k, greys, cols, rows, block, threshold, test = .true
+  levels = k~paper(greys, cols, rows, block, 90, threshold)
+  bc = (cols + block - 1) % block
+  br = (rows + block - 1) % block
+  count. = 0
+  n = 0
+  do i = 1 to levels~length
+    v = levels~substr(i, 1)~c2d
+    if v == 0 then iterate
+    count.v = count.v + 1
+    n = n + 1
+  end
+  if n == 0 then return .nil
+  if test then do
+    p10 = self~nth(count., (n - 1) * 10 % 100)
+    p50 = self~nth(count., (n - 1) * 50 % 100)
+    p90 = self~nth(count., (n - 1) * 90 % 100)
+    if p90 - p10 <= self~PHOTO_SPREAD & p50 >= self~PHOTO_PAPER then return .nil
+  end
+  -- blocks with no paper (all ink, or a dark edge) take their neighbours' level, ring by ring
+  lv = .array~new(bc * br)
+  do i = 1 to bc * br
+    lv[i] = levels~substr(i, 1)~c2d
+  end
+  do forever
+    next = lv~copy
+    empty = 0
+    do i = 1 to bc * br
+      if lv[i] > 0 then iterate
+      x = (i - 1) // bc
+      y = (i - 1) % bc
+      sum = 0
+      n = 0
+      if x > 0 then if lv[i - 1] > 0 then do; sum = sum + lv[i - 1]; n = n + 1; end
+      if x < bc - 1 then if lv[i + 1] > 0 then do; sum = sum + lv[i + 1]; n = n + 1; end
+      if y > 0 then if lv[i - bc] > 0 then do; sum = sum + lv[i - bc]; n = n + 1; end
+      if y < br - 1 then if lv[i + bc] > 0 then do; sum = sum + lv[i + bc]; n = n + 1; end
+      if n > 0 then next[i] = sum % n
+      else empty = empty + 1
+    end
+    lv = next
+    if empty == 0 then leave
+  end
+  filled = .mutableBuffer~new(, bc * br)
+  do i = 1 to bc * br
+    filled~append(lv[i]~d2c)
+  end
+  return k~flatten(greys, cols, rows, block, filled~string)
+::method nth private               -- the grey at place want (from 0, ascending) of the counts in a stem
+  use strict arg count., want
+  seen = 0
+  do v = 1 to 255
+    seen = seen + count.v
+    if seen > want then return v
+  end
+  return 255
+::method paperThreshold            -- for flattened greys: the median less five median deviations, 24 at least
+  use strict arg hist, total
+  numeric digits 16
+  seen = 0
+  do median = 0 to 255
+    seen = seen + hist[median + 1]
+    if seen * 2 >= total then leave
+  end
+  dev = .array~new(256)
+  do d = 1 to 256
+    dev[d] = 0
+  end
+  do v = 0 to 255
+    d = abs(v - median)
+    dev[d + 1] = dev[d + 1] + hist[v + 1]
+  end
+  seen = 0
+  do mad = 0 to 255
+    seen = seen + dev[mad + 1]
+    if seen * 2 >= total then leave
+  end
+  return max(1, median - max(24, 5 * mad))
 ::method otsu                      -- the grey that best splits the histogram in two
   use strict arg hist, total
   numeric digits 16

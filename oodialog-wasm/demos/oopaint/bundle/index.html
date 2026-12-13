@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- index.html: starts ooPaint on ooDialog for ooRexx/WASM, with the test pictures in its file system.
+     Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+     Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  Licence: CPL 1.0 (file LICENSE). -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ooPaint test</title>
+<style>
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:#3a6ea5;color:#fff}
+header{padding:10px 14px;background:#1f3f66}
+h1{font-size:18px;margin:0 0 2px}
+header p{margin:0;font-size:13px;opacity:.9}
+main{padding:12px 14px;max-width:900px}
+button{font:inherit;padding:6px 12px}
+#state{margin-left:8px}
+#out{background:#111;color:#ddd;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;padding:8px;min-height:3em;max-height:30vh;overflow:auto;margin-top:10px}
+#bar{position:relative;z-index:2147483000;display:inline-block}
+#warn{background:#a33;padding:8px 12px;margin-top:10px;display:none}
+</style></head>
+<body>
+<header><h1>ooPaint test</h1>
+<p>Natural-media painting in ooDialog, running in this browser on ooRexx/WASM.
+Architecture: Tom Dyer. Code: Claude (Opus 5.5). ooRexx/WASM runtime: Josep Maria Blasco.</p></header>
+<main>
+<div id="bar"><button id="run" disabled>Start ooPaint again</button><button id="stop" disabled>Stop</button><span id="state">loading</span></div>
+<div id="warn"></div>
+<p>To trace the sketch: <b>Layer, Import sketch picture...</b>, choose <b>pencil-sketch.bmp</b> (the photo) or <b>pencil-sketch-clean.bmp</b> (the cleaned copy).
+Paint on the paint layers under it. <b>Help, Paint the demo</b> paints a sample picture.
+<b>File, Save</b> shows your picture's record (.oop); the panel's <b>Save</b> button downloads it.</p>
+<pre id="out"></pre>
+</main>
+<script src="ooRexx.js"></script>
+<script src="oodfiles.js"></script>
+<script>
+const APP = ['ooPaint.rex', 'ooPaint.cls', 'pencil-sketch.bmp', 'pencil-sketch-clean.bmp', 'test-drawing.bmp', 'test-drawing-photo.bmp'];
+const $ = (id) => document.getElementById(id);
+let current = null;
+const text = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ': ' + r.status); return r.text(); };
+const bytes = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ': ' + r.status); return new Uint8Array(await r.arrayBuffer()); };
+async function start() {
+  $('out').textContent = ''; $('state').textContent = 'loading'; $('run').disabled = true;
+  try {
+    if (!window.crossOriginIsolated) throw new Error('this page must be opened through the start script (http://localhost:...), not as a file');
+    const files = {};
+    for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodKdeIcons.txt']) files['/home/rexx/' + f] = await text(f);
+    for (const f of APP) files['/home/rexx/' + f] = await (/\.bmp$/i.test(f) ? bytes : text)('app/' + f);
+    oodFiles.windowsNames(files);
+    const rexx = await ooRexx.load();
+    const add = (t) => { $('out').textContent += t; $('out').scrollTop = $('out').scrollHeight; };
+    current = rexx.run({ args: ['ooPaint.rex'], files, js: { page: true, worker: true }, onOut: add, onErr: add });
+    $('state').textContent = 'running'; $('stop').disabled = false;
+    const r = await current.done;
+    $('state').textContent = 'ooPaint ended (rc ' + r.rc + ')';
+  } catch (e) {
+    $('state').textContent = 'failed';
+    $('warn').style.display = 'block'; $('warn').textContent = 'ooPaint could not start: ' + e.message;
+  }
+  if (window.__ood && window.__ood.cleanup) window.__ood.cleanup();
+  document.querySelectorAll('body > [class^="ood-"]').forEach((el) => el.remove());
+  $('run').disabled = false; $('stop').disabled = true; current = null;
+}
+$('run').onclick = start;
+$('stop').onclick = () => { if (current && current.stop) current.stop(); };
+start();
+</script></body></html>

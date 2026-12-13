@@ -33,9 +33,18 @@ do entry over .PaintRegistry~kernelProviders
   s2 = ref~solid(i2, w, h)
   t1 = k~thin(i2, w, h)
   t2 = ref~thin(i2, w, h)
-  same = (g1 == g2) (h1 == h2) (c1 == c2) (i1 == i2) (s1 == s2) (t1 == t2) (k~passes == ref~passes)
+  d1 = k~sample(img, 0, 0, img~width, img~height, 200, 133, 2)
+  d2 = ref~sample(img, 0, 0, img~width, img~height, 200, 133, 2)
+  p1 = k~paper(d2, 200, 133, 16, 90, 100)
+  p2 = ref~paper(d2, 200, 133, 16, 90, 100)
+  lv = p2~translate("01"x, "00"x)                       -- every block with a level, as flatten wants
+  f1 = k~flatten(d2, 200, 133, 16, lv)
+  f2 = ref~flatten(d2, 200, 133, 16, lv)
+  r1 = k~grow(i2, w, h)
+  r2 = ref~grow(i2, w, h)
+  same = (g1 == g2) (h1 == h2) (c1 == c2) (i1 == i2) (s1 == s2) (t1 == t2) (k~passes == ref~passes) (d1 == d2) (p1 == p2) (f1 == f2) (r1 == r2)
   if same~pos("0") > 0 then fails = fails + 1
-  say entry[1]~left(11) "sample histogram crop ink solid thin passes:" same "-" ((time("F") - t) / 1e6)~format(, 2) "s with ooRexx's"
+  say entry[1]~left(11) "sample histogram crop ink solid thin passes dark-sample paper flatten grow:" same "-" ((time("F") - t) / 1e6)~format(, 2) "s with ooRexx's"
 end
 if fails == 0 then say "all providers agree"
 return fails
