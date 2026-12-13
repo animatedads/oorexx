@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.lessons",
-  "version": "0.32",
+  "version": "0.33",
   "sphere": "oodialog-wasm",
   "title": "Lessons from the port: faults made and how each is now prevented",
   "summary": "Each lesson is a fault that happened in this work, its cause, and the rule that prevents it. They are here so that the next task does not repeat them.",
@@ -42,22 +42,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-fffdff3.zip",
-      "sha256": "fe1ad54d8759cf204ea39f319c2c007920b4717c6d8b2a24a3e0277354266e10",
+      "artifact": "oodialog-wasm-7603aec.zip",
+      "sha256": "a3f5c9b0d7a73e7f3514bff65ebd020f989587b56cbfddc37948d9d8b5f874e2",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 758,
       "line_end": 763,
       "claim": "onPumpThread: the rule that came from the msSleep race.",
-      "note": "git archive of animatedads/oorexx commit fffdff3 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 7603aec (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-fffdff3.zip",
-      "sha256": "fe1ad54d8759cf204ea39f319c2c007920b4717c6d8b2a24a3e0277354266e10",
+      "artifact": "oodialog-wasm-7603aec.zip",
+      "sha256": "a3f5c9b0d7a73e7f3514bff65ebd020f989587b56cbfddc37948d9d8b5f874e2",
       "member": "oodialog-wasm/README.md",
       "line_start": 323,
       "line_end": 338,
       "claim": "ResizingAdmin was not ported until v0.17.0.",
-      "note": "git archive of animatedads/oorexx commit fffdff3 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 7603aec (branch oodialog-wasm)"
     }
   ]
 }
