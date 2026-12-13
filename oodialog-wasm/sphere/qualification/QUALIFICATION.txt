@@ -1,4 +1,4 @@
-ooDialog/WASM Gopher sphere v0.33 qualification
+ooDialog/WASM Gopher sphere v0.34 qualification
 ================================================
 Architecture: Tom Dyer. Sphere written and qualified by Claude (Fable 5.2).
 Required engine: LLM Gopher v0.21-dev1+
@@ -12,14 +12,14 @@ Authoring toolchain:
 - tools/oodsphere.py and sphere-src/articles.py of the project
 
 Primary project provenance:
-- oodialog-wasm-7603aec.zip
-  git archive of animatedads/oorexx commit 7603aec (branch oodialog-wasm, port v0.38.1):
+- oodialog-wasm-9a88d04.zip
+  git archive of animatedads/oorexx commit 9a88d04 (branch oodialog-wasm, port v0.38.2):
   oodialog-wasm/README.md, src/, tools/, site/oodfiles.js, sphere-src/
-  SHA-256 a3f5c9b0d7a73e7f3514bff65ebd020f989587b56cbfddc37948d9d8b5f874e2
+  SHA-256 3168f4d402c3e74845e2cc90ccc00b09d9fd70d52184ebbaa81ababbee061882
 
 Steps passed:
 - Sphere Editor: create, put of 12 articles, evidence (each cited line found in the archive),
-  put of the corpus (249 records), validate VALID, lint CLEAN, package PACKAGED.
+  put of the corpus (251 records), validate VALID, lint CLEAN, package PACKAGED.
 - tests/check_sphere.rex with ooRexx 5.3.0: every JSON document parses, 12 articles
   with evidence, the start_here article exists.
 - tests/run.sh through LLM Gopher: sphere resolve, sphere load into a fresh environment,
@@ -28,4 +28,4 @@ Steps passed:
 
 Not qualified:
 - Not run with a native Linux ooRexx; the structural check ran with the WASM build of ooRexx 5.3.0.
-- The snapshot article ref.oodialog-wasm.state is true for port v0.38.1 only.
+- The snapshot article ref.oodialog-wasm.state is true for port v0.38.2 only.

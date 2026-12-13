@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.34
+- Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.4.0 (tables, classes, triggers, bodies, the map).
+- Port v0.38.2: clientRect, screen2client and client2screen on a dialog scaled down to fit the window. Tests 88 of 88.
+- Written by Claude (Opus 5.5).
+
 ## 0.33
 - Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.3.0 (groups, keys, undo for moves).
 - Written by Claude (Opus 5.5).
