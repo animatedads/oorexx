@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.59.0
+# ooDialog Designer — v0.60.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,46 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.60.0)
+
+v0.60: **tabs in the native studio** (`docs/TABS.md`). A 20-panel
+application and its documentation no longer share one screen.
+- **What can go on a tab.**
+  - Each form of the project, in a mode: the form and its code, the code
+    only, or the form with its documentation beside it.
+  - Each document of the project.
+  - The overview: the forms and which form opens which, on the chart. A
+    click on a form opens its tab.
+- **Menus.**
+  - View: the modes, next, previous and close tab, the project's forms and
+    documents, and the overview.
+  - Project: New form, New document.
+  - File: Open project and Save project.
+  - New and Open put a form on a tab of its own.
+- **One design, many views.** `OodDesign` tells its listeners after every
+  change (`modelChanged`); refused changes are not told.
+  - `OodProject` (`src/OodProject.cls`) holds the forms and documents, and
+    reads and writes the `.oodproj` file.
+  - Every tab of one form shows the one design, and every view of one
+    document the one text. A change on one tab is on all of them, and a tab
+    with unsaved changes is marked `*`.
+- **Layout.**
+  - A pane a mode puts away is sized to nothing and redrawn with erasing,
+    not hidden. Hiding misbehaved on both renderers: Qt6 showed a re-shown
+    tree view empty, and the page left an owner-drawn layer behind.
+  - A split squeezed below its least sizes keeps its sizes for later.
+- **Plugin views:** proposed in `docs/TABS.md` for v0.61, so the game and
+  PCB editors can add tabs of their own.
+- **Fixes:**
+  - The Code menu's separator had the same id (375) as Set up the
+    component.
+  - A repository version of a form the project has opens in its place.
+- **Tests:**
+  - `t33_project` (18 checks, native ooRexx and WASM).
+  - `tests/ood/st18_tabs`, on ooDialog/WASM and Qt6: documentation typed
+    beside the form appears on the document's own tab and in the saved
+    file, and the overview is drawn.
 
 ## State (2026-12-13, v0.59.0)
 

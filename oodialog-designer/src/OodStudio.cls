@@ -56,6 +56,10 @@
    (plugins/agentbox).  It speaks when asked, a line at a time in its list;
    it never changes the code: Apply puts a checked proposal in the editor,
    Put back undoes that.
+   Tabs (v0.60, docs/TABS.md, OodStudioTabs.cls): the project's forms, each
+   form's code and its documentation, the project's documents and its
+   overview, each on a tab with its mode; every tab of one form shows the one
+   design (OodDesign's change bus, OodProject), so a change on one is on all.
    Code, Portability... (v0.52): the portable plugin's report on the
    program: what ties it to Windows or to Unix, what the other platforms
    have instead, and the portable library it would need.
@@ -80,9 +84,10 @@
 ::requires "OodFlowChart.cls"
 ::requires "OodPlugins.cls"
 ::requires "OodComponents.cls"           -- components from the plugins (v0.57)
+::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
 
 /* ---- the main window ---- */
-::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost
+::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
 ::method module_version class
   return "0.12.0"
 ::method module_lastChanged class
@@ -102,6 +107,17 @@
   expose dirty
   use strict arg dirty
   if dirty then self~autosaveSoon
+::method setDirtyQuiet unguarded            -- (a form only shown again on its tab: no autosave)
+  expose dirty
+  use strict arg dirty
+::method menuChecks unguarded               -- these items unchecked, then one checked (0: none)
+  expose menuBar
+  use strict arg ids, on
+  signal on syntax name done
+  do id over ids; menuBar~uncheck(id); end
+  if on > 0 then menuBar~check(on)
+done:
+  return
 ::attribute kinds                         -- the palette's types, in its order
 ::attribute editor                        -- the code editor (OodRichEdit), phase 2
 ::attribute codeTarget                    -- what the editor holds: .nil, or .array("EVENT", control, event) / .array("METHOD", name)
@@ -156,6 +172,11 @@
   if path \== "" then d = self~readDesign(path)
   if d == .nil then do; d = .OodDesign~new; self~path = ""; end
   self~design = d
+  self~project = self~tabsProject(path, d)   -- a project file, or a program as a project of one form (v0.60)
+  if self~project~formOf(d) == .nil then do
+    d = self~project~forms[1]~design; self~design = d
+    self~path = self~formFile(self~project~forms[1])
+  end
   self~bridge = .OodStudioBridge~new(self~design)
   self~running = .false; self~traceAt = 0; self~liveNode = .nil
   self~create(10, 10, 480, 320, "ooDialog Designer", "CENTER THICKFRAME")
@@ -191,6 +212,8 @@ unread:
   self~createTrackBar(self~IDSLIDE, 0, 0, 10, 10, "HORIZONTAL BOTTOM")
   self~createListBox(self~IDFIND, 0, 0, 10, 10, "VSCROLL NOTIFY")
   self~defineSplitBar(128, "bar9")
+  self~defineSplitBar(129, "bar10")        -- the form | its documentation (v0.60)
+  self~tabsDefine
   self~createPushButton(self~IDPREV, 388, 306, 40, 12, "", .OodUi~text("studio.stepPrev"), "onTracePrev")
   self~createPushButton(self~IDNEXT, 432, 306, 40, 12, "", .OodUi~text("studio.stepNext"), "onTraceNext")
   self~createComboBox(self~IDAGENT, 0, 0, 10, 60, "LIST VSCROLL")
@@ -253,24 +276,32 @@ noDialogLib:
   code~keep = "FIRST"; code~minFirst = 80; code~minSecond = 120
   centre = .OodSplit~new("H", cv, code, 0.55, 122)
   centre~minFirst = 80; centre~minSecond = 80
+  self~centreSplit = centre
+  dp = .OodSplitPane~new("docs"); dp~fill(.OodStudioDocBox~new(self), 2)
+  docs = .OodSplit~new("V", centre, dp, 0.5, 129)   -- the documentation beside the form (v0.60: tabs' DOCS mode)
+  docs~minFirst = 120; docs~minSecond = 0
+  docs~ratio = 1; docs~position = .nil             -- (put away until a tab asks for it; a position of 1 would be a pixel)
+  self~docsSplit = docs
   xp = .OodSplitPane~new("classes"); xp~fill(self~newTreeView(self~IDCLASSES), 2)
   ap = .OodSplitPane~new("agent"); ap~fill(.OodStudioAgentBox~new(self), 2)
   lower = .OodSplit~new("H", xp, ap, 0.4, 126)
   lower~minFirst = 40; lower~minSecond = 130
   right = .OodSplit~new("H", gp, lower, 0.42, 125)
   right~minFirst = 60; right~minSecond = 170
-  inner = .OodSplit~new("V", centre, right, 0.66, 121)
+  inner = .OodSplit~new("V", docs, right, 0.66, 121)
   inner~keep = "SECOND"; inner~minSecond = 140
   outer = .OodSplit~new("V", pal, inner, 120, 120)
   outer~keep = "FIRST"; outer~minFirst = 80
   self~splitter = .OodSplitter~new(outer)
-  self~splitter~margins = "2 2 2 22"
+  self~splitter~placer = .OodStudioPlacer~new(self)   -- a pane put away is hidden (v0.60)
+  self~splitter~margins = "2 28 2 22"            -- (the tabs along the top, v0.60)
   self~attachSplitter(self~splitter)
   self~connectResize("onStudioResize")
   self~connectTrackBarEvent(self~IDSLIDE, "ENDTRACK", "onSlider")
   self~connectListBoxEvent(self~IDFIND, "DBLCLK", "onFinding")
   self~connectTrackBarEvent(self~IDSLIDE, "DRAG", "onSlider")
   self~placeStatus
+  self~tabsStart
   self~showTitle
   self~agentBoxStart
   self~askPlugin = ""; self~repoPlugin = ""; self~repoCurrent = .nil
@@ -280,8 +311,10 @@ noDialogLib:
     if SysFileExists(r) then if .File~new(r)~lastModified > .File~new(self~path)~lastModified then
       self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
   end
-::method placeStatus private              -- the status line along the bottom, the step buttons at its right
+::method placeStatus private              -- the status line along the bottom, the step buttons at its right; the tabs along the top
   r = self~clientRect
+  tc = self~newTab(self~IDTABS)
+  if tc \== .nil then do; tc~moveTo(2, 2); tc~resizeTo(r~right - 4, 24); end
   bw = 64
   sw = 120                                -- the trace's step slider, left of the step buttons
   s = self~newStatic(self~IDSTAT)
@@ -301,6 +334,10 @@ noDialogLib:
   m~addItem(311, T~text("studio.open"), "", "onOpen")
   m~addItem(312, T~text("studio.save"), "", "onSave")
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
+  m~addSeparator(418)
+  m~addItem(416, T~text("tabs.openProject"), "", "onOpenProject")
+  m~addItem(417, T~text("tabs.saveProject"), "", "onSaveProject")
+  m~addSeparator(419)
   m~addItem(316, T~text("studio.example"), "", "onExample")
   m~addItem(317, T~text("studio.wire"), "", "onWire")
   m~addItem(318, T~text("studio.repository"), "", "onRepository")
@@ -338,11 +375,27 @@ noDialogLib:
   m~addItem(366, T~text("studio.viewCode"), "", "onViewCode")
   m~addItem(367, T~text("studio.viewGraph"), "", "onViewGraph")
   m~addItem(368, T~text("studio.viewBoth"), "CHECKED END", "onViewBoth")
+  m~addPopup(309, T~text("tabs.menu.view"))  -- the tabs and their modes (v0.60)
+  m~addItem(400, T~text("tabs.modeDesign"), "CHECKED", "onModeDesign")
+  m~addItem(401, T~text("tabs.modeCode"), "", "onModeCode")
+  m~addItem(402, T~text("tabs.modeDocs"), "", "onModeDocs")
+  m~addSeparator(403)
+  m~addItem(404, T~text("tabs.next"), "", "onNextTab")
+  m~addItem(405, T~text("tabs.prev"), "", "onPrevTab")
+  m~addItem(406, T~text("tabs.close"), "", "onCloseTab")
+  m~addSeparator(407)
+  m~addItem(408, T~text("tabs.forms"), "", "onOpenForms")
+  m~addItem(409, T~text("tabs.formDocs"), "", "onFormDocs")
+  m~addItem(410, T~text("tabs.docs"), "", "onOpenDocs")
+  m~addItem(411, T~text("tabs.overview"), "END", "onOverview")
   m~addPopup(307, T~text("studio.menu.project"))
+  m~addItem(412, T~text("tabs.newForm"), "", "onNew")
+  m~addItem(413, T~text("tabs.newDoc"), "", "onAddDoc")
+  m~addSeparator(414)
   m~addItem(370, T~text("studio.variables"), "", "onVariables")
   m~addItem(371, T~text("studio.shared"), "", "onShared")
   m~addItem(372, T~text("studio.requires"), "", "onRequires")
-  m~addSeparator(375)
+  m~addSeparator(378)
   m~addItem(373, T~text("studio.strings"), "", "onStrings")
   m~addItem(374, T~text("studio.nextLang"), "", "onNextLanguage")
   m~addSeparator(377)
@@ -390,6 +443,7 @@ skip:
   self~newStatic(self~IDSTAT)~setText(text)
 ::method showTitle unguarded
   t = .OodUi~text("studio.title", self~design~getProp("form", "name"))
+  if self~project \== .nil then if self~project~path \== "" then t = t "-" self~project~name   -- (v0.60)
   if self~path \== "" then t = t "-" filespec("name", self~path)
   if self~dirty then t = t "*"
   self~setTitle(t)
@@ -1001,6 +1055,7 @@ none:
   if f~error \== "" then self~status(f~error)
 ::method flowEvent unguarded              -- the chart's listener: a click goes to the block's line; a breakpoint is kept
   use arg chart, event, node, detail
+  if self~tabKind == "OVERVIEW" then return self~overviewEvent(event, node)   -- (a form on the overview, v0.60)
   if node == .nil | self~flow == .nil then return
   if \datatype(node~id, "W") then return
   select
@@ -1416,12 +1471,13 @@ noHost:
   signal on syntax name notDesign
   d = .OodDesign~fromSource(text)
   signal off syntax
-  self~closeCode
-  self~design = d; self~bridge~design = d
-  self~path = ""; self~dirty = .false
-  self~canvas~setModel(self~bridge~canvasModel)
-  self~showProperties("form")
-  self~fillTree
+  e = self~project~formNamed(d~getProp("form", "name"))   -- (v0.60) a version of a form the project has: in its place, on its tab;
+  if e \== .nil then do                        -- another form: on a tab of its own
+    self~openTab("FORM", e)
+    self~replaceFormDesign(d)
+  end
+  else self~formTabFor(d, "")
+  self~setDirtyQuiet(.false)
   self~showTitle
   self~status(.OodUi~text("studio.repoOpened", name))
   return .true
@@ -1728,14 +1784,8 @@ gone:
   self~showProperties("form")
 
 /* ---- the menu ---- */
-::method onNew unguarded
-  self~closeCode
-  self~design = .OodDesign~new
-  self~bridge~design = self~design
-  self~path = ""; self~dirty = .false
-  self~canvas~setModel(self~bridge~canvasModel)
-  self~showProperties("form")
-  self~fillTree
+::method onNew unguarded                    -- a new form in the project, on its own tab (v0.60)
+  self~newFormTab
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
 ::method onOpen unguarded
@@ -1744,14 +1794,10 @@ gone:
   self~openFile(f)
 ::method openFile unguarded
   use strict arg f
+  if f~right(8)~caselessEquals(".oodproj") then return self~openProject(f)   -- (v0.60)
   d = self~readDesign(f)
   if d == .nil then do; self~status(.OodUi~text("studio.notDesign", f)); return .false; end
-  self~closeCode
-  self~design = d; self~bridge~design = d
-  self~path = f; self~dirty = .false
-  self~canvas~setModel(self~bridge~canvasModel)
-  self~showProperties("form")
-  self~fillTree
+  self~formTabFor(d, f)                     -- a form of the project, on its own tab (v0.60)
   self~showTitle
   self~status(.OodUi~text("studio.opened", f))
   return .true
@@ -1780,6 +1826,7 @@ gone:
   self~forgetRecovery                     -- (the one for the name it had, if it had one)
   self~path = f; self~dirty = .false
   self~forgetRecovery
+  self~formSaved(f)                         -- (its tab and the project, v0.60)
   self~showTitle
   self~status(.OodUi~text("studio.saved", f))
   return .true
@@ -1829,11 +1876,7 @@ skip:
   d = .nil
   if SysFileExists(r) then d = self~readDesign(r)
   if d == .nil then do; self~status(.OodUi~text("studio.noRecovery", r)); return; end
-  self~closeCode
-  self~design = d; self~bridge~design = d
-  self~canvas~setModel(self~bridge~canvasModel)
-  self~showProperties("form")
-  self~fillTree
+  self~replaceFormDesign(d)                 -- (the form's tabs show it, v0.60)
   self~dirty = .true
   self~showTitle
   self~status(.OodUi~text("studio.recovered", r))
@@ -2142,8 +2185,7 @@ refused:
   sb = 14
   v = dlg~newPushButton(id)
   vb = dlg~newScrollBar(vbarId); hb = dlg~newScrollBar(hbarId)
-  if w < 40 | h < 40 then do; v~hide; vb~hide; hb~hide; return; end   -- the graph only (v0.52): no editor
-  v~show; vb~show; hb~show
+  if w < 40 | h < 40 then do; call oodPark dlg, .array~of(v, vb, hb); return; end   -- the graph only (v0.52): no editor (put away: OodStudioPlacer, v0.60)
   v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
   vb~moveTo(x + w - sb, y); vb~resizeTo(sb, h - sb)
   hb~moveTo(x, y + h - sb); hb~resizeTo(w - sb, sb)
@@ -2163,8 +2205,7 @@ refused:
   expose dlg id
   use arg x, y, w, h
   b = dlg~newPushButton(id)
-  if w < 12 | h < 12 then do; b~hide; return; end   -- the code only (v0.52): no graph
-  b~show
+  if w < 12 | h < 12 then do; call oodPark dlg, .array~of(b); return; end   -- the code only (v0.52): no graph (put away: OodStudioPlacer, v0.60)
   b~moveTo(x, y); b~resizeTo(w, h)
   c = dlg~chart
   if c \== .nil then do
@@ -2239,6 +2280,9 @@ refused:
 ::method init
   expose dlg id barId
   use arg dlg, id, barId
+::method hideAll                            -- (a mode that puts it away, v0.60)
+  expose dlg id barId
+  call oodPark dlg, .array~of(dlg~newPushButton(id), dlg~newScrollBar(barId))
 ::method placeAt
   expose dlg id barId
   use arg x, y, w, h

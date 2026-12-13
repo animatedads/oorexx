@@ -1,0 +1,577 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* OodStudioTabs.cls -- the studio's tabs (v0.60): the project's forms, their
+   code and documentation, its documents and its overview, each on a tab, so
+   a 20-panel application does not crowd one screen.
+
+   Each tab is a view, with a mode:
+     FORM      a form of the project: DESIGN (the form over its code), CODE
+               (the code and its chart, the form put away) or DOCS (the form
+               with its documentation beside it)
+     DOC       a document of the project, the whole width
+     OVERVIEW  the project's forms and which opens which, on the chart; a
+               click on a form opens its tab
+   Every tab of one form shows the one design (OodProject, OodDesign's change
+   bus), and every view of one document the one text (OodProjectDoc): a change
+   on one tab is on all of them.  A form or document changed and not saved
+   has its tab marked "*".
+
+   The studio (OodStudio) inherits this class.  Its splits: centreSplit (the
+   form over the code), docsSplit (that, and the documentation beside it),
+   codeGraph (the code and its chart).  A pane made too small to use is
+   hidden (OodStudioPlacer), so a mode that puts a pane away leaves nothing
+   of it on screen; the bar stays, and dragging it brings the pane back.
+
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                        */
+
+::class OodStudioTabs public mixinclass Object
+::constant IDTABS  196                     -- the tab strip
+::constant IDDOCV  190                     -- the documentation editor: its view, proxy and scroll bars
+::constant IDDOCP  191
+::constant IDDOCVB 192
+::constant IDDOCHB 193
+::attribute project                        -- the OodProject
+::attribute tabs                           -- .array of OodStudioTab, in the strip's order
+::attribute tabAt                          -- the tab shown (its index)
+::attribute docEditor                      -- the documentation editor (OodRichEdit, Markdown)
+::attribute docView                        -- what it shows: an OodStudioDocView, or .nil
+::attribute centreSplit
+::attribute docsSplit
+::attribute formPaths                      -- a form (entry) -> its file, and whether it had changed, while another is shown
+
+/* ---- the start: the project the studio was given, a tab for its first form ---- */
+::method tabsProject                       -- the project for a file: a project file, or a program as a project of one form
+  use strict arg path, design
+  if path~right(8)~caselessEquals(".oodproj") then do
+    signal on syntax name notProject
+    p = .OodProject~read(path)
+    signal off syntax
+    if p~forms~items > 0 then return p
+  end
+  p = .OodProject~new
+  e = p~addForm(design, path)
+  e~dirty = .false
+  p~dirty = .false
+  return p
+notProject:
+  p = .OodProject~new
+  p~addForm(design)
+  return p
+::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
+  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0
+  self~createTab(self~IDTABS, 0, 0, 10, 10, "")
+  self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
+::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
+  self~docEditor = self~richEdit(self~IDDOCV, self~IDDOCP, self~IDDOCVB, self~IDDOCHB)
+  self~docEditor~buffer~addListener(.OodStudioDocFeed~new(self))   -- (one listener for good: the buffer keeps its listeners)
+  signal on syntax name noMarkdown
+  call oodUseMarkdown self~docEditor
+noMarkdown:
+  signal off syntax
+  self~docView = .nil
+  self~formPaths = .table~new
+  self~tabs = .array~new
+  self~tabAt = 0
+  self~project~addListener(self)
+  self~connectTabEvent(self~IDTABS, "SELCHANGE", "onTabChosen")
+  first = self~project~formOf(self~design)
+  if first == .nil then first = self~project~forms[1]
+  self~tabs~append(.OodStudioTab~new("FORM", first, "DESIGN"))
+  self~tabAt = 1
+  self~drawTabs
+  self~applyMode
+
+/* ---- the strip ---- */
+::method drawTabs unguarded                 -- every tab's label again, the shown one chosen
+  expose tabsBusy
+  tabsBusy = .true
+  tc = self~newTab(self~IDTABS)
+  if tc == .nil then do; tabsBusy = .false; return; end
+  tc~deleteAll
+  do t over self~tabs
+    tc~addSequence(t~label)
+  end
+  if self~tabAt > 0 then tc~selectIndex(self~tabAt - 1)
+  tabsBusy = .false
+::method onTabChosen unguarded              -- SELCHANGE: the tab the person chose
+  expose tabsBusy
+  if var("TABSBUSY") then if tabsBusy then return 0
+  i = self~newTab(self~IDTABS)~selectedIndex + 1
+  if i >= 1 & i <= self~tabs~items & i \= self~tabAt then self~showTab(i)
+  return 0
+::method tab unguarded                      -- the tab shown
+  if self~tabAt < 1 then return .nil
+  return self~tabs[self~tabAt]
+::method tabKind unguarded
+  t = self~tab
+  if t == .nil then return "FORM"
+  return t~kind
+::method showTab unguarded                  -- a tab shown: its form bound to the studio, its mode laid out
+  use strict arg i
+  if i < 1 | i > self~tabs~items then return
+  was = self~tab
+  self~commitCode
+  if was \== .nil then if was~kind == "OVERVIEW" then self~leaveOverview
+  self~tabAt = i
+  t = self~tabs[i]
+  if t~kind == "FORM" then self~bindForm(t~item)
+  self~applyMode
+  self~drawTabs
+  self~showTitle
+  self~status(.OodUi~text("tabs.shown", t~label~strip("L", "*")))
+::method openTab unguarded                  -- a tab onto an item in a mode: the one there is, else a new one; shown
+  use strict arg kind, item, mode = ""
+  do i = 1 to self~tabs~items
+    t = self~tabs[i]
+    if t~kind == kind, t~item == item, (mode == "" | t~mode == mode) then do
+      self~showTab(i)
+      return t
+    end
+  end
+  if mode == "" then mode = "DESIGN"
+  t = .OodStudioTab~new(kind, item, mode)
+  self~tabs~append(t)
+  self~showTab(self~tabs~items)
+  return t
+::method onNextTab unguarded
+  if self~tabs~items < 2 then return
+  i = self~tabAt + 1; if i > self~tabs~items then i = 1
+  self~showTab(i)
+::method onPrevTab unguarded
+  if self~tabs~items < 2 then return
+  i = self~tabAt - 1; if i < 1 then i = self~tabs~items
+  self~showTab(i)
+::method onCloseTab unguarded               -- the tab put away (the form or document stays in the project); not the last
+  if self~tabs~items < 2 then do; self~status(.OodUi~text("tabs.lastTab")); return; end
+  t = self~tab
+  self~commitCode
+  if t~kind == "OVERVIEW" then self~leaveOverview
+  self~tabs~delete(self~tabAt)
+  self~tabAt = 0
+  self~showTab(min(self~tabs~items, max(1, self~tabAt)))
+  if self~tabAt = 0 then self~showTab(1)
+
+/* ---- modes ---- */
+::method onModeDesign unguarded
+  self~setMode("DESIGN")
+::method onModeCode unguarded
+  self~setMode("CODE")
+::method onModeDocs unguarded
+  self~setMode("DOCS")
+::method setMode unguarded                  -- the shown form tab's mode
+  use strict arg m
+  t = self~tab
+  if t == .nil then return
+  if t~kind \== "FORM" then do; self~status(.OodUi~text("tabs.formOnly")); return; end
+  t~mode = m
+  self~applyMode
+  self~drawTabs
+  self~status(.OodUi~text("tabs.mode." || m~lower))
+::method applyMode unguarded                -- the splits set for the shown tab's kind and mode, the documentation bound
+  t = self~tab
+  if t == .nil then return
+  cs = self~centreSplit; ds = self~docsSplit
+  kind = t~kind; mode = t~mode
+  doc = .nil
+  select
+    when kind == "DOC" then do
+      call oodSplitSet cs, 0.55, 80, 80
+      call oodSplitSet ds, 0, 0, 120
+      doc = t~item
+    end
+    when kind == "OVERVIEW" then do
+      call oodSplitSet cs, 0, 0, 80
+      call oodSplitSet ds, 1, 120, 0
+      self~showOverview
+    end
+    when mode == "CODE" then do
+      call oodSplitSet cs, 0, 0, 120
+      call oodSplitSet ds, 1, 120, 0
+    end
+    when mode == "DOCS" then do
+      call oodSplitSet cs, 0.55, 80, 80
+      call oodSplitSet ds, 0.5, 200, 160
+      doc = self~project~docFor(t~item)
+    end
+    otherwise do
+      call oodSplitSet cs, 0.55, 80, 80
+      call oodSplitSet ds, 1, 120, 0
+    end
+  end
+  self~splitter~relayout                   -- (laid out first: the editor measures what it is shown in)
+  self~bindDoc(doc)
+  self~menuMode(mode, kind)
+::method menuMode unguarded private         -- the View menu's mode checked
+  use strict arg mode, kind
+  on = 0
+  if kind == "FORM" then on = wordPos(mode, "DESIGN CODE DOCS") + 399
+  self~menuChecks(.array~of(400, 401, 402), on)
+
+/* ---- forms on tabs ---- */
+::method bindForm unguarded                 -- the form's design is the studio's now (its file and changes kept for when it comes back)
+  use strict arg e
+  if e~design == self~design then return
+  old = self~project~formOf(self~design)
+  if old \== .nil then self~formPaths[old] = .array~of(self~path, self~dirty)
+  self~closeCode
+  self~design = e~design; self~bridge~design = e~design
+  kept = self~formPaths[e]
+  if kept == .nil then kept = .array~of(self~formFile(e), e~dirty)
+  self~path = kept[1]
+  self~setDirtyQuietly(kept[2])
+  self~canvas~setModel(self~bridge~canvasModel)
+  self~showProperties("form")
+  self~fillTree
+  self~scopeCode
+  self~fillFormClasses
+::method formFile unguarded                  -- a form's file, if it has been saved, else ""
+  use strict arg e
+  p = e~path
+  if SysFileExists(p) then return p
+  return ""
+::method setDirtyQuietly unguarded private   -- (no autosave for a form only being shown again)
+  use strict arg flag
+  self~setDirtyQuiet(flag)
+::method newFormTab unguarded               -- a new form in the project, on a tab of its own
+  e = self~project~newForm
+  return self~openTab("FORM", e, "DESIGN")
+::method formTabFor unguarded               -- a design read from a file: its form (a new one, or the one already open), on a tab
+  use strict arg d, path
+  do e over self~project~forms
+    if path \== "", e~path == path then return self~openTab("FORM", e)
+  end
+  n = d~getProp("form", "name")
+  if self~project~formNamed(n) \== .nil then do
+    i = 2
+    do while self~project~formNamed(n || i) \== .nil; i += 1; end
+    d~setProp("form", "name", n || i)
+  end
+  e = self~project~addForm(d, path)
+  if path \== "" then e~dirty = .false
+  return self~openTab("FORM", e, "DESIGN")
+::method replaceFormDesign unguarded        -- the shown form's design replaced (a recovery, a repository's text)
+  use strict arg d
+  e = self~project~formOf(self~design)
+  if e \== .nil then e~replaceDesign(d)
+  self~closeCode
+  self~design = d; self~bridge~design = d
+  self~canvas~setModel(self~bridge~canvasModel)
+  self~showProperties("form")
+  self~fillTree
+  self~scopeCode
+  self~drawTabs
+::method formSaved unguarded                -- (saveTo) the shown form now in that file, nothing unsaved
+  use strict arg f
+  e = self~project~formOf(self~design)
+  if e == .nil then return
+  if self~project~path == "" then e~file = f
+  else e~file = oodRelativeTo(self~project~folder, f)
+  e~dirty = .false
+  self~formPaths~remove(e)
+  self~drawTabs
+
+/* ---- the project's listener: a tab's mark follows its form's or document's changes ---- */
+::method projectChanged unguarded
+  use strict arg p, item, what
+  if what == "SETTEXT" | self~tabsShow(item) then self~drawTabs
+  t = self~tab
+  if t \== .nil then if t~kind == "OVERVIEW" then if what \== "SETTEXT" then self~showOverview
+::method tabsShow unguarded private         -- does a tab show this item?
+  use strict arg item
+  do t over self~tabs; if t~item == item then return .true; end
+  return .false
+
+/* ---- documents ---- */
+::method bindDoc unguarded                  -- the documentation editor shows this document (.nil: none)
+  use strict arg doc
+  v = self~docView
+  if v \== .nil then do
+    if v~doc == doc then return
+    v~detach
+  end
+  self~docView = .nil
+  if doc == .nil then return
+  self~docView = .OodStudioDocView~new(self, doc)
+::method onAddDoc unguarded                 -- a new document in the project, on its tab
+  i = self~project~docs~items + 1
+  do while self~project~docNamed("Notes" || i) \== .nil; i += 1; end
+  n = self~askName(.OodUi~text("tabs.docName"), "Notes" || i)
+  if n == "" then return
+  signal on syntax name refused
+  d = self~project~addDoc(n, n".md", "#" n || "0a"x || "0a"x)
+  self~openTab("DOC", d)
+  return
+refused:
+  self~status(oodTabsRefusal(condition("O")))
+::method onOpenDocs unguarded               -- the project's documents: one chosen, on its tab
+  ds = self~project~docs
+  if ds~items == 0 then do; self~onAddDoc; return; end
+  names = .array~new
+  do d over ds; names~append(d~name); end
+  i = self~pickOne(.OodUi~text("tabs.docs"), names)
+  if i > 0 then self~openTab("DOC", ds[i])
+::method onOpenForms unguarded              -- the project's forms: one chosen, on its tab
+  fs = self~project~forms
+  names = .array~new
+  do f over fs; names~append(f~name); end
+  i = self~pickOne(.OodUi~text("tabs.forms"), names)
+  if i > 0 then self~openTab("FORM", fs[i])
+::method onFormDocs unguarded               -- the shown form's documentation on a tab of its own
+  e = self~project~formOf(self~design)
+  if e == .nil then return
+  self~openTab("DOC", self~project~docFor(e))
+
+/* ---- the overview ---- */
+::method onOverview unguarded
+  self~openTab("OVERVIEW", self~project)
+::method showOverview unguarded             -- the forms and their links on the chart
+  signal on syntax name noChart
+  self~chart~setGraph(.OodFlowMermaid~read(self~project~overview))
+  self~setView("GRAPH")
+  return
+noChart:
+  self~status(oodTabsRefusal(condition("O")))
+::method leaveOverview unguarded            -- the chart is the code's again
+  self~setView("BOTH")
+  self~chart~setGraph(.OodFlowGraph~new)
+  if self~codeTarget \== .nil then self~showFlow
+::method overviewEvent unguarded            -- a form clicked on the overview: its tab
+  use strict arg event, node
+  if node == .nil then return
+  if event \== "CLICK" & event \== "DOUBLECLICK" then return
+  e = self~project~formNamed(node~id)
+  if e \== .nil then self~openTab("FORM", e)
+
+/* ---- the project's file ---- */
+::method onSaveProject unguarded            -- the project file, every changed form and document
+  self~commitCode
+  p = self~project~path
+  if p == "" then do
+    p = fileNameDialog(self~project~name".oodproj", self~hwnd, "ooDialog projects (*.oodproj)'0'*.oodproj'0'", "SAVE")
+    if p == "" | p == 0 then return .false
+  end
+  return self~saveProjectTo(p)
+::method saveProjectTo unguarded
+  use strict arg p
+  shown = self~project~formOf(self~design)
+  if shown \== .nil then self~formPaths[shown] = .array~of(self~path, self~dirty)
+  why = self~project~save(p)
+  if why \== "" then do; self~status(why); return .false; end
+  self~formPaths = .table~new
+  if shown \== .nil then do
+    self~path = shown~path
+    self~setDirtyQuietly(.false)
+  end
+  self~drawTabs
+  self~showTitle
+  self~status(.OodUi~text("tabs.projectSaved", p, self~project~forms~items, self~project~docs~items))
+  return .true
+::method onOpenProject unguarded
+  f = fileNameDialog("*.oodproj", self~hwnd, "ooDialog projects (*.oodproj)'0'*.oodproj'0'All files'0'*.*'0'", "LOAD")
+  if f == "" | f == 0 then return
+  self~openProject(f)
+::method openProject unguarded              -- a project in place of this one; its first form on a tab
+  use strict arg f
+  signal on syntax name refused
+  p = .OodProject~read(f)
+  signal off syntax
+  if p~forms~items == 0 then p~newForm
+  self~commitCode
+  self~bindDoc(.nil)
+  self~project~removeListener(self)
+  self~project = p
+  p~addListener(self)
+  self~formPaths = .table~new
+  self~tabs = .array~of(.OodStudioTab~new("FORM", p~forms[1], "DESIGN"))
+  self~tabAt = 0
+  self~design = .nil                         -- (so the first form is bound anew)
+  self~showTab(1)
+  self~status(.OodUi~text("tabs.projectOpened", f, p~forms~items, p~docs~items))
+  return .true
+refused:
+  self~status(oodTabsRefusal(condition("O")))
+  return .false
+
+/* ---- small dialogs ---- */
+::method askName unguarded private          -- a name asked for: "" when none is given
+  use strict arg prompt, default
+  n = .InputBox~new(prompt, .OodUi~text("tabs.title"), default)~execute
+  if n == .nil then return ""
+  return n~strip
+::method pickOne unguarded private          -- one of the names chosen: its index, or 0
+  use strict arg title, names
+  dlg = .OodPickDlg~new(title, names)
+  if dlg~execute("SHOWTOP") \= 1 then return 0
+  return dlg~chosen
+
+/* ---- a tab: what it shows and how ---- */
+::class OodStudioTab public
+::attribute kind get                       -- FORM DOC OVERVIEW
+::attribute item get                       -- an OodProjectForm, an OodProjectDoc, or the project
+::attribute mode                           -- DESIGN CODE DOCS (FORM)
+::method init
+  expose kind item
+  use strict arg kind, item, mode = "DESIGN"
+  self~mode = mode
+::method label                             -- its text on the strip: "*" when what it shows has changed
+  expose kind item
+  select
+    when kind == "OVERVIEW" then return .OodUi~text("tabs.overview")
+    when kind == "DOC" then t = .OodUi~text("tabs.docLabel", item~name)
+    when self~mode == "CODE" then t = .OodUi~text("tabs.codeLabel", item~name)
+    when self~mode == "DOCS" then t = .OodUi~text("tabs.docsLabel", item~name)
+    otherwise t = item~name
+  end
+  if item~dirty then t = "*" || t
+  return t
+
+/* ---- the documentation editor bound to a document: typing changes the
+   document; another view's change comes back into the editor ---- */
+::class OodStudioDocView public
+::attribute doc get
+::method init
+  expose studio doc loading
+  use strict arg studio, doc
+  loading = .true
+  studio~docEditor~setText(doc~text)
+  loading = .false
+  doc~addView(self)
+::method detach
+  expose doc
+  doc~removeView(self)
+::method typed unguarded                    -- (the feed) typed into: the document's text, and its other views told
+  expose studio doc loading
+  if loading then return
+  doc~setText(studio~docEditor~text, self)
+::method docChanged unguarded               -- another view changed it: its text here
+  expose studio doc loading
+  use strict arg d, by
+  loading = .true
+  studio~docEditor~setText(doc~text)
+  loading = .false
+
+/* ---- the documentation editor's buffer, heard for good: what is typed goes
+   to the document shown, if any ---- */
+::class OodStudioDocFeed public
+::method init
+  expose studio
+  use strict arg studio
+::method bufferLoaded unguarded
+::method bufferChanged unguarded
+  expose studio
+  v = studio~docView
+  if v \== .nil then v~typed
+
+/* ---- the documentation editor placed as one item (see OodStudioCodeBox) ---- */
+::class OodStudioDocBox public
+::method init
+  expose dlg
+  use arg dlg
+::method placeAt
+  expose dlg
+  use arg x, y, w, h
+  sb = 14
+  v = dlg~newPushButton(dlg~IDDOCV)
+  vb = dlg~newScrollBar(dlg~IDDOCVB); hb = dlg~newScrollBar(dlg~IDDOCHB)
+  if w < 40 | h < 40 then do; call oodPark dlg, .array~of(v, vb, hb); return; end   -- (see OodStudioPlacer)
+  v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
+  vb~moveTo(x + w - sb, y); vb~resizeTo(sb, h - sb)
+  hb~moveTo(x, y + h - sb); hb~resizeTo(w - sb, sb)
+  ed = dlg~docEditor
+  if ed \== .nil then do
+    ed~view~scrollBy(0, 0)                  -- (wider now: back to the first column if the lines fit)
+    ed~view~syncBars(.true)
+    ed~view~paintAll
+  end
+::method hideAll
+  self~placeAt(0, 0, 0, 0)
+
+/* ---- the studio's placer: a pane made too small to use is put away (no
+   size, its drawing erased) ---- */
+::class OodStudioPlacer public subclass OodSplitPlacer
+::method init
+  expose dlg
+  use strict arg dlg
+::method place unguarded
+  expose dlg
+  use strict arg item, x, y, w, h
+  if item~isA(.OodSplitBar) then forward class (super)
+  tiny = w < 6 | h < 6
+  if item~hasMethod("PLACEAT") then do
+    if tiny then do
+      if item~hasMethod("HIDEALL") then item~hideAll
+      else item~placeAt(trunc(x), trunc(y), 0, 0)
+      return
+    end
+    forward class (super)
+  end
+  if tiny then do; call oodPark dlg, .array~of(item); return; end
+  forward class (super)
+
+::routine oodPark public                  -- controls put away: no size, and redrawn with erasing
+  use strict arg dlg, items                -- (not hidden: the Qt6 renderer showed a control hidden and shown again
+  do item over items                       --  empty; and ooDialog/WASM draws an owner-drawn control on a layer of
+    item~resizeTo(0, 0)                    --  its own, which a redraw with erasing at no size empties)
+    call oodErased dlg, item
+  end
+::routine oodErased
+  use strict arg dlg, item
+  signal on syntax name skip
+  dlg~redrawControl(item~id, .true)
+skip:
+  return
+::routine oodSplitSet                      -- a split's share and its least sizes; placed again at the next layout
+  use strict arg sp, ratio, minFirst, minSecond
+  sp~minFirst = minFirst; sp~minSecond = minSecond
+  sp~ratio = ratio
+  sp~position = .nil
+::routine oodTabsRefusal                   -- a refusal's own words
+  use strict arg c
+  a = c~at("ADDITIONAL")
+  if a \== .nil, a~items > 0 then return a[1]~string
+  return c~at("MESSAGE")
+::routine oodRelativeTo                    -- a path relative to a folder, when it is inside it
+  use strict arg folder, p
+  f = folder~strip("T", .File~separator) || .File~separator
+  if p~left(f~length) == f then return p~substr(f~length + 1)
+  return p
+
+::requires "OodProject.cls"
+::requires "OodEditMarkdown.cls"
+::requires "OodFlowMermaid.cls"
+::requires "OodSplitter.cls"

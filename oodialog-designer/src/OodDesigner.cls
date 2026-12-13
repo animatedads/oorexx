@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.59.0"
+  return "0.60.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.59.0"
+  return "0.60.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -2772,7 +2772,85 @@ refused:
   return out
 
 
+/* ---- the change bus (v0.60) ------------------------------------------------
+   Every view of a design (a form's tab, its code, its documentation, the
+   project's overview, a plugin's editor) listens to the design itself, so a
+   change made in one shows in all.  The methods that change a design are
+   named once, in MUTATORS: at load, each is kept as OODRAW_<name> and
+   wrapped by one method that calls it and, when it has succeeded and is not
+   inside another of them, tells every listener
+       listener~modelChanged(design, what, args)
+   what: the method's name (SETPROP, ADDCONTROL, ...); args: its arguments.
+   A refused change (a syntax condition) tells nobody.  A listener that fails
+   is skipped: it cannot stop the design or the other listeners.
+   revision counts the changes. */
+::method mutators class                    -- the methods that change a design
+  return .array~of("ADDCONTROL", "REMOVECONTROL", "SETGEOMETRY", "MOVECONTROL", "SETPROP", -
+    "RENAMECONTROL", "SETVAR", "REMOVEVAR", "SETMETHOD", "ADDREQUIRE", "USEREQUIRE", -
+    "REMOVEREQUIRE", "SETSHARED", "REMOVESHARED", "SETEVENTCODE", "SETEVENTTHREAD", -
+    "SETLANGUAGES", "ADDLANGUAGE", "SETSTRING", "ADDSTRING", "REMOVESTRING", -
+    "DROPSTRINGS", "IMPORTLANGUAGE")
+::method activate class                    -- each mutator wrapped, once
+  expose oodWrapped
+  src = .array~of( -
+    "expose oodDepth", -
+    "if \var('OODDEPTH') then oodDepth = 0", -
+    "name = .context~name", -
+    "oodDepth += 1", -
+    "signal on syntax name refused", -
+    "forward message ('OODRAW_' || name) continue", -
+    "oodDepth -= 1", -
+    "has = var('RESULT')", -
+    "if has then answer = result", -
+    "if oodDepth = 0 then self~oodChanged(name, arg(1, 'A'))", -
+    "if has then return answer", -
+    "return", -
+    "refused: oodDepth -= 1", -
+    "raise propagate")
+  if var("OODWRAPPED") then return             -- (wrapped once)
+  oodWrapped = .true
+  do n over self~mutators
+    self~define("OODRAW_"n, self~method(n))    -- (the class's own method: Class~method)
+    self~define(n, .Method~new(n, src))
+  end
+::method addListener                       -- listener~modelChanged(design, what, args) after each change
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then oodListeners = .array~new
+  do o over oodListeners; if o == l then return; end
+  oodListeners~append(l)
+::method removeListener
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then return
+  i = oodListeners~index(l)
+  if i \== .nil then oodListeners~delete(i)
+::method revision                          -- how many changes it has had
+  expose oodRevision
+  if \var("OODREVISION") then oodRevision = 0
+  return oodRevision
+::method touched                           -- a change made around the mutators (a direct attribute's): told as one
+  use strict arg what = "TOUCHED", args = (.array~new)
+  self~oodChanged(what~upper, args)
+::method oodChanged private
+  expose oodListeners oodRevision
+  use strict arg what, args
+  if \var("OODREVISION") then oodRevision = 0
+  oodRevision += 1
+  if \var("OODLISTENERS") then return
+  do l over oodListeners~copy
+    call oodTell l, self, what, args
+  end
+
+
 /* ---- routines ------------------------------------------------------------ */
+
+::routine oodTell                          -- one listener told; its failure is its own
+  use strict arg l, design, what, args
+  signal on syntax name failed
+  l~modelChanged(design, what, args)
+failed:
+  return
 
 -- A design line: a keyword, then key=value pairs; a value with a blank, a
 -- quote or = in it is in double quotes, a quote in it doubled.

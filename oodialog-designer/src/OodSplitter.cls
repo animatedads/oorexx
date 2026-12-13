@@ -173,9 +173,11 @@
     end
   end
   p = self~clamp(p, room)
-  self~position = p
-  if self~ratio == .nil | self~keep \== "RATIO" then self~ratio = p / max(room, 1)
-  lastRoom = room
+  if room >= self~minFirst + self~minSecond then do   -- (squeezed below its least sizes, as on a tab that puts it away:
+    self~position = p                                --  laid out for now, its sizes kept for when it has room again)
+    if self~ratio == .nil | self~keep \== "RATIO" then self~ratio = p / max(room, 1)
+    lastRoom = room
+  end
   b = self~barSize
   if direction == "V" then do
     barRect = .array~of(x + p, y, b, h)
