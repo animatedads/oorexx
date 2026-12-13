@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/WASM — v0.38.1
+# ooDialog for ooRexx/WASM — v0.38.2
 
-Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0 and v0.35.1. Runtime: Josep Maria Blasco's
+Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1 and v0.38.x. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13953 (CPL 1.0); r13513 until v0.38.1.
@@ -79,7 +79,9 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
-## State on 2026-12-12 (v0.38.1)
+## State on 2026-12-13 (v0.38.2)
+
+- v0.38.2 (Claude (Opus 5.5)) fixes a dialog wider than the browser window, which the port scales down to fit. `clientRect` answered screen pixels while a control's drawing canvas is in the dialog's own pixels, so an owner-drawn control drew on only part of itself; it now answers the control's own pixels. `screen2client` and `client2screen` now allow for the scale. Found by the flow chart control's database demo (`oodialog-flowchart/dbdemo.rex`, 600 dialog units wide). New test `t46_scaledrect`. Natives: 1,166 of 1,182, as at v0.38.1; this release adds none, it is a fix.
 
 - v0.38.1 (Claude (Opus 5.5)) moves upstream from ooDialog trunk r13513 to r13953. Between them only Josep Maria Blasco's fixes for the three upstream faults this port reported (bug #2219) changed: `EventNotification.cls` (`return` after `reply`), `userStringDTP.rex` (leading zeros only) and `oovideo.rex` (its header comment). The generated `ooDialog.cls` differs by that one line. Tests: `up12/PropertySheetDemo` now expects no error after a tree drag; `up13/userStringDTP` (its copy of the sample is r13953's) types 10:30, a lone 0, and "10:", which is still refused; new `up16/oovideo` (the sample runs; it did not parse). r13953 was fetched by ALCHEMYFETCH (REQ-00010971, export.tar.gz SHA-256 e76de8f0...0a6779).
 
@@ -130,7 +132,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 87 of 87 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41` and `t45` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
+- Tests: 88 of 88 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41`, `t45` and `t46` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
