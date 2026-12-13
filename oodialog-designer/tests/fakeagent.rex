@@ -49,7 +49,10 @@
      signin    is not signed in, as the real one says it
      slow      starts, then waits 60 s (for Stop and the time limit)
      ask       answers a question (plain text)
-   A task holding [slow] is slow whatever FAKEAGENT says.
+     page      answers a documentation page: notes and a ````markdown block
+               with a ``` example inside it (v0.60)
+   A task holding [slow] is slow whatever FAKEAGENT says, and one holding
+   [page] answers a page.
    It writes its arguments to args.txt and what it read to stdin.txt, in the
    folder it runs in.  Architecture: Tom Dyer.  Code: Claude (Opus 5.5). */
 parse source . . me
@@ -64,12 +67,14 @@ do while lines() > 0
 end
 call record "stdin.txt", input
 if input~pos("[slow]") > 0 then mode = "slow"            -- a test's steps cannot set FAKEAGENT: the task can
+if input~pos("[page]") > 0 then mode = "page"
 nl = "0a"x
 answer = "Made it say fixed." || nl || "```rexx" || nl || "say 'fixed'" || nl || "return 0" || nl || "```"
 if mode == "bad" then answer = "Here." || nl || "```rexx" || nl || "::method nope" || nl || "say 'x" || nl || "```"
 if mode == "pitfall" then answer = "Here." || nl || "```rexx" || nl || "x = 'a'(1)" || nl || "return x" || nl || "```"
 if mode == "nocode" then answer = "I would rather not change this code."
 if mode == "ask" then answer = "It says fixed and returns 0."
+if mode == "page" then answer = "Wrote the page from the program." || nl || "````markdown" || nl || "# Log on" || nl || nl || "Run it:" || nl || "```" || nl || "rexx Logon.rex" || nl || "```" || nl || "````"
 select
   when dialect~left(6) == "claude" then call claude mode, answer
   when dialect~left(5) == "codex" then call codex mode, answer

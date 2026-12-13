@@ -113,6 +113,11 @@ bottom:
 The status line says one thing at a time. Choosing an agent puts the caret
 in the task box.
 
+On a documentation page (v0.61, `docs/TABS.md`), the three asks become
+**Write** (the page as the task says), **Draft** (the page drafted from the
+form) and **Question**. The agent answers the whole page in a `````markdown`
+block, and Apply puts it in the document on every tab that shows it.
+
 The plugin is found in this order:
 1. `.local["OOD.PLUGINS"]`;
 2. `OOD_PLUGINS`;

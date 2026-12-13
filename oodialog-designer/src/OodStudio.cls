@@ -1833,6 +1833,13 @@ gone:
 unsaved:
   self~status(.OodUi~text("studio.notSaved", f))
   return .false
+::method oodre_focus unguarded              -- an editor took the keyboard: the agent box works on the one used last (v0.60)
+  use arg wParam
+  id = wParam // 65536
+  if id == self~IDDOCP | id == self~IDDOCV then self~lastEditor = "DOC"
+  else if id == 151 | id == self~IDCODE then self~lastEditor = "CODE"
+  self~agentRelabel
+  forward class (super)
 ::method cancel unguarded                 -- Escape: the code editor, the canvas or the grid first (a list, an editor, a drag, a selection)
   if self~richEditTookEscape then return 0
   if self~surfaceTookEscape then return 0
@@ -2022,6 +2029,7 @@ noPlugin:
     self~status(.OodUi~text("studio.agent.noPlugin"))
     return
   end
+  if self~agentOnDocs then do; self~agentAskPage(kind); return; end   -- (the documentation, v0.60)
   if \self~commitCode then return
   target = self~codeTarget
   if target == .nil, kind \== "ASK" then do
@@ -2100,6 +2108,7 @@ refused:
   return 0
 ::method onAgentApply unguarded           -- the proposal into the editor, checked; or, after Apply, the code put back
   if self~agentPlugin == .nil | self~agentRun == .nil then return 0
+  if self~agentRun~job~isPage then return self~agentApplyPage   -- (a documentation page, v0.60)
   ed = self~editor
   b = self~newPushButton(self~IDAPPLY)
   if self~agentPutBack \== .nil then do
@@ -2138,7 +2147,9 @@ refused:
   if o == .nil then return 0
   text = o["CODE"]
   if text == "" then text = o["ANSWER"]
-  .OodTextViewDlg~new(.OodUi~text("studio.agent.showTitle"), text, "rexx")~execute("SHOWTOP")
+  lang = "rexx"
+  if self~agentRun~job~isPage then lang = "markdown"        -- (v0.60)
+  .OodTextViewDlg~new(.OodUi~text("studio.agent.showTitle"), text, lang)~execute("SHOWTOP")
   return 0
 
 /* the agent box placed: the agent, the task, the asks and Stop, its lines, Apply and Show */

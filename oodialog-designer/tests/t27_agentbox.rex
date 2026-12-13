@@ -110,11 +110,24 @@ r = .AgentProposal~check(p, .AgentJob~new("", "", "", "DOC"), "```rexx" || nl ||
 call check "a comment that is code: refused", r["STATUS"] == "refused"
 r = .AgentProposal~check(p, .AgentJob~new("why?", "say 1", "", "ASK"), "Because.")
 call check "a question: an answer, nothing to apply", r["STATUS"] == "answer" & r["CODE"] == ""
+r = .AgentProposal~check(p, .AgentJob~new("", "# Old", "", "PAGE"), "Wrote it." || nl || "````markdown" || nl || "# Log on" || nl || "```" || nl || "rexx Logon.rex" || nl || "```" || nl || "````")
+call check "a page (v0.60): ok, its own ``` example kept inside it", r["STATUS"] == "ok" & r["CODE"] == "# Log on" || nl || "```" || nl || "rexx Logon.rex" || nl || "```"
+call check "  its notes: the lines before the page", r["SAID"]~items == 1 & r["SAID"][1] == "Wrote it."
+r = .AgentProposal~check(p, .AgentJob~new("", "# Old", "", "PAGE"), "```rexx" || nl || "say 1" || nl || "```")
+call check "  no ````markdown block: refused, nothing to apply", r["STATUS"] == "refused" & r["CODE"] == "" & r["NOTES"][1]~pos("markdown") > 0
+r = .AgentProposal~check(p, .AgentJob~new("", "# Old", "", "PAGE"), "````markdown" || nl || "  " || nl || "````")
+call check "  an empty page: refused", r["STATUS"] == "refused"
+r = .AgentProposal~check(p, .AgentJob~new("", "# Old", "", "PAGE"), "````markdown" || nl || "# Cut off")
+call check "  a page never closed: refused", r["STATUS"] == "refused"
+r = .AgentProposal~check(p, .AgentJob~new("what is it for?", "# Old", "", "PAGEASK"), "Logging on.")
+call check "  a question about a page: an answer", r["STATUS"] == "answer"
 
 say "manners"
 call checkEq "no task: refused", .AgentManners~mayStart(.nil, .AgentJob~new(" ", "say 1"), p~adapter("claude-code")), "man.noTask"
 call checkEq "a comment may be asked for with no task", .AgentManners~mayStart(.nil, .AgentJob~new("", "say 1", "", "DOC"), p~adapter("claude-code")), ""
 call checkEq "an unknown kind: refused", .AgentManners~mayStart(.nil, .AgentJob~new("x", "say 1", "", "MAGIC"), p~adapter("claude-code")), "man.kind"
+call checkEq "a page may be asked for with no task (from the form)", .AgentManners~mayStart(.nil, .AgentJob~new("", "# Old", "", "PAGE"), p~adapter("claude-code")), ""
+call checkEq "a question about a page needs one", .AgentManners~mayStart(.nil, .AgentJob~new("", "# Old", "", "PAGEASK"), p~adapter("claude-code")), "man.noTask"
 call checkEq "nothing to apply before an ask", .AgentManners~mayApply(.nil, "say 1"), "man.nothing"
 call check "notes shown: three lines", .AgentManners~noteLines = 3
 
@@ -145,6 +158,18 @@ do agent over .array~of("claude-code", "codex", "gemini")
   call checkEq agent": its proposal may be applied to the code as it was", p~mayApply("say 'broken'"), ""
   call check agent": not once the code has changed", p~mayApply("say 'other'")~pos("changed since you asked") > 0
 end
+
+say "a documentation page (v0.60)"
+call value "FAKEAGENT", "page", "ENVIRONMENT"
+job = p~newJob("", "# Log on" || nl, "An ooDialog UserDialog Logon." || nl || "The page: Logon (Logon.md).", "PAGE", "", "say 'the program'", "Logon.rex")
+run = p~ask(job, "claude-code")
+call check "a page asked for with no task: it ends with a page", run~waitEnd(30) & run~state == "DONE" & run~outcome["STATUS"] == "ok" & run~outcome["CODE"]~pos("rexx Logon.rex") > 0
+task = readFile(run~folder"/TASK.md")
+call check "  the folder holds the page, not code; the prompt is a page's", readFile(run~folder"/page.md") == "# Log on" || nl & \SysFileExists(run~folder"/code.rexx") & task~pos("## The page now") > 0 & task~pos("documentation page") > 0
+call check "  with no task, the task is to write it from the form", task~pos("Write the page from the form") > 0
+call check "  no Boston Crab findings for a page", job~findings == ""
+call checkEq "  it may be applied to the page as it was", p~mayApply("# Log on" || nl), ""
+call value "FAKEAGENT", "ok", "ENVIRONMENT"
 
 say "failures, said once with the remedy"
 call value "FAKEAGENT", "budget", "ENVIRONMENT"

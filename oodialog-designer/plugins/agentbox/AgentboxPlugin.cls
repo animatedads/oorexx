@@ -230,7 +230,7 @@
   use strict arg job, agentId
   chosen = self~adapter(agentId)
   out = .array~new
-  if chosen~proposes, self~setting("cornerman.first", "1") == "1" then do
+  if chosen~proposes, self~setting("cornerman.first", "1") == "1", \job~isPage then do   -- (Cornerman reads code, not pages)
     if self~registry~hasIndex("CORNERMAN") then do
       cm = self~adapter("cornerman")
       if cm~unavailable == "", cm~canSay(job) then out~append(cm)
@@ -248,7 +248,7 @@
   job~program = program
   job~programName = programName
   out = .array~new
-  do f over .RexxPitfallChecker~new~check(code~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
+  if \job~isPage then do f over .RexxPitfallChecker~new~check(code~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
     out~append(f~rule "line" f~line)
   end
   job~findings = out~makeString("L", "0a"x)
@@ -387,7 +387,7 @@ cm.review = Cornerman: not proven safe to change; review those before applying.
 cm.caller = %1 line %2
 man.busy = The box is answering already: Stop it first, or wait.
 man.noTask = Say what you want.
-man.kind = The box asks for code, a comment, or an answer.
+man.kind = The box asks for code, a comment, a documentation page, or an answer.
 man.nothing = There is no proposal.
 man.notDone = The ask has not finished.
 man.refused = This proposal did not pass the checks: it can be read, not applied.
@@ -404,6 +404,12 @@ prompt.files = The folder you are in holds this task as TASK.md, the code as cod
 prompt.body = You are a coding agent in a box inside the ooDialog Designer, helping with ooRexx 5 code: the body of one method of an ooDialog program.\nYou propose; the person decides.  You cannot change files here, and must not try.\nAnswer with at most three short lines saying what you changed and why, then the complete new method body in one ```rexx block, and nothing after it.\nWrite no :: directives.  Use only the names in the context; a control is self~name.\nJoin a string and a value with ||: never put a string right before ( or before x or b.\nNever use a loop variable with the name of a "use arg" argument.  Names differing only in case are one name.\nexpose, when used, is the first instruction and lists every variable the method assigns.  & does not short-circuit: nest the IFs.\nKeep the existing lines unless the task says otherwise.\nIf what Cornerman found says something else uses this code, keep what they rely on, or say in your notes what they need.\nIf the task is unclear, or needs what the context does not have, answer with the code as it is and a -- comment saying what is missing.
 prompt.doc = You are a coding agent in a box inside the ooDialog Designer, writing ooRexxDoc comments for ooRexx 5 code.\nYou cannot change files here, and must not try.\nAnswer with one ooRexxDoc comment only, in one ```rexx block: a /** ... */ block, its lines after the first starting with " * ".\nThe first sentence is a summary of what the member does, ending with a full stop; a blank comment line, then any detail.\nThen one @param name  text line for each "use arg" argument, in order, and an @return text line when it answers a value.\nSay only what the code shows; do not invent behaviour.  Keep what the comment now says when it is still right.
 prompt.ask = You are a coding agent in a box inside the ooDialog Designer, answering a question about ooRexx 5 code: one method of an ooDialog program.\nYou cannot change files here, and must not try.\nAnswer in at most eight short lines of plain text.  Give code only if the question asks for it.\nSay only what the code, the program and the evidence show; say when you are not sure.
+prompt.page = You are a writing assistant in a box inside the ooDialog Designer, writing the documentation page of an ooDialog form for the people who will use it and keep it.\nYou propose; the person decides.  You cannot change files here, and must not try.\nAnswer with at most three short lines saying what you wrote or changed, then the complete page in Markdown in one block opened by a line ````markdown and closed by a line ```` (four back quotes, so the page's own ``` examples stay inside it), and nothing after it.\nSay only what the form, its program and the page show: what the form is for, what each control does, what its events do, what it reads and writes and where that data goes.  Do not invent behaviour; where the program does not show something, say that it does not.\nKeep what the page now says when it is still right, and its headings.  Plain words, short sentences.
+prompt.pageask = You are a writing assistant in a box inside the ooDialog Designer, answering a question about a documentation page of an ooDialog form, and the form it documents.\nYou cannot change files here, and must not try.\nAnswer in at most eight short lines of plain text.\nSay only what the page, the form and its program show; say when you are not sure.
+prompt.pageNoTask = Write the page from the form and its program: what the form is for, its controls and what they do, its events, and the data it reads and writes.  Keep what the page now says that is still right.
+prompt.filesPage = The folder you are in holds this task as TASK.md, the page as page.md and the whole program of the form as program.rex: read program.rex for what the form does.  Change no file.
+chk.noPage = There is no ````markdown block in the answer: nothing to apply.
+chk.page.empty = The page is empty.
 prompt.german = The person writes in German: write your notes in German; comments in code may be German.
 ::END
 
@@ -449,7 +455,7 @@ cm.review = Cornerman: nicht als sicher zu ändern bewiesen; diese Stellen vor d
 cm.caller = %1 Zeile %2
 man.busy = Der Kasten antwortet schon: erst anhalten oder warten.
 man.noTask = Sagen, was gewünscht ist.
-man.kind = Der Kasten fragt nach Code, einem Kommentar oder einer Antwort.
+man.kind = Der Kasten fragt nach Code, einem Kommentar, einer Dokumentationsseite oder einer Antwort.
 man.nothing = Es gibt keinen Vorschlag.
 man.notDone = Die Frage ist noch nicht fertig.
 man.refused = Dieser Vorschlag hat die Prüfungen nicht bestanden: er kann gelesen, nicht übernommen werden.
@@ -466,5 +472,11 @@ prompt.files = The folder you are in holds this task as TASK.md, the code as cod
 prompt.body = You are a coding agent in a box inside the ooDialog Designer, helping with ooRexx 5 code: the body of one method of an ooDialog program.\nYou propose; the person decides.  You cannot change files here, and must not try.\nAnswer with at most three short lines saying what you changed and why, then the complete new method body in one ```rexx block, and nothing after it.\nWrite no :: directives.  Use only the names in the context; a control is self~name.\nJoin a string and a value with ||: never put a string right before ( or before x or b.\nNever use a loop variable with the name of a "use arg" argument.  Names differing only in case are one name.\nexpose, when used, is the first instruction and lists every variable the method assigns.  & does not short-circuit: nest the IFs.\nKeep the existing lines unless the task says otherwise.\nIf what Cornerman found says something else uses this code, keep what they rely on, or say in your notes what they need.\nIf the task is unclear, or needs what the context does not have, answer with the code as it is and a -- comment saying what is missing.
 prompt.doc = You are a coding agent in a box inside the ooDialog Designer, writing ooRexxDoc comments for ooRexx 5 code.\nYou cannot change files here, and must not try.\nAnswer with one ooRexxDoc comment only, in one ```rexx block: a /** ... */ block, its lines after the first starting with " * ".\nThe first sentence is a summary of what the member does, ending with a full stop; a blank comment line, then any detail.\nThen one @param name  text line for each "use arg" argument, in order, and an @return text line when it answers a value.\nSay only what the code shows; do not invent behaviour.  Keep what the comment now says when it is still right.
 prompt.ask = You are a coding agent in a box inside the ooDialog Designer, answering a question about ooRexx 5 code: one method of an ooDialog program.\nYou cannot change files here, and must not try.\nAnswer in at most eight short lines of plain text.  Give code only if the question asks for it.\nSay only what the code, the program and the evidence show; say when you are not sure.
+prompt.page = You are a writing assistant in a box inside the ooDialog Designer, writing the documentation page of an ooDialog form for the people who will use it and keep it.\nYou propose; the person decides.  You cannot change files here, and must not try.\nAnswer with at most three short lines saying what you wrote or changed, then the complete page in Markdown in one block opened by a line ````markdown and closed by a line ```` (four back quotes, so the page's own ``` examples stay inside it), and nothing after it.\nSay only what the form, its program and the page show: what the form is for, what each control does, what its events do, what it reads and writes and where that data goes.  Do not invent behaviour; where the program does not show something, say that it does not.\nKeep what the page now says when it is still right, and its headings.  Plain words, short sentences.
+prompt.pageask = You are a writing assistant in a box inside the ooDialog Designer, answering a question about a documentation page of an ooDialog form, and the form it documents.\nYou cannot change files here, and must not try.\nAnswer in at most eight short lines of plain text.\nSay only what the page, the form and its program show; say when you are not sure.
+prompt.pageNoTask = Write the page from the form and its program: what the form is for, its controls and what they do, its events, and the data it reads and writes.  Keep what the page now says that is still right.
+prompt.filesPage = The folder you are in holds this task as TASK.md, the page as page.md and the whole program of the form as program.rex: read program.rex for what the form does.  Change no file.
+chk.noPage = Die Antwort hat keinen ````markdown-Block: nichts zu übernehmen.
+chk.page.empty = Die Seite ist leer.
 prompt.german = The person writes in German: write your notes in German; comments in code may be German.
 ::END

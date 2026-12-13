@@ -73,6 +73,7 @@
 ::attribute centreSplit
 ::attribute docsSplit
 ::attribute formPaths                      -- a form (entry) -> its file, and whether it had changed, while another is shown
+::attribute lastEditor                     -- CODE or DOC: the editor the keyboard was in last (the agent box works on it)
 
 /* ---- the start: the project the studio was given, a tab for its first form ---- */
 ::method tabsProject                       -- the project for a file: a project file, or a program as a project of one form
@@ -93,7 +94,7 @@ notProject:
   p~addForm(design)
   return p
 ::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
-  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0
+  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"
   self~createTab(self~IDTABS, 0, 0, 10, 10, "")
   self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
@@ -150,6 +151,8 @@ noMarkdown:
   self~tabAt = i
   t = self~tabs[i]
   if t~kind == "FORM" then self~bindForm(t~item)
+  if t~kind == "DOC" then self~lastEditor = "DOC"             -- (the agent box works on what the tab shows)
+  else if t~kind == "FORM", t~mode \== "DOCS" then self~lastEditor = "CODE"
   self~applyMode
   self~drawTabs
   self~showTitle
@@ -236,6 +239,7 @@ noMarkdown:
   self~splitter~relayout                   -- (laid out first: the editor measures what it is shown in)
   self~bindDoc(doc)
   self~menuMode(mode, kind)
+  self~agentRelabel
 ::method menuMode unguarded private         -- the View menu's mode checked
   use strict arg mode, kind
   on = 0
@@ -376,6 +380,112 @@ noChart:
   if event \== "CLICK" & event \== "DOUBLECLICK" then return
   e = self~project~formNamed(node~id)
   if e \== .nil then self~openTab("FORM", e)
+
+/* ---- the agent box on the documentation (v0.60): on a document's tab, and
+   beside a form when the documentation was typed in last, the box writes and
+   answers about the page.  Write: the page as the task says; Draft:
+   the page from the form's program (no task needed); Question: an answer.
+   Apply puts the checked page in the editor, and so in the document and every
+   view of it; Put back undoes that. ---- */
+::method agentOnDocs unguarded              -- is the agent box working on the documentation now?
+  if self~docView == .nil then return .false
+  if self~tabKind == "DOC" then return .true
+  return self~lastEditor == "DOC"
+::method agentRelabel unguarded             -- the asks named for what the box works on
+  signal on syntax name done
+  if self~agentOnDocs then keys = .array~of("studio.agent.write", "studio.agent.fromForm", "studio.agent.question")
+  else keys = .array~of("studio.agent.code", "studio.agent.doc", "studio.agent.question")
+  ids = .array~of(self~IDASKCODE, self~IDASKDOC, self~IDASKQ)
+  do i = 1 to 3; self~newPushButton(ids[i])~setText(.OodUi~text(keys[i])); end
+done:
+  return
+::method docForm unguarded                  -- the form a document documents, or .nil (a project's own document)
+  use strict arg doc
+  do f over self~project~forms
+    if f~docName~caselessEquals(doc~name) then return f
+  end
+  return self~project~formNamed(doc~name)
+::method agentAskPage unguarded             -- an ask about the page: Write (BODY), From the form (DOC), Question (ASK)
+  use strict arg kind
+  self~commitCode
+  doc = self~docView~doc
+  task = self~newEdit(self~IDTASK)~getText~strip
+  select
+    when kind == "BODY" then do
+      if task == "" then do; self~status(.OodUi~text("studio.agent.saySomething")); return; end
+      kind = "PAGE"
+    end
+    when kind == "DOC" then kind = "PAGE"
+    otherwise kind = "PAGEASK"
+  end
+  f = self~docForm(doc)
+  if f \== .nil then do
+    context = self~bridge~class~new(f~design)~agentContext(.nil)   -- (the studio's bridge class, for that form)
+    program = oodTabsProgram(f~design)
+    name = f~name || ".rex"
+  end
+  else do                                  -- a project's own document: its forms, as context
+    lines = .array~of("The documentation of the ooDialog project" self~project~name || ", whose forms are:")
+    do e over self~project~forms; lines~append("  " e~name "(" || e~design~getProp("form", "title") || ")"); end
+    context = lines~makeString("L", "0a"x)
+    program = ""; name = "program.rex"
+  end
+  context = context || "0a"x || "The page:" doc~name "(" || doc~file || ")."
+  i = self~newComboBox(self~IDAGENT)~selectedIndex
+  agentId = ""
+  if i > 0 then agentId = self~agentIds[i]
+  job = self~agentPlugin~newJob(task, doc~text, context, kind, "", program, name)
+  signal on syntax name refused
+  self~newListBox(self~IDALOG)~deleteAll
+  self~agentTarget = .array~of("PAGE", doc~name)
+  self~agentPutBack = .nil
+  self~newPushButton(self~IDAPPLY)~setText(.OodUi~text("studio.agent.apply"))
+  self~newPushButton(self~IDAPPLY)~disable
+  self~newPushButton(self~IDSHOW)~disable
+  self~agentRun = self~agentPlugin~ask(job, agentId, self)
+  self~agentButtons(.true)
+  self~status(.OodUi~text("studio.agent.asking", self~agentRun~agentTitles))
+  return
+refused:
+  why = oodTabsRefusal(condition("O"))
+  self~agentSay(why)
+  self~status(why)
+  return
+::method agentApplyPage unguarded           -- the page into the documentation (and every view of it), checked; or put back
+  b = self~newPushButton(self~IDAPPLY)
+  v = self~docView
+  if v == .nil then do; self~status(.OodUi~text("studio.agent.otherPage")); return 0; end
+  doc = v~doc
+  if \doc~name~caselessEquals(self~agentTarget[2]) | self~agentTarget[1] \== "PAGE" then do
+    self~status(.OodUi~text("studio.agent.otherPage"))
+    return 0
+  end
+  if self~agentPutBack \== .nil then do
+    if doc~text \== self~agentRun~outcome["CODE"] then do
+      self~status(.OodUi~text("studio.agent.typed"))
+      return 0
+    end
+    self~putPage(self~agentPutBack)
+    self~agentPutBack = .nil
+    b~setText(.OodUi~text("studio.agent.apply"))
+    self~status(.OodUi~text("studio.agent.putBack"))
+    return 0
+  end
+  why = self~agentPlugin~mayApply(doc~text)
+  if why \== "" then do
+    self~agentSay(why)
+    self~status(why)
+    return 0
+  end
+  self~agentPutBack = doc~text
+  self~putPage(self~agentRun~outcome["CODE"])
+  b~setText(.OodUi~text("studio.agent.putBackButton"))
+  self~status(.OodUi~text("studio.agent.pageApplied", doc~name))
+  return 0
+::method putPage unguarded private          -- a text as the shown document's: in the editor, the document, its other views
+  use strict arg text
+  self~docEditor~setText(text)
+  self~docView~typed
 
 /* ---- the project's file ---- */
 ::method onSaveProject unguarded            -- the project file, every changed form and document
@@ -565,6 +675,12 @@ skip:
   a = c~at("ADDITIONAL")
   if a \== .nil, a~items > 0 then return a[1]~string
   return c~at("MESSAGE")
+::routine oodTabsProgram                  -- the program a design writes, or "" when it cannot be written now
+  use strict arg d
+  signal on syntax name none
+  return d~generate
+none:
+  return ""
 ::routine oodRelativeTo                    -- a path relative to a folder, when it is inside it
   use strict arg folder, p
   f = folder~strip("T", .File~separator) || .File~separator

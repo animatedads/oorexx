@@ -1,4 +1,4 @@
-# Tabs: a project's forms, code, documentation and overview (v0.60)
+# Tabs: a project's forms, code, documentation and overview (v0.60, v0.61)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5).
 
@@ -50,6 +50,42 @@ shows on all of them.
 - **Same object, so no copying.** Every tab of one form shows the one
   `OodDesign`, and every view of one document the one `OodProjectDoc`.
 
+## The agent box on the documentation (v0.61)
+
+Documentation that nobody has to start from nothing gets written. When the
+agent box works on a page, its three asks change:
+
+| Ask | What it does |
+| --- | --- |
+| **Write** | The page as the task says, for example "add a section on what Logon checks". A task is needed. |
+| **Draft** | The page drafted from the form: what it is for, its controls, its events, the data it reads and writes. No task is needed. |
+| **Question** | An answer about the page and the form. |
+
+- **When the box works on the page:**
+  - on a document's tab;
+  - on a form's tab with its documentation beside it, when the
+    documentation was the editor last used.
+  - The buttons are named for what the box works on.
+- **What the agent is given:**
+  - the page as it is now (`page.md` in the run's folder);
+  - the program of the form the page documents (`program.rex`), and that
+    form's controls as context.
+  - For a project's own document, the project's forms are the context.
+  - Cornerman Code-Assist, which reads code, is not asked first.
+- **What it answers:** at most three lines of notes, then the whole page in
+  one block opened by a line `````markdown` and closed by a line `````` ``.
+  Four back quotes are used so the page's own ``` examples stay inside it.
+  - A block that is missing, never closed, or empty is refused.
+  - The prompt tells the agent to say only what the form and its program
+    show.
+- **Apply, Put back and Show:**
+  - Apply puts the checked page into the document, and so onto every tab
+    that shows it.
+  - Put back undoes it, unless the page has been typed into since.
+  - Show opens the page to read, as Markdown.
+- **Kinds.** The agent box plugin has two new kinds, `PAGE` and `PAGEASK`
+  (`plugins/agentbox/AgentCore.cls`).
+
 ## The project file
 
 `<name>.oodproj` uses the designer's line format; file paths are relative
@@ -86,7 +122,7 @@ changed document.
   when it has room again (`OodSplit~layout`). A tree made narrow on one tab
   is as wide as it was on the next.
 
-## Plugin views (proposed for v0.61, to agree with the game and PCB work)
+## Plugin views (proposed for v0.62, to agree with the game and PCB work)
 
 A plugin can offer a kind of tab of its own: a world canvas, a PCB board, a
 tile map. It would not be a second development environment, but a view of
@@ -111,6 +147,17 @@ the same project.
 
 ## Tests
 
+- `t27_agentbox`, now 93 checks:
+  - a page with its own ``` example kept whole;
+  - its notes;
+  - a missing, empty or unclosed page refused;
+  - a page asked for with no task;
+  - a question about a page needing one;
+  - a run that writes `page.md` and the page prompt.
+- `tests/ood/st19_docagent` (native only, Qt6): on a form's documentation
+  tab, Draft (a stand-in Codex) writes the page; it is applied, shown beside
+  the form too, and saved with the project.
+
 - `t33_project` (18 checks, native ooRexx and ooRexx/WASM):
   - the change bus: one notice per change, none for a refusal, a failing
     listener skipped;
@@ -132,4 +179,4 @@ the same project.
 - The page designer (`site/designer.js`) keeps one form; its tabs come after
   the native studio's.
 - Autosave keeps a recovery file for the form on the shown tab only.
-- Plugin views, above.
+- Plugin views, above (v0.62).

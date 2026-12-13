@@ -74,13 +74,16 @@
 ::attribute task                    -- what the person asked, in their words
 ::attribute code                    -- the method body (or comment) now: the base a proposal replaces
 ::attribute context                 -- the design and the method, as text
-::attribute kind                    -- BODY (new code), DOC (an ooRexxDoc comment), ASK (an answer only)
+::attribute kind                    -- BODY (new code), DOC (an ooRexxDoc comment), ASK (an answer only); PAGE (a documentation page, Markdown), PAGEASK (an answer about one), v0.60
 ::attribute member                  -- Class.method of the open code, for Cornerman ("" none)
 ::attribute program                 -- the whole program the design writes ("" none)
 ::attribute programName             -- its file name
 ::attribute findings                -- Boston Crab's findings for the code, as text ("" none)
 ::attribute evidence                -- what Cornerman found, added before the agent runs
 ::attribute language                -- the designer's language: en, de
+::method isPage                     -- about a documentation page, not code (v0.60)
+  expose kind
+  return kind == "PAGE" | kind == "PAGEASK"
 ::method init
   expose task code context kind member program programName findings evidence language
   use strict arg task, code = "", context = "", kind = "BODY"
@@ -346,7 +349,8 @@ notJson:
 -- what the agent is given: TASK.md (also its prompt), code.rexx, program.rex, findings.txt
 ::method writeFiles unguarded
   expose folder job
-  call writeText folder"/code.rexx", job~code
+  if job~isPage then call writeText folder"/page.md", job~code      -- (a documentation page, v0.60)
+  else call writeText folder"/code.rexx", job~code
   if job~program \== "" then call writeText folder"/program.rex", job~program
   if job~findings \== "" then call writeText folder"/findings.txt", job~findings
   call writeText folder"/TASK.md", self~prompt
@@ -359,12 +363,18 @@ notJson:
   nl = "0a"x
   rules = plugin~nls("prompt." || job~kind~lower)~changeStr("\n", nl)
   t = rules || nl || nl || "## Context" || nl || job~context
-  if job~program \== "" then t = t || nl || nl || plugin~nls("prompt.files")
-  if job~kind == "DOC" then t = t || nl || nl || "## The ooRexxDoc comment now (empty: none)" || nl || "```rexx" || nl || job~code || nl || "```"
+  if job~program \== "" then do
+    if job~isPage then t = t || nl || nl || plugin~nls("prompt.filesPage")
+    else t = t || nl || nl || plugin~nls("prompt.files")
+  end
+  if job~isPage then t = t || nl || nl || "## The page now (empty: none yet)" || nl || "````markdown" || nl || job~code || nl || "````"
+  else if job~kind == "DOC" then t = t || nl || nl || "## The ooRexxDoc comment now (empty: none)" || nl || "```rexx" || nl || job~code || nl || "```"
   else t = t || nl || nl || "## The code now" || nl || "```rexx" || nl || job~code || nl || "```"
   if job~findings \== "" then t = t || nl || nl || "## Boston Crab's findings for it" || nl || job~findings
   if job~evidence \== "" then t = t || nl || nl || "## What the estate's Cornerman Code-Assist found (evidence, not a guess)" || nl || job~evidence
-  t = t || nl || nl || "## Task" || nl || job~task
+  task = job~task
+  if task == "", job~kind == "PAGE" then task = plugin~nls("prompt.pageNoTask")
+  t = t || nl || nl || "## Task" || nl || task
   if job~language~left(2)~caselessEquals("de") then t = t || nl || nl || plugin~nls("prompt.german")
   return t
 
@@ -674,10 +684,11 @@ noLibrary:
     r["NOTES"]~append(plugin~nls("err.noAnswer"))
     return r
   end
-  if job~kind == "ASK" then do
+  if job~kind == "ASK" | job~kind == "PAGEASK" then do
     r["STATUS"] = "answer"
     return r
   end
+  if job~kind == "PAGE" then return .AgentProposal~checkPage(plugin, r, answer)   -- (v0.60)
   code = .AgentProposal~codeOf(answer)
   r["CODE"] = code
   if code == .nil then do
@@ -707,6 +718,44 @@ noLibrary:
   if r["NOTES"]~items = 0 then r["STATUS"] = "ok"
   else r["STATUS"] = "refused"
   return r
+
+-- a documentation page (v0.60): the one ````markdown block (four back quotes,
+-- so the page's own ``` examples stay inside it); refused when there is none,
+-- or it is empty
+::method checkPage class
+  use strict arg plugin, r, answer
+  page = .AgentProposal~pageOf(answer)
+  if page == .nil then do
+    r["NOTES"]~append(plugin~nls("chk.noPage"))
+    r["STATUS"] = "refused"
+    return r
+  end
+  r["CODE"] = page
+  said = .array~new                        -- its notes: the lines before the page (the page's own ``` lines are not notes)
+  do l over answer~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+    if l~strip~left(4) == "````" then leave
+    if l~strip \== "" then said~append(l)
+  end
+  r["SAID"] = said
+  if page~strip == "" then r["NOTES"]~append(plugin~nls("chk.page.empty"))
+  if r["NOTES"]~items = 0 then r["STATUS"] = "ok"
+  else r["STATUS"] = "refused"
+  return r
+::method pageOf class                     -- the text between a line ````markdown (or ````md, ````) and the next line ````; .nil when none
+  use strict arg text
+  lines = text~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
+  at = 0
+  do i = 1 to lines~items
+    l = lines[i]~strip
+    if l~left(4) == "````", wordPos(l~substr(5)~strip~lower, "markdown md") > 0 | l == "````" then do; at = i; leave; end
+  end
+  if at = 0 then return .nil
+  out = .array~new
+  do i = at + 1 to lines~items
+    if lines[i]~strip == "````" then return out~makeString("L", "0a"x)
+    out~append(lines[i])
+  end
+  return .nil                             -- (never closed: cut off)
 
 -- the code of the first ```rexx (or ```) block, or .nil when there is none
 ::method codeOf class
@@ -796,8 +845,8 @@ bad:
 ::method mayStart class
   use strict arg running, job, adapter
   if running \== .nil then if running~state == "RUNNING" then return "man.busy"
-  if job~task~strip == "", job~kind \== "DOC" then return "man.noTask"
-  if wordpos(job~kind, "BODY DOC ASK") = 0 then return "man.kind"
+  if job~task~strip == "", wordPos(job~kind, "DOC PAGE") = 0 then return "man.noTask"
+  if wordpos(job~kind, "BODY DOC ASK PAGE PAGEASK") = 0 then return "man.kind"
   if adapter~unavailable \== "" then return "man.unavailable"
   return ""
 

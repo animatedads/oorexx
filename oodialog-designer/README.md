@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.60.0
+# ooDialog Designer — v0.61.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,6 +511,30 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
+## State (2026-12-13, v0.61.0)
+
+v0.61: **the agent box on the documentation** (`docs/TABS.md`), so writing
+the documentation does not start from nothing.
+- **When the box works on the page:** on a document's tab, and beside a form
+  when the documentation was the editor last used. Its asks are then:
+  - **Write**: the page as the task says;
+  - **Draft**: the page drafted from the form's program, with no task
+    needed;
+  - **Question**: an answer about the page and the form.
+- **What the agent is given:** the page (`page.md`) and the program of the
+  form it documents. It answers the whole page in a `````markdown` block,
+  so the page's own ``` examples stay inside it.
+  - Missing, unclosed or empty pages are refused.
+  - Apply puts the page in the document, on every tab that shows it; Put
+    back undoes it.
+- **The agent box plugin:** new kinds `PAGE` and `PAGEASK`. Cornerman, which
+  reads code, is not asked first for a page.
+- **Tests:**
+  - `t27_agentbox` has 93 checks.
+  - `tests/ood/st19_docagent` (native only): on Qt6, Draft writes the
+    page, it is applied, shown beside the form and saved with the project.
+- Plugin views move to v0.62.
+
 ## State (2026-12-13, v0.60.0)
 
 v0.60: **tabs in the native studio** (`docs/TABS.md`). A 20-panel
@@ -539,8 +563,8 @@ application and its documentation no longer share one screen.
     not hidden. Hiding misbehaved on both renderers: Qt6 showed a re-shown
     tree view empty, and the page left an owner-drawn layer behind.
   - A split squeezed below its least sizes keeps its sizes for later.
-- **Plugin views:** proposed in `docs/TABS.md` for v0.61, so the game and
-  PCB editors can add tabs of their own.
+- **Plugin views:** proposed in `docs/TABS.md`, so the game and PCB editors
+  can add tabs of their own.
 - **Fixes:**
   - The Code menu's separator had the same id (375) as Set up the
     component.
