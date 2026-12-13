@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32
+- Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.2.0 (places set by hand, edges clicked, JSON).
+- Written by Claude (Opus 5.5).
+
 ## 0.31
 - New article ops.oodialog-wasm.games: oodialog-games v0.1.0 (the game core in a dialog, Crate Crasher). The sphere tool archives oodialog-games/README.md.
 - Written by Claude (Opus 5.5).
