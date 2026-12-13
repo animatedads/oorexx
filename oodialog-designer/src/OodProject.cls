@@ -310,10 +310,11 @@ failed:
 ::attribute file
 ::attribute text get
 ::attribute dirty
+::attribute kit                            -- (v0.64) what the editor is given for its language (OodRulesKit), or .nil: Markdown
 ::method init
   expose project text views
   use strict arg project, name, file, text = ""
-  self~name = name; self~file = file; self~dirty = .true
+  self~name = name; self~file = file; self~dirty = .true; self~kit = .nil
   views = .array~new
 ::method setText                           -- the new text; by: the view it came from (not told again)
   expose project text views

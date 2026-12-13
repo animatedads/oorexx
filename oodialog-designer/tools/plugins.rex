@@ -73,7 +73,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe", "reader", "queues", "storage", "clouseau")
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe", "reader", "queues", "storage", "clouseau", "rules")
   call layoutPlugin id, estate
 end
 -- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
@@ -95,6 +95,7 @@ end
 call layoutWhole "queues", estate, "oorexx_queue_fabric_v0.9-dev10/src"
 call layoutWhole "storage", estate, "oorexx_storage_fabric_v0.1-dev24-zoning2/src"
 call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
+call layoutWhole "rules", estate, "oorexx_business_rules_v0.1-dev3"   -- (v0.64) the engine, loaded by path when a view opens
 call log "plugins: laid out in" dst
 return 0
 

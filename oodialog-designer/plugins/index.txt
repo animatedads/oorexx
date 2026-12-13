@@ -174,3 +174,14 @@ plugin clouseau
   title.de = Inspector Clouseau (eine Karte)
   summary.en = Inspector Clouseau's snapshots on a tab of the studio: of the program running in the studio, of the design, or of an object in .local; each object with its class, methods and the slots Clouseau found, with its warnings and findings.  It observes only: its probes stay off.
   summary.de = Momentaufnahmen von Inspector Clouseau auf einer Karte des Studios: des im Studio laufenden Programms, des Entwurfs oder eines Objekts in .local; jedes Objekt mit seiner Klasse, seinen Methoden und den gefundenen Feldern, mit Warnungen und Befunden.  Er beobachtet nur: seine Sonden bleiben aus.
+
+-- business rules (v0.64): ChatGPT's engine and language plugins; this plugin Claude (Opus 5.5), at Tom Dyer's brief
+plugin rules
+  class = RulesPlugin
+  main = rules/RulesPlugin.cls
+  files = @rules/files.txt
+  provides = view
+  title.en = Business rules (tabs)
+  title.de = Geschäftsregeln (Karten)
+  summary.en = The project's business rules on a tab of the studio, on ChatGPT's business rules engine: each rule with its language (FEEL and the reference languages), its check and its tests; its graph on the chart with the path its last run took; its source on its own tab, highlighted, completed and checked by its language plugin as it is typed; Run, Run tests, Bind and Add test.  Rule runs: the engine's monitor on a tab.  A program run in the studio uses the same engine.
+  summary.de = Die Geschäftsregeln des Projekts auf einer Karte des Studios, mit der Regel-Engine von ChatGPT: jede Regel mit ihrer Sprache (FEEL und die Referenzsprachen), ihrer Prüfung und ihren Tests; ihr Graph im Diagramm mit dem Weg ihres letzten Laufs; ihre Quelle auf einer eigenen Karte, beim Schreiben von ihrem Sprach-Plugin hervorgehoben, ergänzt und geprüft; Ausführen, Tests ausführen, Binden und Test hinzufügen.  Regelläufe: der Monitor der Engine auf einer Karte.  Ein im Studio laufendes Programm verwendet dieselbe Engine.

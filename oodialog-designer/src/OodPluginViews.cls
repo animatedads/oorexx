@@ -53,6 +53,15 @@
    data changes on its own (a queue's trigger, say) calls changed, and the
    studio draws it again.
 
+   (v0.64) A view may also give the studio's chart a graph for the chosen
+   row (graph(n): an OodFlowGraph, or .nil for none), drawn in the centre
+   while its tab is shown, and hear the chart's clicks (graphEvent(event,
+   node, n): the status line's text).  After an action it may ask for a
+   project document on its tab (showDoc: .array(doc, start, length), the
+   span chosen in the editor when length > 0).  doc(n): a project document
+   the studio edits for row n in its pane, above the buttons (a rule's
+   source), with the document's own kit (language, completion, check).
+
    Estate packages a view uses are found where the plugins were laid out
    (plugins/estate/...), else in ESTATE_PACKAGES, and put on REXX_PATH before
    the plugin loads them (oodEstateUse).
@@ -65,9 +74,10 @@
 ::attribute context                        -- what the studio gives it
 ::attribute chosenRow                      -- (the view, after an action) the row to choose now: a queue or object it made (0: as it was)
 ::attribute inputText                      -- (the studio) what its input line held when its tab was left
+::attribute showDoc                        -- (the view, after an action) .array(doc, start, length): a document to show (.nil: none)
 ::method init
   use strict arg context = .nil
-  self~context = context; self~label = "View"; self~listener = .nil; self~chosenRow = 0; self~inputText = ""
+  self~context = context; self~label = "View"; self~listener = .nil; self~chosenRow = 0; self~inputText = ""; self~showDoc = .nil
 ::method dirty                             -- (a tab's * mark) its own data unsaved: none by default
   return .false
 ::method columns                           -- .array of .array(title, width in dialog units)
@@ -86,6 +96,15 @@
   return ""
 ::method refresh                           -- its data read again
   return
+::method graph                             -- (v0.64) the chart's graph for row n: an OodFlowGraph, or .nil (no chart)
+  use strict arg n
+  return .nil
+::method graphEvent                        -- (v0.64) a click on the chart: the status line's text
+  use strict arg event, node, n
+  return ""
+::method doc                               -- (v0.64) a project document to edit above the buttons for row n, or .nil
+  use strict arg n
+  return .nil
 ::method close                             -- its tab closed
   return
 ::method changed                           -- (the view) its data changed: its tab is drawn again

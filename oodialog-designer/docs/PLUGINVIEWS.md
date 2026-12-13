@@ -36,6 +36,10 @@ without a dialog, and it looks the same on Windows, Linux Qt6 and the page.
 | `refresh`, `close` | its data read again; its tab closed |
 | `chosenRow` | set after an action to choose a row, such as the queue it made |
 | `changed` | the view calls it when its data changes on its own, and the studio draws the tab again |
+| `graph(n)` | (v0.64) an `OodFlowGraph` for row n, or .nil. When there is one, the studio puts it on the chart beside the view and puts the form away |
+| `graphEvent(event, node, n)` | (v0.64) a click on that chart; answers the status line's text |
+| `doc(n)` | (v0.64) a project document for row n, or .nil. The studio edits it in the view's pane, between the detail and the buttons, with the document's own kit |
+| `showDoc` | (v0.64) set after an action to `.array(doc, start, length)`: the studio opens that project document on its tab and chooses the span |
 
 - **The studio.**
   - **Opening a view.** Tools > Plugin views... lists the views of every

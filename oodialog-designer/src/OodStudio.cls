@@ -1066,6 +1066,10 @@ none:
 ::method flowEvent unguarded              -- the chart's listener: a click goes to the block's line; a breakpoint is kept
   use arg chart, event, node, detail
   if self~tabKind == "OVERVIEW" then return self~overviewEvent(event, node)   -- (a form on the overview, v0.60)
+  if self~tabKind == "PLUGIN" then do                                         -- (a plugin view's graph, v0.64)
+    if self~viewGraphShown then self~viewGraphEvent(event, node)
+    return
+  end
   if node == .nil | self~flow == .nil then return
   if \datatype(node~id, "W") then return
   select

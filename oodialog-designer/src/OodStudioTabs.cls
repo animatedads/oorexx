@@ -73,6 +73,11 @@
 ::attribute tabs                           -- .array of OodStudioTab, in the strip's order
 ::attribute tabAt                          -- the tab shown (its index)
 ::attribute docEditor                      -- the documentation editor (OodRichEdit, Markdown)
+::attribute docMarkdown                    -- (v0.64) .array(Markdown's language, its completion), or .nil
+::attribute docKitProvider                 -- (v0.64) the editor's completion for the document's own language (a rule's: its plugin's)
+::attribute docKitGuard                    -- (v0.64) and its check
+::attribute viewGraphShown                 -- (v0.64) a plugin view's graph is on the chart
+::attribute pluginDocShown                 -- (v0.64) the documentation editor is in the plugin view's pane, on its row's document
 ::attribute docView                        -- what it shows: an OodStudioDocView, or .nil
 ::attribute centreSplit
 ::attribute docsSplit
@@ -102,6 +107,7 @@ notProject:
   return p
 ::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
   self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"; self~pluginActions = 0
+  self~docMarkdown = .nil; self~viewGraphShown = .false; self~pluginDocShown = .false
   self~createTab(self~IDTABS, 0, 0, 10, 10, "")
   self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
   self~createListView(self~IDPLV, 0, 0, 10, 10, "REPORT SHOWSELALWAYS SINGLESEL")   -- (a plugin view, v0.62)
@@ -113,10 +119,17 @@ notProject:
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
   self~docEditor = self~richEdit(self~IDDOCV, self~IDDOCP, self~IDDOCVB, self~IDDOCHB)
   self~docEditor~buffer~addListener(.OodStudioDocFeed~new(self))   -- (one listener for good: the buffer keeps its listeners)
+  -- (v0.64) a document's language is its kit's (a rule's source: its plugin's), else Markdown
+  self~docKitProvider = .OodStudioDocProvider~new
+  self~docKitGuard = .OodStudioDocGuard~new
   signal on syntax name noMarkdown
-  call oodUseMarkdown self~docEditor
+  self~docMarkdown = .array~of(.OodMarkdownLanguage~new, .OodMarkdownCompletion~new)
+  self~docEditor~lang = self~docMarkdown[1]
+  self~docKitProvider~inner = self~docMarkdown[2]
 noMarkdown:
   signal off syntax
+  self~docEditor~broker~addFirst(self~docKitProvider)
+  self~docEditor~guards~add(self~docKitGuard)
   self~docView = .nil
   self~formPaths = .table~new
   self~tabs = .array~new
@@ -164,6 +177,8 @@ noMarkdown:
   self~commitCode
   if was \== .nil then if was~kind == "OVERVIEW" then self~leaveOverview
   if was \== .nil then if was~kind == "PLUGIN" then was~item~inputText = self~newEdit(self~IDPLI)~getText   -- (each view its own input)
+  if self~viewGraphShown then self~leaveViewGraph
+  self~pluginDocShown = .false
   self~tabAt = i
   t = self~tabs[i]
   if t~kind == "FORM" then self~bindForm(t~item)
@@ -203,6 +218,7 @@ noMarkdown:
   t = self~tab
   self~commitCode
   if t~kind == "OVERVIEW" then self~leaveOverview
+  if self~viewGraphShown then self~leaveViewGraph
   if t~kind == "PLUGIN" then call oodTabsClose t~item
   self~tabs~delete(self~tabAt)
   self~tabAt = 0
@@ -353,6 +369,7 @@ noMarkdown:
 /* ---- documents ---- */
 ::method bindDoc unguarded                  -- the documentation editor shows this document (.nil: none)
   use strict arg doc
+  if doc \== .nil then self~docLanguage(doc~kit)
   v = self~docView
   if v \== .nil then do
     if v~doc == doc then return
@@ -361,6 +378,15 @@ noMarkdown:
   self~docView = .nil
   if doc == .nil then return
   self~docView = .OodStudioDocView~new(self, doc)
+::method docLanguage unguarded              -- (v0.64) the editor's language, completion and check for a document: its kit's, else Markdown
+  use strict arg kit
+  e = self~docEditor
+  g = .nil; prov = .nil; lang = .nil
+  if kit \== .nil then do; lang = kit~language; prov = kit~provider; g = kit~guard; end
+  else if self~docMarkdown \== .nil then do; lang = self~docMarkdown[1]; prov = self~docMarkdown[2]; end
+  if lang \== .nil then if e~lang \== lang then e~lang = lang
+  self~docKitProvider~inner = prov
+  self~docKitGuard~inner = g
 ::method onAddDoc unguarded                 -- a new document in the project, on its tab
   i = self~project~docs~items + 1
   do while self~project~docNamed("Notes" || i) \== .nil; i += 1; end
@@ -582,6 +608,80 @@ refused:
   use strict arg v
   t = v~detail(self~pluginRow)~changeStr("0d0a"x, "0a"x)~changeStr("0a"x, "0d0a"x)
   self~newEdit(self~IDPLD)~setText(t)
+  self~showViewDoc(v)
+  self~showViewGraph(v)
+::method showViewDoc unguarded              -- (v0.64) the row's document (a rule's source) in the editor above the buttons; none: put away
+  use strict arg v
+  d = .nil
+  signal on syntax name none
+  d = v~doc(self~pluginRow)
+none:
+  signal off syntax
+  was = self~pluginDocShown
+  if d == .nil then do
+    if \was then return
+    self~pluginDocShown = .false
+    self~bindDoc(.nil)
+    self~splitter~relayout
+    return
+  end
+  self~pluginDocShown = .true
+  self~bindDoc(d)
+  if \was then self~splitter~relayout
+::method showViewGraph unguarded            -- (v0.64) the view's graph for its chosen row on the chart beside it, the form put away; none: as it was
+  use strict arg v
+  signal on syntax name none
+  g = v~graph(self~pluginRow)
+  signal off syntax
+  if g == .nil then do
+    if \self~viewGraphShown then return
+    self~leaveViewGraph
+    call oodSplitSet self~centreSplit, 0.55, 80, 80
+    call oodSplitSet self~docsSplit, 0, 0, 160
+    self~splitter~relayout
+    return
+  end
+  self~chart~setGraph(g)
+  call oodSplitSet self~centreSplit, 0, 0, 80      -- (the chart left, the view right)
+  call oodSplitSet self~docsSplit, 0.45, 200, 160
+  if \self~viewGraphShown then do
+    self~viewGraphShown = .true
+    self~setView("GRAPH")
+  end
+  else self~splitter~relayout
+  return
+none:
+  return
+::method leaveViewGraph unguarded           -- the chart is the code's again
+  self~viewGraphShown = .false
+  self~setView("BOTH")
+  self~chart~setGraph(.OodFlowGraph~new)
+  if self~codeTarget \== .nil then self~showFlow
+::method viewGraphEvent unguarded           -- (the chart, on a plugin's tab) a click: the view says what it is
+  use strict arg event, node
+  v = self~shownPluginView
+  if v == .nil then return
+  signal on syntax name failed
+  said = v~graphEvent(event, node, self~pluginRow)
+  signal off syntax
+  if said \== "" then self~status(said)
+  self~takeShowDoc(v, said)
+  return
+failed:
+  self~status(oodTabsRefusal(condition("O")))
+::method takeShowDoc unguarded              -- (v0.64) a document a view asked for, on its tab, its span chosen
+  use strict arg v, said = ""
+  sd = v~showDoc
+  if sd == .nil then return
+  v~showDoc = .nil
+  self~openTab("DOC", sd[1])
+  if sd[3] > 0 then do
+    signal on syntax name skip
+    self~docEditor~select(sd[2], sd[2] + sd[3])
+    self~docEditor~after
+  end
+skip:
+  if said \== "" then self~status(said)
 ::attribute pluginActions                  -- how many buttons the shown view has
 ::method shownPluginView unguarded          -- the plugin view on the shown tab, or .nil
   t = self~tab
@@ -608,6 +708,7 @@ refused:
   if v~chosenRow > 0 then do; self~pluginRow = v~chosenRow; v~chosenRow = 0; end   -- (what it made, chosen)
   self~drawPluginView(v)
   self~drawTabs
+  if v~showDoc \== .nil then do; self~takeShowDoc(v, said); return 0; end   -- (v0.64: Edit, its document on its tab)
   if said \== "" then self~status(said)
   self~focusPluginInput                    -- (ready for the next thing typed)
   return 0
@@ -749,6 +850,44 @@ refused:
   studio~docEditor~setText(doc~text)
   loading = .false
 
+/* ---- (v0.64) the documentation editor's completion and check for the
+   document shown: its kit's (a rule's source: its language plugin's), else
+   Markdown's completion and no check ---- */
+::class OodStudioDocProvider public subclass OodAssistProvider
+::attribute inner
+::method init
+  self~inner = .nil
+::method id
+  if self~inner == .nil then return "doc"
+  return self~inner~id
+::method propose
+  use strict arg request
+  if self~inner == .nil then return .array~new
+  return self~inner~propose(request)
+::method triggers
+  if self~inner == .nil then return ""
+  return self~inner~triggers
+::method minPrefix
+  if self~inner == .nil then return 0
+  return self~inner~minPrefix
+::method autoFor
+  use strict arg request
+  if self~inner == .nil then return .false
+  return self~inner~autoFor(request)
+::class OodStudioDocGuard public subclass OodGuard
+::attribute inner
+::method init
+  self~inner = .nil
+::method id
+  return "doc"
+::method stages
+  if self~inner == .nil then return ""
+  return self~inner~stages
+::method check
+  use strict arg text, stage, ctx, buffer = .nil
+  if self~inner == .nil then return .array~new
+  return self~inner~check(text, stage, ctx, buffer)
+
 /* ---- what a plugin view is given of the studio (no ooDialog in it) ---- */
 ::class OodStudioViewContext public
 ::method init
@@ -790,9 +929,19 @@ refused:
   row = 22
   n = dlg~pluginActions
   if n~dataType("W") = 0 then n = 0
-  listH = trunc((h - row - 6) * 0.55)
-  lv~moveTo(x, y); lv~resizeTo(w, listH)
-  de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - row - 9)
+  if dlg~pluginDocShown == .true then do      -- (v0.64) the row's document in the editor, above the buttons
+    listH = trunc((h - row - 9) * 0.22)
+    deH = trunc((h - row - 9) * 0.2)
+    lv~moveTo(x, y); lv~resizeTo(w, listH)
+    de~moveTo(x, y + listH + 3); de~resizeTo(w, deH)
+    ey = y + listH + deH + 6
+    call oodPlaceDocEditor dlg, x, ey, w, h - row - 3 - (ey - y)
+  end
+  else do
+    listH = trunc((h - row - 6) * 0.55)
+    lv~moveTo(x, y); lv~resizeTo(w, listH)
+    de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - row - 9)
+  end
   by = y + h - row
   inW = trunc(w * 0.28)
   in~moveTo(x, by); in~resizeTo(inW, row)
@@ -827,6 +976,13 @@ refused:
 ::method placeAt
   expose dlg
   use arg x, y, w, h
+  if dlg~pluginDocShown == .true then return     -- (v0.64) the plugin view's pane has the editor
+  call oodPlaceDocEditor dlg, x, y, w, h
+::method hideAll
+  self~placeAt(0, 0, 0, 0)
+
+::routine oodPlaceDocEditor public          -- the documentation editor, its bars and its view, in a box (too small: put away)
+  use arg dlg, x, y, w, h
   sb = 14
   v = dlg~newPushButton(dlg~IDDOCV)
   vb = dlg~newScrollBar(dlg~IDDOCVB); hb = dlg~newScrollBar(dlg~IDDOCHB)
@@ -840,8 +996,6 @@ refused:
     ed~view~syncBars(.true)
     ed~view~paintAll
   end
-::method hideAll
-  self~placeAt(0, 0, 0, 0)
 
 /* ---- the studio's placer: a pane made too small to use is put away (no
    size, its drawing erased) ---- */
@@ -916,5 +1070,7 @@ skip:
 ::requires "OodProject.cls"
 ::requires "OodPluginViews.cls"
 ::requires "OodEditMarkdown.cls"
+::requires "OodEditAssist.cls"
+::requires "OodEditGuard.cls"
 ::requires "OodFlowMermaid.cls"
 ::requires "OodSplitter.cls"

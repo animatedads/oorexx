@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.63.0
+# ooDialog Designer — v0.64.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,33 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.64.0)
+
+v0.64: **business rules, on ChatGPT's engine** (`docs/RULES.md`).
+- **Business rules tab.** The project's rules (`NAME.rules`), each with its
+  language, check, tests and revision. The chosen rule's graph is on the
+  chart beside the list, with the path its last run took. Buttons: New
+  rule, Edit, Run (on objects typed in the input line), Run tests, Bind,
+  Add test.
+- **The source on its tab.** The language plugin supplies the source's
+  colours, its completion and its check as it is typed. An INVALID source
+  is marked red where the plugin says.
+- **Rule runs tab.** The engine's monitor. A program run in the studio
+  uses the same engine and vocabulary (`.local["OOD.RULES.ENGINE"]` and
+  `.local["OOD.RULES.BINDINGS"]`).
+- **The engine is used as published.** ChatGPT's `oorexx_business_rules`
+  v0.1-dev3 is unchanged, and the designer has no parser of its own for a
+  rule language. Tests run on an engine of their own, as the engine's
+  README asks.
+- **Plugin views can now:**
+  - give the chart a graph (`graph(n)`, `graphEvent`);
+  - ask for a project document on its tab (`showDoc`).
+  
+  The documentation editor takes a document's language from its kit.
+- **Tests:**
+  - `t36_rules` has 60 checks and passes natively and on ooRexx/WASM.
+  - `tests/ood/st22_rules` passes on Qt6.
 
 ## State (2026-12-13, v0.63.0)
 

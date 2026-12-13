@@ -1,0 +1,680 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* RulesPlugin.cls -- business rules on a tab of the studio (v0.64), on
+   ChatGPT's oorexx_business_rules engine and its language plugins, used as
+   they are: every check, completion, graph and result is the language
+   plugin's, never the designer's own parse.
+
+   Business rules (a tab): the project's rule set (RulesSet.cls): each rule
+   with its language, its check and its tests.  The chosen rule's graph (the
+   plugin's) is on the chart, with the path its last run took; a click on a
+   node says where it is in the source, and Edit then opens the source with
+   it chosen.  The chosen rule's source is in an editor above the buttons,
+   with the plugin's highlighting, completion and checks as it is typed (the
+   input line takes only a name, objects, a binding or a test).  New rule,
+   Edit (the source on its own tab, the whole width), Run (on the objects
+   typed in the input line), Run tests (the engine's RuleTestSuite, on an
+   engine of their own), Bind (a path of the vocabulary), Add test.
+   Rule runs (a tab): the engine's RuleMonitor, newest first.
+
+   A program run in the studio uses the same engine, rules and vocabulary:
+     .local["OOD.RULES.ENGINE"]     the engine (with its monitor)
+     .local["OOD.RULES.BINDINGS"]   the vocabulary, as RuleBindings
+     .local["OOD.RULES.FILE"]       the rule set file to use (else the
+                                    project's NAME.rules beside it, or
+                                    rules.rules in the run folder)
+
+   Architecture: Tom Dyer.  Business rules engine: ChatGPT.  This plugin:
+   Claude (Opus 5.5).                                                         */
+
+::requires "OodPlugins.cls"
+::requires "OodPluginViews.cls"
+::requires "OodFlowModel.cls"
+::requires "RulesSet.cls"
+
+::class RulesPlugin public subclass OodPlugin
+::method resources
+  return .resources
+::method provides
+  return "view"
+::method init
+  use strict arg id = "rules"
+  self~init:super(id)
+  self~language("")
+::method views
+  return .array~of(.array~of("rules", self~nls("r.label")), .array~of("rulemonitor", self~nls("m.label")))
+::method openView
+  use strict arg kind, context
+  if kind == "rulemonitor" then return .OodRuleMonitorView~new(self, context)
+  return .OodRulesView~new(self, context)
+::method estate                            -- the engine loaded (once): "" or why not
+  dir = ""
+  if self~host \== .nil then dir = self~host~folder
+  return .OodRulesEstate~load(dir)
+
+/* ---- the rule set on a tab ---- */
+::class OodRulesView public subclass OodPluginView
+::attribute plugin
+::attribute set                            -- the OodRuleSet
+::attribute engine                         -- the shared engine
+::attribute why                            -- why there is no engine ("" there is)
+::attribute kits                           -- rule id -> OodRulesKit
+::attribute docs                           -- rule id -> the project document it is edited in
+::attribute picked                         -- the node last clicked on the chart: .array(rule id, start, length), or .nil
+::attribute shown                          -- rule id -> the last graph given to the chart
+::method init
+  use strict arg plugin, context = .nil
+  self~init:super(context)
+  self~plugin = plugin
+  self~label = plugin~nls("r.label")
+  self~kits = .directory~new; self~docs = .directory~new; self~picked = .nil; self~shown = .directory~new
+  self~set = .nil; self~engine = .nil
+  self~why = plugin~estate
+  if self~why \== "" then return
+  self~engine = .OodRulesEstate~shared
+  self~open(self~setPath)
+::method setPath                           -- the rule set's file
+  f = .local["OOD.RULES.FILE"]
+  if f \== .nil then return f
+  c = self~context
+  pr = .nil
+  if c \== .nil then pr = c~project
+  if pr \== .nil then if pr~path \== "" then return pr~folder"/"pr~name".rules"
+  if c \== .nil then return c~runFolder"/rules.rules"
+  return "rules.rules"
+::method open                              -- a set read, its sources read, checked, given to the engine
+  use strict arg path
+  self~set = .OodRuleSet~read(path)
+  do r over self~set~rules
+    d = self~docOf(r)
+    if d \== .nil then r~source = d~text
+    else r~source = self~set~readSource(r)
+    r~revSource = r~source
+  end
+  self~renew
+::method renew private                     -- the vocabulary and every rule checked again; the engine given them
+  b = self~set~bindings
+  .local["OOD.RULES.BINDINGS"] = b
+  do k over self~kits~allItems; k~bindings = b; end
+  do r over self~set~rules; self~recheck(r); end
+  self~engine~library = self~set~library
+::method recheck                           -- one rule's check, by its plugin
+  use strict arg r
+  p = self~engine~plugin(r~language, r~version)
+  if p == .nil then do; r~check = "NO_PLUGIN"; return; end
+  signal on syntax name failed
+  r~check = p~validate(r~source, .local["OOD.RULES.BINDINGS"])
+  return
+failed:
+  r~check = "PLUGIN_FAILURE"
+::method settle private                    -- before a run: a changed source is a new revision, kept in the set
+  changed = .false
+  do r over self~set~rules
+    if r~source \== r~revSource then do
+      r~revision = r~revision + 1; r~revSource = r~source; changed = .true
+      if self~docs[r~id] == .nil then why = self~set~writeSource(r, r~source)
+    end
+  end
+  self~engine~library = self~set~library
+  if changed then return self~set~save
+  return ""
+::method docOf                             -- the project's document a rule is edited in, or .nil
+  use strict arg r
+  d = self~docs[r~id]
+  if d \== .nil then return d
+  pr = .nil
+  if self~context \== .nil then pr = self~context~project
+  if pr == .nil then return .nil
+  want = self~set~sourceFile(r)
+  do d over pr~docs
+    if pr~fileOf(d~file) == want then do
+      self~adopt(r, d)
+      return d
+    end
+  end
+  return .nil
+::method adopt private                     -- a document is a rule's: its kit given, its changes heard
+  use strict arg r, d
+  self~docs[r~id] = d
+  d~kit = self~kitOf(r)
+  d~addView(self)
+::method kitOf                             -- the editor's kit for a rule's language (.nil: no plugin)
+  use strict arg r
+  k = self~kits[r~id]
+  if k \== .nil then if k~plugin == self~engine~plugin(r~language, r~version) then return k
+  p = self~engine~plugin(r~language, r~version)
+  if p == .nil then return .nil
+  k = .OodRulesKit~new(p, .local["OOD.RULES.BINDINGS"])
+  self~kits[r~id] = k
+  return k
+::method docChanged unguarded              -- (a rule's document) typed into: checked again, drawn again
+  use strict arg d, by
+  do id over self~docs~allIndexes
+    if self~docs[id] == d then do
+      r = self~set~rule(id)
+      if r == .nil then iterate
+      r~source = d~text
+      self~recheck(r)
+    end
+  end
+  self~changed
+::method close
+  do d over self~docs~allItems; d~removeView(self); end
+
+::method columns
+  p = self~plugin
+  return .array~of(.array~of(p~nls("r.col.rule"), 40), .array~of(p~nls("r.col.language"), 55), -
+    .array~of(p~nls("r.col.check"), 70), .array~of(p~nls("r.col.tests"), 25), .array~of(p~nls("r.col.revision"), 22))
+::method rows
+  out = .array~new
+  if self~set == .nil then return out
+  do r over self~set~rules
+    out~append(.array~of(r~id, r~languageName, self~checkWord(r), self~testsWord(r), r~revision))
+  end
+  return out
+::method checkWord                         -- a rule's check in a word or two
+  use strict arg r
+  c = r~check
+  if c == .nil then return "-"
+  if c~isA(.String) then return c
+  if c~status == "VALID" then return "VALID"
+  return c~status c~code
+::method testsWord
+  use strict arg r
+  ts = self~set~testsOf(r~id)
+  if ts~items == 0 then return "-"
+  run = 0; passed = 0
+  do t over ts
+    if t~outcome == .nil then iterate
+    run += 1
+    if t~outcome["PASS"] then passed += 1
+  end
+  if run == 0 then return ts~items "not run"
+  return passed"/"ts~items
+::method detail
+  use strict arg n
+  p = self~plugin
+  if self~why \== "" then return p~nls("r.noEngine", self~why)
+  nl = "0a"x
+  if n < 1 | n > self~set~rules~items then do
+    t = p~nls("r.howTo") || nl || nl || p~nls("r.file", self~set~path) || nl || p~nls("r.vocabulary")
+    if self~set~binds~items == 0 then t = t || nl || "  " || p~nls("r.none")
+    do bd over self~set~binds; t = t || nl || "  " || bd[1] "=" bd[2] || "~" || bd[3] "(" || bd[4] || ")"; end
+    do bl over self~set~bad; t = t || nl || p~nls("r.bad", bl); end
+    return t
+  end
+  r = self~set~rules[n]
+  t = p~nls("r.rule", r~id, r~languageName, r~revision, r~file) || nl
+  if self~docs[r~id] == .nil then t = t || r~source || nl     -- (else it is in the editor above)
+  t = t || nl
+  c = r~check
+  select
+    when c == .nil then t = t || p~nls("r.check", "-")
+    when c~isA(.String) then t = t || p~nls("r.check", c)
+    when c~status == "VALID" then t = t || p~nls("r.check", "VALID")
+    otherwise t = t || p~nls("r.checkAt", oodRulesSaid(c), c~start, c~length)
+  end
+  g = self~graphData(r)
+  if g \== .nil then t = t || nl || p~nls("r.graph", g["NODES"]~items, g["EDGES"]~items)
+  if r~lastRun \== .nil then do
+    lr = r~lastRun
+    t = t || nl || p~nls("r.lastRun", r~lastFixture, lr~status, oodRulesValue(lr~value), lr~revision, lr~trace~makeString("L", " "))
+  end
+  ts = self~set~testsOf(r~id)
+  if ts~items > 0 then t = t || nl || p~nls("r.tests")
+  do x over ts
+    o = x~outcome
+    if o == .nil then t = t || nl || "  " || p~nls("r.test.notRun", x~name, x~status, x~value, x~fixture)
+    else if o["PASS"] then t = t || nl || "  PASS" x~name":" o["ACTUAL_STATUS"] oodRulesValue(o["ACTUAL_VALUE"])
+    else t = t || nl || "  FAIL" x~name":" p~nls("r.test.got", x~status, x~value, o["ACTUAL_STATUS"], oodRulesValue(o["ACTUAL_VALUE"]))
+  end
+  return t
+::method actions
+  p = self~plugin
+  if self~why \== "" then return .array~new
+  return .array~of(.array~of("new", p~nls("r.act.new")), .array~of("edit", p~nls("r.act.edit")), .array~of("run", p~nls("r.act.run")), -
+    .array~of("tests", p~nls("r.act.tests")), .array~of("bind", p~nls("r.act.bind")), .array~of("test", p~nls("r.act.test")))
+::method inputCue
+  return self~plugin~nls("r.cue")
+::method refresh
+  if self~set \== .nil then self~open(self~set~path)
+
+::method act
+  use strict arg id, n, input
+  p = self~plugin
+  if self~why \== "" then return p~nls("r.noEngine", self~why)
+  input = input~strip
+  r = .nil
+  if n >= 1 & n <= self~set~rules~items then r = self~set~rules[n]
+  select
+    when id == "new" then return self~newRule(input)
+    when id == "bind" then return self~bind(input)
+    when id == "tests" then return self~runTests
+    when r == .nil then return p~nls("r.chooseRule")
+    when id == "edit" then do
+      pk = self~picked
+      if pk \== .nil then if pk[1] == r~id then return self~edit(r, pk[2], pk[3])
+      return self~edit(r)
+    end
+    when id == "run" then return self~run(r, input)
+    when id == "test" then return self~addTest(r, input)
+    otherwise return ""
+  end
+::method newRule private
+  use strict arg input
+  p = self~plugin
+  parse var input rid lv .
+  if rid == "" then return p~nls("r.needId")
+  if \rid~datatype("S") | rid~pos(".") > 0 then return p~nls("r.badId", rid)
+  if self~set~rule(rid) \== .nil then return p~nls("r.twice", rid)
+  if lv == "" then lv = "FEEL/1.5-profile2"
+  parse var lv lang "/" ver
+  if self~engine~plugin(lang, ver) == .nil then return p~nls("r.noPlugin", lv, self~languages)
+  ext = ".rule"
+  if lang~caselessEquals("FEEL") then ext = ".feel"
+  r = .OodRuleEntry~new(rid, lang, ver, rid || ext)
+  why = self~set~writeSource(r, "")
+  if why \== "" then return why
+  self~set~rules~append(r)
+  r~revSource = ""
+  why = self~set~save
+  if why \== "" then return why
+  self~recheck(r)
+  self~engine~library = self~set~library
+  self~chosenRow = self~set~rules~items
+  return p~nls("r.made", rid, r~languageName, r~file)
+::method languages                         -- the registered languages, for a refusal
+  out = ""
+  do c over .array~of("FeelExpressionPlugin", "FeelDecisionPlugin", "NumericDecisionPlugin", "LiteralDecisionPlugin")
+    pl = .OodRulesEstate~cls(c)~new
+    out = out pl~language || "/" || pl~version
+  end
+  return out~strip
+::method edit private                      -- the source on its own tab
+  use strict arg r, start = 0, len = 0
+  p = self~plugin
+  d = self~docFor(r)
+  if d == .nil then return p~nls("r.noProject")
+  self~showDoc = .array~of(d, start, len)
+  return p~nls("r.editing", r~id)
+::method docFor                            -- the project's document for a rule's source, made the first time (.nil: no project)
+  use strict arg r
+  pr = .nil
+  if self~context \== .nil then pr = self~context~project
+  if pr == .nil then return .nil
+  d = self~docOf(r)
+  if d \== .nil then do
+    if d~kit == .nil then d~kit = self~kitOf(r)
+    return d
+  end
+  name = r~id
+  i = 1
+  do while pr~docNamed(name) \== .nil; i += 1; name = r~id || i; end
+  f = self~set~sourceFile(r)
+  if pr~path \== "" then if f~left(length(pr~folder) + 1) == pr~folder"/" then f = f~substr(length(pr~folder) + 2)
+  d = pr~addDoc(name, f, r~source)
+  d~dirty = .false
+  self~adopt(r, d)
+  return d
+::method doc                               -- (the studio) row n's source, edited in the pane above the buttons
+  use strict arg n
+  if self~set == .nil then return .nil
+  if n < 1 | n > self~set~rules~items then return .nil
+  return self~docFor(self~set~rules[n])
+
+::method run private                       -- the rule on the objects typed (or the last ones)
+  use strict arg r, input
+  p = self~plugin
+  spec = input
+  if spec == "" then spec = r~lastFixture
+  if spec == "" then do                    -- none typed, none before: its first test's objects
+    ts = self~set~testsOf(r~id)
+    if ts~items > 0 then spec = ts[1]~fixture
+  end
+  f = .OodRuleFixture~new(spec)
+  why = f~check
+  if why \== "" then return p~nls("r.badFixture", why)
+  why = self~settle
+  if why \== "" then return why
+  signal on syntax name failed
+  res = self~engine~evaluate(r~id, f~makeObjects, .local["OOD.RULES.BINDINGS"])
+  signal off syntax
+  if res == .nil then return p~nls("r.noRule", r~id)
+  r~lastRun = res; r~lastFixture = f~spec
+  return p~nls("r.ran", r~id, res~status, oodRulesValue(res~value), res~revision, res~trace~items)
+failed:
+  c = condition("O")
+  return p~nls("r.runFailed", r~id, c["MESSAGE"])
+::method runTests private                  -- every test, on an engine of their own (no monitor)
+  p = self~plugin
+  if self~set~tests~items == 0 then return p~nls("r.noTests")
+  why = self~settle
+  if why \== "" then return why
+  e = .OodRulesEstate~engine
+  e~library = self~set~library
+  suite = .OodRulesEstate~cls("RuleTestSuite")~new
+  do t over self~set~tests
+    suite~add(.OodRulesEstate~cls("RuleTestCase")~new(t~name, t~rule, .OodRuleFixture~new(t~fixture), t~status, t~expected))
+  end
+  report = suite~run(e, self~set~bindings)
+  cases = report["CASES"]
+  do i = 1 to cases~items
+    self~set~tests[i]~outcome = cases[i]
+  end
+  return p~nls("r.tested", report["PASSED"], report["FAILED"])
+::method bind private
+  use strict arg input
+  p = self~plugin
+  parse var input path root meth kind .
+  if meth == "" then return p~nls("r.needBind")
+  if kind == "" then kind = "NUMBER"
+  do b over self~set~binds
+    if b[1] == path then return p~nls("r.boundTwice", path)
+  end
+  probe = .OodRulesEstate~cls("RuleBindings")~new
+  if \probe~declare(path, root~upper, meth, kind~upper) then return p~nls("r.bindRefused", path, kind~upper)
+  self~set~binds~append(.array~of(path, root~upper, meth, kind~upper))
+  why = self~set~save
+  if why \== "" then return why
+  self~renew
+  return p~nls("r.bound", path, root~upper, meth)
+::method addTest private
+  use strict arg r, input
+  p = self~plugin
+  parse var input name status value fixture .
+  if status == "" then return p~nls("r.needTest")
+  if value == "" then value = "-"
+  if fixture == "" then fixture = "-"
+  why = .OodRuleFixture~new(fixture)~check
+  if why \== "" then return p~nls("r.badFixture", why)
+  do t over self~set~tests
+    if t~name~caselessEquals(name) then return p~nls("r.testTwice", name)
+  end
+  self~set~tests~append(.OodRuleTest~new(name, r~id, status, value, fixture))
+  why = self~set~save
+  if why \== "" then return why
+  return p~nls("r.testAdded", name, r~id)
+
+/* ---- the graph on the chart ---- */
+::method graphData                         -- the plugin's graph of a valid rule, or .nil
+  use strict arg r
+  c = r~check
+  if c == .nil then return .nil
+  if c~isA(.String) then return .nil
+  if c~status \== "VALID" then return .nil
+  pl = self~engine~plugin(r~language, r~version)
+  if pl == .nil then return .nil
+  signal on syntax name none
+  return pl~graph(c)
+none:
+  return .nil
+::method graph
+  use strict arg n
+  if self~set == .nil then return .nil
+  if n < 1 | n > self~set~rules~items then return .nil
+  r = self~set~rules[n]
+  g = self~graphData(r)
+  if g == .nil then return self~shown[r~id]  -- (while it is typed wrong: its last good graph, so the chart stays)
+  out = .OodFlowGraph~new
+  out~title = r~id
+  self~shown[r~id] = out
+  paths = .set~new
+  do x over self~set~binds; paths~put(x[1]); end
+  do nd over g["NODES"]
+    kind = "STEP"
+    if nd[2] == "if" then kind = "DECISION"
+    else if paths~hasIndex(nd[2]) then kind = "IO"
+    out~addNode(nd[1], kind, nd[2])
+  end
+  do e over g["EDGES"]
+    ed = out~addEdge(e[1], e[2], e[3])
+    if e[3] == "true" then ed~kind = "YES"
+    if e[3] == "false" then ed~kind = "NO"
+  end
+  lr = r~lastRun
+  if lr \== .nil then if lr~revision == r~revision then do
+    last = .nil
+    do id over lr~trace
+      nd = out~node(id)
+      if nd == .nil then iterate
+      nd~state = "VISITED"; last = nd
+    end
+    if last \== .nil & lr~status \== "OK" then last~state = "FAILED"
+  end
+  out~touch
+  return out
+::method graphEvent                        -- a click on a node: where it is in the source; Edit opens it there
+  use strict arg event, node, n
+  p = self~plugin
+  if event \== "CLICK" then return ""
+  self~picked = .nil
+  if node == .nil then return ""
+  if n < 1 | n > self~set~rules~items then return ""
+  r = self~set~rules[n]
+  g = self~graphData(r)
+  if g == .nil then return ""
+  sp = .nil
+  if g["SPANS"] \== .nil then sp = g["SPANS"][node~id~upper]
+  if sp == .nil then return p~nls("r.node", node~id, node~text)
+  self~picked = .array~of(r~id, sp[1], sp[2])
+  return p~nls("r.nodeAt", node~id, node~text, sp[1], sp[2])
+
+/* ---- the engine's monitor on a tab ---- */
+::class OodRuleMonitorView public subclass OodPluginView
+::attribute plugin
+::attribute why
+::attribute engine
+::method init
+  use strict arg plugin, context = .nil
+  self~init:super(context)
+  self~plugin = plugin
+  self~label = plugin~nls("m.label")
+  self~engine = .nil
+  self~why = plugin~estate
+  if self~why == "" then self~engine = .OodRulesEstate~shared
+::method events                            -- the monitor's events, newest first
+  out = .array~new
+  if self~engine == .nil then return out
+  m = self~engine~monitor
+  if m == .nil then return out
+  ev = m~snapshot["EVENTS"]
+  do i = ev~items to 1 by -1; out~append(ev[i]); end
+  return out
+::method columns
+  p = self~plugin
+  return .array~of(.array~of(p~nls("r.col.rule"), 40), .array~of(p~nls("r.col.revision"), 22), .array~of(p~nls("r.col.language"), 55), -
+    .array~of(p~nls("m.col.status"), 30), .array~of(p~nls("m.col.steps"), 20))
+::method rows
+  out = .array~new
+  do e over self~events
+    out~append(.array~of(e["RULE"], e["REVISION"], e["LANGUAGE"], e["STATUS"], e["TRACE"]~items))
+  end
+  return out
+::method detail
+  use strict arg n
+  p = self~plugin
+  if self~why \== "" then return p~nls("r.noEngine", self~why)
+  ev = self~events
+  dropped = 0
+  if self~engine~monitor \== .nil then dropped = self~engine~monitor~snapshot["DROPPED"]
+  if n < 1 | n > ev~items then return p~nls("m.howTo", ev~items, dropped)
+  e = ev[n]
+  return p~nls("m.event", e["RULE"], e["REVISION"], e["LANGUAGE"], e["STATUS"]) || "0a"x || p~nls("m.trace", e["TRACE"]~makeString("L", " "))
+::method actions
+  p = self~plugin
+  if self~why \== "" then return .array~new
+  return .array~of(.array~of("refresh", p~nls("m.act.refresh")), .array~of("clear", p~nls("m.act.clear")))
+::method act
+  use strict arg id, n, input
+  p = self~plugin
+  if self~why \== "" then return p~nls("r.noEngine", self~why)
+  if id == "clear" then do
+    self~engine~monitor = .OodRulesEstate~cls("RuleMonitor")~new(200)
+    return p~nls("m.cleared")
+  end
+  return p~nls("m.refreshed", self~events~items)
+
+::routine oodRulesValue public              -- a result's value in words
+  use strict arg v
+  if v == .nil then return "-"
+  return v~string
+
+::resource strings.en
+r.label = Business rules
+m.label = Rule runs
+r.col.rule = Rule
+r.col.language = Language
+r.col.check = Check
+r.col.tests = Tests
+r.col.revision = Rev.
+m.col.status = Status
+m.col.steps = Steps
+r.noEngine = The business rules engine cannot be used here: %1
+r.howTo = Choose a rule: its source is in the editor above the buttons, checked as it is typed; its check, last run and tests are here, and its graph is on the chart.  New rule takes the id typed in the input line (and LANGUAGE/VERSION, FEEL/1.5-profile2 when none); Edit opens its source on a tab, checked as it is typed; Run runs it on the objects typed (ROOT:name=value,name=value;ROOT2:...), else the last ones, else its first test's; Bind takes PATH ROOT METHOD; Add test takes NAME STATUS VALUE FIXTURE.  A program run in the studio finds the engine in .local["OOD.RULES.ENGINE"] and the vocabulary in .local["OOD.RULES.BINDINGS"].
+r.file = The rule set: %1
+r.vocabulary = Its vocabulary:
+r.none = (none)
+r.bad = Not read: line %1
+r.rule = Rule %1, %2, revision %3, in %4:
+r.check = Check: %1
+r.checkAt = Check: %1, at %2+%3
+r.graph = Graph: %1 nodes, %2 edges, on the chart.
+r.lastRun = Last run, on %1: %2 %3 (revision %4); visited %5
+r.tests = Tests:
+r.test.notRun = not run %1: %2 %3 on %4
+r.test.got = expected %1 %2, got %3 %4
+r.act.new = New rule
+r.act.edit = Edit
+r.act.run = Run
+r.act.tests = Run tests
+r.act.bind = Bind
+r.act.test = Add test
+r.cue = The input line: a new rule's id, the objects to run on, a binding or a test.
+r.chooseRule = Choose a rule first.
+r.needId = Type the new rule's id in the input line.
+r.badId = %1 cannot be a rule's id: a word of letters, digits and _.
+r.twice = There is a rule %1 already.
+r.noPlugin = No language plugin %1; there are: %2
+r.made = Rule %1 made: %2, its source in %3.
+r.noProject = Edit needs the studio's project.
+r.editing = The source of %1 on its tab.
+r.badFixture = The objects cannot be read: %1
+r.noRule = The engine has no rule %1.
+r.ran = Run %1: %2 %3 (revision %4), %5 step(s) traced.
+r.runFailed = Run %1 failed: %2
+r.noTests = There are no tests: Add test makes one.
+r.tested = Tests: %1 passed, %2 failed.
+r.needBind = Type PATH ROOT METHOD in the input line (customer.age CUSTOMER age).
+r.boundTwice = %1 is bound already.
+r.bindRefused = The engine refused %1 (kind %2).
+r.bound = Bound %1 to %2~%3.
+r.needTest = Type NAME STATUS VALUE FIXTURE in the input line (adult OK yes CUSTOMER:age=18).
+r.testTwice = There is a test %1 already.
+r.testAdded = Test %1 added to %2.
+r.node = Node %1: %2.
+r.nodeAt = Node %1: %2, at %3+%4 of the source; Edit opens it there.
+m.howTo = %1 run(s) the monitor kept, newest first; %2 dropped.  A run of Business rules, or of a program in the studio on .local["OOD.RULES.ENGINE"], is added here.
+m.event = Rule %1, revision %2, %3: %4
+m.trace = Traced: %1
+m.act.refresh = Refresh
+m.act.clear = Clear
+m.cleared = The monitor emptied.
+m.refreshed = %1 run(s).
+::END
+::resource strings.de
+r.label = Geschäftsregeln
+m.label = Regelläufe
+r.col.rule = Regel
+r.col.language = Sprache
+r.col.check = Prüfung
+r.col.tests = Tests
+r.col.revision = Rev.
+m.col.status = Status
+m.col.steps = Schritte
+r.noEngine = Die Regel-Engine kann hier nicht verwendet werden: %1
+r.howTo = Eine Regel wählen: ihre Quelle steht im Editor über den Knöpfen, beim Schreiben geprüft; ihre Prüfung, ihr letzter Lauf und ihre Tests stehen hier, und ihr Graph ist im Diagramm.  Neue Regel nimmt die in die Eingabezeile geschriebene Kennung (und SPRACHE/VERSION, sonst FEEL/1.5-profile2); Bearbeiten öffnet ihre Quelle auf einer Karte, beim Schreiben geprüft; Ausführen führt sie auf den geschriebenen Objekten aus (WURZEL:name=wert,name=wert;WURZEL2:...), sonst den letzten, sonst denen ihres ersten Tests; Binden nimmt PFAD WURZEL METHODE; Test hinzufügen nimmt NAME STATUS WERT OBJEKTE.  Ein im Studio laufendes Programm findet die Engine in .local["OOD.RULES.ENGINE"] und das Vokabular in .local["OOD.RULES.BINDINGS"].
+r.file = Der Regelsatz: %1
+r.vocabulary = Sein Vokabular:
+r.none = (keines)
+r.bad = Nicht gelesen: Zeile %1
+r.rule = Regel %1, %2, Revision %3, in %4:
+r.check = Prüfung: %1
+r.checkAt = Prüfung: %1, bei %2+%3
+r.graph = Graph: %1 Knoten, %2 Kanten, im Diagramm.
+r.lastRun = Letzter Lauf, auf %1: %2 %3 (Revision %4); besucht %5
+r.tests = Tests:
+r.test.notRun = nicht gelaufen %1: %2 %3 auf %4
+r.test.got = erwartet %1 %2, erhalten %3 %4
+r.act.new = Neue Regel
+r.act.edit = Bearbeiten
+r.act.run = Ausführen
+r.act.tests = Tests ausführen
+r.act.bind = Binden
+r.act.test = Test hinzufügen
+r.cue = Die Eingabezeile: die Kennung einer neuen Regel, die Objekte für einen Lauf, eine Bindung oder ein Test.
+r.chooseRule = Zuerst eine Regel wählen.
+r.needId = Die Kennung der neuen Regel in die Eingabezeile schreiben.
+r.badId = %1 kann keine Regelkennung sein: ein Wort aus Buchstaben, Ziffern und _.
+r.twice = Es gibt schon eine Regel %1.
+r.noPlugin = Kein Sprach-Plugin %1; es gibt: %2
+r.made = Regel %1 angelegt: %2, ihre Quelle in %3.
+r.noProject = Bearbeiten braucht das Projekt des Studios.
+r.editing = Die Quelle von %1 auf ihrer Karte.
+r.badFixture = Die Objekte können nicht gelesen werden: %1
+r.noRule = Die Engine hat keine Regel %1.
+r.ran = Lauf %1: %2 %3 (Revision %4), %5 Schritt(e) verfolgt.
+r.runFailed = Lauf %1 gescheitert: %2
+r.noTests = Es gibt keine Tests: Test hinzufügen legt einen an.
+r.tested = Tests: %1 bestanden, %2 nicht bestanden.
+r.needBind = PFAD WURZEL METHODE in die Eingabezeile schreiben (customer.age CUSTOMER age).
+r.boundTwice = %1 ist schon gebunden.
+r.bindRefused = Die Engine hat %1 abgelehnt (Art %2).
+r.bound = %1 an %2~%3 gebunden.
+r.needTest = NAME STATUS WERT OBJEKTE in die Eingabezeile schreiben (adult OK yes CUSTOMER:age=18).
+r.testTwice = Es gibt schon einen Test %1.
+r.testAdded = Test %1 zu %2 hinzugefügt.
+r.node = Knoten %1: %2.
+r.nodeAt = Knoten %1: %2, bei %3+%4 der Quelle; Bearbeiten öffnet sie dort.
+m.howTo = %1 Lauf/Läufe vom Monitor behalten, neueste zuerst; %2 verworfen.  Ein Lauf aus Geschäftsregeln oder eines Programms im Studio auf .local["OOD.RULES.ENGINE"] erscheint hier.
+m.event = Regel %1, Revision %2, %3: %4
+m.trace = Verfolgt: %1
+m.act.refresh = Auffrischen
+m.act.clear = Leeren
+m.cleared = Der Monitor ist geleert.
+m.refreshed = %1 Lauf/Läufe.
+::END

@@ -1,0 +1,487 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* RulesSet.cls -- the business rules plugin's model (v0.64): a rule set file
+   (its vocabulary, its rules and their tests), the engine made from it,
+   fixtures for tests and runs, and what the editor knows about a rule's
+   language.  Every language fact (tokens, checks, completion, the graph, the
+   result) is the rule language plugin's: nothing here parses a rule.
+
+   The engine: ChatGPT's oorexx_business_rules (BusinessRulesEngine, its
+   language plugins, RuleBindings, RuleMonitor, RuleTestSuite), loaded from
+   the estate when first used (.OodRulesEstate~load).
+
+   A rule set file (.rules), a line each:
+     bind PATH ROOT METHOD [KIND]      the vocabulary: a path a rule may read,
+                                       the object it is read from (ROOT, a key
+                                       of the objects given) and its getter;
+                                       KIND NUMBER (the engine's only kind now)
+     rule ID LANGUAGE VERSION FILE [REVISION]
+                                       a rule: its language plugin, and the
+                                       file its source is in (beside the set)
+     test NAME RULE STATUS VALUE [FIXTURE]
+                                       a test: the status and value expected
+                                       ("-": none); FIXTURE the objects it is
+                                       run on, ROOT:name=value,name=value;ROOT2:...
+   "--" starts a comment line.  Values have no blanks.
+
+   Architecture: Tom Dyer.  Business rules engine: ChatGPT.  This plugin:
+   Claude (Opus 5.5).                                                         */
+
+::requires "OodPluginViews.cls"
+::requires "OodEditLang.cls"
+::requires "OodEditAssist.cls"
+::requires "OodEditGuard.cls"
+
+/* ---- the engine, from the estate ---- */
+::class OodRulesEstate public
+::constant package "oorexx_business_rules_v0.1-dev3"
+::method load class                        -- the engine's packages loaded (once): "" or why not
+  expose packages why
+  use strict arg pluginsDir = ""
+  if var("PACKAGES") then return ""
+  signal on syntax name refused
+  f = oodEstateUse(pluginsDir, .array~of(self~package), "business_rules.cls")
+  dir = f~left(f~lastPos("/") - 1)
+  packages = .array~new
+  do name over .array~of("business_rules.cls", "feel_rules.cls", "feel_expression.cls", "rule_tests.cls")
+    packages~append(.context~package~loadPackage(dir"/"name))
+  end
+  return ""
+refused:
+  drop packages
+  c = condition("O")
+  if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then return c["ADDITIONAL"][1]
+  return c["MESSAGE"]
+::method cls class                         -- a class of the engine, by name
+  expose packages
+  use strict arg name
+  if \var("PACKAGES") then raise syntax 93.900 array("the business rules engine is not loaded")
+  do p over packages
+    c = p~findClass(name)
+    if c \== .nil then return c
+  end
+  raise syntax 93.900 array("the business rules engine has no class" name)
+::method engine class                      -- a new engine, every language plugin registered
+  e = self~cls("BusinessRulesEngine")~new
+  do n over .array~of("FeelExpressionPlugin", "FeelDecisionPlugin", "NumericDecisionPlugin", "LiteralDecisionPlugin")
+    e~register(self~cls(n)~new)
+  end
+  return e
+::method shared class                      -- the engine a program run in the studio uses too, with its monitor
+  e = .local["OOD.RULES.ENGINE"]
+  if e == .nil then do
+    e = self~engine
+    e~monitor = self~cls("RuleMonitor")~new(200)
+    .local["OOD.RULES.ENGINE"] = e
+  end
+  else if e~monitor == .nil then e~monitor = self~cls("RuleMonitor")~new(200)
+  return e
+
+/* ---- a rule of the set ---- */
+::class OodRuleEntry public
+::attribute id
+::attribute language                       -- the plugin's language and version: FEEL 1.5-profile2
+::attribute version
+::attribute file                           -- its source's file, beside the set
+::attribute revision
+::attribute source                         -- its source as last read or typed
+::attribute check                          -- the plugin's RuleDiagnostic for the source (.nil: not checked)
+::attribute lastRun                        -- the last RuleResult of Run, or .nil
+::attribute lastFixture                    -- the fixture it was run on
+::attribute revSource                      -- the source its revision was given for
+::method init
+  use strict arg id, language, version, file, revision = 1
+  self~id = id; self~language = language~upper; self~version = version; self~file = file
+  self~revision = revision; self~source = ""; self~revSource = ""; self~check = .nil; self~lastRun = .nil; self~lastFixture = ""
+::method languageName
+  return self~language"/"self~version
+::method line
+  return "rule" self~id self~language self~version self~file self~revision
+
+::class OodRuleTest public
+::attribute name
+::attribute rule
+::attribute status
+::attribute value                          -- "-" none
+::attribute fixture                        -- "-" none
+::attribute outcome                        -- the runner's Directory for it, after Tests
+::method init
+  use strict arg name, rule, status, value = "-", fixture = "-"
+  self~name = name; self~rule = rule; self~status = status~upper; self~value = value; self~fixture = fixture
+  self~outcome = .nil
+::method expected                          -- the value the runner compares with
+  if self~value == "-" then return .nil
+  return self~value
+::method line
+  return "test" self~name self~rule self~status self~value self~fixture
+
+/* ---- the set ---- */
+::class OodRuleSet public
+::attribute path                           -- its file
+::attribute binds get                      -- .array of .array(path, root, method, kind)
+::attribute rules get                      -- .array of OodRuleEntry
+::attribute tests get                      -- .array of OodRuleTest
+::attribute bad get                        -- lines that could not be read: .array of "n: why"
+::method init
+  expose binds rules tests bad
+  use strict arg path
+  self~path = path
+  binds = .array~new; rules = .array~new; tests = .array~new; bad = .array~new
+::method read class                        -- the set in a file (a new, empty one when it is not there)
+  use strict arg path
+  s = self~new(path)
+  if \SysFileExists(path) then return s
+  n = 0
+  do l over .stream~new(path)~arrayIn
+    n += 1
+    why = s~readLine(l)
+    if why \== "" then s~bad~append(n":" why)
+  end
+  .stream~new(path)~close
+  return s
+::method readLine                          -- one line taken in: "" or why not
+  use strict arg l
+  w = l~strip
+  if w == "" | w~left(2) == "--" then return ""
+  parse var w kind rest
+  kind = kind~lower
+  select
+    when kind == "bind" then do
+      parse var rest p r m k .
+      if m == "" then return "bind needs PATH ROOT METHOD"
+      if k == "" then k = "NUMBER"
+      self~binds~append(.array~of(p, r~upper, m, k~upper))
+    end
+    when kind == "rule" then do
+      parse var rest id lang ver file rev .
+      if file == "" then return "rule needs ID LANGUAGE VERSION FILE"
+      if rev == "" | \rev~datatype("W") then rev = 1
+      if self~rule(id) \== .nil then return "rule" id "twice"
+      self~rules~append(.OodRuleEntry~new(id, lang, ver, file, rev))
+    end
+    when kind == "test" then do
+      parse var rest name rule status value fixture .
+      if status == "" then return "test needs NAME RULE STATUS"
+      if value == "" then value = "-"
+      if fixture == "" then fixture = "-"
+      self~tests~append(.OodRuleTest~new(name, rule, status, value, fixture))
+    end
+    otherwise return "not bind, rule or test:" kind
+  end
+  return ""
+::method text                              -- the file's lines
+  out = .array~of("-- business rules (ooDialog Designer, the rules plugin): bind, rule and test lines")
+  do b over self~binds; out~append("bind" b[1] b[2] b[3] b[4]); end
+  do r over self~rules; out~append(r~line); end
+  do t over self~tests; out~append(t~line); end
+  return out
+::method save                              -- the file written: "" or why not
+  signal on notready name refused
+  signal on syntax name refused
+  call SysFileDelete self~path
+  o = .stream~new(self~path)
+  if o~open("WRITE REPLACE") \== "READY:" then return "cannot write" self~path
+  do l over self~text; o~lineOut(l); end
+  o~close
+  return ""
+refused:
+  return "cannot write" self~path
+::method folder
+  p = self~path
+  return p~left(max(0, p~lastPos("/") - 1))
+::method rule                              -- by id, or .nil
+  use strict arg id
+  do r over self~rules; if r~id~caselessEquals(id) then return r; end
+  return .nil
+::method indexOf                           -- a rule's row (0: none)
+  use strict arg id
+  do i = 1 to self~rules~items; if self~rules[i]~id~caselessEquals(id) then return i; end
+  return 0
+::method testsOf                           -- a rule's tests
+  use strict arg id
+  out = .array~new
+  do t over self~tests; if t~rule~caselessEquals(id) then out~append(t); end
+  return out
+::method bindings                          -- the engine's RuleBindings for the vocabulary; refused lines in why
+  use strict arg why = (.array~new)
+  b = .OodRulesEstate~cls("RuleBindings")~new
+  do d over self~binds
+    if \b~declare(d[1], d[2], d[3], d[4]) then why~append("bind" d[1]": refused by the engine (kind" d[4]")")
+  end
+  return b
+::method sourceFile                        -- a rule's source file, as a path
+  use strict arg r
+  f = r~file
+  if f~left(1) == "/" | f~pos(":") = 2 then return f
+  return self~folder"/"f
+::method readSource                        -- a rule's source from its file ("" when there is none)
+  use strict arg r
+  p = self~sourceFile(r)
+  if \SysFileExists(p) then return ""
+  s = .stream~new(p)
+  t = s~charIn(1, s~chars)
+  s~close
+  return t~strip("T", "0a"x)~strip("T", "0d"x)
+::method writeSource                       -- a rule's source written to its file: "" or why not
+  use strict arg r, text
+  p = self~sourceFile(r)
+  signal on notready name refused
+  call SysFileDelete p
+  o = .stream~new(p)
+  if o~open("WRITE REPLACE") \== "READY:" then return "cannot write" p
+  o~charOut(text || "0a"x)
+  o~close
+  return ""
+refused:
+  return "cannot write" p
+::method library                           -- the engine's RuleLibrary of the rules as they are now
+  lib = .OodRulesEstate~cls("RuleLibrary")~new
+  do r over self~rules
+    lib~add(.OodRulesEstate~cls("Rule")~new(r~id, r~language, r~version, r~source, r~revision))
+  end
+  return lib
+
+/* ---- fixtures: the objects a test or a run is given ---- */
+/* OodRuleFixture: ROOT:name=value,name=value;ROOT2:name=value.  Each run
+   makes fresh objects (the test runner's contract): each a getter a name. */
+::class OodRuleFixture public
+::attribute spec get
+::method init
+  expose spec
+  use strict arg spec
+  if spec == "-" then spec = ""
+::method check                             -- "" or why the spec cannot be read
+  expose spec
+  do part over spec~makeArray(";")
+    if part~strip == "" then iterate
+    parse var part root ":" pairs
+    if root~strip == "" | part~pos(":") = 0 then return "an object needs ROOT:name=value, not" part~strip
+    do pv over pairs~makeArray(",")
+      if pv~strip == "" then iterate
+      parse var pv n "=" v
+      if n~strip == "" | pv~pos("=") = 0 then return "not name=value:" pv
+      if \n~strip~datatype("S") then return "not a method name:" n
+    end
+  end
+  return ""
+::method makeObjects                       -- a Directory: ROOT -> an object with a getter for each name
+  expose spec
+  objects = .directory~new
+  do part over spec~makeArray(";")
+    if part~strip == "" then iterate
+    parse var part root ":" pairs
+    o = .OodRuleObject~new
+    do pv over pairs~makeArray(",")
+      if pv~strip == "" then iterate
+      parse var pv n "=" v
+      o~define(n~strip, v~strip)
+    end
+    objects[root~strip~upper] = o
+  end
+  return objects
+::method string
+  expose spec
+  return spec
+
+::class OodRuleObject public
+::method define                            -- a getter answering a value
+  use strict arg name, value
+  self~setMethod(name, "return" "'"value~changeStr("'", "''")"'", "OBJECT")
+
+/* ---- the editor: a rule's language for OodRichEdit, from its plugin ---- */
+/* OodRulesKit: what the documentation editor is given for a rule's source
+   (the studio's OodProjectDoc~kit): its language, completion and check.
+   bindings: the set's RuleBindings, renewed when the vocabulary changes. */
+::class OodRulesKit public
+::attribute plugin
+::attribute bindings
+::attribute language get
+::attribute provider get
+::attribute guard get
+::method init
+  expose language provider guard
+  use strict arg plugin, bindings
+  self~plugin = plugin; self~bindings = bindings
+  language = .OodRulesLanguage~new(self)
+  provider = .OodRulesCompletion~new(self)
+  guard = .OodRulesGuard~new(self)
+::method keywords                          -- the plugin's keywords
+  signal on syntax name none
+  k = self~plugin~describe["KEYWORDS"]
+  if k~isA(.array) then return k
+none:
+  return .array~new
+::method paths
+  signal on syntax name none
+  return self~bindings~paths
+none:
+  return .array~new
+
+/* OodRulesLanguage: a line's runs from the plugin's own tokens (lex); a
+   plugin without lex: words, keywords and numbers.  A word that is a path
+   of the vocabulary is drawn "directive", a keyword "keyword". */
+::class OodRulesLanguage public subclass OodLanguage
+::attribute kit
+::method init
+  use strict arg kit
+  self~kit = kit
+::method name
+  return "rules"
+::method keywords
+  return self~kit~keywords
+::method wordChars
+  return "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_."
+::method tokens
+  use strict arg text, stateIn = ""
+  runs = .array~new
+  p = self~kit~plugin
+  if p~hasMethod("LEX") then toks = oodRulesLex(p, text)
+  else toks = oodRulesWords(text)
+  keys = .set~new
+  do k over self~kit~keywords; keys~put(k~lower); end
+  paths = .set~new
+  do k over self~kit~paths; paths~put(k); end
+  do t over toks
+    kind = t[1]
+    w = t[2]
+    style = "text"
+    select
+      when kind == "STRING" | kind == "OPEN_STRING" | kind == "BAD_STRING" then style = "string"
+      when kind == "OPERATOR" then style = "operator"
+      when keys~hasIndex(w~lower) then style = "keyword"
+      when paths~hasIndex(w) then style = "directive"
+      when w~datatype("N") then style = "number"
+      otherwise nop
+    end
+    if style \== "text" then runs~append(.array~of(t[3], t[4], style))
+  end
+  return .array~of(runs, "")
+
+/* OodRulesGuard: the plugin's check on the whole source, as it is typed: an
+   INVALID source marked where the plugin says (red), an INCOMPLETE one where
+   it stops (a note), with what the plugin expects there. */
+::class OodRulesGuard public subclass OodGuard
+::attribute kit
+::method init
+  use strict arg kit
+  self~kit = kit
+::method id
+  return "rules"
+::method stages
+  return "TYPE"
+::method check
+  use strict arg text, stage, ctx, buffer = .nil
+  out = .array~new
+  signal on syntax name failed
+  v = self~kit~plugin~validate(text, self~kit~bindings)
+  if v~status == "VALID" then return out
+  sev = "BLOCK"
+  if v~status == "INCOMPLETE" then sev = "INFO"
+  at = v~start; len = v~length
+  if \at~datatype("W") then at = 1
+  if \len~datatype("W") then len = 0
+  at = max(1, min(at, text~length + 1))
+  len = max(1, min(len, text~length + 1 - at))
+  out~append(.OodFinding~new(at, len, sev, v~code, oodRulesSaid(v), "", self~id))
+  return out
+failed:
+  out~append(.OodFinding~new(1, max(1, text~length), "BLOCK", "PLUGIN_FAILURE", "the language plugin failed on this source", "", self~id))
+  return out
+
+/* OodRulesCompletion: the plugin's completion at the caret: its candidates,
+   each replacing its span; placeholders (<number>) are not inserted. */
+::class OodRulesCompletion public subclass OodAssistProvider
+::attribute kit
+::method init
+  use strict arg kit
+  self~kit = kit
+::method id
+  return "rules"
+::method minPrefix
+  return 1
+::method propose
+  use strict arg request
+  out = .array~new
+  signal on syntax name failed
+  c = self~kit~plugin~complete(request~text, request~caret, self~kit~bindings)
+  if c == .nil then return out
+  a = c["START"]; b = a + c["LENGTH"]
+  cands = c["CANDIDATES"]
+  if cands == .nil then do
+    cands = .array~new
+    do i over c["ITEMS"]
+      d = .directory~new; d["LABEL"] = i; d["INSERT"] = i; d["KIND"] = "TOKEN"
+      if i~left(1) == "<" then d["INSERT"] = .nil
+      cands~append(d)
+    end
+  end
+  do d over cands
+    if d["INSERT"] == .nil then iterate
+    kind = "KEYWORD"
+    if self~kit~paths~hasItem(d["INSERT"]) then kind = "VARIABLE"
+    out~append(.OodProposal~new(d["INSERT"], a, b, d["LABEL"], self~id, kind, d["KIND"]~string~lower))
+  end
+  return out
+failed:
+  return out
+
+::routine oodRulesLex                       -- the plugin's tokens of a line: [kind, text, start, length]
+  use strict arg p, text
+  signal on syntax name failed
+  return p~lex(text)
+failed:
+  return oodRulesWords(text)
+::routine oodRulesWords                     -- words of a line, for a plugin without lex
+  use strict arg text
+  out = .array~new
+  i = 1
+  do forever
+    s = text~verify(" " || "09"x, "N", i)
+    if s = 0 then leave
+    e = text~verify(" " || "09"x, "M", s)
+    if e = 0 then e = text~length + 1
+    out~append(.array~of("WORD", text~substr(s, e - s), s, e - s))
+    i = e
+  end
+  return out
+::routine oodRulesSaid public               -- a diagnostic in words
+  use strict arg v
+  said = v~status v~code
+  ex = v~expected
+  if ex~isA(.array) then if ex~items > 0 then said = said"; expected:" ex~makeString("L", " ")
+  return said
