@@ -1,0 +1,7 @@
+-- A tab a level, for those who set their own editor's tab width.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = Tabs
+description = A tab a level (shown four wide), END under its DO, keywords as written.
+indent.width = 4
+indent.tabs = yes
+tab.width = 4

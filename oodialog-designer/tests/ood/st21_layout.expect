@@ -1,0 +1,4 @@
+project layout: capitals
+event: DO i = 1 to 3 |    IF i = 2 THEN |       SAY 'two' | END
+method: n = 0 | DO i = 1 to 3 |    n = n + i | END | RETURN n
+st21 ended

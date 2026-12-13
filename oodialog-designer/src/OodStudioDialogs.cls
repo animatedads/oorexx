@@ -1097,3 +1097,68 @@ refused:
   end
   if rows~items = 0 then self~newStatic(103)~setText(.OodUi~text("datamap.none"))
   else self~newStatic(103)~setText(.OodUi~text("datamap.summary", rows~items, bad))
+
+/* Code layout (v0.63, OodLayout.cls): the layouts there are, the chosen
+   one's rules, and whose it is to be: the person's own (Use it for me), or
+   the project's (Use it for this project).  A layout of one's own is a copy
+   of a shipped one in ~/.ood-layouts, changed in any editor: it is offered
+   here with the rest.  The host (the studio) answers project and
+   layoutChanged. */
+::class OodLayoutDlg public subclass UserDialog
+::method init
+  expose host layouts
+  use strict arg host
+  layouts = .OodLayout~available
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  self~create(24, 16, 400, 220, .OodUi~text("layout.title"), "CENTER")
+::method defineDialog
+  self~createStaticText(101, 6, 6, 388, 10, "", "")
+  self~createListBox(102, 6, 20, 150, 170, "VSCROLL NOTIFY")
+  self~createEdit(103, 162, 20, 232, 170, "MULTILINE READONLY VSCROLL HSCROLL")
+  self~createPushButton(104, 6, 196, 90, 14, "", .OodUi~text("layout.mine"), "onMine")
+  self~createPushButton(105, 100, 196, 110, 14, "", .OodUi~text("layout.project"), "onProject")
+  self~createPushButton(IDCANCEL, 334, 196, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose host layouts
+  lb = self~newListBox(102)
+  do a over layouts; lb~add(a[2] "(" || a[1] || ")"); end
+  self~connectListBoxEvent(102, "SELCHANGE", "onChosen")
+  self~showWhich
+  if layouts~items > 0 then do
+    lb~selectIndex(1)
+    self~onChosen
+  end
+::method showWhich private
+  expose host
+  ch = .OodLayout~chosen(host~project)
+  self~newStatic(101)~setText(.OodUi~text("layout.which", ch[1]~name, .OodUi~text("layout.from." || ch[2]~lower)))
+::method chosen private                    -- the layout chosen in the list: .array(id, name, file), or .nil
+  expose layouts
+  i = self~newListBox(102)~selectedIndex
+  if i < 1 | i > layouts~items then return .nil
+  return layouts[i]
+::method onChosen unguarded
+  a = self~chosen
+  if a == .nil then return 0
+  t = .OodLayout~fromFile(a[3])~lines
+  self~newEdit(103)~setText(t~changeStr("0a"x, "0d0a"x))
+  return 0
+::method onMine unguarded
+  expose host
+  a = self~chosen
+  if a == .nil then return 0
+  f = .OodLayout~chooseMine(a[1])
+  self~showWhich
+  host~layoutChanged(.OodUi~text("layout.chosenMine", a[2], f))
+  return 0
+::method onProject unguarded
+  expose host
+  a = self~chosen
+  if a == .nil then return 0
+  host~project~layout = a[1]
+  host~project~dirty = .true
+  self~showWhich
+  host~layoutChanged(.OodUi~text("layout.chosenProject", a[2]))
+  return 0
+::requires "OodLayout.cls"

@@ -85,6 +85,7 @@
 ::requires "OodPlugins.cls"
 ::requires "OodComponents.cls"           -- components from the plugins (v0.57)
 ::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
+::requires "OodLayout.cls"                -- code layout (v0.63)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
@@ -368,6 +369,9 @@ noDialogLib:
   m~addItem(363, T~text("studio.allCode"), "", "onAllCode")
   m~addItem(364, T~text("studio.program"), "", "onProgram")
   m~addItem(365, T~text("studio.portability"), "", "onPortability")
+  m~addItem(384, T~text("layout.title") || "...", "", "onLayoutDialog")   -- (v0.63)
+  m~addItem(385, T~text("layout.apply"), "", "onLayoutCode")
+  m~addItem(386, T~text("layout.applyAll"), "", "onLayoutAll")
   m~addItem(390, T~text("studio.ask"), "", "onAsk")
   m~addItem(391, T~text("studio.check"), "", "onCheck")
   m~addItem(392, T~text("studio.fix"), "", "onFinding")
@@ -1490,6 +1494,59 @@ noHost:
 notDesign:
   return .false
 
+/* ---- code layout (v0.63, OodLayout.cls): the layout the project or the
+   person chose (Code > Code layout...), on the open code or on all of it;
+   undoable in the editor, and refused if it would change what the code means ---- */
+::method onLayoutDialog unguarded
+  .OodLayoutDlg~new(self)~execute("SHOWTOP")
+::method layoutChanged unguarded           -- (the dialog) said on the status line; the tabs' marks (the project's file changed)
+  use strict arg said
+  self~drawTabs
+  self~status(said)
+::method layoutNow unguarded               -- the layout in force here
+  return .OodLayout~chosen(self~project)[1]
+::method onLayoutCode unguarded            -- the open code laid out, as one edit (Undo takes it back)
+  if self~codeTarget == .nil then do; self~status(.OodUi~text("studio.agent.noCode")); return; end
+  l = self~layoutNow
+  ed = self~editor
+  old = ed~text
+  signal on syntax name refused
+  new = l~format(old)
+  signal off syntax
+  if new == old then do; self~status(.OodUi~text("layout.unchanged", l~name)); return; end
+  ed~edit(1, old~length + 1, new)
+  self~commitCode
+  self~markTree
+  self~status(.OodUi~text("layout.done", l~name))
+  return
+refused:
+  self~status(refusalText(condition("O")))
+::method onLayoutAll unguarded             -- every event's and method's code laid out (each refused one left as it was)
+  self~commitCode
+  t = self~codeTarget                       -- (the editor closed first: it would put back what it holds; opened again after)
+  self~closeCode
+  l = self~layoutNow
+  d = self~design
+  n = 0
+  do m over d~methodNames~makeArray(" ")
+    if m == "" then iterate
+    new = oodLayoutOr(l, d~getMethod(m))
+    if new \== d~getMethod(m) then do; d~setMethod(m, new); n += 1; end
+  end
+  names = .array~of("form")
+  do c over d~controlNames~makeArray(" "); if c \== "" then names~append(c); end
+  do c over names
+    do ev over d~eventNames(c)~makeArray(" ")
+      code = d~getEventCode(c, ev)
+      if code == "" then iterate
+      new = oodLayoutOr(l, code)
+      if new \== code then do; d~setEventCode(c, ev, new); n += 1; end
+    end
+  end
+  if t \== .nil then self~openCode(t)       -- the open code shown as it is now
+  self~changed
+  self~status(.OodUi~text("layout.doneAll", n, l~name))
+
 /* ---- plugins, findings, Ask (v0.54: the page's Plugins..., its findings
    under the code with their fixes, and Ask...) ---- */
 ::method plugins unguarded                -- the plugin host, made on first use (OOD.PLUGINS, OOD_PLUGINS, site/plugins, plugins/)
@@ -2318,6 +2375,13 @@ refused:
   end
   return .true
 
+-- code laid out, or as it was when the layout refuses it
+::routine oodLayoutOr
+  use strict arg l, code
+  signal on syntax name refused
+  return l~format(code)
+refused:
+  return code
 -- a refusal's own words: 93.900's text as given (its message adds a full stop)
 ::routine refusalText
   use strict arg c

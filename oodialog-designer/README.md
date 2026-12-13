@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.62.0
+# ooDialog Designer — v0.63.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,34 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.63.0)
+
+v0.63: **code layout, chosen, not imposed** (`docs/LAYOUT.md`).
+- **Rules.** A layout file of 15 rules: indent width or tabs, what indents
+  (DO, END, SELECT, THEN, continuations, a method's body), labels, comments,
+  keyword case, a blank after commas, blank lines, trailing blanks. A rule
+  or value that is not known is refused, naming its line.
+- **Six layouts shipped** (`layouts/`): the designer's own, ooDialog's
+  sources, capitals, small letters, tabs, and END with the body. Your own go
+  in `~/.ood-layouts`.
+- **The choice.** The project's layout (`layout use=` in its `.oodproj`
+  file), else the person's (`OOD_LAYOUT` or `~/.ood-layout`), else the
+  designer's own. Code > Code layout... chooses: Use it for me, Use it for
+  this project.
+- **Laying out.**
+  - Code > Lay out this code (one edit, so Undo takes it back), and Lay out
+    all the form's code.
+  - `tools/oodlayout.rex` from the command line, with `--check` for a
+    commit hook and `--write` to change the files.
+- **Never changes meaning.** Only blanks, keyword case, comma blanks and
+  blank lines change. The code's signature is checked after every layout,
+  and a layout that would change it is refused.
+  - Trial: the designer's 44 class files laid out as ooDialog's sources;
+    all compiled, the suite passed, and a second run changed nothing.
+- **Tests:**
+  - `t35_layout` has 21 checks.
+  - `tests/ood/st21_layout` passes on ooDialog/WASM and Qt6.
 
 ## State (2026-12-13, v0.62.0)
 

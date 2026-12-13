@@ -1,0 +1,9 @@
+-- As ooDialog's own classes are laid out (ooDialog.cls): three spaces a
+-- level, a method's body a level in under ::METHOD.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = ooDialog sources
+description = Three spaces a level, a method's body a level in, END under its DO, keywords as written.
+indent.width = 3
+indent.method = 1
+indent.end = outer
+keywords.case = keep

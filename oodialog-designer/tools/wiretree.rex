@@ -52,7 +52,7 @@ if dst == "" then do
 end
 call SysMkDir dst
 n = 0
-do from over .array~of(root"/src/*", root"/plugins/wire/*.cls", estate"/wire_direct_linux_v0.1-dev45/rexx/*.cls", -
+do from over .array~of(root"/src/*", root"/layouts/*.layout.txt", root"/plugins/wire/*.cls", estate"/wire_direct_linux_v0.1-dev45/rexx/*.cls", -
     root"/examples/wire/mailreader/*.cls", root"/examples/wire/greeter/*.cls")
   call SysFileTree from, "f.", "FO"
   do i = 1 to f.0

@@ -67,10 +67,11 @@
 ::attribute forms get                      -- .array of OodProjectForm, in the project's order
 ::attribute docs get                       -- .array of OodProjectDoc
 ::attribute dirty                          -- the project file itself has changed (a form or doc added, removed, renamed)
+::attribute layout                         -- its code layout (v0.63): a layout's id or file ("" the person's own choice)
 ::method init
   expose forms docs listeners
   use strict arg name = "Project"
-  self~name = name; self~path = ""; self~dirty = .false
+  self~name = name; self~path = ""; self~dirty = .false; self~layout = ""
   forms = .array~new; docs = .array~new; listeners = .array~new
 
 /* ---- listeners: projectChanged(project, item, what) after a change to the
@@ -193,6 +194,7 @@
 ::method text                              -- the project file's lines
   expose forms docs
   out = .array~of("project name="oodQ(self~name))
+  if self~layout \== "" then out~append("layout use="oodQ(self~layout))
   do f over forms
     l = "form name="oodQ(f~name) "file="oodQ(f~file)
     if f~docName \== "" then l = l "doc="oodQ(f~docName)
@@ -239,6 +241,7 @@ failed:
     f = oodFields(l)
     select
       when f["*"] == "project" then pr~name = oodAt(f, "NAME")
+      when f["*"] == "layout" then pr~layout = oodAt(f, "USE")
       when f["*"] == "form" then do
         file = oodAt(f, "FILE")
         t = oodProjectReadText(pr~fileOf(file))
