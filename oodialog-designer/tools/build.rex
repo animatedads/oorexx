@@ -79,6 +79,10 @@ do f over .array~of("COPYING-ICONS", "SOURCE.txt")
   if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: the KDE icons need it beside them")
   call copy kde, "site/ood/"f
 end
+-- (v0.66) ooDialog/WASM's names for Windows paths, for the studio's page
+do f over .array~of(oodDist"/oodfiles.js", oodDist"/../site/oodfiles.js")
+  if stream(f, "c", "query exists") \== "" then do; call copy f, "site/ood/oodfiles.js"; leave; end
+end
 call copy "src" || sep || "OodDesigner.cls", "site" || sep || "OodDesigner.cls"
 call copy "src/OodGraph.cls", "site/OodGraph.cls"
 call copy "src/OodComponent.cls", "site/OodComponent.cls"
@@ -119,8 +123,31 @@ call write "site/examples/Platformer.rex", .platformerDesign~build~generate
 -- classes and database (tools/data.rex)
 address system 'rexx tools/data.rex . "'estate~strip'" site/data'
 if rc \= 0 then raise syntax 93.900 array("build: tools/data.rex failed:" rc)
+-- (v0.66) the studio (oodstudio.rex) on the page: studio.html runs it under
+-- ooDialog/WASM on the files tools/wiretree.rex lays out (the designer's
+-- classes, its plugins and the estate files they need), listed for the page
+address system 'rexx tools/wiretree.rex . "'estate~strip'" site/studio site/plugins'
+if rc \= 0 then raise syntax 93.900 array("build: tools/wiretree.rex failed:" rc)
+call studioFiles "site/studio", "site/studio-files.json"
 call log "build: done"
 return 0
+
+studioFiles: procedure                     -- the studio's files, relative to its folder, as a JSON list
+  use arg dir, out
+  call SysFileTree dir"/*", "sf.", "FOS"
+  full = .File~new(dir)~absolutePath     -- (SysFileTree answers full paths)
+  names = .array~new
+  do i = 1 to sf.0
+    names~append(sf.i~substr(length(full) + 2)~changeStr("\", "/"))
+  end
+  names = names~sort
+  text = "["
+  do i = 1 to names~items
+    if i > 1 then text = text","
+    text = text || '"' || names[i]~changeStr("\", "\\")~changeStr('"', '\"') || '"'
+  end
+  call write out, text"]"
+  return
 
 makeDirs: procedure
   use arg mdPath

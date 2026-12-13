@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.65.0
+# ooDialog Designer — v0.66.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,25 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.66.0)
+
+v0.66: **the studio on the page, and a demo bundle** (`docs/DEMO.md`).
+- **The studio in the browser.** `studio.html` runs `oodstudio.rex`, the
+  designer written in ooDialog itself, under ooDialog/WASM: the same Rexx
+  as on Qt6. `tools/make.sh` lays out its files (`site/studio`,
+  `studio-files.json`). A landing page, `index.html`, links the designer
+  page, the studio and, when present, ooDialog/WASM's samples.
+- **`oodserve.mjs`.** This is Josep Maria Blasco's `serve.mjs` (Apache
+  2.0) with three changes:
+  - `--tls`: a self-signed certificate made at start, its key in memory
+    only. Browsers isolate a page only over `https://` or on localhost, so
+    another machine needs it.
+  - `--name`: an extra host name in the certificate.
+  - `--log`: one line per request.
+- **`tools/demo.rex`.** It packs the bundle, with a `start.sh` that runs it
+  as a systemd unit on a node. The demo on newyork1 was made this way.
+- **Tests:** the dztest scenarios `studio` and `tls`.
 
 ## State (2026-12-13, v0.65.0)
 

@@ -1195,7 +1195,51 @@ def sc_components(pg):
     settle(pg, 500); pg.screenshot(path=str(SHOTS / 'dz_components_run.png'))
     expect_in('signed on to the account screen', 'ACCOUNT SUMMARY', dlg_text(pg))
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components}
+def sc_studio(pg):
+    """The studio on the page (v0.66): studio.html loads ooDialog/WASM and the files
+    tools/wiretree.rex laid out (studio-files.json), and runs oodstudio.rex: the
+    designer written in ooDialog itself comes up, its menus answer."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('text=Choose a kind in the palette, then click on the form to place it.', timeout=120000)
+    settle(pg, 1500)
+    expect('the page is cross-origin isolated', pg.evaluate('crossOriginIsolated'), True)
+    n = pg.evaluate('fetch("studio-files.json").then(r => r.json()).then(l => l.length)')
+    expect('the studio has its files (' + str(n) + ')', n > 300, True)
+    pg.click('text=Tools'); settle(pg, 800)
+    expect('its Tools menu', pg.locator('text=Plugin views...').count() >= 1, True)
+    pg.screenshot(path=str(SHOTS / 'dz_studio.png'))
+    pg.keyboard.press('Escape'); settle(pg, 300)
+    pg.click('#tog'); settle(pg, 300)
+    expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
+
+def sc_tls(pg):
+    """oodserve.mjs --tls (v0.66): HTTPS with a self-signed certificate made at start, naming
+    localhost and --name; the page cross-origin isolated over it; --log writes a line a request."""
+    import ssl, socket
+    port = PORT + 7
+    srv = subprocess.Popen(['node', str(SITE / 'oodserve.mjs'), str(SITE), '--port', str(port), '--tls', '--name', 'demo.example', '--log'],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        time.sleep(1.5)
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        with socket.create_connection(('127.0.0.1', port)) as raw, ctx.wrap_socket(raw, server_hostname='localhost') as tls:
+            der = tls.getpeercert(binary_form=True)
+        names = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-noout', '-ext', 'subjectAltName'], input=der, capture_output=True).stdout.decode()
+        expect_in('the certificate names localhost', 'DNS:localhost', names); expect_in('and --name', 'DNS:demo.example', names)
+        expect_in('and 127.0.0.1', 'IP Address:127.0.0.1', names)
+        c = pg.context.browser.new_context(ignore_https_errors=True); p2 = c.new_page()
+        p2.goto(f'https://localhost:{port}/'); settle(p2, 500)
+        expect_in('the landing page', 'ooDialog Designer studio', p2.inner_text('body'))
+        p2.goto(f'https://localhost:{port}/designer.html'); settle(p2, 1500)
+        expect('isolated over https', p2.evaluate('crossOriginIsolated'), True)
+        p2.goto(f'https://localhost:{port}/nothere.txt'); c.close()
+    finally:
+        srv.terminate(); out = srv.communicate(timeout=10)[0]
+    expect_in('it says where it serves', f'https://localhost:{port}/', out)
+    expect_in('a request logged', 'GET "/designer.html" 200', out); expect_in('a miss logged', 'GET "/nothere.txt" 404', out)
+    expect('no key in what it printed', 'PRIVATE KEY' in out, False)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

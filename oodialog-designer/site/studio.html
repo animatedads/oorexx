@@ -1,0 +1,75 @@
+<!doctype html>
+<!--
+   Copyright (c) 2026 Tom Dyer. All rights reserved.
+
+   This program and the accompanying materials are made available under
+   the terms of the Common Public License v1.0 which accompanies this
+   distribution. A copy is also available at the following address:
+   https://www.oorexx.org/license.html
+
+   Redistribution and use in source and binary forms, with or
+   without modification, are permitted provided that the following
+   conditions are met:
+
+   Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+   Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the distribution.
+
+   Neither the name of Tom Dyer nor the names of the contributors
+   may be used to endorse or promote products derived from this
+   software without specific prior written permission.
+
+   THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+   "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+   LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+   FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+   OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+   TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+   OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY
+   OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+   NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+   SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+-->
+<html lang="en"><head><meta charset="utf-8"><title>ooDialog Designer studio (ooDialog on ooRexx/WASM)</title>
+<style>
+body{margin:0;font:14px system-ui,sans-serif;background:#3a6ea5}
+#bar{position:fixed;left:0;right:0;bottom:0;background:#111;color:#ddd;font:12px monospace;z-index:2147483647}
+#bar button{font:12px system-ui;margin:2px 6px}
+#out{display:none;max-height:28vh;overflow:auto;margin:0;padding:4px;white-space:pre-wrap}
+#loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px}
+</style></head><body>
+<div id="loading">Loading the studio: ooRexx/WASM, ooDialog and the designer's classes...</div>
+<div id="bar"><button id="tog">Output</button><span id="state"></span><pre id="out"></pre></div>
+<script src="ooRexx.js"></script>
+<script src="ood/oodfiles.js"></script>
+<script>
+// The ooDialog Designer's studio (oodstudio.rex): the designer written in ooDialog itself,
+// run by ooDialog for ooRexx/WASM, the same Rexx as on the Linux Qt6 renderer.
+// The files: ood/ (ooDialog/WASM), and studio/ (tools/wiretree.rex: the designer's classes, its
+// plugins and the estate files they need), listed in studio-files.json; all put in the interpreter's
+// file system under /home/rexx/studio, where oodstudio.rex runs.  (v0.66)
+// Architecture: Tom Dyer.  Written by Claude (Opus 5.5).
+(async () => {
+  const out = document.getElementById('out'), state = document.getElementById('state');
+  document.getElementById('tog').onclick = () => { out.style.display = out.style.display === 'block' ? 'none' : 'block'; };
+  const add = (t) => { out.textContent += t; out.scrollTop = out.scrollHeight; };
+  const cwd = '/home/rexx/studio';
+  const files = {};
+  const get = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
+  for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt']) {
+    const b = await get('ood/' + f); files['/home/rexx/' + f] = b; files[cwd + '/' + f] = b;
+  }
+  const list = await (await fetch('studio-files.json')).json();
+  let n = 0;
+  await Promise.all(list.map(async (p) => { files[cwd + '/' + p] = await get('studio/' + p); state.textContent = ' ' + (++n) + ' of ' + list.length + ' files'; }));
+  if (window.oodFiles) window.oodAliases = oodFiles.windowsNames(files);   // "Support\\View.rex" as Windows programs write it
+  const rexx = await ooRexx.load();
+  document.getElementById('loading').remove();
+  state.textContent = ' running oodstudio.rex';
+  const run = rexx.run({ args: ['oodstudio.rex'], files, cwd, js: { page: true, worker: true }, onOut: add, onErr: add });
+  run.done.then((r) => { state.textContent = ' the studio ended (rc ' + r.rc + ')'; });
+})().catch((e) => { document.getElementById('loading').textContent = 'The studio could not start: ' + e; });
+</script></body></html>
