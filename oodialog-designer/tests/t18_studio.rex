@@ -64,6 +64,10 @@ call check "the form's properties: resizable is a yes/no", fs~property("resizabl
 call check "apply: a text", b~apply(btn, "text", "OK") == "" & d~getProp(btn, "text") == "OK"
 call check "apply: x through setGeometry", b~apply(btn, "x", 120) == "" & d~getProp(btn, "x") = 120
 call check "  kept inside the form (200 wide, 50 wide button)", b~apply(btn, "x", 190) == "" & d~getProp(btn, "x") = 150
+call check "apply: the form's width (v0.67: not taken for a control named form)", b~apply("form", "w", 260) == "" & d~getProp("form", "w") = 260
+call check "  and its height", b~apply("form", "h", 140) == "" & d~getProp("form", "h") = 140
+call check "  a control inside still fits", b~apply(btn, "x", 205) == "" & d~getProp(btn, "x") = 205
+call check "  (back where the checks below expect it)", b~apply(btn, "x", 150) == "" & b~apply("form", "w", 200) == "" & d~getProp(btn, "x") = 150
 call check "apply: a yes/no as 1 or 0", b~apply("form", "resizable", .true) == "" & d~getProp("form", "resizable") = 1
 why = b~apply(btn, "name", "not a name")
 call check "apply: a bad name refused, with the design's reason", why \== "" & d~control(btn) \== .nil

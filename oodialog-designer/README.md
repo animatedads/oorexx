@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.66.0
+# ooDialog Designer — v0.67.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,15 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-13, v0.67.0)
+
+v0.67: **a fix, reported from the public demo.** In the studio, changing
+the form's width or height in the property grid said "No control named
+form". The bridge treated the form's `w` and `h` as a control's geometry,
+which has been the case since v0.37. Dragging the form's corner on the
+canvas failed the same way, but silently. Both now set the form's size.
+`t18_studio` has three new checks covering this.
 
 ## State (2026-12-13, v0.66.0)
 

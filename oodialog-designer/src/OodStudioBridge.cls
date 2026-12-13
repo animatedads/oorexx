@@ -242,7 +242,7 @@ none:
   if value == .true then value = 1
   else if value == .false then value = 0
   signal on syntax name refused
-  if wordPos(key, "x y w h") > 0 then do
+  if wordPos(key, "x y w h") > 0 & \name~caselessEquals("form") then do   -- (a control's geometry; the form's size is a property, v0.67)
     c = self~design~control(name)
     r = .array~of(c~x, c~y, c~w, c~h)
     r[wordPos(key, "x y w h")] = value
