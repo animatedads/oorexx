@@ -1,0 +1,12 @@
+# (since ooDialog/WASM v0.37.0 a frame drawn between getDC and freeDC reaches the page whole; the check still waits up to a second)
+wait .ood-dlg >> text=Lives
+sleep 800
+expect (async () => { for (let n = 0; n < 40; n++) { const v = (() => { const c = document.querySelector('.ood-dlg canvas'); if (!c) return 'no canvas'; const g = c.getContext('2d'); const r = c.getBoundingClientRect(); const px = (fx, fy) => [...g.getImageData(Math.round(fx * c.width), Math.round(fy * c.height), 1, 1).data].slice(0, 3).join(','); return c.width + 'x' + c.height + ' steel ' + px(0.06, 0.08) + ' normal ' + px(0.06, 0.18) + ' field ' + px(0.5, 0.55) + ' paddle ' + px(0.5, 0.955) + ' ball ' + px(0.5, 0.92) + ' farcorner ' + px(0.97, 0.97); })(); if ((v.includes('steel 128,128,128') && v.includes('paddle 0,0,128') && v.includes('ball 0,0,0')) || n === 39) return v; await new Promise(r => setTimeout(r, 25)); } })() ==> 488x244 steel 128,128,128 normal 255,0,0 field 255,255,255 paddle 0,0,128 ball 0,0,0 farcorner 255,255,255
+press ArrowLeft
+press ArrowLeft
+press Space
+sleep 5000
+expect /Score: [1-9]/.test(document.querySelector('.ood-dlg').innerText) + ' errors ' + (window.oodOut.join('').match(/Error \d+\.\d+[^\n]*|error in event[^\n]*/g) || []).length ==> true errors 0
+shot gamecore_cratecrasher
+eval document.querySelector('.ood-dlg .ood-x').click()
+sleep 600

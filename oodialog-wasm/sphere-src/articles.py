@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.30"           # the sphere's version; raise it for a material change
+VERSION = "0.31"           # the sphere's version; raise it for a material change
 PORT = "0.38.1"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -372,9 +372,29 @@ ARTICLES.append(art("ops.oodialog-wasm.flowchart",
         "In ooDialog a control's data attribute is put into it after initDialog: text set into an edit with setText in initDialog is lost. Set the attribute instead (flowdemo.rex does).",
     ]))
 
+ARTICLES.append(art("ops.oodialog-wasm.games",
+    "ooDialog games: the estate's game core drawn in a dialog",
+    "oodialog-games, beside this port, puts oorexx_game_core (ChatGPT; Crate Crasher by Muse) in a plain ooDialog dialog. OodGameView.cls draws the core's drawing commands [appearance, x, y, width, height] into one control with getDC, createBrush, fillRect and freeDC; CrateCrasherGame.rex queues keys to one game thread that steps and draws. Read its README.md.",
+    "operations", ["game", "drawing", "keys", "threads"],
+    facts=[
+        "Architecture: Tom Dyer. Game core: ChatGPT (GPT-6.2). Crate Crasher: Muse. Adapter and host: Claude (Opus 5.5). v0.1.0.",
+        "CrateCrasher.cls, Gameplay.cls and GameCore.cls are unchanged copies of oorexx_game_core v0.1-dev8; CORE-SHA256SUMS holds their checksums. Changes belong in the core's lane (oorexx-game-development).",
+        "An appearance with no colour is drawn grey and listed in view~unknown.",
+        "A frame is drawn between one getDC and its freeDC: since port v0.37.0 it reaches the page whole.",
+    ],
+    procedure=[
+        "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-games ../oodialog-games/tests/ood/cc01_frame.rex (and cc02_play). cc02_play also runs on Qt6: from oodialog-qt6, rexx tools/oodqt_test.rex --tree ../oodialog-games ../oodialog-games/tests/ood/cc02_play.rex.",
+        "Play it on the demo page: Crate Crasher.",
+    ],
+    invariants=[
+        "The dialog class must not be named CrateCrasher: a program class of that name hides the engine class.",
+        "Keys are queued by the dialog's event thread and applied by the game thread before its next step: the core wants one simulation thread.",
+    ]))
+
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
 EVIDENCE = [
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
+    ("ops.oodialog-wasm.games", "../oodialog-games/README.md", "## How it draws", 9, "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## Layers", 14, "The control's layers; only OodFlowChart.cls needs ooDialog."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## A SLAM's graph, live", 20, "The SLAM source, refresh in place, and what pausing SLAM itself would need."),
     ("ops.oodialog-wasm.differences", "README.md", "## Files dropped from the desktop", 22, "connectDropFiles: the method's arguments, and copies under /drop/N/ in place of real paths."),

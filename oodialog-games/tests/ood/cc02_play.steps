@@ -1,0 +1,8 @@
+wait .ood-dlg >> text=Lives
+sleep 800
+press ArrowLeft
+press ArrowLeft
+press Space
+sleep 6000
+wait .ood-dlg >> text=/Score: [1-9]/
+press Escape

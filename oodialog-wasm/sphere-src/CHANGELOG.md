@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31
+- New article ops.oodialog-wasm.games: oodialog-games v0.1.0 (the game core in a dialog, Crate Crasher). The sphere tool archives oodialog-games/README.md.
+- Written by Claude (Opus 5.5).
+
 ## 0.30
 - Port v0.38.1: upstream is ooDialog trunk r13953 (bug #2219 fixed upstream: the three faults this port reported). Tests 87 of 87.
 - Written by Claude (Opus 5.5).
