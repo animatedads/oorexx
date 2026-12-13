@@ -1,0 +1,5 @@
+event CLICK S 
+event SELECT R key
+event MOVED P 
+event UNDONE P pinned 0
+fc05 ended

@@ -67,6 +67,12 @@
   return width colour
 ::method labelColour
   return self~rgb(60, 60, 120)
+::method groupFill                   -- (v0.3) a group's box: a little darker the deeper it is
+  use strict arg group
+  d = min(group~depth, 3) * 8
+  return self~rgb(242 - d, 245 - d, 252 - d)
+::method groupBorder
+  return self~rgb(150, 160, 195)
 ::method breakpointColour
   return self~rgb(210, 30, 30)
 ::method fontName
@@ -121,6 +127,7 @@
     items~append("-")
   end
   items~append("clearAll Clear all marks")
+  if chart~canUndo then items~append("undo Undo the last move")
   items~append("relayout Lay out again (forget places set by hand)")
   items~append("fit Fit to the window")
   return items
@@ -133,6 +140,7 @@
     when command == "clearAll" then chart~graph~clearStates
     when command == "fit" then chart~fit
     when command == "unpin" & node \== .nil then node~unpin
+    when command == "undo" then chart~undoMove
     when command == "relayout" then do
       chart~graph~unpinAll
       chart~fit
@@ -215,6 +223,13 @@
   expose graph scale
   use strict arg node, dx, dy
   node~pinAt(node~x + dx / scale, node~y + dy / scale)
+  do e over graph~edges
+    if e~from == node | e~to == node then self~reroute(e)
+  end
+::method placeNode                   -- (v0.3) at x y in chart units, pinned there (undo uses it)
+  expose graph
+  use strict arg node, cx, cy
+  node~pinAt(cx, cy)
   do e over graph~edges
     if e~from == node | e~to == node then self~reroute(e)
   end
@@ -314,6 +329,9 @@
   font = self~fontFor(win, scale)
   oldFont = win~fontToDC(dc, font)
   win~transparentText(dc)
+  do g over graph~groups                -- (v0.3) the groups' boxes, outer ones first, under the edges and nodes
+    self~paintGroup(win, dc, pen, g)
+  end
   do e over graph~edges
     self~paintEdge(win, dc, pen, e)
   end
@@ -338,6 +356,16 @@
   expose scale oy
   use strict arg y
   return (y * scale + oy)~format(, 0)
+
+::method paintGroup private
+  expose style
+  use strict arg win, dc, pen, g
+  if g~x2 <= g~x1 then return
+  pen~brush(style~groupFill(g))
+  pen~pen(1, style~groupBorder)
+  win~rectangle(dc, self~px(g~x1), self~py(g~y1), self~px(g~x2), self~py(g~y2), "FILL")
+  win~fontColor(style~labelColour, dc)
+  win~writeDirect(dc, self~px(g~x1 + 6), self~py(g~y1 + 4), g~title~changeStr("0a"x, " "))
 
 ::method paintEdge private
   expose style scale

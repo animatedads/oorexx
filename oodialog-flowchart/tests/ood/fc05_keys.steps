@@ -1,0 +1,20 @@
+wait .ood-dlg >> text=/probes: S/
+eval window.__fc = (id, what) => { const t = [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('probes:')); const row = t.slice(7).split(';').map(s => s.trim().split(' ')).find(r => r[0] === id); const el = document.querySelectorAll('.ood-dlg .ood-c')[0]; const c = document.querySelector('.ood-dlg canvas.ood-gdi'); const cr = c.getBoundingClientRect(), er = el.getBoundingClientRect(); const [cx, cy, fy] = row.slice(1).map(Number); if (what === 'at') return (cr.left - er.left + cx) + ' ' + (cr.top - er.top + cy); if (what === 'away') return (cr.left - er.left + cx - 120) + ' ' + (cr.top - er.top + cy); const r = c.width / cr.width; const g = c.getContext('2d'); const px = (x, y) => [...g.getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(','); return px(cx, fy); }; 'ready'
+# the group's box, and a node inside it
+expect window.__fc('g', 'fill') + ' ' + window.__fc('V', 'fill') ==> 242,245,252 255,244,200
+shot fc05_groups
+# a click gives the chart the focus; Down selects the node below
+mouse click .ood-dlg .ood-c >> nth=0 @ =window.__fc('S', 'at')
+wait .ood-dlg >> text=CLICK S
+press ArrowDown
+wait .ood-dlg >> text=SELECT R key
+# a node dragged away goes back with Ctrl+Z
+mouse down .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'at')
+mouse move .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'away')
+mouse up .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'away')
+wait .ood-dlg >> text=MOVED P
+press Control+z
+wait .ood-dlg >> text=UNDONE P pinned 0
+sleep 500
+expect window.__fc('P', 'fill') ==> 255,255,255
+click .ood-dlg >> text="Close"

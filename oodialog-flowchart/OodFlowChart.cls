@@ -26,7 +26,11 @@
    the chart; the wheel zooms; a double click on the background fits it.
    Listener events: CLICK (node or .nil), EDGE (the edge as the node
    argument; detail "fromId toId"), MOVED (detail the new x y in chart
-   units), COMMAND, PAUSED, RESUMED, INFO.
+   units), UNDONE, SELECT (by a key), COMMAND, PAUSED, RESUMED, INFO.
+   Keys, when the chart has the focus (v0.3): arrows select the next node
+   that way, Home fits, + and - zoom, F5 is Continue, Shift+F10 or the menu
+   key opens the menu, Ctrl+Z undoes the last move.  Mermaid subgraphs are
+   drawn as boxes round their nodes.
 
    reached(id) is the hook for a program being watched (a SLAM's turns, an
    interpreter's steps): the node becomes CURRENT, the one before VISITED,
@@ -44,8 +48,9 @@
 ::attribute listener                 -- .nil, or an object with flowEvent(chart, event, node, detail)
 ::attribute pausedAt get             -- the node a program waits at, or .nil
 ::method init
-  expose dialog surface view inspectors listener pausedAt gate current fitPending down
+  expose dialog surface view inspectors listener pausedAt gate current fitPending down undos
   use strict arg dialog, surface, graph = (.OodFlowGraph~new)
+  undos = .array~new
   view = .OodFlowView~new(graph)
   inspectors = .array~of(.OodFlowBreakInspector~new)
   listener = .nil
@@ -143,6 +148,7 @@
   if \down[4] then do
     if abs(x - down[1]) + abs(y - down[2]) < 5 then return
     down[4] = .true                      -- a drag, not a click
+    if down[3] \== .nil then self~rememberPlace(down[3])
   end
   if down[3] == .nil then view~pan(x - down[1], y - down[2])   -- the background: the chart moves
   else view~moveNode(down[3], x - down[1], y - down[2])        -- a node: it moves, and stays where it is put
@@ -257,6 +263,104 @@
   self~tell("COMMAND", node, pick[2])
   pick[1]~perform(self, node, pick[2])
 
+/* ---- undo for places set by hand (v0.3) ---- */
+::method rememberPlace private unguarded
+  expose undos
+  use strict arg n
+  undos~append(.array~of(n, n~pinned, n~pinX, n~pinY, n~x, n~y))
+  if undos~items > 50 then undos~delete(1)
+::method canUndo unguarded
+  expose undos
+  return undos~items > 0
+::method undoMove unguarded          -- the last node moved by hand goes back where it was
+  expose undos view
+  if undos~items == 0 then return .false
+  u = undos[undos~items]
+  undos~delete(undos~items)
+  n = u[1]
+  if self~graph~node(n~id) \== n then return .false     -- (gone from the graph since)
+  if u[2] then view~placeNode(n, u[3], u[4])
+  else do
+    view~placeNode(n, u[5], u[6])      -- back to where the layout had it, and the layout places it again
+    n~unpin
+  end
+  self~redraw
+  self~tell("UNDONE", n, "")
+  return .true
+
+/* ---- the keyboard (v0.3), when the chart has the focus ----
+   Arrows: the next node that way is selected.  Home: fit.  + and -: zoom.
+   F5: Continue.  Shift+F10 or the menu key: the pop-up menu for the
+   selected node.  Ctrl+Z: undo the last move. */
+::method key unguarded
+  expose view
+  use strict arg key, shift, ctrl
+  select
+    when key >= 37 & key <= 40 then self~step(key)
+    when key == 36 then do
+      self~fit
+      self~redraw
+    end
+    when key == 107 | key == 187 then self~wheel("", "", 120)
+    when key == 109 | key == 189 then self~wheel("", "", -120)
+    when key == 116 then self~resume
+    when key == 93 | (key == 121 & shift) then do
+      n = view~selected
+      if n == .nil then do
+        parse value self~size with w h .
+        self~contextMenu(w % 2, h % 2)
+      end
+      else self~contextMenu((n~x * view~scale + view~ox)~format(, 0), (n~y * view~scale + view~oy)~format(, 0))
+    end
+    when key == 90 & ctrl then self~undoMove
+    otherwise nop
+  end
+::method step private unguarded       -- the nearest node in the arrow's way
+  expose view
+  use strict arg key
+  n = view~selected
+  nodes = self~graph~nodes
+  if nodes~items == 0 then return
+  if n == .nil then do
+    n = nodes[1]
+    do x over nodes
+      if x~kind == "START" then do
+        n = x
+        leave
+      end
+    end
+  end
+  else do
+    select
+      when key == 37 then parse value "-1 0" with dx dy
+      when key == 38 then parse value "0 -1" with dx dy
+      when key == 39 then parse value "1 0" with dx dy
+      otherwise parse value "0 1" with dx dy
+    end
+    best = .nil
+    bestScore = 1e9
+    do x over nodes
+      if x == n then iterate
+      along = (x~x - n~x) * dx + (x~y - n~y) * dy
+      if along <= 0 then iterate
+      across = abs((x~x - n~x) * dy) + abs((x~y - n~y) * dx)
+      score = along + 2 * across
+      if score < bestScore then do
+        bestScore = score
+        best = x
+      end
+    end
+    if best == .nil then return
+    n = best
+  end
+  self~select(n)
+  parse value self~size with w h .     -- brought into sight if it is out of it
+  px = n~x * view~scale + view~ox
+  py = n~y * view~scale + view~oy
+  if px < 0 | px > w | py < 0 | py > h then view~pan(w / 2 - px, h / 2 - py)
+  self~redraw
+  self~tell("SELECT", n, "key")
+
 /* ---- a program being watched ---- */
 ::method reached unguarded           -- the program is at a node (its id); waits there at a breakpoint
   expose current pausedAt gate
@@ -343,6 +447,10 @@ told:
   m~connectEvent("RBUTTONUP", "oodfc_menu", .true)
   m~connectEvent("LBUTTONDBLCLK", "oodfc_dbl", .true)
   m~connectEvent("MOUSEWHEEL", "oodfc_wheel", .true)
+  if \t~hasIndex("KEYS") then do       -- (v0.3) once for the dialog: the chart with the focus takes them
+    self~connectKeyPress("oodfc_key", "37, 38, 39, 40, 36, 93, 107, 109, 116, 121, 187, 189, 90")
+    t["KEYS"] = .true
+  end
   return chart
 ::method oodfcByMouse private
   use strict arg mouse
@@ -381,6 +489,18 @@ told:
   use arg state, pt, mouse
   chart = self~oodfcByMouse(mouse)
   if chart \== .nil then chart~doubleClick(pt~x, pt~y)
+  return 0
+::method oodfc_key unguarded
+  use arg key, shift, ctrl, alt, info
+  focus = self~getFocus
+  t = self~oodfcTable
+  do i over t~allIndexes
+    if i~left(1) \== "V" then iterate
+    if t[i]~surface~hwnd == focus then do
+      t[i]~key(key, shift, ctrl)
+      leave
+    end
+  end
   return 0
 ::method oodfc_wheel unguarded       -- the point comes in screen pixels
   use arg state, pt, mouse, delta
