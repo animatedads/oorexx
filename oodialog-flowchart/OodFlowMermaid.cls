@@ -28,6 +28,12 @@
    Our own, in a Mermaid comment so other tools pass it over:
      %% ood: breakpoint A B      %% ood: state A CURRENT      %% ood: at A 120 40
    (at: a place set by hand, in chart units; the layout keeps the node there)
+   v0.4: A{{text}} (Mermaid's hexagon) is a TRIGGER.
+     %% ood: reads A orders.total    %% ood: writes A orders   what step A
+     reads and writes: an OodFlowMap lights those rows of a database chart.
+   Text that starts erDiagram or classDiagram is read by OodFlowMermaidER
+   or OodFlowMermaidClass (OodFlowDiagrams.cls), and a graph whose diagram
+   is ER or CLASS is written back that way.
 */
 
 ::class OodFlowMermaid public
@@ -46,13 +52,30 @@
 
 ::method write class                 -- a graph as Mermaid text (an array of lines)
   use strict arg graph
+  if graph~diagram == "ER" then return .OodFlowMermaidER~new~emit(graph)
+  if graph~diagram == "CLASS" then return .OodFlowMermaidClass~new~emit(graph)
   return self~new~emit(graph)
+
+::method kindOf class                -- (v0.4) FLOW, ER or CLASS: the first word of the text that is not a comment
+  use strict arg lines
+  do line over lines
+    t = line~strip
+    if t == "" | t~left(2) == "%%" | t~left(3) == "---" then iterate
+    w = t~word(1)~lower
+    if w == "erdiagram" then return "ER"
+    if w == "classdiagram" | w == "classdiagram-v2" then return "CLASS"
+    return "FLOW"
+  end
+  return "FLOW"
 
 ::method parse
   expose graph shapes stack
   use strict arg text
   if text~isA(.String) then lines = text~changeStr("0d"x, "")~makeArray("0a"x)
   else lines = text
+  k = self~class~kindOf(lines)
+  if k == "ER" then return .OodFlowMermaidER~new~parse(lines)
+  if k == "CLASS" then return .OodFlowMermaidClass~new~parse(lines)
   graph = .OodFlowGraph~new
   shapes = .directory~new             -- id -> the Mermaid shape it was given
   stack = .array~new                  -- the subgraphs open at this line, outermost first
@@ -172,9 +195,9 @@
   if e == pos then return "0" pos
   id = s~substr(pos, e - pos)
   -- (a link's own letters: "x" and "o" after -- belong to the link, not here)
-  opens  = .array~of("([", "((", "[[", "[/", "[\", "[", "(", "{", ">")
-  closes = .array~of("])", "))", "]]", "/]", "\]", "]", ")", "}", "]")
-  kinds  = .array~of("ROUND", "ROUND", "SUB", "IO", "IO", "STEP", "STEP", "DECISION", "NOTE")
+  opens  = .array~of("([", "((", "[[", "[/", "[\", "[", "(", "{{", "{", ">")
+  closes = .array~of("])", "))", "]]", "/]", "\]", "]", ")", "}}", "}", "]")
+  kinds  = .array~of("ROUND", "ROUND", "SUB", "IO", "IO", "STEP", "STEP", "TRIGGER", "DECISION", "NOTE")
   do i = 1 to opens~items
     o = opens[i]
     if s~substr(e, o~length) \== o then iterate
@@ -324,19 +347,10 @@
 ::method oodLine                      -- %% ood: breakpoint A B  |  state A CURRENT
   expose graph
   use strict arg t
-  verb = t~word(1)~lower
-  if verb == "breakpoint" then do i = 2 to t~words
-    n = graph~node(t~word(i))
-    if n \== .nil then n~breakpoint = .true
-  end
-  if verb == "state" then do
-    n = graph~node(t~word(2))
-    if n \== .nil then n~state = t~word(3)~upper
-  end
-  if verb == "at" then do
-    n = graph~node(t~word(2))
-    if n \== .nil & datatype(t~word(3), "N") & datatype(t~word(4), "N") then n~pinAt(t~word(3), t~word(4))
-  end
+  self~class~applyOod(graph, t)
+::method applyOod class               -- (v0.4) shared with the ER and class readers: OodFlowOod
+  use strict arg graph, t
+  .OodFlowOod~apply(graph, t)
 
 ::method inferEnds                    -- a stadium or a circle: START, END or a STEP
   expose graph shapes
@@ -365,18 +379,11 @@
   do n over graph~nodes
     if n~fill \== .nil then out~append("    style" n~id "fill:#" || self~hex(n~fill))
   end
-  bp = ""
-  do n over graph~nodes
-    if n~breakpoint then bp = bp n~id
-  end
-  if bp \== "" then out~append("%% ood: breakpoint" || bp)
-  do n over graph~nodes
-    if n~state \== "" then out~append("%% ood: state" n~id n~state)
-  end
-  do n over graph~nodes
-    if n~pinned then out~append("%% ood: at" n~id self~class~place(n~pinX) self~class~place(n~pinY))
-  end
+  self~class~oodLines(graph, out)
   return out
+::method oodLines class               -- (v0.4) shared: OodFlowOod
+  use strict arg graph, out
+  return .OodFlowOod~lines(graph, out)
 ::method emitGroup private            -- subgraph ID [Title], its nodes, the groups inside it, end
   use strict arg graph, g, out, pad
   out~append(pad || "subgraph" g~id "[" || self~quoted(g~title~changeStr("0a"x, "<br>"), "[]") || "]")
@@ -396,6 +403,7 @@
     when n~kind == "SUB" then return "[[" || t || "]]"
     when n~kind == "START" | n~kind == "END" then return "([" || t || "])"
     when n~kind == "NOTE" then return ">" || t || "]"
+    when n~kind == "TRIGGER" then return "{{" || t || "}}"
     otherwise return "[" || t || "]"
   end
 ::method quoted                       -- the text in quotes when it holds one of the characters
@@ -407,3 +415,4 @@
   return (ref // 256)~d2x(2) || ((ref % 256) // 256)~d2x(2) || ((ref % 65536) // 256)~d2x(2)
 
 ::requires "OodFlowModel.cls"
+::requires "OodFlowDiagrams.cls"

@@ -26,11 +26,20 @@
    the chart; the wheel zooms; a double click on the background fits it.
    Listener events: CLICK (node or .nil), EDGE (the edge as the node
    argument; detail "fromId toId"), MOVED (detail the new x y in chart
-   units), UNDONE, SELECT (by a key), COMMAND, PAUSED, RESUMED, INFO.
+   units), UNDONE, SELECT (by a key), COMMAND, PAUSED, RESUMED, INFO;
+   (v0.4) ROW (detail the row's name), OPENED and CLOSED (detail the body's name).
    Keys, when the chart has the focus (v0.3): arrows select the next node
    that way, Home fits, + and - zoom, F5 is Continue, Shift+F10 or the menu
    key opens the menu, Ctrl+Z undoes the last move.  Mermaid subgraphs are
    drawn as boxes round their nodes.
+
+   v0.4: tables, classes and triggers.  A node may have rows (columns,
+   attributes, methods): a click on one selects it (ROW, detail the row's
+   name).  A double click on a row or a node with a body (a method, a
+   trigger) opens the body in the chart: a band at the top says where it
+   is; a click on the band, Backspace or back goes up again (OPENED,
+   CLOSED).  Enter opens the selected row or node.  map: an OodFlowMap;
+   when a step is reached or clicked its rows in mapView's chart are lit.
 
    reached(id) is the hook for a program being watched (a SLAM's turns, an
    interpreter's steps): the node becomes CURRENT, the one before VISITED,
@@ -47,10 +56,16 @@
 ::attribute inspectors get           -- asked in order; OodFlowBreakInspector last
 ::attribute listener                 -- .nil, or an object with flowEvent(chart, event, node, detail)
 ::attribute pausedAt get             -- the node a program waits at, or .nil
+::attribute map                      -- (v0.4) an OodFlowMap, or .nil: its flow's steps light its db's rows
+::attribute mapView                  -- (v0.4) the chart that shows the map's db graph: redrawn when lit
 ::method init
-  expose dialog surface view inspectors listener pausedAt gate current fitPending down undos
+  expose dialog surface view inspectors listener pausedAt gate current fitPending down undos stack keepPlace
   use strict arg dialog, surface, graph = (.OodFlowGraph~new)
   undos = .array~new
+  stack = .array~new
+  keepPlace = .false
+  self~map = .nil
+  self~mapView = .nil
   view = .OodFlowView~new(graph)
   inspectors = .array~of(.OodFlowBreakInspector~new)
   listener = .nil
@@ -62,9 +77,16 @@
 ::method graph
   expose view
   return view~graph
-::method setGraph                    -- a new graph: laid out and fitted when next drawn
-  expose view fitPending current pausedAt
+::method setGraph                    -- a new graph: laid out and fitted when next drawn (any bodies opened are closed)
+  expose view fitPending current pausedAt stack
   use strict arg graph
+  stack~empty
+  view~crumb = ""
+  self~show(graph)
+::method show private unguarded
+  expose view fitPending current
+  use strict arg graph
+  view~selectedRow = .nil
   view~graph = graph
   view~laidOut = -1
   view~selected = .nil
@@ -115,13 +137,14 @@
 
 /* ---- drawing (guarded: one thread draws at a time) ---- */
 ::method paintInto                   -- the whole chart, on a DC of the control
-  expose surface view fitPending
+  expose surface view fitPending keepPlace
   use strict arg dc
   parse value self~size with w h
   if view~needsLayout then do
     view~relayout(.OodFlowDCMeasure~new(surface, dc, view~style))
-    fitPending = .true
+    if \keepPlace then fitPending = .true
   end
+  keepPlace = .false
   if fitPending then do
     view~fit(w, h)
     fitPending = .false
@@ -167,6 +190,10 @@
     if node \== .nil then self~tell("MOVED", node, node~x~format(, 0) node~y~format(, 0))
     return
   end
+  if view~crumb \== "" & y < 20 then do  -- (v0.4) the band: back up
+    self~back
+    return
+  end
   node = view~nodeAt(x, y)
   edge = .nil
   if node == .nil then edge = view~edgeAt(x, y)
@@ -181,14 +208,79 @@
   do insp over inspectors
     if insp~clicked(self, node, x, y) then leave
   end
+  row = .nil
+  if node \== .nil then row = view~rowAt(x, y)
+  view~selectedRow = row
+  if node \== .nil then self~lightMap(node)
   self~redraw
   self~tell("CLICK", node, x y)
+  if row \== .nil then self~tell("ROW", node, row~name)
 ::method doubleClick unguarded
   expose view
   use strict arg x, y
-  if view~nodeAt(x, y) \== .nil then return
+  node = view~nodeAt(x, y)
+  if node \== .nil then do             -- (v0.4) a row or a node with a body: opened
+    row = view~rowAt(x, y)
+    if row \== .nil then if row~hasBody then return self~openRow(row)
+    if node~body \== .nil then return self~open(node~body, node~id)
+    return
+  end
+  if view~crumb \== "" & y < 20 then return
   self~fit
   self~redraw
+
+/* ---- bodies (v0.4) ---- */
+::method openRow unguarded           -- a row's body, made from its method the first time
+  use strict arg row
+  if row~body == .nil then row~body = .OodFlowRexx~bodyFor(row)
+  if row~body == .nil then return .false
+  return self~open(row~body, row~ref)
+::method open unguarded              -- a body shown in the chart; back goes up again
+  expose stack view current
+  use strict arg graph, name
+  stack~append(.array~of(view~graph, name, view~scale, view~ox, view~oy, view~selected, current))
+  self~show(graph)
+  view~crumb = self~crumbText
+  self~redraw
+  self~tell("OPENED", .nil, name)
+  return .true
+::method back unguarded              -- up from a body; .false at the top
+  expose stack view current fitPending keepPlace
+  if stack~items == 0 then return .false
+  top = stack[stack~items]
+  stack~delete(stack~items)
+  view~graph = top[1]
+  view~laidOut = -1
+  view~restore(top[3], top[4], top[5])
+  view~selected = top[6]
+  view~selectedEdge = .nil
+  view~selectedRow = .nil
+  current = top[7]
+  fitPending = .false
+  keepPlace = .true
+  view~crumb = self~crumbText
+  self~redraw
+  self~tell("CLOSED", .nil, top[2])
+  return .true
+::method depth unguarded             -- how many bodies down the chart is
+  expose stack
+  return stack~items
+::method crumbText private unguarded
+  expose stack
+  if stack~items == 0 then return ""
+  t = ""
+  do s over stack
+    if t \== "" then t = t || " > "
+    t = t || s[2]
+  end
+  return t
+::method lightMap unguarded          -- (v0.4) the rows a step touches lit in the map's chart
+  use strict arg node
+  if self~map == .nil then return 0
+  if self~map~flow \== self~graph then return 0
+  hit = self~map~light(node)
+  if self~mapView \== .nil then self~mapView~redraw
+  return hit
 ::method wheel unguarded             -- x y in the control, or "" for its centre
   expose view
   use strict arg x, y, delta
@@ -296,7 +388,11 @@
   expose view
   use strict arg key, shift, ctrl
   select
-    when key >= 37 & key <= 40 then self~step(key)
+    when key >= 37 & key <= 40 then do          -- (v0.4) up and down a node's rows first (Rexx's & does not stop early)
+      done = .false
+      if key == 38 | key == 40 then done = self~rowStep(key)
+      if \done then self~step(key)
+    end
     when key == 36 then do
       self~fit
       self~redraw
@@ -313,8 +409,38 @@
       else self~contextMenu((n~x * view~scale + view~ox)~format(, 0), (n~y * view~scale + view~oy)~format(, 0))
     end
     when key == 90 & ctrl then self~undoMove
+    when key == 8 then self~back                 -- (v0.4) Backspace: up from a body
+    when key == 13 then do                       -- (v0.4) Enter: the selected row's or node's body
+      if view~selectedRow \== .nil then do
+        if view~selectedRow~hasBody then self~openRow(view~selectedRow)
+      end
+      else if view~selected \== .nil then if view~selected~body \== .nil then self~open(view~selected~body, view~selected~id)
+    end
     otherwise nop
   end
+::method rowStep private unguarded    -- (v0.4) Up or Down within the selected node's rows; .false at an end
+  expose view
+  use strict arg key
+  n = view~selected
+  if n == .nil then return .false
+  rows = n~rows
+  if rows~items == 0 then return .false
+  r = view~selectedRow
+  if r == .nil then i = 0; else i = rows~index(r)
+  if key == 40 then i = i + 1; else i = i - 1
+  if i < 1 | i > rows~items then do
+    if i < 1 & r \== .nil then do      -- up from the first row: the node itself
+      view~selectedRow = .nil
+      self~redraw
+      self~tell("SELECT", n, "key")
+      return .true
+    end
+    return .false
+  end
+  view~selectedRow = rows[i]
+  self~redraw
+  self~tell("ROW", n, rows[i]~name)
+  return .true
 ::method step private unguarded       -- the nearest node in the arrow's way
   expose view
   use strict arg key
@@ -354,6 +480,7 @@
     n = best
   end
   self~select(n)
+  view~selectedRow = .nil
   parse value self~size with w h .     -- brought into sight if it is out of it
   px = n~x * view~scale + view~ox
   py = n~y * view~scale + view~oy
@@ -375,6 +502,7 @@
   end
   current = node
   node~setState("CURRENT")
+  self~lightMap(node)
   if node~breakpoint then do
     node~setState("PAUSED")
     pausedAt = node
@@ -448,7 +576,7 @@ told:
   m~connectEvent("LBUTTONDBLCLK", "oodfc_dbl", .true)
   m~connectEvent("MOUSEWHEEL", "oodfc_wheel", .true)
   if \t~hasIndex("KEYS") then do       -- (v0.3) once for the dialog: the chart with the focus takes them
-    self~connectKeyPress("oodfc_key", "37, 38, 39, 40, 36, 93, 107, 109, 116, 121, 187, 189, 90")
+    self~connectKeyPress("oodfc_key", "37, 38, 39, 40, 36, 93, 107, 109, 116, 121, 187, 189, 90, 8, 13")
     t["KEYS"] = .true
   end
   return chart
@@ -518,3 +646,6 @@ told:
 ::requires "OodFlowView.cls"
 ::requires "OodFlowSources.cls"
 ::requires "OodFlowJson.cls"
+::requires "OodFlowDiagrams.cls"
+::requires "OodFlowSql.cls"
+::requires "OodFlowRexx.cls"

@@ -1,12 +1,81 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.3.0
+# OodFlowChart: a flow chart control for ooDialog — v0.4.0
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
   - colours each step and decision as a run goes;
   - has plug-in pop-up behaviour on a click, for breakpoints and state;
   - lets us interrogate a SLAM's graph in real time.
+
+  For v0.4 Tom added: map a database design against the flow chart, and take an object graph of methods and attributes, the flow inside a method, and a database's structure with its foreign keys and triggers as flow control nodes.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0 and v0.3.0 on 13 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026.
+
+## New in v0.4.0
+
+**Nodes with rows.** A node may carry rows (`OodFlowRow`): a table's columns, or a class's attributes and methods. It is drawn as a box with:
+- a title band;
+- a line a row, in three columns: marks (PK, FK, UK; + - # ~ and $ for a member), the name, and the type;
+- a line between a class's attributes and its methods.
+
+A click on a row selects it, and the listener is told ROW with the row's name. Up and Down move through the rows. New node kinds are TABLE, CLASS and TRIGGER (drawn as a hexagon, Mermaid's `{{ }}`).
+
+**Edges between rows, with a relation.** `graph~addRowEdge(from, fromRow, to, toRow, relation)`. An edge's `relation` is "" for the flow, or one of these:
+
+| Relation | Means | Drawn as |
+|---|---|---|
+| FK | a foreign key, from its column to the column it points at | crow's foot at the column, bar at the key |
+| ER | an erDiagram relationship (its `ends` kept as written, `\|\|--o{`) | the ends as written |
+| INHERITS, REALIZES | subclass to superclass | hollow triangle |
+| HAS | composition or aggregation | diamond at the owner |
+| USES, CALLS | one class names another | thin, grey-blue |
+| FIRES | a table to its trigger | orange |
+| READS, WRITES | a trigger to the tables its body touches | blue, red |
+
+FK, INHERITS and REALIZES point up: the layout puts the table or class pointed at above. An edge from or to a row leaves at the row's height, from the side facing the other node. Between two nodes one above the other it goes round their right side, or the left when that is nearer, and steps past any node in its way. READS and WRITES do not decide where tables go: they are routed like loops.
+
+**Readers.**
+- `OodFlowSql`: SQL DDL, the part of SQLite and PostgreSQL a design is written in.
+  - CREATE TABLE: column types, PRIMARY KEY, NOT NULL, UNIQUE, REFERENCES, table constraints.
+  - ALTER TABLE ... ADD: a column, or a constraint such as a foreign key.
+  - CREATE TRIGGER: BEFORE, AFTER or INSTEAD OF; INSERT, UPDATE [OF] or DELETE; WHEN; a BEGIN ... END body or EXECUTE FUNCTION.
+  - A foreign key with no column named points at the parent's primary key.
+  - Anything else (indexes, views, inserts) is passed over.
+- A trigger's body becomes a flow chart of its own:
+  - WHEN is a decision at the top, and each statement is a step;
+  - each step's touches say what it writes (INSERT INTO, UPDATE ... SET columns, DELETE FROM) and reads (FROM, JOIN);
+  - the trigger has one edge to each table it touches, WRITES when it writes it.
+- Mermaid `erDiagram`: entities, attributes with keys and comments, aliases, relationships with their ends. `classDiagram`: classes, members with visibility, `$` and `*`, `<<annotations>>`, generics, and the relations `<|--`, `..|>`, `*--`, `o--`, `-->`, `..>`, `--` (also written the other way round). `OodFlowMermaid~read` sends either here by its first word.
+  - Both are written back: a graph's `diagram` (FLOW, ER or CLASS) says which form.
+  - Triggers and their links, which erDiagram has no form for, go in `%% ood:` comments.
+- `OodFlowRexx~classes(package or array of classes)`: live ooRexx classes as a class diagram.
+  - The rows are attributes, constants and methods, in the order the source has them, spelt as it spells them (ooRexx keeps names in upper case).
+  - INHERITS goes to a superclass and to mixins in the chart; USES goes to other classes in the chart that the methods name.
+- `OodFlowRexx~flow(source, title)`: Rexx source as a flow chart. IF, DO loops (with LEAVE and ITERATE), plain DO blocks, SELECT/WHEN/OTHERWISE, RETURN, EXIT, RAISE, SIGNAL, CALL, SAY and USE ARG are understood.
+  - Up to three plain clauses go in one box.
+  - Comments, continuations and THEN on the same line are understood.
+  - Each node's data is its line number, and `nodeForLine` finds the node for a tracer.
+
+**Bodies: drill-down.**
+- A double click on a row or node with a body opens the body in the same chart: a method's flow (made from its source the first time), or a trigger's. Enter does the same for the selected row or node.
+- A band at the top shows where you are ("< Back  OodFlowGraph.addNode"). A click on it, or Backspace, goes back up, to the same zoom and place.
+- The listener is told OPENED and CLOSED.
+
+**Mapping a flow against a database.**
+- A flow step names what it reads and writes:
+  - in Mermaid, `%% ood: reads STEP table.column ...` and `%% ood: writes STEP table` (a table alone means every column);
+  - in code, `node~addTouch("WRITES", "orders.status")`;
+  - in JSON, `"touches"`.
+- `OodFlowMap~new(flowGraph, dbGraph)` links the two graphs. Set it as the flow chart's `map`, and the database chart as its `mapView`.
+- When a step is reached by a run, or clicked, its columns light in the database chart: blue read, red written, and the rest cleared.
+- `map~stepsFor("orders.status")` answers the steps that use a column.
+
+**JSON** keeps all of it: `"diagram"`, each node's `"rows"` (with a row's own `"body"`), `"body"` and `"touches"`, and each edge's `"relation"`, `"fromRow"`, `"toRow"` and `"ends"`.
+
+**A port fix found on the way** (ooDialog/WASM v0.38.2). On a dialog wider than the browser window, which the port scales down to fit:
+- `clientRect` gave screen pixels, while the control's canvas is in the dialog's own pixels, so the chart filled only part of its control;
+- `screen2client` and `client2screen` did not allow for the scale.
+
+Both now use the dialog's own pixels. The new port test `t46_scaledrect` checks them.
 
 ## New in v0.3.0
 
@@ -54,10 +123,14 @@ OodFlowView.cls     style (colours by kind, state, tier), zoom and pan, hit test
                     inspectors: the plug-ins asked what a click and the menu do
 OodFlowSources.cls  charts from objects: any object graph; a SLAM store's neighbourhood;
                     OodFlowSlamInspector
-OodFlowLayout.cls   layered layout (Sugiyama): loops, ranks, waypoints, ordering, placing, routes
+OodFlowRexx.cls     (v0.4) live ooRexx classes as a class diagram; Rexx source as a flow
+OodFlowSql.cls      (v0.4) SQL DDL: tables, keys, foreign keys, triggers and their bodies
+OodFlowLayout.cls   layered layout (Sugiyama): loops, ranks, waypoints, ordering, placing, routes;
+                    boxes of rows, edges row to row
 OodFlowMermaid.cls  Mermaid's flowchart text, read and written
+OodFlowDiagrams.cls (v0.4) Mermaid's erDiagram and classDiagram, read and written; %% ood: lines
 OodFlowJson.cls     JSON (ood-flow/1), read and written, with json.cls
-OodFlowModel.cls    nodes, edges, groups, the graph (with versions), the gate
+OodFlowModel.cls    nodes, rows, edges, groups, the graph (with versions), the map, the gate
 ```
 
 ## Using it
@@ -164,12 +237,17 @@ Call `reached` from the program's own thread, never from the thread that handles
 Demos:
 - `flowdemo.rex`: write Mermaid on the left, then Draw, set breakpoints and Run.
 - `slamwatch.rex`: the live SLAM neighbourhood.
+- `dbdemo.rex` (v0.4): three panes side by side.
+  - Left: SQL. **Draw** puts it in the right-hand chart; it also reads erDiagram, classDiagram or JSON.
+  - Middle: an order process, a flow chart. Click a step, or **Run** it, and the columns it reads and writes light on the right.
+  - Right: the database. Double-click the trigger to see its body.
+  - **Classes** shows the chart's own model classes, read live from ooRexx; double-click a method to see its flow.
 
 To run the model tests, from this directory:
 ```
 rexx tests/model.rex
 ```
-They make 30 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, edge hits, and groups (reading, writing, members kept together, boxes clear of other nodes). They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
+They make 43 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, edge hits, groups, and (v0.4) the SQL reader (tables, keys, foreign keys, a trigger and its body), erDiagram and classDiagram (read, and written and read again), live classes, Rexx flow, the map, JSON with rows, foreign keys placing the parent above, and row edges leaving at their rows. They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
 
 Tests in the ooDialog/WASM harness, run from `oodialog-wasm/`:
 ```
@@ -184,16 +262,29 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - a breakpoint set from the menu is drawn.
 - `fc04_edit` drags a node and checks that it stays where it was put, clicks an edge and marks it TAKEN from its menu, then saves the chart as JSON and reads it back with the place kept. It is browser only, like fc01.
 - `fc05_keys` checks a group's box is drawn, that a click gives the chart the focus and Down selects the node below, and that a dragged node goes back with Ctrl+Z. It is browser only.
+- `fc06_db` (v0.4) has a flow chart beside a database read from SQL, and checks:
+  - a clicked step lights the column it writes red, and a column read blue;
+  - a clicked row tells which steps use it;
+  - a double click opens the trigger's body, and its band is drawn; a click on the band closes it;
+  - live classes are drawn; a clicked method row and Enter open the method's flow; Backspace closes it.
+
+  It is browser only.
+- `fc07_dbdemo` runs the database demo: Draw, Run, Classes, As JSON and Draw again. It also runs on Qt6.
 - `fc02_flowdemo` and `fc03_slamwatch` run the demos. fc02 also writes the chart as JSON and draws it again. The demo's chart now has a subgraph. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
 ```
-rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex
+rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex ../oodialog-flowchart/tests/ood/fc07_dbdemo.rex
 ```
 - `fc01_chart` reads the drawing's pixels and works out click points with JavaScript in the page, so it runs only in the browser. A Qt run of it would need a Qt dialect file in `oodialog-qt6/tests/steps/`, which is the Qt6 lane's.
 
-## Not done yet (v0.3)
+## Not done yet (v0.4)
 
 - Scroll bars (the chart moves by dragging and the wheel).
 - Curved edges.
 - Edges routed round group boxes: they cross a box's border where they must.
-- Folding a group to one box.
+- Folding a group to one box, or a class to its title.
+- Row edges between two nodes side by side run straight across. They do not step round a node between them, as edges between nodes one above the other do.
+- A live database connection read for its design. ooRexx/WASM has no database; on native ooRexx it would read the catalogue (sqlite_master, information_schema).
+- Stopping a running method at a breakpoint in its flow: `nodeForLine` gives the node, but a tracer that calls `reached` per clause is not written.
+- The trigger body reader takes one statement a step; IF and CASE inside a statement stay in the step's text.
+- Mermaid's erDiagram has no row ends. A foreign key written as Mermaid comes back as an entity relationship; JSON keeps the columns.
 - A run on Windows.

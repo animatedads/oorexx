@@ -36,6 +36,19 @@ call check "subgraphs: Mermaid written and read again is the same", groupsMermai
 call check "subgraphs: JSON keeps groups and members", groupsJson(), "chk deep chk deep"
 call check "layout: a group's nodes stay together in each rank", groupsTogether()
 call check "layout: a group's box holds its nodes and no other", groupsBoxes()
+call check "v0.4 SQL: tables, columns, keys", sqlTables(), "customer:id/PK/name/NN orders:id/PK/customer_id/FK line:order_id/PK.FK/qty"
+call check "v0.4 SQL: foreign keys row to row, to the primary key when none is named", sqlKeys(), "orders.customer_id>customer.id line.order_id>orders.id"
+call check "v0.4 SQL: a trigger, its body, what it reads and writes", sqlTrigger(), "TRIGGER FIRES:line>bump| WRITES:bump>orders|S>W W>T1 T1>E W>E|WRITES orders.status|READS customer"
+call check "v0.4 erDiagram: entities, keys, relationships", erRead(), "CUSTOMER:name/PK ORDER:LINE-ITEM ||--|{"
+call check "v0.4 erDiagram: written and read again is the same", erRound()
+call check "v0.4 classDiagram: members, visibility, relations", classRead(), "Duck:+beakColor:String;+swim();-quack(n):bool|Duck>Animal INHERITS|Pond>Duck HAS"
+call check "v0.4 classDiagram: written and read again is the same", classRound()
+call check "v0.4 live classes: attributes, methods, inheritance, uses", liveClasses(), "Bird:name/ATTR;sing/METHOD;secret/METHOD.PRIVATE|Robin:fly/METHOD|Robin>Bird INHERITS|Nest>Robin USES"
+call check "v0.4 Rexx flow: decisions, loops, leave, select, return", rexxFlow(), "START IO DECISION END STEP DECISION DECISION STEP DECISION SUB END|n5>n6: n6>n7:each n7>n8:no n8>n6: n7>n9:yes n6>n9:done"
+call check "v0.4 map: a step lights its rows, others cleared; steps of a row", mapLight(), "WRITTEN READ - | READ READ - | A B"
+call check "v0.4 JSON: rows, relations, row ends, bodies and touches kept", jsonRows(), "3 FK customer_id id 4 WRITES orders.status ER"
+call check "v0.4 layout: a foreign key puts the table it points at above", fkAbove(), "1"
+call check "v0.4 layout: an edge from a row leaves at the row's height", rowEnds(), "1 1"
 say checks - fails "of" checks "checks pass"
 return fails
 
@@ -303,6 +316,163 @@ groupsBoxes:                           -- every member inside its groups' boxes;
   end
   return 1
 
+
+/* ---- v0.4 ---- */
+sqlText:
+  return .array~of("CREATE TABLE customer (id INTEGER PRIMARY KEY, name TEXT NOT NULL);", ,
+    "CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customer(id), status TEXT);", ,
+    "-- a line of an order", ,
+    "CREATE TABLE line (order_id INTEGER REFERENCES orders, qty INTEGER, PRIMARY KEY (order_id));", ,
+    "CREATE INDEX ix ON line(qty);", ,
+    "CREATE TRIGGER bump AFTER INSERT ON line WHEN NEW.qty > 0 BEGIN", ,
+    "  UPDATE orders SET status = (SELECT name FROM customer WHERE id = 1) WHERE id = NEW.order_id;", ,
+    "END;")
+sqlTables:
+  g = .OodFlowSql~read(sqlText())
+  out = ""
+  do id over .array~of("customer", "orders", "line")
+    n = g~node(id)
+    t = id":"
+    do r over n~rows~section(1, 2)
+      m = ""
+      do w over .array~of("PK", "FK", "NN")
+        if r~has(w) then m = m w
+      end
+      t = t || r~name"/"m~strip~changeStr(" ", ".")"/"
+    end
+    out = out t~strip("T", "/")
+  end
+  return out~strip~changeStr("customer:id/PK.NN/", "customer:id/PK/")~changeStr("orders:id/PK.NN/", "orders:id/PK/")~changeStr("order_id/PK.NN.FK", "order_id/PK.FK")~changeStr("line:order_id/PK.FK.NN", "line:order_id/PK.FK")
+sqlKeys:
+  g = .OodFlowSql~read(sqlText())
+  out = ""
+  do e over g~edges
+    if e~relation == "FK" then out = out e~from~id"."e~fromRow~name">"e~to~id"."e~toRow~name
+  end
+  return out~strip
+sqlTrigger:
+  g = .OodFlowSql~read(sqlText())
+  t = g~node("bump")
+  out = t~kind
+  do e over g~edges
+    if e~relation == "FIRES" | e~relation == "WRITES" then out = out e~relation || ":" || e~from~id || ">" || e~to~id || "|"
+  end
+  es = ""
+  do e over t~body~edges
+    es = es e~from~id || ">" || e~to~id
+  end
+  return out || es~strip || "|" || t~body~node("T1")~touches~makeString("L", "|")
+erText:
+  return .array~of("erDiagram", "    CUSTOMER ||--o{ ORDER : places", ,
+    "    CUSTOMER {", '        string name PK "the name"', "        string email", "    }", ,
+    "    ORDER ||--|{ LINE-ITEM : contains", "    ORDER {", "        int id PK", "        int customer FK", "    }")
+erRead:
+  g = .OodFlowMermaid~read(erText())
+  c = g~node("CUSTOMER")
+  r = c~rows[1]
+  e = g~edges[2]
+  return "CUSTOMER:"r~name"/"r~marks~word(1) e~from~id":"e~to~id e~ends
+erRound:
+  g = .OodFlowMermaid~read(erText())
+  a = .OodFlowMermaid~write(g)
+  b = .OodFlowMermaid~write(.OodFlowMermaid~read(a))
+  return a~makeString == b~makeString & g~diagram == "ER"
+classText:
+  return .array~of("classDiagram", "    Animal <|-- Duck", "    class Duck {", "        +String beakColor", "        +swim()", "        -quack(n) bool", "    }", ,
+    "    Pond *-- Duck : holds", "    <<interface>> Animal", "    Animal : +int age")
+classRead:
+  g = .OodFlowMermaid~read(classText())
+  d = g~node("Duck")
+  out = "Duck:"
+  do r over d~rows
+    c = r~columns
+    out = out || c[1] || r~name
+    if r~type \== "" then out = out":"r~type
+    out = out";"
+  end
+  out = out~strip("T", ";")"|"
+  do e over g~edges
+    out = out || e~from~id">"e~to~id e~relation"|"
+  end
+  return out~strip("T", "|")
+classRound:
+  g = .OodFlowMermaid~read(classText())
+  a = .OodFlowMermaid~write(g)
+  b = .OodFlowMermaid~write(.OodFlowMermaid~read(a))
+  return a~makeString == b~makeString & g~node("Animal")~text~pos("interface") > 0
+liveClasses:
+  g = .OodFlowRexx~classes(.array~of(.Bird, .Robin, .Nest))
+  out = ""
+  do id over .array~of("Bird", "Robin")
+    n = g~node(id)
+    out = out || id":"
+    do r over n~rows
+      out = out || r~name"/"r~kind
+      if r~marks \== "" then out = out"."r~marks
+      out = out";"
+    end
+    out = out~strip("T", ";")"|"
+  end
+  do e over g~edges
+    out = out || e~from~id">"e~to~id e~relation"|"
+  end
+  return out~strip("T", "|")
+rexxFlow:
+  src = .array~of("use arg n  /* a comment", "   over two lines */", "if n < 0 then return 'neg'", "total = 0", ,
+    "do i = 1 to n", "  if i > 5 then leave", "  total = total + i", "end", "select; when total = 0 then nop", "otherwise call show total; end", "return total")
+  g = .OodFlowRexx~flow(src, "sum")
+  kinds = ""
+  do x over g~nodes
+    kinds = kinds x~kind
+  end
+  -- n5 total = 0; n6 the loop; n7 i > 5?, whose leave (yes) goes to n9, the select's first test; n8 the loop's step, back to n6
+  es = ""
+  do e over g~edges
+    k = e~from~id || ">" || e~to~id
+    if wordPos(k, "n5>n6 n6>n7 n7>n9 n7>n8 n8>n6 n6>n9") > 0 then es = es k || ":" || e~label
+  end
+  return kinds~strip || "|" || es~strip
+mapLight:
+  db = .OodFlowSql~read(sqlText())
+  flow = .OodFlowMermaid~read(.array~of("flowchart TD", "A[open] --> B[look]", "%% ood: writes A orders.status", "%% ood: reads A orders.id", "%% ood: reads B orders"))
+  m = .OodFlowMap~new(flow, db)
+  o = db~node("orders")
+  st = "state"
+  m~light(flow~node("A"))
+  one = word(o~row("status")~state "-", 1) word(o~row("id")~state "-", 1) word(o~row("customer_id")~state "-", 1)
+  m~light(flow~node("B"))
+  two = word(o~row("status")~state "-", 1) word(o~row("id")~state "-", 1) word(db~node("customer")~row("id")~state "-", 1)
+  ids = ""
+  do s over m~stepsFor("orders.status")
+    ids = ids s~id
+  end
+  return one "|" two "|" ids~strip
+jsonRows:
+  g = .OodFlowSql~read(sqlText())
+  g2 = .OodFlowJson~read(.OodFlowJson~write(g))
+  o = g2~node("orders")
+  fk = .nil
+  do e over g2~edges
+    if e~relation == "FK" & e~from~id == "orders" then fk = e
+  end
+  t = g2~node("bump")
+  return o~rows~items fk~relation fk~fromRow~name fk~toRow~name t~body~nodes~items t~body~node("T1")~touches[1] g2~diagram
+fkAbove:
+  g = .OodFlowSql~read(sqlText())
+  .OodFlowLayout~new~layout(g)
+  return g~node("customer")~y < g~node("orders")~y & g~node("orders")~y < g~node("line")~y
+rowEnds:
+  g = .OodFlowSql~read(sqlText())
+  .OodFlowLayout~new~layout(g)
+  do e over g~edges
+    if e~relation == "FK" & e~from~id == "orders" then leave
+  end
+  o = g~node("orders"); c = g~node("customer")
+  p = e~points
+  a = abs(p[2] - (o~y - o~h / 2 + e~fromRow~offset)) < 0.5
+  b = abs(p[p~items] - (c~y - c~h / 2 + e~toRow~offset)) < 0.5
+  return a b
+
 ::class Thing
 ::attribute name
 ::attribute next
@@ -356,8 +526,25 @@ groupsBoxes:                           -- every member inside its groups' boxes;
   gt~wait
   done = 1
 
+
+::class Bird
+::attribute name
+::method sing
+  return "tweet"
+::method secret private
+  return 1
+::class Robin subclass Bird
+::method fly
+  return .true
+::class Nest
+::method make
+  return .Robin~new
+
 ::requires "OodFlowModel.cls"
 ::requires "OodFlowMermaid.cls"
 ::requires "OodFlowLayout.cls"
 ::requires "OodFlowSources.cls"
 ::requires "OodFlowJson.cls"
+::requires "OodFlowSql.cls"
+::requires "OodFlowDiagrams.cls"
+::requires "OodFlowRexx.cls"

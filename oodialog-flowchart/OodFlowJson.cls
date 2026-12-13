@@ -22,6 +22,10 @@
                   "weight": 0.83, "tier": "TESTED", "state": "",
                   "data": { ... } } ]
    }
+   v0.4: "diagram": "ER"; a node's "rows": [ { "name", "type", "kind",
+   "marks", "state", "body": { a graph, in this same form } } ], its
+   "body" and its "touches": [ "READS orders.total" ]; an edge's
+   "relation", "fromRow", "toRow" and "ends".
    Only id is needed for a node, and from and to for an edge.  data may be
    any JSON value: a directory, an array, a string or a number; a SLAM's
    output with its concept references, say.  Data of another kind (an object
@@ -58,6 +62,7 @@
 ::method fromDirectory
   use strict arg d
   g = .OodFlowGraph~new
+  if d~hasIndex("diagram") then if d["diagram"] \== .nil then g~diagram = d["diagram"]~upper
   if d~hasIndex("title") then g~title = d["title"]
   if d~hasIndex("direction") then if d["direction"]~upper == "LR" then g~direction = "LR"
   if d~hasIndex("groups") then do gd over d["groups"]          -- (v0.3) outer groups first
@@ -79,6 +84,16 @@
     if nd~hasIndex("at") then if nd["at"]~isA(.Array) then n~pinAt(nd["at"][1], nd["at"][2])
     if nd~hasIndex("data") then n~data = nd["data"]
     if nd~hasIndex("group") then if nd["group"] \== .nil then n~group = g~group(nd["group"])
+    if nd~hasIndex("rows") then do rd over nd["rows"]           -- (v0.4)
+      r = n~addRow(rd["name"], self~field(rd, "type"), self~field(rd, "kind", "COLUMN"), self~field(rd, "marks"))
+      r~state = self~field(rd, "state")
+      if rd~hasIndex("body") then if rd["body"]~isA(.Directory) | rd["body"]~isA(.StringTable) then r~body = self~fromDirectory(rd["body"])
+      if rd~hasIndex("data") then r~data = rd["data"]
+    end
+    if nd~hasIndex("body") then if nd["body"] \== .nil then n~body = self~fromDirectory(nd["body"])
+    if nd~hasIndex("touches") then do t over nd["touches"]
+      n~addTouch(t~word(1), t~word(2))
+    end
   end
   if d~hasIndex("edges") then do ed over d["edges"]
     label = ""
@@ -88,13 +103,24 @@
     if ed~hasIndex("tier") then if ed["tier"] \== .nil then e~tier = ed["tier"]~upper
     if ed~hasIndex("state") then if ed["state"] \== .nil then e~state = ed["state"]
     if ed~hasIndex("data") then e~data = ed["data"]
+    e~relation = self~field(ed, "relation")                     -- (v0.4)
+    e~ends = self~field(ed, "ends")
+    if self~field(ed, "fromRow") \== "" then e~fromRow = e~from~addRow(ed["fromRow"])
+    if self~field(ed, "toRow") \== "" then e~toRow = e~to~addRow(ed["toRow"])
   end
   return g
+
+::method field private               -- a string field, or the default when it is missing or null
+  use strict arg d, name, default = ""
+  if \d~hasIndex(name) then return default
+  if d[name] == .nil then return default
+  return d[name]
 
 ::method toDirectory
   use strict arg g
   d = .directory~new
   d["format"] = "ood-flow/1"
+  if g~diagram \== "FLOW" then d["diagram"] = g~diagram
   d["title"] = g~title
   d["direction"] = g~direction
   if g~groups~items > 0 then do
@@ -120,6 +146,23 @@
     if n~pinned then nd["at"] = .array~of(.OodFlowMermaid~place(n~pinX), .OodFlowMermaid~place(n~pinY))
     if self~jsonable(n~data) then nd["data"] = n~data
     if n~group \== .nil then nd["group"] = n~group~id
+    if n~rows~items > 0 then do                                -- (v0.4)
+      rows = .array~new
+      do r over n~rows
+        rd = .directory~new
+        rd["name"] = r~name
+        if r~type \== "" then rd["type"] = r~type
+        rd["kind"] = r~kind
+        if r~marks \== "" then rd["marks"] = r~marks
+        if r~state \== "" then rd["state"] = r~state
+        if r~body \== .nil then rd["body"] = self~toDirectory(r~body)
+        if self~jsonable(r~data) then rd["data"] = r~data
+        rows~append(rd)
+      end
+      nd["rows"] = rows
+    end
+    if n~body \== .nil then nd["body"] = self~toDirectory(n~body)
+    if n~touches~items > 0 then nd["touches"] = n~touches~copy
     nodes~append(nd)
   end
   d["nodes"] = nodes
@@ -133,6 +176,10 @@
     if e~tier \== "" then ed["tier"] = e~tier
     if e~state \== "" then ed["state"] = e~state
     if self~jsonable(e~data) then ed["data"] = e~data
+    if e~relation \== "" then ed["relation"] = e~relation
+    if e~ends \== "" then ed["ends"] = e~ends
+    if e~fromRow \== .nil then ed["fromRow"] = e~fromRow~name
+    if e~toRow \== .nil then ed["toRow"] = e~toRow~name
     edges~append(ed)
   end
   d["edges"] = edges

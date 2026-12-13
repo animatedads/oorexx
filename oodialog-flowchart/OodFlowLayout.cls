@@ -34,6 +34,7 @@
 ::method size
   expose charW lineH
   use strict arg node
+  if node~boxed then return self~boxSize(node)
   lines = node~text~makeArray("0a"x)
   if lines~items == 0 then lines = .array~of(" ")
   w = 0
@@ -51,9 +52,47 @@
       h = h * 1.6
     end
     when node~kind == "IO" then w = w + 20
+    when node~kind == "TRIGGER" then w = w + 24
     when node~kind == "START" | node~kind == "END" then w = w + 10
     otherwise nop
   end
+  return w~format(, 0) h~format(, 0)
+
+/* (v0.4) A node of rows: a title band, then a line a row in three columns
+   (marks, name, type), with a gap where a class's attributes end and its
+   methods begin.  Sets the node's titleH and cols and each row's offset. */
+::method boxSize
+  use strict arg node
+  tw = 0; th = 0
+  do l over node~text~makeArray("0a"x)
+    parse value self~lineSize(l) with lw lh .
+    tw = max(tw, lw); th = th + lh
+  end
+  if th == 0 then parse value self~lineSize(" ") with . th .
+  titleH = th + 10
+  mw = 0; nw = 0; yw = 0
+  parse value self~lineSize("Xg") with . rowH .
+  rowH = rowH + 3
+  y = titleH + 3
+  last = ""
+  do r over node~rows
+    c = r~columns
+    if c[1] \== "" then mw = max(mw, word(self~lineSize(c[1]), 1))
+    nw = max(nw, word(self~lineSize(c[2]), 1))
+    if c[3] \== "" then yw = max(yw, word(self~lineSize(c[3]), 1))
+    if last \== "" & last \== r~kind then y = y + 6
+    last = r~kind
+    r~offset = y + rowH / 2
+    y = y + rowH
+  end
+  node~titleH = titleH
+  node~cols = mw nw yw
+  inner = nw
+  if mw > 0 then inner = inner + mw + 8
+  if yw > 0 then inner = inner + yw + 14
+  w = max(tw + 24, inner + 20, 80)
+  h = y + 5
+  if node~rows~items == 0 then h = titleH + 12
   return w~format(, 0) h~format(, 0)
 
 ::method lineSize                    -- "width height" of one line of text; a subclass measures it truly
@@ -115,6 +154,7 @@
   end
   self~groupGap = 0
   if deep > 0 then self~groupGap = 14 * deep + 6
+  self~adjacency(graph, nodes)
   self~findBackEdges(graph, nodes)
   ranks = self~rankNodes(graph, nodes)
   ranks = self~addWaypoints(graph, ranks)
@@ -123,8 +163,132 @@
   self~clearGroups(graph, ranks)
   self~routeEdges(graph, ranks)
   if lr then self~turn(graph)
+  self~orientEdges(graph)
   self~groupBoxes(graph)
   return self
+
+/* (v0.4) The layout works on each edge's tail and head: its from and to,
+   save for an edge that points up (a foreign key, a subclass to its
+   superclass), whose to is placed above.  outs and ins hold each node's
+   edges by tail and head. */
+::method adjacency private
+  expose outs ins
+  use strict arg graph, nodes
+  outs = .identityTable~new
+  ins = .identityTable~new
+  do n over nodes
+    outs[n] = .array~new
+    ins[n] = .array~new
+  end
+  do e over graph~edges
+    outs[e~tail]~append(e)
+    ins[e~head]~append(e)
+  end
+::method outs private
+  expose outs
+  use strict arg n
+  return outs[n]
+::method ins private
+  expose ins
+  use strict arg n
+  return ins[n]
+
+/* (v0.4) Edges were routed tail to head; one that points up is turned
+   round, so its arrow is at its to.  Then an edge with a row at either end
+   is routed again, side to side at the rows' heights. */
+::method orientEdges
+  expose width height
+  use strict arg graph
+  lane = 0
+  do e over graph~edges
+    if e~upward then do
+      p = e~points
+      q = .array~new
+      do i = p~items - 1 to 1 by -2
+        q~append(p[i]); q~append(p[i + 1])
+      end
+      e~points = q
+    end
+    if e~fromRow \== .nil | e~toRow \== .nil then do
+      lane = lane + 1
+      self~class~rowRoute(e, lane, graph)
+    end
+  end
+  minX = 1e9; maxX = 0; maxY = 0        -- a lane may lie left of the margin or right of the chart
+  do e over graph~edges
+    p = e~points
+    do i = 1 to p~items by 2
+      minX = min(minX, p[i]); maxX = max(maxX, p[i]); maxY = max(maxY, p[i + 1])
+    end
+  end
+  if minX < 6 then do
+    d = 6 - minX
+    do n over graph~nodes
+      n~x = n~x + d
+    end
+    do e over graph~edges
+      p = e~points
+      do i = 1 to p~items by 2
+        p[i] = p[i] + d
+      end
+    end
+    width = width + d
+    maxX = maxX + d
+  end
+  width = max(width, maxX + 10)
+  height = max(height, maxY + 10)
+
+/* An edge from a row to a row: out of the side that faces the other node,
+   at the row's height, along, and in at the other's side.  Two nodes one
+   above the other: round their right sides, or their left when that is
+   nearer, each edge in a lane of its own, the lane moved past any other
+   node it would cross. */
+::method rowRoute class
+  use strict arg e, lane = 0, graph = .nil
+  s = e~from
+  t = e~to
+  sy = s~y
+  if e~fromRow \== .nil then sy = s~y - s~h / 2 + e~fromRow~offset
+  ty = t~y
+  if e~toRow \== .nil then ty = t~y - t~h / 2 + e~toRow~offset
+  sl = s~x - s~w / 2; sr = s~x + s~w / 2
+  tl = t~x - t~w / 2; tr = t~x + t~w / 2
+  select
+    when s \== t & sr + 24 <= tl then do
+      mid = (sr + tl) / 2 + (lane // 3 - 1) * 4
+      e~points = .array~of(sr, sy, mid, sy, mid, ty, tl, ty)
+    end
+    when s \== t & tr + 24 <= sl then do
+      mid = (tr + sl) / 2 + (lane // 3 - 1) * 4
+      e~points = .array~of(sl, sy, mid, sy, mid, ty, tr, ty)
+    end
+    otherwise do
+      off = 14 + 7 * (lane // 6)
+      rx = self~clearLane(graph, max(sr, tr) + off, sy, ty, s, t, 1)
+      lx = self~clearLane(graph, min(sl, tl) - off, sy, ty, s, t, -1)
+      if rx - max(sr, tr) <= min(sl, tl) - lx then e~points = .array~of(sr, sy, rx, sy, rx, ty, tr, ty)
+      else e~points = .array~of(sl, sy, lx, sy, lx, ty, tl, ty)
+    end
+  end
+
+::method clearLane class private     -- x moved (by side, 1 right, -1 left) past every other node a lane there would cross
+  use strict arg graph, x, y1, y2, s, t, side
+  if graph == .nil then return x
+  lo = min(y1, y2) - 2; hi = max(y1, y2) + 2
+  do 20
+    moved = .false
+    do n over graph~nodes
+      if n == s | n == t then iterate
+      if n~y + n~h / 2 < lo | n~y - n~h / 2 > hi then iterate
+      if x > n~x - n~w / 2 - 6 & x < n~x + n~w / 2 + 6 then do
+        if side > 0 then x = n~x + n~w / 2 + 10
+        else x = n~x - n~w / 2 - 10
+        moved = .true
+      end
+    end
+    if \moved then leave
+  end
+  return x
 
 /* (v0.3) Each group's box: round its nodes and the groups inside it, 10
    apart, with 14 above for the title.  Inner groups first. */
@@ -189,15 +353,15 @@
   colour = .identityTable~new          -- absent: not seen; 1: on the path; 2: done
   discovered = .identityTable~new      -- node -> the order it was first reached
   count = 0
-  do e over graph~edges
-    e~back = .false
+  do e over graph~edges              -- (v0.4) what a step reads and writes does not place it: routed as a back edge
+    e~back = (e~relation == "READS" | e~relation == "WRITES")
   end
   roots = .array~new
   do n over nodes
     if n~kind == "START" then roots~append(n)
   end
   do n over nodes
-    if graph~into(n)~items == 0 then if roots~index(n) == .nil then roots~append(n)
+    if self~ins(n)~items == 0 then if roots~index(n) == .nil then roots~append(n)
   end
   do n over nodes
     roots~append(n)                    -- whatever is still not reached, in the order given
@@ -209,7 +373,7 @@
     colour[root] = 1
     count = count + 1
     discovered[root] = count
-    stack~append(.array~of(root, graph~outOf(root), 1))
+    stack~append(.array~of(root, self~outs(root), 1))
     do while stack~items > 0
       top = stack[stack~items]
       outs = top[2]
@@ -221,12 +385,13 @@
       end
       top[3] = i + 1
       e = outs[i]
-      t = e~to
+      if e~back then iterate
+      t = e~head
       if \colour~hasIndex(t) then do
         colour[t] = 1
         count = count + 1
         discovered[t] = count
-        stack~append(.array~of(t, graph~outOf(t), 1))
+        stack~append(.array~of(t, self~outs(t), 1))
       end
       else if colour[t] == 1 then e~back = .true
     end
@@ -241,7 +406,7 @@
     n~rank = 0
   end
   do e over graph~edges
-    if \e~back then if e~from \== e~to then indeg[e~to] = indeg[e~to] + 1
+    if \e~back then if e~tail \== e~head then indeg[e~head] = indeg[e~head] + 1
   end
   queue = .queue~new
   do n over nodes
@@ -249,9 +414,9 @@
   end
   do while queue~items > 0
     n = queue~pull
-    do e over graph~outOf(n)
-      if e~back | e~to == n then iterate
-      t = e~to
+    do e over self~outs(n)
+      if e~back | e~head == n then iterate
+      t = e~head
       t~rank = max(t~rank, n~rank + 1)
       indeg[t] = indeg[t] - 1
       if indeg[t] == 0 then queue~queue(t)
@@ -285,8 +450,8 @@
   use strict arg graph, ranks
   ways = .identityTable~new            -- edge -> its waypoints, in order of the flow
   do e over graph~edges
-    a = e~from~rank
-    b = e~to~rank
+    a = e~tail~rank
+    b = e~head~rank
     if e~back then do
       lo = min(a, b); hi = max(a, b)
     end
@@ -329,26 +494,25 @@
     list = ways[e]
     i = list~index(item)
     if side == "UP" then do
-      if i == 1 then out~append(e~from); else out~append(list[i - 1])
+      if i == 1 then out~append(e~tail); else out~append(list[i - 1])
     end
     else do
-      if i == list~items then out~append(e~to); else out~append(list[i + 1])
+      if i == list~items then out~append(e~head); else out~append(list[i + 1])
     end
     return out
   end
-  graph = item~graph
   if side == "UP" then do
-    do e over graph~into(item)
+    do e over self~ins(item)
       if e~back then iterate
       list = ways[e]
-      if list~items > 0 then out~append(list[list~items]); else if e~from~rank == item~rank - 1 then out~append(e~from)
+      if list~items > 0 then out~append(list[list~items]); else if e~tail~rank == item~rank - 1 then out~append(e~tail)
     end
   end
   else do
-    do e over graph~outOf(item)
+    do e over self~outs(item)
       if e~back then iterate
       list = ways[e]
-      if list~items > 0 then out~append(list[1]); else if e~to~rank == item~rank + 1 then out~append(e~to)
+      if list~items > 0 then out~append(list[1]); else if e~head~rank == item~rank + 1 then out~append(e~head)
     end
   end
   return out
@@ -566,10 +730,11 @@
       bottom = max(bottom, item~y + item~h / 2)
     end
   end
-  lane = 0                              -- back edges each get their own lane on the right
+  lane = 0                              -- back edges each get their own lane on the right (or left)
+  needShift = 0
   do e over graph~edges
-    s = e~from
-    t = e~to
+    s = e~tail
+    t = e~head
     pts = .array~new
     if s == t then do                   -- a loop to itself: round its right side
       x1 = s~x + s~w / 2
@@ -579,14 +744,29 @@
       lane = lane + 1
       lo = min(s~rank, t~rank); hi = max(s~rank, t~rank)
       edgeX = 0
+      leftX = 1e9
       do ri = lo + 1 to hi + 1
         do item over ranks[ri]
-          if item~isA(.OodFlowNode) then edgeX = max(edgeX, item~x + item~w / 2)
+          if item~isA(.OodFlowNode) then do
+            edgeX = max(edgeX, item~x + item~w / 2)
+            leftX = min(leftX, item~x - item~w / 2)
+          end
         end
       end
-      laneX = edgeX + 14 * lane
-      pts~appendAll(.array~of(s~x + s~w / 2, s~y, laneX, s~y, laneX, t~y, t~x + t~w / 2, t~y))
-      right = max(right, laneX)
+      -- (v0.4) round the left when a node beside either end is in the way on the right, and none on the left
+      if self~blocked(ranks, s, 1) | self~blocked(ranks, t, 1) then useLeft = \(self~blocked(ranks, s, -1) | self~blocked(ranks, t, -1))
+      else useLeft = .false
+      if useLeft then do
+        laneX = leftX - 14 * lane
+        pts~appendAll(.array~of(s~x - s~w / 2, s~y, laneX, s~y, laneX, t~y, t~x - t~w / 2, t~y))
+        shiftLeft = max(0, margin - laneX + 4)
+        if shiftLeft > 0 then needShift = max(needShift, shiftLeft)
+      end
+      else do
+        laneX = edgeX + 14 * lane
+        pts~appendAll(.array~of(s~x + s~w / 2, s~y, laneX, s~y, laneX, t~y, t~x + t~w / 2, t~y))
+        right = max(right, laneX)
+      end
     end
     else do
       pts~appendAll(.array~of(s~x, s~y + s~h / 2))
@@ -597,8 +777,31 @@
     end
     e~points = pts
   end
+  if needShift > 0 then do              -- (v0.4) a lane on the left went past the margin: everything moves right
+    do r over ranks
+      do item over r
+        item~x = item~x + needShift
+      end
+    end
+    do e over graph~edges
+      p = e~points
+      do i = 1 to p~items by 2
+        p[i] = p[i] + needShift
+      end
+    end
+    right = right + needShift
+  end
   width = right + margin + 10
   height = bottom + margin
+
+::method blocked private              -- is there a node beside n in its rank, on the side (1 right, -1 left)?
+  use strict arg ranks, n, side
+  do item over ranks[n~rank + 1]
+    if item == n | \item~isA(.OodFlowNode) then iterate
+    if side > 0 & item~x > n~x then return .true
+    if side < 0 & item~x < n~x then return .true
+  end
+  return .false
 
 ::method turn                        -- top down into left to right: x and y change places
   expose width height
@@ -613,7 +816,7 @@
       t = p[i]; p[i] = p[i + 1]; p[i + 1] = t
     end
     -- the ends were on a top and a bottom: put them on a left and a right
-    s = e~from; d = e~to
+    s = e~tail; d = e~head
     if \e~back & s \== d & p~items >= 4 then do
       p[1] = s~x + s~w / 2; p[2] = s~y
       p[p~items - 1] = d~x - d~w / 2; p[p~items] = d~y
