@@ -16,7 +16,7 @@
 
 ## How it draws
 
-`OodGameView` draws with ooDialog's own calls only (`getDC`, `createBrush`, `fillRect`, `freeDC`), so it runs on Windows ooDialog, ooDialog/WASM and the Qt6 renderer.
+`OodGameView` draws with ooDialog's own calls only (`getDC`, `createBrush`, `fillRect`, `freeDC`), so it should run wherever ooDialog does. It has been run in ooDialog/WASM and on the Qt6 renderer; it has not been run on Windows.
 
 - **Colours:** each appearance has a colour from ooDialog's palette.
 - **Unknown appearances:** an appearance with no colour is drawn grey and listed in `view~unknown`, so a new appearance in the core shows up instead of vanishing.

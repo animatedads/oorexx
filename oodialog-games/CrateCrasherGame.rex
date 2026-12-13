@@ -4,7 +4,7 @@
 /* The game is CrateCrasher.cls of oorexx_game_core (0.1-dev5 to dev8;      */
 /* game and engine: Muse (Meta Muse); refactor: ChatGPT GPT-6.2).  This     */
 /* dialog only forwards keys and ticks to it and draws its commands with     */
-/* OodGameView.cls.  Runs on Windows ooDialog and on ooDialog/WASM.           */
+/* OodGameView.cls.  Run on ooDialog/WASM and Qt6; not yet on Windows.       */
 /*                                                                            */
 /* The dialog class is not named CrateCrasher: a class of the program with    */
 /* that name would hide the engine class of the same name.                    */

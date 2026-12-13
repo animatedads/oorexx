@@ -9,7 +9,7 @@
 /* filled rectangles only, scaled so the game's field fills the control.     */
 /*                                                                            */
 /* It uses only ooDialog's own drawing methods (getDC, createBrush, fillRect, */
-/* freeDC), so it runs on Windows ooDialog and on ooDialog/WASM alike.        */
+/* freeDC). Run on ooDialog/WASM and Qt6; not yet on Windows ooDialog.       */
 /*                                                                            */
 /*   view = .OodGameView~new(dialog, controlID, fieldW, fieldH)               */
 /*   view~setAppearance("ball", 0)      -- an appearance and a colour index   */
