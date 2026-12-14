@@ -1,0 +1,12 @@
+wait .ood-dlg >> text=ready
+eval window.__seen = new Set(); window.__watch = () => { const el = document.querySelectorAll('.ood-dlg .ood-c')[0]; if (!el) return; const er = el.getBoundingClientRect(); const c = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].find(c => { const r = c.getBoundingClientRect(); return Math.abs(r.left - er.left) < 2 && Math.abs(r.top - er.top) < 2; }); if (c) { const d = c.getContext('2d').getImageData(5, 5, 1, 1).data; if (d[3]) window.__seen.add(d[0] + ',' + d[1] + ',' + d[2]); } requestAnimationFrame(window.__watch); }; requestAnimationFrame(window.__watch); 'watching'
+click .ood-dlg >> text="Paint"
+wait .ood-dlg >> text=painted
+sleep 300
+expect [...window.__seen].join(' ') ==> 0,128,0
+eval window.__seen.clear(); 'cleared'
+click .ood-dlg >> text="Slow"
+wait .ood-dlg >> text=slow painted
+sleep 300
+expect [...window.__seen].sort().join(' ') ==> 0,128,0 255,0,0
+click .ood-dlg >> text="Close"
