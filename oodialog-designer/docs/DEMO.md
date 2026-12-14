@@ -40,6 +40,11 @@ plain `http://` from another machine, the runtime refuses to start.
 
 `--log` writes one line per request: time, address, method, path and status.
 
+The server also gzips Rexx, script, text and wasm files, and the runtime's
+image, for a browser that accepts it (v0.69). Each file is packed once and
+kept in memory. The studio then needs about 4.5 MB over the wire where it
+needed about 17 MB.
+
 ## Making it and running it
 
 ```

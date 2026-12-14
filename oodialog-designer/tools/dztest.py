@@ -1232,6 +1232,8 @@ def sc_tls(pg):
         expect_in('the landing page', 'ooDialog Designer studio', p2.inner_text('body'))
         p2.goto(f'https://localhost:{port}/designer.html'); settle(p2, 1500)
         expect('isolated over https', p2.evaluate('crossOriginIsolated'), True)
+        enc = p2.evaluate("fetch('rexx.wasm').then(r => r.headers.get('content-encoding'))")
+        expect('the runtime comes gzipped (v0.69)', enc, 'gzip')
         p2.goto(f'https://localhost:{port}/nothere.txt'); c.close()
     finally:
         srv.terminate(); out = srv.communicate(timeout=10)[0]

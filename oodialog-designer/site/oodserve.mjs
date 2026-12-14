@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // oodserve.mjs: the ooDialog Designer's web server: Josep Maria Blasco's
 // serve.mjs from ooRexx/WASM web 0.2.5 (Apache License 2.0, the licence of
-// this file too: LICENSE-Apache-2.0.txt), with three changes by Claude
-// (Opus 5.5), at Tom Dyer's brief, for a demo on a public node (v0.66):
+// this file too: LICENSE-Apache-2.0.txt), with four changes by Claude
+// (Opus 5.5; gzip, v0.69: Fable 5.2), at Tom Dyer's brief, for a demo on a public node:
 //   --tls          HTTPS with a self-signed certificate made at start with
 //                  node:crypto, its key in memory only (never on disk or
 //                  argv). A browser on another machine needs it: ooRexx/WASM
@@ -11,6 +11,8 @@
 //   --name HOST    the certificate also names HOST (repeatable).
 //   --log          one line a request on stdout (time, address, method, path,
 //                  status); under systemd it goes to the journal.
+//   (always)     gzip for Rexx, script, text and wasm files, to a browser that
+//                  takes it: a studio of 12 MB goes over the wire as about 2 MB.
 // Everything else is serve.mjs's: the isolation headers, the types, GET and
 // HEAD only, no path out of DIR.
 //
@@ -19,7 +21,8 @@ import { createServer as createHttp } from 'node:http';
 import { createServer as createHttps } from 'node:https';
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { networkInterfaces } from 'node:os';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { resolve, join, extname, sep, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -116,6 +119,8 @@ function selfSigned() {
   const pem = '-----BEGIN CERTIFICATE-----\n' + cert.toString('base64').match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----\n';
   return { key: privateKey.export({ type: 'pkcs8', format: 'pem' }), cert: pem, san: [...names, ...ips].join(', ') };
 }
+const SQUEEZE = new Set(['.data', '.idx', '.cls', '.rex', '.rxj', '.txt', '.json', '.js', '.mjs', '.html', '.css', '.wasm', '.md', '.svg', '.rc', '.h', '.testgroup', '.frm', '.sql', '.csv', '.xml', '.feel', '.rules', '.layout']);
+const packed = new Map();
 const handler = (req, res) => {
   if (logging) {
     const head = res.writeHead.bind(res);
@@ -148,6 +153,22 @@ const handler = (req, res) => {
     return fail(res, 404, 'Not Found');
   }
   if (!st.isFile()) return fail(res, 404, 'Not Found');
+  // (v0.69) gzip for what compresses (Rexx, script, text, wasm), to a browser that takes it:
+  // each file packed once and kept while its size and time stand.
+  if (SQUEEZE.has(extname(file).toLowerCase()) && st.size >= 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    let z = packed.get(file);
+    if (!z || z.size !== st.size || z.mtimeMs !== st.mtimeMs) {
+      try { z = { size: st.size, mtimeMs: st.mtimeMs, body: gzipSync(readFileSync(file)) }; } catch { return fail(res, 404, 'Not Found'); }
+      packed.set(file, z);
+    }
+    res.writeHead(200, {
+      ...ISOLATION,
+      'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
+      'Content-Encoding': 'gzip', Vary: 'Accept-Encoding',
+      'Content-Length': z.body.length,
+    });
+    return res.end(req.method === 'HEAD' ? undefined : z.body);
+  }
   res.writeHead(200, {
     ...ISOLATION,
     'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',

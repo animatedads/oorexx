@@ -1022,6 +1022,7 @@ refused:
 ::routine oodPark public                  -- controls put away: one pixel square, and redrawn with erasing
   use strict arg dlg, items                -- (not hidden: the Qt6 renderer showed a control hidden and shown again
   do item over items                       --  empty.  Not 0 by 0: Qt warns of every paint of a control of no size.
+    item~moveTo(-40, -40)                  --  (v0.69) and out of the dialog: a scroll bar of one pixel still showed its thumb on the page
     item~resizeTo(1, 1)                    --  Both ooDialog/WASM and the Qt6 renderer keep an owner-drawn control's
     call oodErased dlg, item               --  drawing where it was until it is drawn again: redrawn with erasing at
   end                                      --  one pixel, nothing of it is left)

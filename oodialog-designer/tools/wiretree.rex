@@ -97,6 +97,7 @@ if plugins \== "" then do                -- the database plugin and its files, f
   end
 end
 if plugins \== "" then do                -- and the laid-out plugins as a folder of their own, for the studio's plugin host (v0.54)
+  address system 'rm -rf "'dst'/plugins"'   -- (v0.69: a second build put them in plugins/plugins as well)
   address system 'cp -R "'plugins'" "'dst'/plugins"'
   if rc \= 0 then do; say "wiretree: could not copy" plugins; return 1; end
 end
