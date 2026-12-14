@@ -199,14 +199,13 @@
   s = .stream~new(f); s~open("WRITE REPLACE"); s~lineOut(which); s~close
   return f
 ::method chosen class                      -- .array(layout, origin): the project's, else the person's, else the designer's
-  use strict arg project = .nil
+  use strict arg project = .nil, m = (self~mine)   -- (v0.71: the page gives the person's choice, kept in the browser)
   if project \== .nil then if project~layout \== "" then do
     signal on syntax name notProject
     return .array~of(self~named(project~layout), "PROJECT")
   end
 notProject:
   signal off syntax
-  m = self~mine
   if m \== "" then do
     signal on syntax name notMine
     return .array~of(self~named(m), "MINE")
@@ -215,6 +214,26 @@ notMine:
   return .array~of(self~new, "DEFAULT")
 
 /* ---- laying out ---- */
+::method formatDesign                      -- (v0.71) every event's and method's code of a design laid out; each refused one left as it was; answers how many changed
+  use strict arg d                         -- (the studio and the page alike: Code > Lay out all)
+  n = 0
+  do m over d~methodNames~makeArray(" ")
+    if m == "" then iterate
+    old = d~getMethod(m)
+    new = oodLayoutOr(self, old)
+    if new \== old then do; d~setMethod(m, new); n += 1; end
+  end
+  names = .array~of("form")
+  do c over d~controlNames~makeArray(" "); if c \== "" then names~append(c); end
+  do c over names
+    do ev over d~eventNames(c)~makeArray(" ")
+      code = d~getEventCode(c, ev)
+      if code == "" then iterate
+      new = oodLayoutOr(self, code)
+      if new \== code then do; d~setEventCode(c, ev, new); n += 1; end
+    end
+  end
+  return n
 ::method format                            -- the code laid out; refused (and nothing changed) if its meaning would change
   use strict arg text
   nl = "0a"x
@@ -445,6 +464,12 @@ notMine:
   d["COMMENTONLY"] = onlyComment
   d["LABEL"] = label
   return d
+::routine oodLayoutOr public                -- code laid out, or as it was when the layout refuses it
+  use strict arg l, code
+  signal on syntax name refused
+  return l~format(code)
+refused:
+  return code
 ::routine oodLayoutNameOf                 -- a layout file's name, or .nil when it cannot be read
   use strict arg f
   signal on syntax name bad

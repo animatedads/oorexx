@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.70.0
+# ooDialog Designer — v0.71.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,32 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-14, v0.71.0)
+
+v0.71: **the page designer gets the project: tabs, documentation pages and
+code layout** (`docs/TABS.md`, "On the page"). Code: Claude (Opus 5.5).
+- **Tabs on the page.** The page's forms and documentation pages are on
+  tabs, as in the studio, kept in the same `OodProject` class in the
+  session. A Project… menu has New form, Documentation of this form, New
+  documentation page, Overview, Save project, Open project…, New project,
+  and the project kept in this browser. Opened programs and examples go
+  onto tabs.
+- **One file for a project.** `OodProject~bundle` and `fromBundle` hold a
+  project, its programs and its pages in one length-counted text, because
+  a browser has no folder to keep them in.
+- **Code layout… on the page.** Lay out this code, lay out all the code,
+  your layout, and the project's layout, all through `OodLayout`.
+  `OodLayout~formatDesign` is new and the studio's Lay out all calls it,
+  so the two cannot differ. `OodLayout~chosen` takes the person's choice
+  as an argument, because the page keeps it in the browser.
+- **Model additions:** `OodProject~summary`.
+- **Tests:**
+  - `t33_project` has 29 checks: bundle round trip, refusals, summary.
+  - `t35_layout` has 24 checks: `formatDesign`.
+  - The dztest scenario `project` covers the page.
+
+Plugin views on the page come next (v0.72).
 
 ## State (2026-12-14, v0.70.0)
 

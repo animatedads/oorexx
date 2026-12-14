@@ -99,6 +99,17 @@ if rc \= 0 then raise syntax 93.900 array("build: tools/plugins.rex failed:" rc)
 address system 'rexx tools/database.rex "'estate~strip'" site/database-lab'
 if rc \= 0 then raise syntax 93.900 array("build: tools/database.rex failed:" rc)
 call copy "src/OodUi.cls", "site/OodUi.cls"
+-- (v0.71) the project (tabs, documentation pages, the bundle) and the layouts, for the page
+call copy "src/OodProject.cls", "site/OodProject.cls"
+call copy "src/OodLayout.cls", "site/OodLayout.cls"
+call SysFileTree "layouts/*.layout.txt", "lt.", "FO"
+names = .array~new
+do i = 1 to lt.0
+  n = filespec("name", lt.i)
+  call copy lt.i, "site/"n
+  names~append(n)
+end
+call write "site/layouts.txt", names~sort~makeString("L", "0a"x)
 -- the game pieces a program made with the designer can ::requires (v0.30)
 call copy "src/OodGame.cls", "site/OodGame.cls"
 -- the Libraries panel and what it runs on: the Object Editor's reflection

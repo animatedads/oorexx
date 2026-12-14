@@ -154,7 +154,9 @@
       measure();
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      // the code layouts (v0.71), beside the classes: OodLayout~available finds them there
+      for (const f of (await (await fetch('layouts.txt')).text()).split('\n').filter(Boolean)) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the Rexx Parser, which OodGraph.cls parses event code with, is part of
       // ooRexx since trunk r13591: parser.cls is in the runtime's own library (v0.25)
       const rexxPath = await OodPluginsPage.rexxPath();     // where plugins' estate files go, before it starts
@@ -162,6 +164,8 @@
       await st.sess.loadPackage('LibraryProviders.cls');   // with OodDesigner.cls and ObjectEditor.cls
       await st.sess.loadPackage('OodGraph.cls');           // with ooRexx's parser.cls
       await st.sess.loadPackage('OodPlugins.cls');         // the optional extras' host
+      await st.sess.loadPackage('OodProject.cls');         // the project and its tabs (v0.71)
+      await st.sess.loadPackage('OodLayout.cls');          // the code layouts (v0.71)
       let chosen = ''; try { chosen = localStorage.getItem('oodDesigner.ui') || ''; } catch (e) { /* storage may be off */ }
       await loadUi(chosen || navigator.language || '');
       OodDatabaseLabPage.setup(st.rexx);
@@ -173,7 +177,11 @@
       await OodComponentsPage.setup(st.sess, { rx, status, design: () => st.d, refresh: async (name) => { if (name) st.sel = String(name); await refresh(); } });
       await sourceButton();
       await loadCatalog();
-      await newDesign();
+      // the project (v0.71): its forms and documentation pages on tabs, an OodProject in the session
+      await OodProjectPage.setup(st.sess, { rx, status, flushCode, openMenu,
+        useDesign: (d) => newDesign(d), redrawCode: async () => { await showCode(); await refresh(); } });
+      await OodProjectPage.start();
+      await newDesign(await OodProjectPage.formDesign());
       status(T('st.ready')); st.ready = true;             // (tests wait for st.ready)
     } catch (e) { status((NLS.has('st.noStart') ? T('st.noStart') : 'Could not start:') + ' ' + errText(e), true); console.error(e); }
   }
@@ -239,6 +247,7 @@
     drawForm(); drawProps(); drawVars(); drawLibs(); drawTree();
     markOverflow();
     autosave();
+    if (st.ready) await OodProjectPage.changed();   // (v0.71: a form renamed, its tab follows; the project kept)
   }
   /* ---- languages: the design drawn in st.lang ------------------------------
      The snapshot holds the base language's texts (they are the properties);
@@ -951,16 +960,16 @@
   });
   async function openSource(text, label) {
     await flushCode();
-    const d = await rx(() => st.sess.eval('use arg t; return .OodDesign~fromSource(t)', text)).catch(() => null);
-    if (!d) return false;
-    await newDesign(d);
+    const ok = await OodProjectPage.place(text).then(() => true, () => false);   // (v0.71: a new tab, or the form of its name)
+    if (!ok) return false;
+    await newDesign(await OodProjectPage.formDesign());
     status(T('st.opened', label));
     return true;
   }
   st.openSource = openSource;
   $('example').addEventListener('change', async () => {
     const v = $('example').value;
-    if (!v) { await flushCode(); await newDesign(); status(T('st.new')); return; }
+    if (!v) { await flushCode(); await OodProjectPage.newForm(); status(T('st.new')); return; }   // (v0.71: a new form of the project)
     const text = await (await fetch(v)).text();
     await openSource(text, v.replace(/.*\//, ''));
   });

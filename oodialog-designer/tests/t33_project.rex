@@ -110,6 +110,24 @@ q = .OodProject~read(dir"/bank.oodproj")
 call check "read back: its forms, in order, with their documentation", q~name == "Bank" & q~forms~items == 2 & q~forms[1]~name == "Logon" & q~forms[1]~docName == "Logon"
 call check "  the document's text, the forms' code", q~docNamed("Logon")~text~pos("Who may use it.") > 0 & q~formNamed("Logon")~design~getEventCode("btnGo", "CLICKED")~pos(".Accounts~new") > 0
 call check "  nothing changed yet", \q~dirty & \q~forms[1]~dirty & \q~docNamed("Logon")~dirty
+-- (v0.71) the bundle: the whole project in one text, for the page
+p~layout = "oodialog"
+tricky = "# Notes" || "0a"x || "== FILE CHARS 3 NAME x.rex" || "0a"x || "-- ooDialog Designer project bundle 1" || "0a"x || "ünïcode, and no line end at the end"
+p~addDoc("Notes", "notes.md", tricky)
+b = p~bundle
+call check "the bundle: one text, its head first", b~left(37) == "-- ooDialog Designer project bundle 1" & b~pos("== PROJECT CHARS") > 0
+r = .OodProject~fromBundle(b)
+call check "  read back: the project, its layout, its forms in order", r~name == "Bank" & r~layout == "oodialog" & r~forms~items == 2 & r~forms[2]~name == "Accounts" & r~path == ""
+call check "  each form's code and documentation", r~formNamed("Logon")~design~getEventCode("btnGo", "CLICKED")~pos(".Accounts~new") > 0 & r~forms[1]~docName == "Logon"
+call check "  a document that looks like a bundle comes back as it was", r~docNamed("Notes")~text == tricky & r~docNamed("Logon")~text~pos("Who may use it.") > 0
+call check "  nothing changed yet", \r~dirty & \r~forms[1]~dirty
+call check "  the same bundle again", r~bundle == b
+sm = r~summary~makeArray("0a"x)
+call check "the summary: a line a form, a document, a link, and the layout", sm[1]~left(10) == "FORM" || "09"x || "Logon" & sm~items == 6 & sm[5] == "LINK" || "09"x || "Logon" || "09"x || "Accounts" & sm[6] == "LAYOUT" || "09"x || "oodialog"
+call check "a text that is not a bundle: refused", oodT33Refused("# just notes")~pos("not a project bundle") > 0
+call check "  one cut short: refused, saying where", oodT33Refused(b~left(b~length - 40))~pos("cut short") > 0
+call check "  one with a bad part: refused, saying which", oodT33Refused(b~changeStr("== PROJECT CHARS", "== PROJECT COUNT"))~pos("cannot be read at") > 0
+call check "  one whose form's program is missing: refused", oodT33Refused(b~changeStr("NAME Accounts.rex", "NAME Other.rex"))~pos("Accounts.rex") > 0
 call SysFileTree dir"/*", "f.", "FO"
 do i = 1 to f.0; call SysFileDelete f.i; end
 call SysRmDir dir
@@ -141,6 +159,16 @@ check:
 ::class OodBadListener
 ::method modelChanged
   raise syntax 93.900 array("this listener fails")
+
+::routine oodT33Refused                     -- why a bundle is refused ("" when it is not)
+  use strict arg text
+  signal on syntax name refused
+  r = .OodProject~fromBundle(text)
+  return ""
+refused:
+  c = condition("O")
+  if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then return c["ADDITIONAL"][1]
+  return c["MESSAGE"]
 
 ::requires "OodProject.cls"
 ::requires "OodFlowMermaid.cls"

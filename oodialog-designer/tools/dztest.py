@@ -1241,7 +1241,76 @@ def sc_tls(pg):
     expect_in('a request logged', 'GET "/designer.html" 200', out); expect_in('a miss logged', 'GET "/nothere.txt" 404', out)
     expect('no key in what it printed', 'PRIVATE KEY' in out, False)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls}
+def sc_project(pg):
+    """The project on the page (v0.71): its forms and documentation pages on tabs, as the studio
+    has them (one OodProject in the session); a renamed form's tab follows; Code layout (the
+    model's OodLayout: this code, all the code, the person's and the project's choice); a page
+    written and previewed; the overview; an example opened onto a new tab; the project saved
+    as one file, a new one started, and the file opened back."""
+    ready(pg)
+    tabs = lambda: [t.inner_text().replace('×', '').strip() for t in pg.locator('#tabs .tab').all()]
+    on = lambda: pg.locator('#tabs .tab.on').inner_text().replace('×', '').strip()
+    def item(menu_button, iid):
+        pg.click(menu_button); settle(pg, 300); pg.click(f'#menu div[data-item="{iid}"]'); settle(pg, 1200)
+    expect('one tab, the first form', tabs(), ['MyDialog'])
+    item('#btnProject', 'newForm')
+    expect('New form: a second tab, shown', [len(tabs()), on()], [2, snap(pg)['form']['name']])
+    pg.click('#tabs .tab >> nth=0'); settle(pg, 1200)
+    expect('the first tab: its own design', snap(pg)['form']['name'], 'MyDialog')
+    set_prop(pg, 'name', 'Logon'); settle(pg, 1200)
+    expect("renamed: its tab follows", tabs()[0], 'Logon')
+    # layout
+    drop_kind(pg, 'Push button', 20, 20)
+    btn = [c['name'] for c in snap(pg)['controls']][0]
+    pick_event(pg, btn, 'CLICKED')
+    pg.fill('#code', 'if a = 1 then do\nsay a\nend'); pg.dispatch_event('#code', 'input'); settle(pg, 1200)
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in('the layout in force, said', 'designer', pg.inner_text('#menu .mh').lower())
+    pg.click('#menu div[data-item="this"]'); settle(pg, 1500)
+    expect('Lay out this code: indented', pg.input_value('#code'), 'if a = 1 then do\n  say a\nend')
+    item('#btnLayout', 'mine:oodialog')
+    item('#btnLayout', 'project')
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in("the project's layout now in force", "the project's", pg.inner_text('#menu .mh'))
+    pg.keyboard.press('Escape'); pg.mouse.click(5, 300); settle(pg, 300)
+    # a documentation page
+    item('#btnProject', 'docs')
+    expect('Documentation of this form: its page on a tab', [on(), pg.is_visible('#docView'), pg.is_visible('#work')], ['📄 Logon', True, False])
+    expect_in('the page starts with its title', '# ', pg.input_value('#docText'))
+    pg.fill('#docText', '# Log on\n\nWho may **use** it:\n\n- staff\n- <b>not</b> visitors'); pg.dispatch_event('#docText', 'input'); settle(pg, 1200)
+    pg.click('#docPreviewBtn'); settle(pg, 600)
+    expect('Preview: headings, emphasis, lists', [pg.locator('#docPreview h1').count(), pg.locator('#docPreview strong').count(), pg.locator('#docPreview li').count()], [1, 1, 2])
+    expect('  and nothing of the text taken as HTML', pg.locator('#docPreview li b').count(), 0)
+    pg.click('#docWrite'); settle(pg, 300)
+    # the overview
+    item('#btnProject', 'overview')
+    expect('the overview: a row a form', pg.locator('#overView table.ov tbody tr').count(), 2)
+    expect_in('  the form, with its documentation', 'Logon', pg.inner_text('#overView table.ov tbody tr >> nth=0'))
+    expect_in("  the project's layout", 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView table.ov a:text-is("Logon") >> nth=0'); settle(pg, 1200)
+    expect('a form clicked there: its tab', [on(), pg.is_visible('#work')], ['Logon', True])
+    # an example: a new tab
+    pg.select_option('#example', 'examples/Calculator.rex'); settle(pg, 2500)
+    forms = lambda: [t for t in tabs() if not t.startswith('📄') and t != 'Overview']
+    expect('an example opened onto a new tab (the page and overview tabs still open)', [len(forms()), len(tabs()), on()], [3, 5, snap(pg)['form']['name']])
+    # saved as one file, a new project, opened back
+    with pg.expect_download() as dl:
+        pg.click('#btnProject'); settle(pg, 300); pg.click('#menu div[data-item="save"]')
+    path = dl.value.path(); text = open(path, encoding='utf-8').read()
+    expect('Save project: one file, a bundle', text.splitlines()[0], '-- ooDialog Designer project bundle 1')
+    expect_in('  with the page as written', 'Who may **use** it', text)
+    item('#btnProject', 'new')
+    expect('New project: one form again', tabs(), ['MyDialog'])
+    pg.set_input_files('#projFile', path); settle(pg, 3000)
+    expect('Open project: its forms back, nothing else open', [len(forms()), len(tabs())], [3, 3])
+    expect_in('  said', 'Opened the project', status(pg))
+    item('#btnProject', 'overview')
+    expect_in('  its layout', 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView a:text-is("Logon") >> nth=1'); settle(pg, 1200)
+    expect_in('  its page as written', 'Who may **use** it', pg.input_value('#docText'))
+    pg.screenshot(path=str(SHOTS / 'dz_project.png'))
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

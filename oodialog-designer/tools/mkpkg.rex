@@ -111,7 +111,7 @@ do d over .array~of("src", "plugins", "tests", "tools", "data", "docs", "example
 end
 -- the page's own sources (site/ is otherwise what the build makes): the list
 -- tools/licence.rex keeps
-do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css", "components.js", "components.css", "studio.html", "index.html", "oodserve.mjs")
+do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css", "components.js", "components.css", "project.js", "studio.html", "index.html", "oodserve.mjs")
   rel = "site" || sep || f
   if have~hasIndex(rel) then iterate
   if \SysFileExists(work || sep || rel) then iterate

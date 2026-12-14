@@ -183,6 +183,18 @@
   end
   return out~makeString("L", "0a"x)
 
+::method summary                           -- (v0.71) what a view draws its tabs and overview from: one line each, fields by tabs
+  expose forms docs                        --   FORM name title docName dirty / DOC name file dirty / LINK from to / LAYOUT id
+  tab = "09"x
+  out = .array~new
+  do f over forms
+    out~append("FORM" || tab || f~name || tab || f~design~getProp("form", "title") || tab || f~docName || tab || (f~dirty = 1))
+  end
+  do d over docs; out~append("DOC" || tab || d~name || tab || d~file || tab || (d~dirty = 1)); end
+  do l over self~links; out~append("LINK" || tab || l[1]~name || tab || l[2]~name); end
+  out~append("LAYOUT" || tab || self~layout)
+  return out~makeString("L", "0a"x)
+
 /* ---- the file ---- */
 ::method folder                            -- where its files are: the project file's folder, else here
   if self~path == "" then return directory()
@@ -232,8 +244,67 @@ failed:
   s = .stream~new(p)
   if s~query("exists") == "" then raise syntax 93.900 array(oodT("project.err.noFile", p))
   s~open("READ"); lines = s~charIn(1, s~chars)~makeArray("0a"x); s~close
+  return self~assemble(lines, .nil, .File~new(p)~absolutePath)
+
+/* ---- (v0.71) the bundle: the whole project in one text, for a place with
+   no folder to keep its files in (the page: one download, one file to
+   open).  The project file, then each form's program and each document:
+     -- ooDialog Designer project bundle 1
+     == PROJECT CHARS n
+     <the project file's n characters>
+     == FILE CHARS n NAME <its file, as the project file names it>
+     <its n characters>
+   Each part is counted in characters, so a program or a document may hold
+   anything, a line like these included. ---- */
+::constant bundleHead "-- ooDialog Designer project bundle 1"
+::method bundle                            -- the project, its forms' programs and its documents, as one text
+  expose forms docs
+  nl = "0a"x
+  t = self~text
+  out = .mutableBuffer~new(self~class~bundleHead || nl)
+  out~append("== PROJECT CHARS" t~length || nl || t || nl)
+  do f over forms
+    t = f~design~generate
+    out~append("== FILE CHARS" t~length "NAME" f~file || nl || t || nl)
+  end
+  do d over docs
+    t = d~text
+    out~append("== FILE CHARS" t~length "NAME" d~file || nl || t || nl)
+  end
+  return out~string
+::method fromBundle class                  -- a project from its bundle; a bundle that is not one, or is cut short, is refused, and why
+  use strict arg text
+  nl = "0a"x
+  at = text~pos(nl)
+  if at = 0 then raise syntax 93.900 array(oodT("project.err.notBundle"))
+  if text~left(at - 1)~strip("T", "0d"x) \== self~bundleHead then raise syntax 93.900 array(oodT("project.err.notBundle"))
+  at = at + 1
+  files = .directory~new
+  project = .nil
+  do while at <= text~length
+    e = text~pos(nl, at)
+    if e = 0 then e = text~length + 1
+    head = text~substr(at, e - at)~strip("T", "0d"x)
+    at = e + 1
+    if head~strip == "" then iterate
+    parse var head "==" kind "CHARS" n rest
+    kind = kind~strip
+    if \n~datatype("W") | (kind \== "PROJECT" & kind \== "FILE") then raise syntax 93.900 array(oodT("project.err.badBundle", head))
+    if at + n - 1 > text~length then raise syntax 93.900 array(oodT("project.err.shortBundle", head))
+    body = text~substr(at, n)
+    at = at + n + 1                        -- (and its line end)
+    if kind == "PROJECT" then project = body
+    else do
+      parse var rest "NAME" name
+      files[name~strip] = body
+    end
+  end
+  if project == .nil then raise syntax 93.900 array(oodT("project.err.badBundle", self~bundleHead))
+  return self~assemble(project~makeArray(nl), files, "")
+::method assemble class private            -- a project from its file's lines; each file from files (a bundle) or, with .nil, from the disk
+  use strict arg lines, files, path
   pr = self~new
-  pr~path = .File~new(p)~absolutePath
+  pr~path = path
   docOf = .directory~new
   do l over lines
     l = l~strip("T", "0d"x)~strip
@@ -244,7 +315,8 @@ failed:
       when f["*"] == "layout" then pr~layout = oodAt(f, "USE")
       when f["*"] == "form" then do
         file = oodAt(f, "FILE")
-        t = oodProjectReadText(pr~fileOf(file))
+        if files == .nil then t = oodProjectReadText(pr~fileOf(file))
+        else t = files[file]
         if t == .nil then raise syntax 93.900 array(oodT("project.err.noForm", file))
         e = pr~addForm(.OodDesign~fromSource(t), file)
         e~dirty = .false
@@ -252,7 +324,8 @@ failed:
       end
       when f["*"] == "doc" then do
         file = oodAt(f, "FILE")
-        t = oodProjectReadText(pr~fileOf(file))
+        if files == .nil then t = oodProjectReadText(pr~fileOf(file))
+        else t = files[file]
         if t == .nil then t = ""
         d = pr~addDoc(oodAt(f, "NAME"), file, t)
         d~dirty = .false

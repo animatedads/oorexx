@@ -1530,23 +1530,7 @@ refused:
   t = self~codeTarget                       -- (the editor closed first: it would put back what it holds; opened again after)
   self~closeCode
   l = self~layoutNow
-  d = self~design
-  n = 0
-  do m over d~methodNames~makeArray(" ")
-    if m == "" then iterate
-    new = oodLayoutOr(l, d~getMethod(m))
-    if new \== d~getMethod(m) then do; d~setMethod(m, new); n += 1; end
-  end
-  names = .array~of("form")
-  do c over d~controlNames~makeArray(" "); if c \== "" then names~append(c); end
-  do c over names
-    do ev over d~eventNames(c)~makeArray(" ")
-      code = d~getEventCode(c, ev)
-      if code == "" then iterate
-      new = oodLayoutOr(l, code)
-      if new \== code then do; d~setEventCode(c, ev, new); n += 1; end
-    end
-  end
+  n = l~formatDesign(self~design)      -- (the model's, v0.71: the page does the same)
   if t \== .nil then self~openCode(t)       -- the open code shown as it is now
   self~changed
   self~status(.OodUi~text("layout.doneAll", n, l~name))
@@ -2380,12 +2364,6 @@ refused:
   return .true
 
 -- code laid out, or as it was when the layout refuses it
-::routine oodLayoutOr
-  use strict arg l, code
-  signal on syntax name refused
-  return l~format(code)
-refused:
-  return code
 -- a refusal's own words: 93.900's text as given (its message adds a full stop)
 ::routine refusalText
   use strict arg c

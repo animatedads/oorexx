@@ -166,6 +166,17 @@ call check "  and is kept in the project file", p~text~pos("layout use=tabs") > 
 call value "HOME", oldHome, "ENVIRONMENT"
 call SysFileDelete home"/.ood-layout"; call SysRmDir home
 
+-- (v0.71) a whole design laid out: the model's, the studio and the page alike
+dz = .OodDesign~new("Calc")
+b1 = dz~addControl("PUSHBUTTON", 4, 4)
+dz~setEventCode(b1, "CLICKED", "if a = 1 then do" || "0a"x || "say a" || "0a"x || "end")
+dz~setEventCode("form", word(dz~eventNames("form"), 1), "x = 1")
+dz~setMethod("helper", "use arg q" || "0a"x || "do i = 1 to q" || "0a"x || "say i" || "0a"x || "end")
+lz = .OodLayout~named("designer")
+n = lz~formatDesign(dz)
+call check "formatDesign: the code that was not laid out, laid out", n == 2 & dz~getEventCode(b1, "CLICKED") == lz~format("if a = 1 then do" || "0a"x || "say a" || "0a"x || "end")
+call check "  a method too; code already laid out left alone", dz~getMethod("helper")~pos("  say i") > 0 & dz~getEventCode("form", word(dz~eventNames("form"), 1)) == "x = 1"
+call check "  again: nothing to change", lz~formatDesign(dz) == 0
 say "t35_layout:" checks - fails "of" checks "checks passed"
 if fails > 0 then return 1
 return 0

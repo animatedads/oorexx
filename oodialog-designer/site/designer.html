@@ -58,6 +58,7 @@
   </select>
   <button id="btnOpen" data-nls="btn.open" data-nls-title="btn.open.tip" title="Open a .rex made with the designer">Open…</button>
   <button id="btnSave" data-nls="btn.save" data-nls-title="btn.save.tip" title="Download the program (it carries its design)">Save .rex</button>
+  <button id="btnProject" data-nls="proj.btn" data-nls-title="proj.btn.tip" title="The project's forms and pages, kept together and saved as one file">Project…</button>
   <button id="btnProgram" data-nls="btn.program" data-nls-title="btn.program.tip" title="Show the ooRexx this design writes">Program</button>
   <button id="btnLibraries" data-nls="btn.libraries" data-nls-title="btn.libraries.tip" title="Connect to a source of ooRexx libraries and use one">Libraries…</button>
   <button id="btnPlugins" data-nls="plug.btn" data-nls-title="plug.btn.tip">Plugins…</button>
@@ -69,8 +70,17 @@
   <button id="btnStop" disabled data-nls="btn.stop">Stop</button>
   <label id="uiLangBox" data-nls-title="ui.lang.tip" title="The designer's own language"><span aria-hidden="true">🌐</span> <select id="uiLang"></select></label>
   <input id="file" type="file" accept=".rex,.txt" hidden>
+  <input id="projFile" type="file" accept=".oodbundle,.txt" hidden>
   <span id="status" role="status">Loading ooRexx…</span>
 </header>
+<nav id="tabs" role="tablist" aria-label="The project's forms and pages"></nav>
+<section id="docView" hidden>
+  <div id="docHead"><label><span data-nls="proj.pageName">Page name</span> <input id="docName" spellcheck="false"></label>
+    <span role="group"><button id="docWrite" class="on" data-nls="proj.write">Write</button><button id="docPreviewBtn" data-nls="proj.preview">Preview</button></span></div>
+  <textarea id="docText" spellcheck="true"></textarea>
+  <div id="docPreview" hidden></div>
+</section>
+<section id="overView" hidden></section>
 <main id="work">
   <aside id="palette" aria-label="Controls" data-nls-aria="palette.title"><h2 data-nls="palette.title">Controls</h2><div id="kinds"></div>
     <p class="hint" data-nls="palette.hint">Drag onto the form, or click to add.</p></aside>
@@ -90,6 +100,7 @@
   <div id="codeSide">
     <div id="codeHead"><span id="codeTitle" data-nls="code.pick">Pick an event or a method</span>
       <label id="threadBox" hidden><span data-nls="thread.label">Runs on</span> <select id="thread"><option value="ui" data-nls="thread.ui">the dialog's thread</option><option value="background" data-nls="thread.bg">its own thread (background)</option></select></label>
+      <button id="btnLayout" data-nls="proj.layout">Code layout…</button>
       <button id="btnInsert" data-nls="btn.insert" data-nls-title="btn.insert.tip" title="Insert an action on a control">Insert…</button>
       <button id="btnAsk" hidden data-nls="ask.btn" data-nls-title="ask.btn.tip">Ask…</button>
       <span id="views" role="group" aria-label="Show the code as" data-nls-aria="view.aria">
@@ -142,5 +153,6 @@
 <script src="database-lab.js"></script>
 <script src="graph.js"></script>
 <script src="components.js"></script>
+<script src="project.js"></script>
 <script src="designer.js"></script>
 </body></html>

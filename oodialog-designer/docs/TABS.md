@@ -180,3 +180,51 @@ the same project.
   the native studio's.
 - Autosave keeps a recovery file for the form on the shown tab only.
 - Plugin views: done in v0.62, drawn from data (docs/PLUGINVIEWS.md).
+
+## On the page (v0.71)
+
+Architecture: Tom Dyer. Code: Claude (Opus 5.5).
+
+The page designer has the same project as the studio: an `OodProject` in
+the ooRexx/WASM session (`.local["OOD.PAGE.PROJECT"]`), drawn by
+`site/project.js`. The page makes no decision of its own: tabs and the
+overview are drawn from `OodProject~summary`, and every change is a message
+to the project.
+
+- **Tabs:** one per form, in the project's order, plus a tab for each open
+  documentation page and for the overview. A renamed form's tab follows
+  its new name.
+- **Project… menu:**
+  - New form.
+  - Documentation of this form (`OodProject~docFor`: one page per form,
+    made the first time it is asked for).
+  - New documentation page.
+  - Overview: each form, its title, the forms its code opens, and its
+    documentation, plus the Mermaid text of the chart.
+  - Save project, Open project…, New project.
+  - The project kept in this browser.
+- **Opening a program** (Open…, or an example) puts its form on a new tab,
+  or in place of the project's form of the same name. "New dialog" makes a
+  new form of the project.
+- **A documentation page** is written as Markdown and previewed. The preview
+  escapes everything first, so a page's text is never taken as HTML.
+- **One file.** A browser has no project folder, so the page saves the
+  whole project as one file, its bundle (`OodProject~bundle`, read by
+  `OodProject~fromBundle`): the project file, then each form's program and
+  each page, each counted in characters, so a page may contain anything.
+  The project is also kept in the browser between visits and offered back
+  from the Project… menu. The page itself always starts with a new project.
+
+### Code layout on the page
+
+**Code layout…** in the code pane:
+
+- *Lay out this code*: `OodLayout~format`.
+- *Lay out all the code of this form*: `OodLayout~formatDesign`, which the
+  studio's Code > Lay out all now calls too.
+- Each shipped layout, to choose as yours. The choice is kept in the
+  browser and given to `OodLayout~chosen`.
+- Making your layout the project's, or taking the project's away.
+
+The heading says which layout is in force and whose it is. Code whose
+meaning a layout would change is refused, as in the studio.
