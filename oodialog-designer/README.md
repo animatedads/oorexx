@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.68.0
+# ooDialog Designer — v0.69.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,19 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-14, v0.69.0)
+
+v0.69: **the public demo, lighter and cleaner.** Code: Claude (Fable 5.2).
+- **gzip in `oodserve.mjs`.** Rexx, script, text and wasm files and the
+  runtime's image are compressed for a browser that accepts it, each packed
+  once. The studio needs about 4.5 MB over the wire where it needed about
+  17 MB.
+- **No stray scroll-bar thumbs.** A control the studio puts away is now
+  also moved out of the dialog. On the page, a scroll bar one pixel square
+  still showed its thumb as a grey dot.
+- **`tools/wiretree.rex`** no longer nests the plugins twice on a second
+  build, which doubled part of the studio's download.
 
 ## State (2026-12-14, v0.68.0)
 
