@@ -85,6 +85,17 @@ q~setFocused(.true); q~setFocused(.false)
 call check "a control that does not show the focus: not painted for it, but it knows", q~paints == 0 & \q~focused
 call check "  the form canvas and the split bar say they do not", \.OodFormCanvas~new(.OodCanvasModel~new(200, 100, "T"))~showsFocus
 
+-- (v0.72) text sizes kept between paints: measured once a font and a text
+fs = .FakeSurface~new
+g = .OodGfx~new(fs, 7, .OodGfxCache~new(fs))
+z1 = g~textSize("Push button")
+z2 = g~textSize("Push button")
+call check "a text measured once, its size kept", fs~measured == 1 & z1[1] == z2[1] & z1[1] == 66
+call check "  another text, or another font: measured", g~textSize("OK")[1] == 12 & g~textSize("Push button", "BOLD")[1] == 66 & fs~measured == 3
+g2 = .OodGfx~new(fs, 8, g~cache)
+call check "  the next paint (its own DC, the same cache): nothing measured", g2~textSize("Push button")[1] == 66 & g2~fitText("Push button", 200) == "Push button" & fs~measured == 3
+g~cache~defineFont("NORMAL", "Arial", 10)
+call check "  a font changed: measured again", g~textSize("Push button")[1] == 66 & fs~measured == 4
 say "t39_surface:" checks - fails "of" checks "checks passed"
 if fails > 0 then return 1
 return 0
@@ -96,9 +107,21 @@ check:
   return
 
 ::class FakeSurface                        -- what OodSurfaceLink asks of the owner-drawn button
+::attribute measured
+::method init; self~measured = 0
+::method getTextExtent                     -- 6 pixels a character
+  use arg dc, s
+  self~measured = self~measured + 1
+  return .FakeSize~new(6 * s~length, 13)
+::method fontToDC; return 0
+::method createFontEx; return 1
 ::method getDC; return 7
 ::method freeDC; return 0
 ::method clientRect; return .FakeRect~new
+::class FakeSize
+::attribute width
+::attribute height
+::method init; use arg w, h; self~width = w; self~height = h
 ::class FakeRect
 ::method left; return 0
 ::method top; return 0

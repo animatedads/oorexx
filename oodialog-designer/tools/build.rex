@@ -65,6 +65,13 @@ do f over .array~of("ooRexx.js", "ooRexx-worker.js", "rexx.js", "rexx.wasm", "re
   call copy runtime || sep || f, "site" || sep || f
 end
 call log "build: ooDialog/WASM" oodDist
+-- (v0.72) its version, read from its oodWeb.cls, said and checked: the designer needs batched
+-- drawing (v0.37.0, gdiBatch); an older dist (a checkout left behind) is refused, not shipped
+needOod = "0.37.0"
+haveOod = oodVersion(oodDist"/oodWeb.cls")
+call log "build: ooDialog/WASM version" haveOod
+if oodVersionBelow(haveOod, needOod) then raise syntax 93.900 array("build: ooDialog/WASM" haveOod "in" oodDist "is older than the" needOod "the designer needs (batched drawing): update that checkout")
+if oodVersionBelow(haveOod, "0.39.0") then call log "build: WARNING ooDialog/WASM" haveOod "has no back buffer (v0.39.0): a paint on the page may be seen half drawn"
 call SysMkDir "site" || sep || "ood"
 -- the five files a host loads, all in one folder (ooDialog/WASM v0.31.0+:
 -- its KDE icons are oodKdeIcons.txt, no longer inside oodWeb.cls)
@@ -169,6 +176,29 @@ makeDirs: procedure
     call SysMkDir mdSoFar
   end
   return
+
+oodVersion: procedure                      -- the version oodWeb.cls says (OodDlg~module_version), or "0" when it says none
+  use arg file
+  if stream(file, "c", "query exists") == "" then return "0"
+  s = .stream~new(file); text = s~charIn(1, s~chars); s~close
+  at = text~pos("::class OodDlg")
+  if at = 0 then return "0"
+  m = text~pos("::method module_version class", at)
+  if m = 0 then return "0"
+  parse value text~substr(m) with . 'return "' v '"' .
+  if v == "" then return "0"
+  return v
+oodVersionBelow: procedure                 -- version a below version b (dotted numbers)
+  use arg a, b
+  a = a~makeArray("."); b = b~makeArray(".")
+  do i = 1 to max(a~items, b~items)
+    x = 0; y = 0
+    if i <= a~items then if a[i]~datatype("W") then x = a[i]
+    if i <= b~items then if b[i]~datatype("W") then y = b[i]
+    if x < y then return .true
+    if x > y then return .false
+  end
+  return .false
 
 log: procedure
   use arg logText

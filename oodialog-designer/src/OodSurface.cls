@@ -92,17 +92,34 @@
 ::attribute brushes
 ::attribute fonts
 ::attribute fontSpecs                     -- key -> .array(name, size, bold)
+::attribute extents                       -- (v0.72) "FONT|text" -> .array(width, height): text sizes kept between paints
 ::method init unguarded
   use strict arg surface
   self~surface = surface
   self~pens = .directory~new; self~brushes = .directory~new; self~fonts = .directory~new
-  self~fontSpecs = .directory~new
+  self~fontSpecs = .directory~new; self~extents = .directory~new
   self~defineFont("NORMAL", "MS Shell Dlg", 8)
   self~defineFont("BOLD", "MS Shell Dlg", 8, .true)
 ::method defineFont unguarded                       -- a font key: made the first time it is used
   use strict arg key, name, size, bold = .false
   self~fontSpecs[key~upper] = .array~of(name, size, bold)
   self~fonts~remove(key~upper)
+  self~extents = .directory~new             -- (a font changed: its sizes measured again)
+/* (v0.72) Text sizes kept.  Measuring text asks the renderer, and on the page
+   (ooDialog/WASM 0.37, batched drawing) any call that answers sends the
+   drawing queued so far: a paint that measured as it went reached the screen
+   in pieces, its erase first.  A font's sizes do not change, so they are kept
+   here, and a paint after the first measures nothing and is drawn whole. */
+::method extent unguarded                           -- a text's size in a font, measured once
+  use strict arg key, s
+  k = key~upper"|"s
+  z = self~extents[k]
+  if z \== .nil then return z
+  if self~extents~items >= 4000 then self~extents = .directory~new   -- (bounded: texts typed one by one)
+  return .nil
+::method keepExtent unguarded
+  use strict arg key, s, z
+  self~extents[key~upper"|"s] = z
 ::method pen unguarded
   use strict arg colour, width = 1
   k = colour"."width
@@ -184,10 +201,14 @@
   expose surface dc cache
   use strict arg s, fontKey = "NORMAL"
   if s == "" then s = " "
+  kept = cache~extent(fontKey, s)
+  if kept \== .nil then return kept
   old = surface~fontToDC(dc, cache~font(fontKey))
   z = surface~getTextExtent(dc, s)
   surface~fontToDC(dc, old)
-  return .array~of(z~width, z~height)
+  r = .array~of(z~width, z~height)
+  cache~keepExtent(fontKey, s, r)
+  return r
 ::method fitText unguarded                          -- s cut to width w, with "..." when cut
   use strict arg s, w, fontKey = "NORMAL"
   if self~textSize(s, fontKey)[1] <= w then return s

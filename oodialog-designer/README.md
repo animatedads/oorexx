@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.71.0
+# ooDialog Designer — v0.72.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,30 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-14, v0.72.0)
+
+v0.72: **the page and the demo on ooDialog/WASM v0.39.0, and the build
+checks the port it is given.** Code: Claude (Opus 5.5). The flicker fix is
+the ooDialog/WASM chat's (v0.39.0, PR #14 on animatedads/oorexx: a back
+buffer per surface, shown in one step); nothing in the designer changed for
+it.
+- **Cause of the flicker seen on the public demo.** `tools/make.sh`'s
+  default `OOD_DIST` pointed at a checkout left at ooDialog/WASM v0.31, so
+  the page, the studio page and the demo bundle shipped v0.31, while the
+  dialog tests ran v0.36. That was a build decision with no check behind
+  it.
+- **`tools/build.rex` now reads `OodDlg~module_version` from the
+  `oodWeb.cls` it is given**, logs it, refuses anything older than 0.37.0
+  (batched drawing), and warns below 0.39.0 (no back buffer).
+- **Measured on the studio page** (frames in which a canvas visibly
+  changed, per action): one click on the form 4 → 2, one click on a button
+  4 → 1, a drag of 6 moves 25 → 6, v0.37 → v0.39.
+- **Text sizes kept between paints.** `OodGfxCache` keeps each measured
+  text's size per font (at most 4000, forgotten when a font is redefined),
+  so a repaint asks the port for no text extents it has measured before;
+  on the page each one was a call that answers and so ends a batch.
+  t39_surface 17 checks.
 
 ## State (2026-12-14, v0.71.0)
 
