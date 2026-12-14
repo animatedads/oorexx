@@ -52,9 +52,17 @@
                 rule classes and their rules.
      Groups     the organisational library (Finance/Credit), a rule in
                 several groups; the chart: the engine's groupGraph.
+     Dependencies  (v0.68, the engine's dev7) which rule needs which rule's
+                result first, across languages: the engine's plan for the
+                chosen rule (its order, or the cycle or unknown rule that
+                stops it); the chart: the engine's dependencyGraph, what
+                cannot be ordered failed.  Depend, and Run plan
+                (evaluatePlan: each rule once, a failed prerequisite blocks
+                its consumers, independent branches go on).
      Languages  rules by language and version, with the plugin's own
                 description (implementation, contract, capabilities).
-   Show cycles them.  Classes file, Associate, Group and Kind change the rule
+   Show cycles them; the other buttons are the mode's own.  Classes file,
+   Associate, Group, Kind and Depend change the rule
    set, which every view of it hears.  Needs the engine's dev6 or later
    (RuleLibrary~associate); an older one is said, and the tab shows nothing.
 
@@ -66,19 +74,22 @@
 ::requires "RulesSet.cls"
 
 ::class OodRuleLibraryView public subclass OodPluginView
-::constant modes "CLASSES KINDS GROUPS LANGUAGES"
+::method modes                             -- Dependencies when the engine plans them (dev7)
+  if .OodRulesEstate~dependencies then return "CLASSES KINDS GROUPS DEPENDENCIES LANGUAGES"
+  return "CLASSES KINDS GROUPS LANGUAGES"
 ::attribute plugin
 ::attribute set
 ::attribute engine
 ::attribute why
 ::attribute mode
+::attribute lastPlans                      -- (v0.68) rule id -> .array(the last evaluatePlan report, the objects' words)
 ::attribute lastRuns                       -- class -> the last evaluateApplicable report and the object's words
 ::method init
   use strict arg plugin, context = .nil
   self~init:super(context)
   self~plugin = plugin
   self~label = plugin~nls("l.label")
-  self~mode = "CLASSES"; self~lastRuns = .table~new
+  self~mode = "CLASSES"; self~lastRuns = .table~new; self~lastPlans = .directory~new
   self~set = .nil; self~engine = .nil
   self~why = plugin~estate
   if self~why \== "" then return
@@ -118,7 +129,7 @@
   if self~set == .nil then return .array~new
   select
     when self~mode == "CLASSES" then return self~set~appClasses
-    when self~mode == "KINDS" then return self~set~rules
+    when self~mode == "KINDS" | self~mode == "DEPENDENCIES" then return self~set~rules
     when self~mode == "GROUPS" then return self~engine~library~groupPaths
     otherwise return self~languages
   end
@@ -131,6 +142,7 @@
   select
     when self~mode == "CLASSES" then return .array~of(.array~of(p~nls("l.col.class"), 55), .array~of(p~nls("l.col.parents"), 55), .array~of(p~nls("l.col.status"), 35), .array~of(p~nls("l.col.rules"), 25))
     when self~mode == "KINDS" then return .array~of(.array~of(p~nls("r.col.rule"), 40), .array~of(p~nls("r.col.kind"), 45), .array~of(p~nls("l.col.lineage"), 90), .array~of(p~nls("r.col.language"), 55))
+    when self~mode == "DEPENDENCIES" then return .array~of(.array~of(p~nls("r.col.rule"), 40), .array~of(p~nls("l.col.needs"), 70), .array~of(p~nls("l.col.neededBy"), 70), .array~of(p~nls("l.col.plan"), 40))
     when self~mode == "GROUPS" then return .array~of(.array~of(p~nls("l.col.group"), 70), .array~of(p~nls("l.col.rules"), 25), .array~of(p~nls("l.col.members"), 90))
     otherwise return .array~of(.array~of(p~nls("r.col.language"), 70), .array~of(p~nls("l.col.rules"), 25), .array~of(p~nls("l.col.members"), 90))
   end
@@ -145,6 +157,14 @@
         out~append(.array~of(it~id, oodRulesParents(it), res~status, res~effectiveIds~items))
       end
       when self~mode == "KINDS" then out~append(.array~of(it~id, it~kind, self~lineage(it), it~languageName))
+      when self~mode == "DEPENDENCIES" then do
+        needs = ""; by = ""
+        do x over self~set~deps
+          if x[1] == it~id then needs = needs x[2]
+          if x[2] == it~id then by = by x[1]
+        end
+        out~append(.array~of(it~id, needs~strip, by~strip, lib~dependencyPlan(.array~of(it~id))~status))
+      end
       when self~mode == "GROUPS" then do
         m = lib~groupRules(it)
         out~append(.array~of(it, m~items, m~makeString("L", " ")))
@@ -194,6 +214,7 @@
   select
     when self~mode == "CLASSES" then return self~classDetail(it)
     when self~mode == "KINDS" then return self~kindDetail(it)
+    when self~mode == "DEPENDENCIES" then return self~planDetail(it)
     when self~mode == "GROUPS" then do
       t = p~nls("l.group", it)
       do id over self~engine~library~groupRules(it)
@@ -227,6 +248,35 @@
     t = t || nl || nl || p~nls("l.lastRun", lr[2], lr[1]["STATUS"])
     do o over lr[1]["RESULTS"]
       t = t || nl || "  " || o~ruleId o~status oodRulesValue(o~value)
+    end
+  end
+  return t
+::method planDetail private                -- (v0.68) the engine's plan for a rule: its order, or why there is none; its last run
+  use strict arg r
+  p = self~plugin
+  nl = "0a"x
+  plan = self~engine~library~dependencyPlan(.array~of(r~id))
+  if plan~status == "OK" then t = p~nls("l.plan", r~id, plan~order~makeString("L", " "))
+  else do
+    t = p~nls("l.planBad", r~id, plan~status, p~nls("l.plan." || plan~status~lower))
+    if plan~residual~items > 0 then t = t || nl || p~nls("l.planResidual", plan~residual~makeString("L", " "))
+    if plan~missing~items > 0 then t = t || nl || p~nls("l.planMissing", plan~missing~makeString("L", " "))
+  end
+  lr = self~lastPlans[r~id]
+  if lr \== .nil then do
+    rep = lr[1]
+    t = t || nl || nl || p~nls("l.lastRun", lr[2], rep["STATUS"])
+    res = rep["RESULTS"]
+    if res \== .nil then do id over rep["ORDER"]
+      o = res[id]
+      if o == .nil then iterate
+      line = "  " || id o~status oodRulesValue(o~value)
+      if o~status == "BLOCKED" then line = line p~nls("l.blockedBy", o~trace~makeString("L", " "))
+      t = t || nl || line
+    end
+    dg = rep["DIAGNOSTICS"]
+    if dg \== .nil then do id over dg~allIndexes~sort
+      t = t || nl || "  " || p~nls("l.diagnostic", id, dg[id])
     end
   end
   return t
@@ -276,6 +326,7 @@
     when self~mode == "CLASSES" then return self~classGraph(n)
     when self~mode == "KINDS" then return self~kindGraph(n)
     when self~mode == "GROUPS" then return self~groupGraph(n)
+    when self~mode == "DEPENDENCIES" then return self~planGraph(n)
     otherwise return .nil
   end
 ::method classGraph private                -- every application class and its ancestors (not Object), child to parent
@@ -305,6 +356,37 @@
       if ids[a] \== .nil then if g~node(ids[a])~state == "" then g~node(ids[a])~state = "VISITED"
     end
     if g~node(ids[c])~state \== "FAILED" then g~node(ids[c])~state = "CURRENT"
+  end
+  g~touch
+  return g
+::method planGraph private                 -- (v0.68) the engine's dependencyGraph: prerequisite to consumer; what cannot be ordered failed
+  use strict arg n
+  lib = self~engine~library
+  dg = lib~dependencyGraph
+  if dg["EDGES"]~items == 0 then return .nil
+  g = .OodFlowGraph~new
+  g~title = self~plugin~nls("l.mode.dependencies")
+  do nd over dg["NODES"]; g~addNode("D:" || nd[1], "STEP", nd[3]); end
+  do e over dg["EDGES"]; g~addEdge("D:" || e[1], "D:" || e[2], ""); end
+  all = lib~dependencyPlan(lib~ruleIds)
+  do id over all~residual
+    if g~node("D:" || id) \== .nil then g~node("D:" || id)~state = "FAILED"
+  end
+  if n >= 1 & n <= self~set~rules~items then do
+    r = self~set~rules[n]
+    plan = lib~dependencyPlan(.array~of(r~id))
+    lr = self~lastPlans[r~id]
+    do id over plan~order                  -- (its closure: what runs before it; after a run, what did not end OK failed)
+      nd = g~node("D:" || id)
+      if nd == .nil then iterate
+      if nd~state == "" then nd~state = "VISITED"
+      if lr \== .nil then if lr[1]["RESULTS"] \== .nil then do
+        o = lr[1]["RESULTS"][id]
+        if o \== .nil then if o~status \== "OK" then nd~state = "FAILED"
+      end
+    end
+    nd = g~node("D:" || r~id)
+    if nd \== .nil then if nd~state \== "FAILED" then nd~state = "CURRENT"
   end
   g~touch
   return g
@@ -375,16 +457,24 @@
   return self~plugin~nls("l.node", node~text)
 
 /* ---- the buttons ---- */
-::method actions
+::method actions                           -- Show, then the mode's own (the studio has six buttons)
   p = self~plugin
   if self~why \== "" then return .array~new
   next = self~nextMode
-  return .array~of(.array~of("show", p~nls("l.act.show", p~nls("l.mode." || next~lower))), .array~of("classes", p~nls("l.act.classes")), -
-    .array~of("associate", p~nls("l.act.associate")), .array~of("group", p~nls("l.act.group")), .array~of("kind", p~nls("l.act.kind")), .array~of("run", p~nls("l.act.run")))
+  a = .array~of(.array~of("show", p~nls("l.act.show", p~nls("l.mode." || next~lower))))
+  select
+    when self~mode == "CLASSES" then a~appendAll(.array~of(.array~of("classes", p~nls("l.act.classes")), .array~of("associate", p~nls("l.act.associate")), .array~of("run", p~nls("l.act.run"))))
+    when self~mode == "KINDS" then a~append(.array~of("kind", p~nls("l.act.kind")))
+    when self~mode == "GROUPS" then a~append(.array~of("group", p~nls("l.act.group")))
+    when self~mode == "DEPENDENCIES" then a~appendAll(.array~of(.array~of("depend", p~nls("l.act.depend")), .array~of("plan", p~nls("l.act.plan"))))
+    otherwise nop
+  end
+  return a
 ::method nextMode private
-  w = wordPos(self~mode, self~modes) + 1
-  if w > words(self~modes) then w = 1
-  return word(self~modes, w)
+  ms = self~modes
+  w = wordPos(self~mode, ms) + 1
+  if w > words(ms) then w = 1
+  return word(ms, w)
 ::method inputCue
   return self~plugin~nls("l.cue")
 ::method act
@@ -403,6 +493,8 @@
     when id == "group" then return self~group(input)
     when id == "kind" then return self~kind(n, input)
     when id == "run" then return self~runObject(n, input)
+    when id == "depend" then return self~depend(input)
+    when id == "plan" then return self~runPlan(n, input)
     otherwise return ""
   end
 ::method useClasses private
@@ -485,6 +577,60 @@
   why = self~changedSet
   if why \== "" then return why
   return p~nls("l.grouped", rid, gp)
+::method depend private                    -- (v0.68) CONSUMER PREREQUISITE; -CONSUMER PREREQUISITE takes it away
+  use strict arg input
+  p = self~plugin
+  if input~left(1) == "-" then do
+    parse var input "-" cons pre .
+    do i = 1 to self~set~deps~items
+      x = self~set~deps[i]
+      if x[1] == cons & x[2] == pre then do
+        self~set~deps~delete(i)
+        why = self~changedSet
+        if why \== "" then return why
+        return p~nls("l.undepended", cons, pre)
+      end
+    end
+    return p~nls("l.noDepend", cons, pre)
+  end
+  parse var input cons pre .
+  if pre == "" then return p~nls("l.needDepend")
+  lib = self~set~library
+  nb = self~set~refused~items
+  self~set~deps~append(.array~of(cons, pre))
+  lib = self~set~library
+  if self~set~refused~items > nb then do
+    self~set~deps~delete(self~set~deps~last)
+    lib = self~set~library
+    return p~nls("l.dependRefused", cons, pre)
+  end
+  why = self~changedSet
+  if why \== "" then return why
+  plan = lib~dependencyPlan(.array~of(cons))
+  if plan~status \== "OK" then return p~nls("l.dependedBad", cons, pre, plan~status, p~nls("l.plan." || plan~status~lower))
+  return p~nls("l.depended", cons, pre, plan~order~makeString("L", " "))
+::method runPlan private                   -- (v0.68) the chosen rule and all it needs, in the engine's order, on the objects typed
+  use strict arg n, input
+  p = self~plugin
+  if n < 1 | n > self~set~rules~items then return p~nls("r.chooseRule")
+  r = self~set~rules[n]
+  spec = input
+  if spec == "" then if self~lastPlans[r~id] \== .nil then spec = self~lastPlans[r~id][2]
+  f = .OodRuleFixture~new(spec)
+  why = f~check
+  if why \== "" then return p~nls("r.badFixture", why)
+  signal on syntax name failed
+  rep = self~engine~evaluatePlan(.array~of(r~id), f~makeObjects, .local["OOD.RULES.BINDINGS"])
+  signal off syntax
+  said = f~spec
+  if said == "" then said = "-"
+  self~lastPlans[r~id] = .array~of(rep, said)
+  o = .nil
+  if rep["RESULTS"] \== .nil then o = rep["RESULTS"][r~id]
+  if o == .nil then return p~nls("l.planNotRun", r~id, rep["STATUS"])
+  return p~nls("l.planRan", r~id, rep["STATUS"], o~status, oodRulesValue(o~value), rep["ORDER"]~items)
+failed:
+  return p~nls("r.runFailed", r~id, condition("O")["MESSAGE"])
 ::method kind private                      -- a rule's rule class: RULE KIND, or KIND for the rule chosen in Kinds
   use strict arg n, input
   p = self~plugin

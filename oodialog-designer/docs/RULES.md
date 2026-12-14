@@ -152,6 +152,48 @@ The plugin loads the newest engine it finds: dev6, else dev3. With dev3 the
 Business rules tab works as before. The Rule library says it needs dev6 and
 shows nothing.
 
+## Rule dependencies (v0.68)
+
+Architecture: Tom Dyer. Planning and plan execution: ChatGPT's engine, dev7
+or later. This mode: Claude (Fable 5.2).
+
+The Rule library has a fifth mode, **Dependencies**, between Groups and
+Languages. It shows which rule needs which other rule's result first,
+whatever languages the rules are written in. The designer orders nothing
+itself: the order, the cycle check and the run are the engine's
+(`dependencyPlan`, `dependencyGraph`, `evaluatePlan`).
+
+- **Rows:** each rule, what it needs, what needs it, and its plan's status.
+- **Choosing a rule** shows the engine's plan for it: the order in which it
+  and its prerequisites run, or what stops the plan (a circle, or a rule
+  that is not in the library) and which rules cannot be ordered.
+- **The chart** is the engine's dependency graph, drawn from prerequisite to
+  consumer. The chosen rule is current and what runs before it is visited.
+  A rule that cannot be ordered, or that did not end OK in the last run, is
+  failed.
+
+| Button | Input line |
+| --- | --- |
+| Depend | `CONSUMER PREREQUISITE`. `-CONSUMER PREREQUISITE` removes it. A circle is kept as a draft and said; nothing in it runs until it is broken. |
+| Run plan | Objects, as for Run. Runs the chosen rule and all it needs, each once. A prerequisite that does not end OK blocks its consumers; independent rules still run. |
+
+A consumer reads a prerequisite's result through a binding whose root is
+`RULE:` and the prerequisite's id. Bind, on the Business rules tab, takes
+these, and a chain of getters separated by commas:
+
+```
+bind age RULE:age value
+bind answer.count RULE:infer value,items
+depend infer age
+depend final infer
+```
+
+With these, `age` (FEEL) feeds `infer` (Datalog), whose answer count feeds
+`final` (FEEL).
+
+The library's buttons are now the mode's own (Show, then up to three), so
+the row of six is never full.
+
 ## Limits, which are the engine's (for its own next stage)
 
 - One diagnostic per check, so only one mark at a time.
@@ -162,8 +204,7 @@ shows nothing.
 - Graph labels contain rule source. The plugin shows them only on the
   chart, never in prompts or shared logs.
 
-- Rule dependencies, execution order and library-wide explanation graphs
-  are the engine's next target, so the dependency graph waits for them.
+- Bindings into a rule's result are numeric only, as all bindings are.
 - Rule protection is trusted application metadata, not a security
   boundary.
 
@@ -173,4 +214,7 @@ shows nothing.
   ooRexx/WASM.
 - **`t37_rule_library`**: 58 checks against dev6. With an older engine
   the checks skip and say why.
-- **`st22_rules`** and **`st23_rule_library`**: the studio, on Linux Qt6.
+- **`t38_rule_dependencies`**: 34 checks against dev10. With an engine
+  older than dev7 the checks skip and say why.
+- **`st22_rules`**, **`st23_rule_library`** and
+  **`st24_rule_dependencies`**: the studio, on Linux Qt6.

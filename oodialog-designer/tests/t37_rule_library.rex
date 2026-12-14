@@ -74,7 +74,7 @@ if lib~why \== "" then do
   say "t37_rule_library: 0 of 0 checks passed; skipped (the engine is older than dev6)"
   return 0
 end
-call check "the Rule library: a view of the same set", lib~set == v~set & lib~mode == "CLASSES" & lib~actions~items == 6 & lib~actions[1][2] == "Show Kinds"
+call check "the Rule library: a view of the same set", lib~set == v~set & lib~mode == "CLASSES" & lib~actions~items == 4 & lib~actions[1][2] == "Show Kinds" & lib~actions[4][2] == "Run object"
 call check "  no classes yet: said", lib~rows~items == 0 & lib~detail(0)~pos("No classes file yet") > 0
 
 -- rules, made on the Business rules tab
@@ -145,7 +145,7 @@ call check "  the runs on the monitor", .local["OOD.RULES.ENGINE"]~monitor~snaps
 
 -- kinds
 r = lib~act("show", 0, "")
-call check "Show Kinds", r == "Showing Kinds: 5." & lib~mode == "KINDS" & lib~actions[1][2] == "Show Groups"
+call check "Show Kinds", r == "Showing Kinds: 5." & lib~mode == "KINDS" & lib~actions[1][2] == "Show Groups" & lib~actions~items == 2 & lib~actions[2][2] == "Kind"
 call check "  each rule's rule class and its ancestry", lib~rows[1][3] == "EligibilityRule < DecisionRule < Rule" & lib~rows[4][3] == "ConstraintRule < Rule" & lib~rows[5][3] == "Rule"
 call check "  Kind other InferenceRule", lib~act("kind", 0, "other InferenceRule") == "other is InferenceRule < Rule."
 call check "  Kind for the rule chosen: ObligationRule", lib~act("kind", 4, "ObligationRule") == "owners is ObligationRule < Rule."
@@ -169,7 +169,7 @@ call check "  the chart: the engine's group graph, one node for a rule in two gr
 call check "  -Compliance/UK age takes it out", lib~act("group", 0, "-Compliance/UK age")~pos("out of") > 0 & lib~rows~items == 2
 
 -- languages
-r = lib~act("show", 0, "")
+do while lib~mode \== "LANGUAGES"; r = lib~act("show", 0, ""); end   -- (past Dependencies, when the engine has them: t38)
 call check "Show Languages: two", lib~mode == "LANGUAGES" & lib~rows~items == 2 & lib~rows[1][1] == "FEEL/1.5-profile2" & lib~rows[2][2] == 4
 call check "  the plugin's own description", lib~detail(1)~pos("FEEL/1.5-profile2: implementation") = 1 & lib~detail(1)~pos("TYPED_AST") > 0
 

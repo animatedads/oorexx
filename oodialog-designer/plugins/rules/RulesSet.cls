@@ -71,6 +71,11 @@
                                        overrides (the engine resolves this)
      group PATH RULE                   (v0.65) a rule in an organisational
                                        group (Finance/Credit); in many at once
+     depend CONSUMER PREREQUISITE      (v0.68) a rule needs another's result
+                                       first (any languages); the consumer
+                                       reads it through a binding whose ROOT is
+                                       RULE:PREREQUISITE (bind age RULE:age
+                                       value); METHOD may be a chain: value,items
      test NAME RULE STATUS VALUE [FIXTURE]
                                        a test: the status and value expected
                                        ("-": none); FIXTURE the objects it is
@@ -87,7 +92,7 @@
 
 /* ---- the engine, from the estate ---- */
 ::class OodRulesEstate public
-::constant versions "oorexx_business_rules_v0.1-dev6 oorexx_business_rules_v0.1-dev3"   -- newest first
+::constant versions "oorexx_business_rules_v0.1-dev10 oorexx_business_rules_v0.1-dev6 oorexx_business_rules_v0.1-dev3"   -- newest first
 ::method load class                        -- the engine's packages loaded (once): "" or why not
   expose packages why version
   use strict arg pluginsDir = ""
@@ -120,6 +125,9 @@ refused:
   if \var("PACKAGES") then return .false
   do p over packages; if p~findClass(name) \== .nil then return .true; end
   return .false
+::method dependencies class                -- (v0.68) the engine plans rule dependencies (dev7)
+  if \self~has("RuleDependencyPlan") then return .false
+  return self~cls("RuleLibrary")~new~hasMethod("DEPENDSON")
 ::method hierarchies class                 -- (v0.65) the engine resolves rules on classes, rule classes and groups (dev6)
   if \self~has("RuleClassResolution") then return .false
   return self~cls("RuleLibrary")~new~hasMethod("ASSOCIATE")
@@ -209,11 +217,13 @@ refused:
 ::attribute classFiles get                 -- (v0.65) the application's class packages: .array of files
 ::attribute assocs get                     -- (v0.65) .array of .array(class name, slot, rule, overridable, overrides)
 ::attribute groups get                     -- (v0.65) .array of .array(path, rule)
+::attribute deps get                       -- (v0.68) .array of .array(consumer, prerequisite): rule dependencies
 ::attribute refused get                    -- (v0.65) what the engine refused when the library was made: .array of text
 ::attribute listeners get                  -- (v0.65) views of this set: told setChanged(set)
 ::method init
-  expose binds rules tests bad classFiles assocs groups refused listeners loaded
+  expose binds rules tests bad classFiles assocs groups refused listeners loaded deps
   use strict arg path
+  deps = .array~new
   self~path = path
   binds = .array~new; rules = .array~new; tests = .array~new; bad = .array~new
   classFiles = .array~new; assocs = .array~new; groups = .array~new; refused = .array~new; listeners = .array~new
@@ -230,8 +240,8 @@ refused:
   expose sets
   sets = .directory~new
 ::method reload                            -- its file read again into it
-  expose binds rules tests bad classFiles assocs groups
-  binds~empty; rules~empty; tests~empty; bad~empty; classFiles~empty; assocs~empty; groups~empty
+  expose binds rules tests bad classFiles assocs groups deps
+  binds~empty; rules~empty; tests~empty; bad~empty; classFiles~empty; assocs~empty; groups~empty; deps~empty
   if \SysFileExists(self~path) then return
   n = 0
   do l over .stream~new(self~path)~arrayIn
@@ -287,7 +297,12 @@ refused:
       parse var rest p r m k .
       if m == "" then return "bind needs PATH ROOT METHOD"
       if k == "" then k = "NUMBER"
-      self~binds~append(.array~of(p, r~upper, m, k~upper))
+      self~binds~append(.array~of(p, oodRulesRoot(r), m, k~upper))
+    end
+    when kind == "depend" then do
+      parse var rest cons pre .
+      if pre == "" then return "depend needs CONSUMER PREREQUISITE"
+      self~deps~append(.array~of(cons, pre))
     end
     when kind == "rule" then do
       parse var rest id lang ver file rev kd .
@@ -321,7 +336,7 @@ refused:
       if fixture == "" then fixture = "-"
       self~tests~append(.OodRuleTest~new(name, rule, status, value, fixture))
     end
-    otherwise return "not bind, rule, test, classes, associate or group:" kind
+    otherwise return "not bind, rule, test, classes, associate, group or depend:" kind
   end
   return ""
 ::method text                              -- the file's lines
@@ -336,6 +351,7 @@ refused:
     out~append(l)
   end
   do g over self~groups; out~append("group" g[1] g[2]); end
+  do x over self~deps; out~append("depend" x[1] x[2]); end
   do t over self~tests; out~append(t~line); end
   return out
 ::method save                              -- the file written: "" or why not
@@ -369,7 +385,12 @@ refused:
   use strict arg why = (.array~new)
   b = .OodRulesEstate~cls("RuleBindings")~new
   do d over self~binds
-    if \b~declare(d[1], d[2], d[3], d[4]) then why~append("bind" d[1]": refused by the engine (kind" d[4]")")
+    if d[3]~pos(",") > 0 then do           -- (v0.68) a chain of getters: value,items (the engine's declarePath, dev7)
+      ok = .false
+      if b~hasMethod("DECLAREPATH") then ok = b~declarePath(d[1], d[2], d[3]~makeArray(","), d[4])
+    end
+    else ok = b~declare(d[1], d[2], d[3], d[4])
+    if \ok then why~append("bind" d[1]": refused by the engine (kind" d[4]")")
   end
   return b
 ::method sourceFile                        -- a rule's source file, as a path
@@ -408,6 +429,12 @@ refused:
       rc = .OodRulesEstate~cls("Rule")
     end
     lib~add(rc~new(r~id, r~language, r~version, r~source, r~revision))
+  end
+  if self~deps~items > 0 then do            -- (v0.68) rule dependencies (the engine's dev7)
+    if \lib~hasMethod("DEPENDSON") then refused~append("this engine (" || .OodRulesEstate~version || ") has no rule dependencies: dev7 or later has")
+    else do x over self~deps
+      if \lib~dependsOn(x[1], x[2]) then refused~append("depend" x[1] x[2]": refused by the engine (an unknown rule, itself, or twice)")
+    end
   end
   if \.OodRulesEstate~hierarchies then do
     if self~assocs~items + self~groups~items > 0 then refused~append("this engine (" || .OodRulesEstate~version || ") has no classes or groups: dev6 or later has")
@@ -652,7 +679,25 @@ failed:
 ::routine oodRulesValue public              -- a result's value in words
   use strict arg v
   if v == .nil then return "-"
+  if v~isA(.array) then do                 -- (v0.68) a relation (Datalog's answers): how many, and the first few
+    out = v~items "answer(s)"
+    do i = 1 to min(v~items, 3)
+      a = v[i]
+      if a~isA(.directory) then do
+        t = ""
+        do k over a~allIndexes~sort; t = t k"="a[k]; end
+        out = out || "; " || t~strip
+      end
+      else out = out || ";" a~string
+    end
+    if v~items > 3 then out = out || "; ..."
+    return out
+  end
   return v~string
+::routine oodRulesRoot public               -- a binding's root: upper case, but a rule's result (RULE:id) keeps the rule's id as it is
+  use strict arg r
+  if r~left(5)~upper == "RULE:" then return "RULE:" || r~substr(6)
+  return r~upper
 ::routine oodRulesKindName public          -- a rule class's name as the engine spells it (an application's as typed)
   use strict arg typed
   do k over "Rule DecisionRule EligibilityRule PricingRule ConstraintRule InferenceRule ObligationRule ProhibitionRule"~makeArray(" ")

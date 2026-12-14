@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.67.0
+# ooDialog Designer — v0.68.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,27 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-14, v0.68.0)
+
+v0.68: **rule dependencies, on the engine's plans** (`docs/RULES.md`).
+- **Dependencies mode** in the Rule library: which rule needs which rule's
+  result first, across languages. The engine's plan for the chosen rule
+  (its order, or the circle or unknown rule that stops it), the engine's
+  dependency graph on the chart, Depend, and Run plan.
+- **Result bindings.** A binding's root may be a rule's result
+  (`RULE:age`), and its getter a chain (`value,items`), so FEEL can feed
+  Datalog and Datalog's answers can feed FEEL.
+- **The designer orders nothing.** Planning, cycle detection and blocked
+  consumers are ChatGPT's engine (dev7 and later; dev10 is used when the
+  estate has it).
+- **The library's buttons are the mode's own**, so the row of six is never
+  full.
+- **Tests:** `t38_rule_dependencies` has 34 checks; `t36` and `t37` pass on
+  dev10; `tests/ood/st24_rule_dependencies` passes on Qt6.
+
+Code for v0.68: Claude (Fable 5.2). Earlier versions: Claude (Opus 5.5 and
+Fable 5.2), as each entry says.
 
 ## State (2026-12-13, v0.67.0)
 

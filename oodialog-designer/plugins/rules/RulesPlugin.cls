@@ -421,13 +421,18 @@ failed:
     if b[1] == path then return p~nls("r.boundTwice", path)
   end
   probe = .OodRulesEstate~cls("RuleBindings")~new
-  if \probe~declare(path, root~upper, meth, kind~upper) then return p~nls("r.bindRefused", path, kind~upper)
-  self~set~binds~append(.array~of(path, root~upper, meth, kind~upper))
+  if meth~pos(",") > 0 then do             -- (v0.68) a chain of getters, for a rule's result: value,items
+    ok = .false
+    if probe~hasMethod("DECLAREPATH") then ok = probe~declarePath(path, oodRulesRoot(root), meth~makeArray(","), kind~upper)
+  end
+  else ok = probe~declare(path, oodRulesRoot(root), meth, kind~upper)
+  if \ok then return p~nls("r.bindRefused", path, kind~upper)
+  self~set~binds~append(.array~of(path, oodRulesRoot(root), meth, kind~upper))
   why = self~set~save
   if why \== "" then return why
   self~renew
   self~set~tell(self)
-  return p~nls("r.bound", path, root~upper, meth)
+  return p~nls("r.bound", path, oodRulesRoot(root), meth)
 ::method addTest private
   use strict arg r, input
   p = self~plugin
@@ -675,7 +680,7 @@ l.act.associate = Associate
 l.act.group = Group
 l.act.kind = Kind
 l.act.run = Run object
-l.cue = The input line: a classes file, CLASS SLOT RULE, PATH RULE, RULE KIND, or the .local name of an object to run.
+l.cue = The input line: a classes file, CLASS SLOT RULE, PATH RULE, RULE KIND, CONSUMER PREREQUISITE, objects, or the .local name of an object to run.
 l.showing = Showing %1: %2.
 l.needClasses = Type the file of the application's classes in the input line (beside the rule set).
 l.classesTwice = %1 is used already.
@@ -703,6 +708,31 @@ l.aNew = a new %1
 l.ranConflict = Run on %1: CONFLICT; the engine runs no rule while a slot is in conflict.
 l.ran = Run on %1: %2, %3 rule(s).
 l.cannotMake = A %1 cannot be made without arguments (%2): put one in .local and type its name.
+l.col.needs = Needs
+l.col.neededBy = Needed by
+l.col.plan = Plan
+l.mode.dependencies = Dependencies
+l.howTo.dependencies = Dependencies: which rule needs another rule's result first, whatever their languages.  Choose a rule for the engine's plan: the order it and its prerequisites run in, or what stops it.  Depend takes CONSUMER PREREQUISITE (-CONSUMER PREREQUISITE takes it away); the consumer reads the result through a binding whose root is RULE:PREREQUISITE (Bind, on Business rules: age RULE:age value).  Run plan runs the chosen rule and all it needs on the objects typed.  The chart: the engine's dependency graph.
+l.plan = Plan for %1, in order: %2
+l.planBad = Plan for %1: %2, %3; nothing runs
+l.plan.cycle = the rules need each other in a circle
+l.plan.unknown_rule = a rule it needs is not in the library
+l.plan.invalid_targets = the rule cannot be planned
+l.plan.ok = in order
+l.planResidual = Cannot be ordered: %1
+l.planMissing = Not in the library: %1
+l.blockedBy = (blocked by %1)
+l.diagnostic = %1: %2
+l.act.depend = Depend
+l.act.plan = Run plan
+l.needDepend = Type CONSUMER PREREQUISITE in the input line (final age).
+l.dependRefused = The engine refused %1 needing %2: an unknown rule, itself, or there already.
+l.depended = %1 needs %2; the plan: %3
+l.dependedBad = %1 needs %2, but the plan is %3: %4.  -%1 %2 takes it away.
+l.undepended = %1 no longer needs %2.
+l.noDepend = %1 does not need %2.
+l.planNotRun = Plan for %1: %2; nothing ran.
+l.planRan = Plan for %1: %2; %1 is %3 %4; %5 rule(s) in the run.
 ::END
 ::resource strings.de
 r.label = Geschäftsregeln
@@ -843,4 +873,29 @@ l.aNew = ein neues %1
 l.ranConflict = Lauf auf %1: CONFLICT; die Engine führt keine Regel aus, solange ein Platz im Konflikt ist.
 l.ran = Lauf auf %1: %2, %3 Regel(n).
 l.cannotMake = Ein %1 lässt sich nicht ohne Argumente anlegen (%2): eines in .local ablegen und seinen Namen schreiben.
+l.col.needs = Braucht
+l.col.neededBy = Gebraucht von
+l.col.plan = Plan
+l.mode.dependencies = Abhängigkeiten
+l.howTo.dependencies = Abhängigkeiten: welche Regel zuerst das Ergebnis einer anderen braucht, gleich in welchen Sprachen.  Eine Regel wählen für den Plan der Engine: die Reihenfolge, in der sie und ihre Voraussetzungen laufen, oder was ihn verhindert.  Abhängig nimmt VERBRAUCHER VORAUSSETZUNG (-VERBRAUCHER VORAUSSETZUNG nimmt sie weg); der Verbraucher liest das Ergebnis über eine Bindung mit der Wurzel RULE:VORAUSSETZUNG (Binden, unter Geschäftsregeln: age RULE:age value).  Plan ausführen führt die gewählte Regel und alles, was sie braucht, auf den geschriebenen Objekten aus.  Das Diagramm: der Abhängigkeitsgraph der Engine.
+l.plan = Plan für %1, der Reihe nach: %2
+l.planBad = Plan für %1: %2, %3; nichts läuft
+l.plan.cycle = die Regeln brauchen einander im Kreis
+l.plan.unknown_rule = eine gebrauchte Regel ist nicht in der Bibliothek
+l.plan.invalid_targets = die Regel lässt sich nicht planen
+l.plan.ok = der Reihe nach
+l.planResidual = Nicht zu ordnen: %1
+l.planMissing = Nicht in der Bibliothek: %1
+l.blockedBy = (blockiert von %1)
+l.diagnostic = %1: %2
+l.act.depend = Abhängig
+l.act.plan = Plan ausführen
+l.needDepend = VERBRAUCHER VORAUSSETZUNG in die Eingabezeile schreiben (final age).
+l.dependRefused = Die Engine hat abgelehnt, dass %1 %2 braucht: eine unbekannte Regel, sie selbst oder schon vorhanden.
+l.depended = %1 braucht %2; der Plan: %3
+l.dependedBad = %1 braucht %2, aber der Plan ist %3: %4.  -%1 %2 nimmt es weg.
+l.undepended = %1 braucht %2 nicht mehr.
+l.noDepend = %1 braucht %2 nicht.
+l.planNotRun = Plan für %1: %2; nichts lief.
+l.planRan = Plan für %1: %2; %1 ist %3 %4; %5 Regel(n) im Lauf.
 ::END
