@@ -232,6 +232,8 @@
 
 /* ---- the canvas ---- */
 ::class OodFormCanvas public subclass OodSurfaceControl
+::method showsFocus unguarded                       -- (v0.70) drawn the same with and without the focus
+  return .false
 ::attribute model get
 ::attribute listener
 ::attribute selection get                 -- .array of items, the last one the primary

@@ -154,41 +154,62 @@
   link = self~oodsfByMouse(mouse)
   if link == .nil then return 0
   link~focus                              -- (no capture here: a control takes the mouse when a drag starts, link~capture)
-  link~control~mouseDown(pt~x, pt~y, self~oodsfKeys(state))
+  .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseDown(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_move unguarded
   use arg state, pt, mouse
   link = self~oodsfByMouse(mouse)
-  if link \== .nil then link~control~mouseMove(pt~x, pt~y, self~oodsfKeys(state), state~caselessPos("lbutton") > 0)
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseMove(pt~x, pt~y, self~oodsfKeys(state), state~caselessPos("lbutton") > 0); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_up unguarded
   use arg state, pt, mouse
   link = self~oodsfByMouse(mouse)
   mouse~releaseCapture
-  if link \== .nil then link~control~mouseUp(pt~x, pt~y, self~oodsfKeys(state))
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseUp(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_dbl unguarded
   use arg state, pt, mouse
   mouse~releaseCapture                    -- (the page: a capture left from the double click's second press blocked the next click elsewhere)
   link = self~oodsfByMouse(mouse)
-  if link \== .nil then link~control~doubleClick(pt~x, pt~y, self~oodsfKeys(state))
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~doubleClick(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_right unguarded
   use arg state, pt, mouse
   link = self~oodsfByMouse(mouse)
-  if link \== .nil then link~control~rightClick(pt~x, pt~y, self~oodsfKeys(state))
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~rightClick(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_wheel unguarded
   use arg state, pt, mouse, delta
   link = self~oodsfByMouse(mouse)
-  if link \== .nil then link~control~wheel(delta, self~oodsfKeys(state))
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~wheel(delta, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_key unguarded
   use arg code, shift, control, alt, info, ctl
   if ctl == .nil then return 0
   link = self~oodsfTable["P"ctl~id]
-  if link \== .nil then link~control~key(code, shift, control, alt)
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~key(code, shift, control, alt); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_change unguarded           -- typed characters: given to the control, then the proxy emptied
   use arg wParam
   link = self~oodsfTable["P"wParam // 65536]
@@ -197,18 +218,27 @@
   if t == "" then return 0
   link~proxy~setText("")
   t = t~changeStr("0d"x, "")~changeStr("0a"x, "")~changeStr("09"x, "")
-  if t \== "" then link~control~typed(t)
+  if t \== "" then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~typed(t); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_focus unguarded
   use arg wParam
   link = self~oodsfTable["P"wParam // 65536]
-  if link \== .nil then link~control~setFocused(.true)
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~setFocused(.true); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 ::method oodsf_blur unguarded
   use arg wParam
   link = self~oodsfTable["P"wParam // 65536]
-  if link \== .nil then link~control~setFocused(.false)
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~setFocused(.false); .OodSurfaceLink~unhold; end
   return 0
+oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
+  .OodSurfaceLink~unhold
+  raise propagate
 
 /* The dialog's side, for a UserDialog that inherits OodSurfaceHost and this:
    bars defined with the dialog, a splitter attached after.

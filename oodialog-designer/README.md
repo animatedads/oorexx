@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.69.0
+# ooDialog Designer — v0.70.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,28 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-14, v0.70.0)
+
+v0.70: **less flicker: one event, one paint.** Code: Claude (Fable 5.2).
+Reported from the public demo. Measured on the page, a single click on the
+form made the design canvas erase and redraw itself three or four times
+(the focus leaving, the focus arriving, the selection, the studio's
+answer). On the page every drawing call is a message to the browser, so
+each erase could be seen.
+- **One paint per event.** While a surface's event is handled, a redraw is
+  only noted, and each surface is painted once when the event ends
+  (`.OodSurfaceLink~hold` and `unhold`).
+- **No paint for a focus that does not show.** A control is painted for the
+  keyboard focus only when the focus changed and its drawing differs with
+  it. The form canvas and the split bars say theirs does not.
+- **Measured after:** a click paints the canvas once (was three to four), a
+  drag paints once per mouse move (was nine for six moves), and opening an
+  event's code no longer paints the canvas at all.
+- **What is left** is inside one paint: the erase and the redraw are
+  separate messages. Curing that needs the renderer to present a paint in
+  one step, which is ooDialog/WASM's side.
+- **Tests:** `t39_surface`, 13 checks.
 
 ## State (2026-12-14, v0.69.0)
 

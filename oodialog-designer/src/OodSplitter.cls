@@ -215,6 +215,8 @@
 
 /* A bar: the surface between two parts.  Dragged, it moves the split. */
 ::class OodSplitBar public subclass OodSurfaceControl
+::method showsFocus unguarded                       -- (v0.70) drawn the same with and without the focus
+  return .false
 ::attribute split get
 ::attribute splitter get
 ::attribute dragging get

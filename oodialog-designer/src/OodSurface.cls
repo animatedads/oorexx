@@ -75,10 +75,13 @@
 ::method key unguarded                              -- (code, shift, control, alt): .true if it was used
   return .false
 ::method typed unguarded                            -- (text): characters typed into the key proxy
-::method setFocused unguarded
+::method setFocused unguarded                       -- (v0.70) painted again only when the focus changed and the control shows it
   use strict arg f
+  was = self~focused
   self~focused = f
-  self~redraw
+  if was \== f then if self~showsFocus then self~redraw
+::method showsFocus unguarded                       -- does its drawing differ with the keyboard focus? (a control that says no is not painted for it)
+  return .true
 ::method takeEscape unguarded                       -- Escape: .true if the control had something for it to close
   return .false
 
@@ -222,12 +225,40 @@
   expose surface
   r = surface~clientRect
   return .array~of(r~right - r~left, r~bottom - r~top)
-::method redraw unguarded
+::method redraw unguarded                           -- painted now; while an event is being handled (held), once when it ends (v0.70)
+  if self~class~deferred(self) then return
+  self~redrawNow
+::method redrawNow unguarded
   expose surface cache
   dc = surface~getDC
   if dc == 0 | dc == .nil then return
   self~paintInto(dc)
   surface~freeDC(dc)
+/* (v0.70) One event, one paint.  A click made a surface paint itself three or
+   four times over (the focus, the selection, the studio's answer), each a
+   full erase and redraw; on the page, where every drawing call is a message
+   to the browser, that showed as flicker.  While an event of a surface is
+   handled (hold ... unhold, OodSurfaceDlg), a redraw is only noted; when the
+   outermost event ends, each surface noted is painted once. */
+::method hold class
+  expose held dirty
+  if \var("HELD") then do; held = 0; dirty = .array~new; end
+  held += 1
+::method deferred class                    -- noted for later (.true), or to be painted now
+  expose held dirty
+  use strict arg link
+  if \var("HELD") then return .false
+  if held <= 0 then return .false
+  if \dirty~hasItem(link) then dirty~append(link)
+  return .true
+::method unhold class
+  expose held dirty
+  if \var("HELD") then return
+  held = max(0, held - 1)
+  if held > 0 then return
+  todo = dirty
+  dirty = .array~new
+  do link over todo; call oodSurfacePaint link; end
 ::method paintInto unguarded
   expose surface cache
   use strict arg dc
@@ -253,3 +284,9 @@ noCursor:
   expose proxy
   if proxy \== .nil then proxy~assignFocus
 
+::routine oodSurfacePaint                  -- one surface painted; one that fails does not stop the others
+  use strict arg link
+  signal on syntax name skip
+  link~redrawNow
+skip:
+  return
