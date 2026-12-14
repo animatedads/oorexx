@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35
+- Port v0.39.0: one paint, one step (an off-screen copy per canvas, shown at paint ends; flicker reported by the designer chat). Measured on the designer's studio page. Test t47_onepaint. Tests 89 of 89.
+- Written by Claude (Opus 5.5).
+
 ## 0.34
 - Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.4.0 (tables, classes, triggers, bodies, the map).
 - Port v0.38.2: clientRect, screen2client and client2screen on a dialog scaled down to fit the window. Tests 88 of 88.
