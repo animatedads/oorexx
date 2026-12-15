@@ -140,7 +140,10 @@
 ::method menuItems
   use strict arg chart, node
   items = .array~new
-  if chart~pausedAt \== .nil then items~append("continue Continue")
+  if chart~pausedAt \== .nil then do
+    items~append("continue Continue")
+    items~append("step Step to the next node")              -- (v0.5)
+  end
   if node \== .nil then do
     if node~breakpoint then items~append("break Remove breakpoint")
     else items~append("break Set breakpoint")
@@ -150,8 +153,11 @@
     items~append("state.FAILED Mark as failed")
     items~append("state. Clear the mark")
     if node~pinned then items~append("unpin Let the layout place it")
+    r = chart~view~selectedRow                        -- (v0.5) a method row: watch it run
+    if r \== .nil then if r~kind == "METHOD" & r~hasBody & r~data~isA(.Method) then items~append("watch Watch" r~name "run (objects made from now on)")
     items~append("-")
   end
+  if chart~watching then items~append("unwatch Stop watching" chart~tracer~row~ref)
   items~append("clearAll Clear all marks")
   if chart~canUndo then items~append("undo Undo the last move")
   items~append("relayout Lay out again (forget places set by hand)")
@@ -161,6 +167,12 @@
   use strict arg chart, node, command
   select
     when command == "continue" then chart~resume
+    when command == "step" then chart~stepOn
+    when command == "watch" then do
+      r = chart~view~selectedRow
+      if r \== .nil then chart~watch(r)
+    end
+    when command == "unwatch" then chart~unwatch
     when command == "break" & node \== .nil then node~toggleBreakpoint
     when command~left(6) == "state." & node \== .nil then node~setState(command~substr(7))
     when command == "clearAll" then chart~graph~clearStates
@@ -321,11 +333,14 @@
   expose layout scale ox oy
   use strict arg w, h
   if layout~width <= 0 | layout~height <= 0 then return
-  scale = min(w / layout~width, h / layout~height, 1.6)
+  top = 0
+  if self~crumb \== "" then top = 22     -- (v0.5) below the band of an opened body
+  scale = min(w / layout~width, (h - top) / layout~height, 1.6)
   scale = max(scale, 0.2)
   ox = (w - layout~width * scale) / 2
-  oy = (h - layout~height * scale) / 2
+  oy = (h - top - layout~height * scale) / 2
   if oy > 8 then oy = 8 + (oy - 8) / 4    -- (a short chart sits near the top)
+  oy = oy + top
 ::method zoomAt                      -- by a factor, keeping the chart's point under px py where it is
   expose scale ox oy
   use strict arg px, py, factor

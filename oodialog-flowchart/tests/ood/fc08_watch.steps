@@ -1,0 +1,22 @@
+wait .ood-dlg >> text=Two classes, read live.
+sleep 500
+shot fc08_classes
+click .ood-dlg >> text="Watch total"
+wait .ood-dlg >> text=Watching Basket.total
+click .ood-dlg >> text="Run"
+wait .ood-dlg >> text=Paused at line > 100?.
+sleep 300
+shot fc08_paused
+click .ood-dlg >> text="Step"
+wait .ood-dlg >> text=Paused at line = line * 0.9.
+click .ood-dlg >> text="Continue"
+wait .ood-dlg >> text=Paused at line > 100?.
+click .ood-dlg >> text="Continue"
+wait .ood-dlg >> text=total 186.00
+sleep 300
+shot fc08_ran
+click .ood-dlg >> text="Stop watching"
+wait .ood-dlg >> text=Stopped watching Basket.total.
+click .ood-dlg >> text="Run"
+wait .ood-dlg >> text=total 186.00
+click .ood-dlg >> text="Close"

@@ -1,4 +1,4 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.4.0
+# OodFlowChart: a flow chart control for ooDialog — v0.5.0
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
@@ -8,7 +8,55 @@
 
   For v0.4 Tom added: map a database design against the flow chart, and take an object graph of methods and attributes, the flow inside a method, and a database's structure with its foreign keys and triggers as flow control nodes.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026; v0.5.0 on 15 December 2026.
+
+## New in v0.5.0: a running method, watched
+
+v0.4 drew a method's flow. v0.5 watches the method run in it: each clause
+lights its node as it runs, the method waits at a breakpoint, and it can be
+stepped a node at a time.
+
+```rexx
+chart~watch(row)      -- row: a METHOD row of a class diagram (OodFlowRexx~classes)
+...                   -- objects of the class made from now on run a traced copy
+chart~unwatch         -- the method as it was
+```
+
+In the chart, right-click a method row of a class diagram and choose
+**Watch**. The method's flow opens. Right-click a node to set a breakpoint.
+When the method waits there, use **Step** (F6, or the menu) to go to the
+next node and wait again, or **Continue** (F5) to run on to the next
+breakpoint. **Stop watching** is in the same menu. The listener is told:
+- WATCHING and UNWATCHED, with the method;
+- PAUSED and RESUMED;
+- TRACE, with each result ooRexx's trace gives, and "left NAME" when the method returns.
+
+How (`OodFlowTracer`, in OodFlowRexx.cls), all in plain ooRexx:
+- The method's source gets `TRACE R`: after its EXPOSE when it starts
+  with one, on the same line, so the line numbers stay the flow's.
+- That copy is made a method (`.Method~new`, in the original's package, with
+  its guarded, private and protected settings) and put in the class with
+  `define`.
+- `.TRACEOUTPUT`'s destination is set to the tracer. ooRexx 5.1 and later
+  hand it a `TraceObject` for each line; its `makeString` is the line.
+- Each `n *-*` line lights the node of line n. Two nodes made from one line
+  (an IF and the clause after its THEN) are told apart by the clause's text.
+  END, THEN, ELSE and NOP light nothing.
+- The chart's `reached` waits at a breakpoint, or at every node while
+  stepping. The traced method's thread waits inside the tracer's `lineout`.
+
+Limits, measured, of ooRexx itself:
+- `define` changes the method for objects made after it. Objects that already
+  exist keep the method they had. A mixin does not override a class's own
+  method, and `setMethod` and `run` are private, so they cannot be reached from
+  outside. So: watch first, then make the objects. The demo does this.
+- A method waiting at a breakpoint holds its thread. Run what is watched on a
+  thread of its own (`start`), not on the dialog's, so that the dialog can
+  still take Continue.
+- `.TRACEOUTPUT` is one for the whole program. While a method is watched,
+  trace from elsewhere also reaches the tracer, which passes over everything
+  outside the watched method's `>I>`...`<I<`.
+
 
 ## New in v0.4.0
 
@@ -123,7 +171,8 @@ OodFlowView.cls     style (colours by kind, state, tier), zoom and pan, hit test
                     inspectors: the plug-ins asked what a click and the menu do
 OodFlowSources.cls  charts from objects: any object graph; a SLAM store's neighbourhood;
                     OodFlowSlamInspector
-OodFlowRexx.cls     (v0.4) live ooRexx classes as a class diagram; Rexx source as a flow
+OodFlowRexx.cls     (v0.4) live ooRexx classes as a class diagram; Rexx source as a flow;
+                    (v0.5) OodFlowTracer: a running method watched in its flow
 OodFlowSql.cls      (v0.4) SQL DDL: tables, keys, foreign keys, triggers and their bodies
 OodFlowLayout.cls   layered layout (Sugiyama): loops, ranks, waypoints, ordering, placing, routes;
                     boxes of rows, edges row to row
@@ -237,6 +286,11 @@ Call `reached` from the program's own thread, never from the thread that handles
 Demos:
 - `flowdemo.rex`: write Mermaid on the left, then Draw, set breakpoints and Run.
 - `slamwatch.rex`: the live SLAM neighbourhood.
+- `rexxwatch.rex` (v0.5): a class diagram of two small classes, read live.
+  - **Watch total** opens `Basket~total`'s flow, with a breakpoint on the "big line?" decision.
+  - **Run** makes a basket on a thread of its own and totals it. The method waits at the breakpoint.
+  - **Step** and **Continue** move it on; the result of each clause shows below the chart.
+  - **Stop watching** puts the method back.
 - `dbdemo.rex` (v0.4): three panes side by side.
   - Left: SQL. **Draw** puts it in the right-hand chart; it also reads erDiagram, classDiagram or JSON.
   - Middle: an order process, a flow chart. Click a step, or **Run** it, and the columns it reads and writes light on the right.
@@ -247,7 +301,7 @@ To run the model tests, from this directory:
 ```
 rexx tests/model.rex
 ```
-They make 43 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, edge hits, groups, and (v0.4) the SQL reader (tables, keys, foreign keys, a trigger and its body), erDiagram and classDiagram (read, and written and read again), live classes, Rexx flow, the map, JSON with rows, foreign keys placing the parent above, and row edges leaving at their rows. They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
+They make 46 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, edge hits, groups, and (v0.4) the SQL reader (tables, keys, foreign keys, a trigger and its body), erDiagram and classDiagram (read, and written and read again), live classes, Rexx flow, the map, JSON with rows, foreign keys placing the parent above, and row edges leaving at their rows; and (v0.5) the tracer: nodes lit in order, objects made before watch and after unwatch untouched, where TRACE R goes. They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
 
 Tests in the ooDialog/WASM harness, run from `oodialog-wasm/`:
 ```
@@ -269,6 +323,13 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - live classes are drawn; a clicked method row and Enter open the method's flow; Backspace closes it.
 
   It is browser only.
+- `fc08_watch` (v0.5) runs `rexxwatch.rex`:
+  - Watch, then Run to the breakpoint;
+  - Step to the next node;
+  - Continue to the breakpoint in the next pass of the loop, then Continue to the end;
+  - Stop watching, and Run again without a pause.
+
+  The expected output lists each pause.
 - `fc07_dbdemo` runs the database demo: Draw, Run, Classes, As JSON and Draw again. It also runs on Qt6.
 - `fc02_flowdemo` and `fc03_slamwatch` run the demos. fc02 also writes the chart as JSON and draws it again. The demo's chart now has a subgraph. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
 ```
@@ -276,7 +337,7 @@ rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tes
 ```
 - `fc01_chart` reads the drawing's pixels and works out click points with JavaScript in the page, so it runs only in the browser. A Qt run of it would need a Qt dialect file in `oodialog-qt6/tests/steps/`, which is the Qt6 lane's.
 
-## Not done yet (v0.4)
+## Not done yet (v0.5)
 
 - Scroll bars (the chart moves by dragging and the wheel).
 - Curved edges.
@@ -284,7 +345,7 @@ rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tes
 - Folding a group to one box, or a class to its title.
 - Row edges between two nodes side by side run straight across. They do not step round a node between them, as edges between nodes one above the other do.
 - A live database connection read for its design. ooRexx/WASM has no database; on native ooRexx it would read the catalogue (sqlite_master, information_schema).
-- Stopping a running method at a breakpoint in its flow: `nodeForLine` gives the node, but a tracer that calls `reached` per clause is not written.
+- Watching a method of an object that already exists (see the limits above).
 - The trigger body reader takes one statement a step; IF and CASE inside a statement stay in the step's text.
 - Mermaid's erDiagram has no row ends. A foreign key written as Mermaid comes back as an entity relationship; JSON keeps the columns.
 - A run on Windows.

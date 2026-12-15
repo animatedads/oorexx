@@ -1,0 +1,8 @@
+event WATCHING Basket.total
+event PAUSED line > 100?
+event PAUSED line = line * 0.9
+event PAUSED line > 100?
+run total 186.00
+event UNWATCHED Basket.total
+run total 186.00
+fc08 ended
