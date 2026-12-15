@@ -346,3 +346,10 @@ No new message. The Designer chat asked for ooDialog's `connectDropFiles` on all
 - `lv.ex ADD GRIDLINES`: lines between a report view's cells, as the page's `ood-grid`.
 - `create` without `modeless`, not inside another dialog: the dialog is modal to the dialog in front of which it is shown, which takes no input until it closes (the page: a backdrop under it; Windows: the owner disabled).
 
+## Relied on by ood3d (the oodialog-3d chat, REQ-00011341, 13 Dec 2026)
+
+ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D views over ooDialog controls. It relies on three behaviours; tell lane oodialog-3d before changing any of them:
+- op `rect` on a control answers `l t r b`: l t is the control widget's mapToGlobal(0,0), r b are exclusive;
+- op `getText` on a dialog (id 0) answers the title given to setWindowTitle;
+- a control's widget (Ctl::el) is a child, at some depth, of its dialog's top-level window, not a window of its own.
+
