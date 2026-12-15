@@ -340,3 +340,9 @@ No new message. The Designer chat asked for ooDialog's `connectDropFiles` on all
 - Text: every font the renderer makes, and the application font, asks for no shaping (`QFont::PreferNoShaping`), so each character is its own glyph as in GDI: no ligatures, no contextual alternates.
 - The player: `mouse rclick SELECTOR @ dx dy`; a quoted `text="X"` with no widget of that text goes on to list-view rows, tree nodes and tabs, matched exactly. Words for the ooPaint dialects (oodqt.cpp, `qtExpect`): `checks`, `comboSel N`, `listSel`, `title`, `canvasCount KIND X0,Y0 X1,Y1`, `oopaintView`, `oopaintStatus`; `gdiSame X1,Y1 X2,Y2 W,H` for t49.
 
+## List-view column widths, GRIDLINES, modal dialogs (added 15 Dec 2026, v0.23.1)
+
+- `lv.insCol`, `lv.setColWidth`, `lv.setCol`: the width is in pixels (ListView~insertColumn has already converted its dialog units with factorX); -1 sizes the column to its cells, -2 to its cells or header.
+- `lv.ex ADD GRIDLINES`: lines between a report view's cells, as the page's `ood-grid`.
+- `create` without `modeless`, not inside another dialog: the dialog is modal to the dialog in front of which it is shown, which takes no input until it closes (the page: a backdrop under it; Windows: the owner disabled).
+

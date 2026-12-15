@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.23.0)
+# ooDialog on Linux: Qt6 renderer (v0.23.1)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -95,6 +95,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 15 Dec 2026 (v0.23.1): three faults found by the first outside test program
+
+Coding: Claude (Opus 5.5).  oodialog-wasm is unchanged in `src/` and `dist/` since `a34ec04` (its tip, `99933d4`, adds ooPaint v0.4.0 and v0.5.0 only), so the classes are those v0.23.0 was qualified with.
+
+Shmuel Metz (oorexx-users, 15 Dec 2026) asked for his manuals tool (github.com/shmuelmetz/Tools, `src/manualsgui.rex`, MIT) to be tried on this port: a real tool written for Windows 11, not a test of ooDialog. Run here on kit 0.10 with ooRexx 5.3 built from the GitHub mirror, its steps (`tests/external/manualsgui.qt.steps`) passed, and three renderer faults showed in the pictures and by hand:
+- **List-view columns 1.75 times too wide.** `ListView~insertColumn` takes dialog units and converts them with the dialog's factorX; oodWeb sends pixels (`lv.insCol`), and the page takes them as CSS pixels. The renderer multiplied them by its dialog unit again, so the six columns Shmuel sized for 454 DU took 1,010 pixels of a 795-pixel list, and two were out of sight. Now pixels; -1 and -2 (LVSCW_AUTOSIZE, _USEHEADER) size a column to its cells after the rows are in.
+- **GRIDLINES** was ignored; the page draws them (`ood-grid`). Now a delegate draws each cell's bottom and right edges.
+- **A modal dialog did not block its owner.** Every dialog took input while a modal one was up: with Settings open, a real X click (xdotool) on Settings... behind it opened a second Settings. The page lays a backdrop under a modal dialog, and Windows disables the owner. Now a dialog made by `execute` (the spec has no `modeless`, and it is not inside another) is window-modal to the dialog in front when it opens, through QWindow's transient parent (which owns nothing). The same click now reaches nothing.
 
 ## State on 12 Dec 2026 (v0.23.0), against oodialog-wasm `a34ec04` (ooPaint v0.2.0 and v0.3.0)
 

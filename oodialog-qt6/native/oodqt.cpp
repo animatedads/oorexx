@@ -72,6 +72,7 @@
 #include <QJsonObject>
 #include <QSlider>
 #include <QStyledItemDelegate>
+#include <QWindow>
 #include <QScrollBar>
 #include <QStyleOptionSlider>
 #include <QPainter>
@@ -263,6 +264,7 @@ struct Ra {
 
 struct Dlg {
     int key = 0;
+    bool modal = false;                    // v0.23.1: made by execute (not popup, not inside another): modal to the dialog in front
     std::set<QString> mouseSubs;           // "id.NAME": the mouse events connected (Mouse~connectEvent)
     QString opts;
     OodDialog *win = nullptr;
@@ -782,6 +784,21 @@ Qt::Alignment lvAlign(const QString &fmt) {               // a column's format: 
     const QString f = fmt.toLower();
     return (f == "right" ? Qt::AlignRight : f == "center" ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter;
 }
+/* GRIDLINES (v0.23.1): the lines between a report view's cells, as Windows draws them and the page's ood-grid
+ * table does.  QTreeView has no grid of its own: each cell is painted as before, then its bottom and right edges. */
+class GridDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &i) const override {
+        QStyledItemDelegate::paint(p, o, i);
+        p->save();
+        p->setPen(o.palette.color(QPalette::Mid));
+        p->drawLine(o.rect.bottomLeft(), o.rect.bottomRight());
+        p->drawLine(o.rect.topRight(), o.rect.bottomRight());
+        p->restore();
+    }
+};
+
 void lvRender(Lv &L, double fx) {
     // In place: the rows Qt has are updated, not made anew, so a press that a render falls between and its
     // release still make a click (a rebuilt row is another row to Qt), and the view keeps its scroll position.
@@ -791,15 +808,29 @@ void lvRender(Lv &L, double fx) {
     const bool report = L.view == "REPORT";
     if (report) {
         w->setColumnCount(std::max<int>(1, (int)L.cols.size()));
+        w->header()->setStretchLastSection(false);         // v0.23.1: the last column keeps its width, as Windows' (Qt stretched it to the edge)
         QStringList heads;
         for (const LvCol &c : L.cols) heads << c.text;
         w->setHeaderLabels(heads);
         for (size_t k = 0; k < L.cols.size(); ++k) {
-            w->setColumnWidth((int)k, (int)std::lround(L.cols[k].w * fx));
+            // v0.23.1: a column's width is in pixels.  ListView~insertColumn converts its dialog units with the dialog's
+            // factorX before oodWeb sends lv.insCol; insertColumnPx sends pixels; the page takes them as CSS pixels.
+            // Before, the renderer multiplied them by fx again, and columns came out 1.75 times as wide as asked
+            // (found with Shmuel Metz's manualsgui, 15 Dec 2026).  -1 (LVSCW_AUTOSIZE): as wide as the cells;
+            // -2 (LVSCW_AUTOSIZE_USEHEADER): as wide as the cells or the header, whichever is wider.  Qt's
+            // resizeColumnToContents takes the header into account for both.
+            const double cw = L.cols[k].w;
+            if (cw >= 0) w->setColumnWidth((int)k, (int)std::lround(cw));   // (one below 0 is sized after the rows are in)
             w->headerItem()->setTextAlignment((int)k, lvAlign(L.cols[k].fmt));   // (the column's alignment, as the page's th and td)
         }
     } else w->setColumnCount(1);
     w->setHeaderHidden(!report);
+    const bool grid = report && L.ex.contains("GRIDLINES");       // v0.23.1
+    if (grid != (dynamic_cast<GridDelegate *>(w->itemDelegate()) != nullptr)) {
+        QAbstractItemDelegate *old = w->itemDelegate();
+        w->setItemDelegate(grid ? static_cast<QAbstractItemDelegate *>(new GridDelegate(w)) : new QStyledItemDelegate(w));
+        if (old && old->parent() == w) old->deleteLater();
+    }
     const bool checks = L.ex.contains("CHECKBOXES");
     const bool large = L.view == "ICON";                      // the ICON view draws from NORMAL, the others from SMALL (v0.32.0)
     const QString which = large ? "NORMAL" : "SMALL";
@@ -835,6 +866,7 @@ void lvRender(Lv &L, double fx) {
         else if (item->data(0, Qt::CheckStateRole).isValid()) item->setData(0, Qt::CheckStateRole, QVariant());
         if (item->isSelected() != r.sel) item->setSelected(r.sel);
     }
+    if (report) for (size_t k = 0; k < L.cols.size(); ++k) if (L.cols[k].w < 0) w->resizeColumnToContents((int)k);   // v0.23.1
     if (L.focusIdx >= 0 && L.focusIdx < w->topLevelItemCount())
         w->selectionModel()->setCurrentIndex(w->model()->index(L.focusIdx, 0), QItemSelectionModel::NoUpdate);
     if (L.iv) {                                               // v0.32.0: ICON, SMALLICON and LIST are laid out by a list view over the tree
@@ -4049,6 +4081,7 @@ QString call(const QString &name, const QString &payload) {
             d->client->setMinimumSize(60, 30);
             d->client->installEventFilter(new SizeWatch(d, QSize(w, h), d->client));
         }
+        d->modal = !host && spec["modeless"].isEmpty();
         if (host) d->win->setObjectName("ood-child");          // a ControlDialog or a property sheet page, drawn inside its owner
         if (host) { d->win->setParent(host); d->win->setWindowFlags(Qt::Widget); d->win->move(spec["px"].toInt(), spec["py"].toInt()); }
         else if (has(d->opts, "CENTER")) {
@@ -4068,6 +4101,25 @@ QString call(const QString &name, const QString &payload) {
         Dlg *d = dialog(arg(0)); if (!d) return "0";
         if (has(arg(1), "HIDE")) { d->win->hide(); return "1"; }
         if (!d->shown) fitDialog(d);
+        if (!d->shown && d->modal) {
+            // v0.23.1: a modal dialog blocks the dialog in front of which it opens, as Windows disables a modal dialog's
+            // owner and as the page lays a backdrop over the dialogs below.  Before, every dialog took input while a modal
+            // one was up (Shmuel Metz's manualsgui, 15 Dec 2026: Settings... could be clicked again behind Settings).
+            // The dialog in front is the owner when the program named one (UserDialog~init's owner), and the dialog whose
+            // event method executes this one when it did not.  QWindow's transient parent owns nothing: a dialog closed
+            // first leaves the other alone.
+            QWidget *front = nullptr; int z = -1;
+            for (auto &kv : dialogs) {
+                QWidget *w = kv.second->win;
+                if (kv.second == d || !w->isVisible() || !w->isWindow()) continue;
+                if (w->property("oodZ").toInt() > z) { z = w->property("oodZ").toInt(); front = w; }
+            }
+            if (front) {
+                d->win->winId(); front->winId();
+                if (d->win->windowHandle() && front->windowHandle()) d->win->windowHandle()->setTransientParent(front->windowHandle());
+                d->win->setWindowModality(Qt::WindowModal);
+            }
+        }
         d->win->setProperty("oodZ", ++dialogZ);
         d->win->show();
         d->win->raise();
@@ -5620,7 +5672,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "lvIcons", "tvIcons", "tabIcons", "tbIcons", "stbIcon", "lvIconImage", "dlgImages", "bmpPixels",
                                       "childVisible", "childKinds", "childLvRows", "childLvIcons", "childTvIcons", "childGeom",
                                       "lvMask", "lvLayout", "lvChecks", "tvStates", "labelEditing", "tvDrop", "tvRows",
-                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus"};
+                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality"};
     if (!words.contains(what)) return false;
     if (what == "gdiPixels") {                            // v0.21.0: GDIPIXELS X,Y ...: "r,g,b" of each point of the drawing layer of the top dialog's first control that has one
         Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;
@@ -6220,6 +6272,22 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             const QRect tr = t->el->geometry();
             const int below = tr.top() + t->tab->bar->sizeHint().height();
             return truth(r.top() >= below && r.left() >= tr.left() && r.right() <= tr.right() && r.bottom() <= tr.bottom(), QString(" (%1,%2 %3x%4 in tab %5,%6 %7x%8)").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(tr.x()).arg(tr.y()).arg(tr.width()).arg(tr.height()));
+        }
+        if (what == "lvColWidths" || what == "lvGrid") {   // v0.23.1: the first list-view's column widths in pixels, joined by |; whether it draws GRIDLINES
+            Ctl *c = firstLv();
+            if (!c) { *got = "no list-view"; *ok = false; return true; }
+            QTreeWidget *tw = c->lv->w;
+            QStringList v;
+            for (int i = 0; i < tw->columnCount(); ++i) v << QString::number(tw->columnWidth(i));
+            *got = what == "lvGrid" ? QString(dynamic_cast<GridDelegate *>(tw->itemDelegate()) ? "true" : "false") : v.join('|');
+            *ok = *got == want; return true;
+        }
+        if (what == "modality") {                         // v0.23.1: the top dialog's modality, and the caption of the dialog it blocks: "window to Manuals", or "none"
+            QWidget *top = topDialog(); *got = "none";
+            if (top && top->windowModality() == Qt::WindowModal && top->windowHandle() && top->windowHandle()->transientParent())
+                *got = "window to " + top->windowHandle()->transientParent()->title();
+            else if (top && top->windowModality() == Qt::ApplicationModal) *got = "application";
+            *ok = *got == want; return true;
         }
         if (what == "lvColumn" || what == "lvHeaders") {  // a column of the first list-view's rows; its header labels (none outside report view)
             Ctl *c = firstLv();
@@ -6945,7 +7013,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.23.0",
+    "0.23.1",
     NULL,
     oodqt_unload,
     oodqt_routines,

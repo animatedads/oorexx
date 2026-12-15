@@ -123,6 +123,21 @@ rexx tools/oodrun.rex designer/examples/People.rex
 - A program written for Windows may name its files the Windows way: `::requires "support\View.rex"` for Support/View.rex, or `"data\Items.txt"` in a string. oodrun adds those names, as the page does (kit 0.10): in the fresh folder, or with `--here` beside the program for the run only; it says how many it added.
 - Ctrl+C in the terminal stops the program; oodrun says `stopped by Ctrl+C` (kit 0.10).
 
+A program can also be run the way its author runs it on Windows, with plain `rexx` from its own folder, once ooRexx is told where the kit's classes and the renderer are (kit 0.11). For example, for Shmuel Metz's manuals tool in `~/Tools/src` and the kit in `~/oodialog-linux-kit-@VERSION@`:
+```
+export REXX_PATH=~/oodialog-linux-kit-@VERSION@/rexx
+```
+```
+export LD_LIBRARY_PATH=~/oodialog-linux-kit-@VERSION@/lib
+```
+```
+cd ~/Tools/src
+```
+```
+rexx manualsgui.rex
+```
+oodrun does the same and more: the fresh folder, the Windows file names, the Designer's database, the log.
+
 ## Differences from the page and from Windows
 
 - A dialog larger than your screen is moved to the top left of the screen, not scaled down as the page scales it.
