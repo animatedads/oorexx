@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.demo-oopaint",
-  "version": "0.35",
+  "version": "0.36",
   "sphere": "oodialog-wasm",
   "title": "ooPaint: a natural-media paint program in plain ooDialog",
   "summary": "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export. Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
@@ -34,31 +34,31 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-abff164.zip",
-      "sha256": "0966727df297a709ea5f76af66c71ea39a4848512881ecfe8fc36eb8a1a91411",
+      "artifact": "oodialog-wasm-d254086.zip",
+      "sha256": "32b3f2be9b689d1543ba8aa5730d0414f6b17e93884fd409588cd554a770b47a",
       "member": "oodialog-wasm/demos/oopaint/README.md",
       "line_start": 21,
       "line_end": 42,
       "claim": "The record of commands, the pigment grid and the registered families.",
-      "note": "git archive of animatedads/oorexx commit abff164 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit d254086 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-abff164.zip",
-      "sha256": "0966727df297a709ea5f76af66c71ea39a4848512881ecfe8fc36eb8a1a91411",
+      "artifact": "oodialog-wasm-d254086.zip",
+      "sha256": "32b3f2be9b689d1543ba8aa5730d0414f6b17e93884fd409588cd554a770b47a",
       "member": "oodialog-wasm/demos/oopaint/README.md",
       "line_start": 72,
       "line_end": 83,
       "claim": "The region repaint and its check.",
-      "note": "git archive of animatedads/oorexx commit abff164 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit d254086 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-abff164.zip",
-      "sha256": "0966727df297a709ea5f76af66c71ea39a4848512881ecfe8fc36eb8a1a91411",
+      "artifact": "oodialog-wasm-d254086.zip",
+      "sha256": "32b3f2be9b689d1543ba8aa5730d0414f6b17e93884fd409588cd554a770b47a",
       "member": "oodialog-wasm/demos/oopaint/README.md",
       "line_start": 84,
       "line_end": 95,
       "claim": "The measured repaint time and the cost of a GDI call.",
-      "note": "git archive of animatedads/oorexx commit abff164 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit d254086 (branch oodialog-wasm)"
     }
   ]
 }
