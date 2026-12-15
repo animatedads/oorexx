@@ -307,7 +307,12 @@ def main():
                                 sel, _, offs = where.rpartition(' @ ')
                                 if offs.startswith('='): offs = str(pg.evaluate(offs[1:]))   # "@ =JS": the offsets are worked out in the page
                                 nums = [float(n) for n in offs.split()]
-                                box = pg.locator(sel).first.bounding_box()
+                                box = None
+                                for _ in range(30):           # (an element rebuilt by the page while it is looked up has no box for a moment: look again)
+                                    box = pg.locator(sel).first.bounding_box(timeout=15000)
+                                    if box is not None: break
+                                    pg.wait_for_timeout(100)
+                                if box is None: raise RuntimeError('no box for ' + sel)
                                 x = box['x'] + nums[0] + (box['width'] if offs.split()[0][0] in '-+' else 0)    # an offset with a sign is from the right or bottom edge: -4 inside, +30 outside
                                 y = box['y'] + nums[1] + (box['height'] if offs.split()[1][0] in '-+' else 0)
                                 if what == 'move': pg.mouse.move(x, y, steps=6)
