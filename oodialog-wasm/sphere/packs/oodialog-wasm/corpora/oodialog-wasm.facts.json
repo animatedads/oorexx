@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.36",
+  "version": "0.37",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -1366,7 +1366,13 @@
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.5.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex, dbdemo.rex and rexxwatch.rex."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.6.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex, dbdemo.rex and rexxwatch.rex."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "v0.6.0: a real SLAM: slamwatch.rex DB [#node] watches ooRexx_slam's SlamStore v0.1r2 unchanged (native ooRexx and Qt6; Rexx/SQL and SQLite, so the browser keeps the simulated store); the SLAM inspector's edge menu records a passed or failed test (SlamStore lesson, with its reason, else record), the edge turns TESTED and the chart reads the store again in place; Live asks only the simulation to tick; Pass best way. Text fits its box (cut with ..., only the lines that fit; rows too close show bands only). Tests: tests/slamreal.sh (9 checks against the real store, a database made with SLAM's ingest of this control's source); fc09_slamreal on Qt6."
     },
     {
       "topic": "flowchart",
