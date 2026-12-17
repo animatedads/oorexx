@@ -419,6 +419,24 @@
   win~fontToDC(dc, oldFont)
   pen~release
 
+/* (v0.6) A line cut to fit a width in pixels, ending "..."; "" when not even
+   that fits.  The font does not shrink below 5 pixels, so a chart zoomed far
+   out has text wider than its boxes: cut, it stays inside them. */
+::method fitText private
+  use strict arg win, dc, text, maxW
+  if maxW <= 0 then return ""
+  w = win~getTextExtent(dc, text)~width
+  if w <= maxW then return text
+  dots = win~getTextExtent(dc, "...")~width
+  if dots > maxW then return ""
+  n = max(0, text~length * (maxW - dots) / w) % 1  -- (a first guess from the widths; then shorter until it fits)
+  do while n > 0
+    t = text~left(n)~strip("T") || "..."
+    if win~getTextExtent(dc, t)~width <= maxW then return t
+    n = n - 1
+  end
+  return "..."
+
 ::method fontFor private             -- one font per size, kept
   expose style fonts
   use strict arg win, scale
@@ -571,8 +589,11 @@
   win~fontColor(style~textColour(n), dc)
   lines = n~text~makeArray("0a"x)
   ty = self~py(y1) + 5 * scale
+  boxW = ((x2 - x1) * scale - 6)~format(, 0)
   do l over lines
+    l = self~fitText(win, dc, l, boxW)               -- (v0.6) inside the box
     sz = win~getTextExtent(dc, l)
+    if ty + sz~height > self~py(y1 + n~titleH) + 2 then leave
     win~writeDirect(dc, (self~px(n~x) - sz~width / 2)~format(, 0), ty~format(, 0), l)
     ty = ty + sz~height
   end
@@ -597,15 +618,21 @@
     hh = sz~height
     if band \== .nil then pen~fill(self~px(x1) + bw, (self~py(ry) - hh / 2 - 1)~format(, 0), self~px(x2) - bw + 1, (self~py(ry) + hh / 2 + 1)~format(, 0), band)
     top = (self~py(ry) - hh / 2)~format(, 0)
+    rowPx = 0                                       -- (v0.6) rows closer than the text is tall: bands only
+    if n~rows~items > 1 then rowPx = (n~rows[2]~offset - n~rows[1]~offset) * scale
+    if n~rows~items > 1 & hh > rowPx + 3 then iterate
+    rightX = self~px(x2) - 4
     if c[1] \== "" then do
       win~fontColor(style~markColour, dc)
-      win~writeDirect(dc, self~px(xm), top, c[1])
+      win~writeDirect(dc, self~px(xm), top, self~fitText(win, dc, c[1], self~px(xn) - self~px(xm) - 2))
     end
     win~fontColor(style~textColour(n), dc)
-    win~writeDirect(dc, self~px(xn), top, c[2])
+    nameEnd = rightX
+    if c[3] \== "" then nameEnd = self~px(xt) - 4
+    win~writeDirect(dc, self~px(xn), top, self~fitText(win, dc, c[2], nameEnd - self~px(xn)))
     if c[3] \== "" then do
       win~fontColor(style~typeColour, dc)
-      win~writeDirect(dc, self~px(xt), top, c[3])
+      win~writeDirect(dc, self~px(xt), top, self~fitText(win, dc, c[3], rightX - self~px(xt)))
     end
     if r~hasBody then do
       k = 3.5
@@ -660,13 +687,23 @@
       end
     end
   end
-  -- the text, each line centred
+  -- the text, each line centred; (v0.6) cut to fit inside the shape, and only the lines that fit
   win~fontColor(style~textColour(n), dc)
-  lines = n~text~makeArray("0a"x)
+  inner = 0.92
+  if n~kind == "DECISION" then inner = 0.62
+  if n~kind == "IO" | n~kind == "TRIGGER" then inner = 0.8
+  maxW = ((x2 - x1) * scale * inner - 4)~format(, 0)
+  maxH = (y2 - y1) * scale - 2
+  lines = .array~new
   sizes = .array~new
   total = 0
-  do l over lines
+  do l over n~text~makeArray("0a"x)
     s = win~getTextExtent(dc, l)
+    if total + s~height > maxH & lines~items > 0 then leave
+    if total + s~height > maxH + s~height / 2 then leave
+    l = self~fitText(win, dc, l, maxW)
+    s = win~getTextExtent(dc, l)
+    lines~append(l)
     sizes~append(s)
     total = total + s~height
   end

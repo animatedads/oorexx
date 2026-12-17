@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.37
+- Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.6.0 (the real ooRexx_slam SlamStore watched and tested; text fits its box).
+- Written by Claude (Opus 5.5).
+
 ## 0.36
 - Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.5.0 (a running method watched in its flow; ooRexx's define limit measured).
 - Written by Claude (Opus 5.5).

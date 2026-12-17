@@ -9,21 +9,37 @@
    The right button on a node also gives: Centre on this node, and Show its
    ways out (scores, tiers, tests, counts).
 
-   The store here is a simulation (SimSlamStore, below) that answers the
-   messages ooRexx_slam's SlamStore answers: successors, entriesInto,
-   canonOf.  Its tests go on while you watch, so scores change.  To watch a
-   real SLAM, give the dialog a SlamStore instead (it needs SQLite, so not
-   in the browser):
-     d = .SlamWatch~new(.SlamStore~new("slam.db"), firstNode)
+   With no arguments the store is a simulation (SimSlamStore, below) that
+   answers the messages ooRexx_slam's SlamStore answers: successors,
+   entriesInto, canonOf, record.  Its tests go on while you watch, so
+   scores change.
+
+   v0.6: given a SLAM database, it watches the real one (SlamStore needs
+   Rexx/SQL and SQLite, so native ooRexx and Qt6, not the browser):
+     rexx slamwatch.rex slam.db [#00E6]
+   with REXX_PATH and LD_LIBRARY_PATH as ooRexx_slam's integration.json
+   gives them.  Make the database with SLAM's own ingest:
+     rexx bin/slam.rex ingest slam.db SOURCE-FOLDER
+   Right-click an edge: Record a passed (or failed) test on this edge
+   writes a lesson to the store, with its reason; the edge turns TESTED and
+   its score changes.  Pass best way does that on the centre's best way out.
 
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    This program and the accompanying materials are made available under the
    terms of the Common Public License v1.0 (file LICENSE), the licence of
    ooDialog itself. A copy is also at https://www.oorexx.org/license.html */
-d = .SlamWatch~new(.SimSlamStore~new, 1)
+if arg() > 1 then use arg db, first           -- (called: two arguments)
+else parse arg db first .                    -- (from the command line: one string)
+if db == "" then d = .SlamWatch~new(.SimSlamStore~new, 1)
+else do
+  .context~package~loadPackage("SlamStore.cls")     -- (only when asked: the browser has no SlamStore)
+  if first == "" then first = 1
+  d = .SlamWatch~new(.context~package~findClass("SlamStore")~new(db), first)
+end
 d~execute("SHOWTOP")
 d~live = .false
+if d~store~hasMethod("CLOSE") then d~store~close
 ::requires "OodFlowChart.cls"
 
 ::class SlamWatch subclass UserDialog inherit OodFlowChartHost
@@ -46,6 +62,7 @@ d~live = .false
   self~createPushButton(111, 4, 222, 50, 14, , "Live: off", "onLive")
   self~createPushButton(112, 58, 222, 50, 14, , "Run task", "onRun")
   self~createPushButton(113, 112, 222, 50, 14, , "Back to start", "onHome")
+  self~createPushButton(114, 166, 222, 56, 14, , "Pass best way", "onPassBest")
   self~createStaticText(103, 4, 242, 360, 10, "", "Right button on a node: centre on it, its scores, breakpoints.")
   self~createPushButton(1, 376, 244, 40, 14, "DEFAULT", "Close")
 ::method initDialog
@@ -64,10 +81,25 @@ d~live = .false
   do while self~live
     call SysSleep 1
     if \self~live then leave
-    self~store~tick                  -- (the simulation's tests go on; a real store is written by SLAM)
+    if self~store~hasMethod("TICK") then self~store~tick     -- (the simulation's tests go on; a real store is written by SLAM)
     self~source~refresh(self~fc~graph)
     self~fc~redraw
   end
+::method onPassBest unguarded        -- (v0.6) a passed test on the centre's best way out, written to the store
+  g = self~fc~graph
+  c = g~node(.OodFlowSlamSource~idOf(self~source~centre))
+  if c == .nil then return
+  outs = g~outOf(c)
+  if outs~items == 0 then do
+    self~status("The centre has no way out.")
+    return
+  end
+  insp = .nil
+  do i over self~fc~inspectors
+    if i~isA(.OodFlowSlamInspector) then insp = i
+  end
+  text = insp~recordOn(self~fc, outs[1], .true, "passed by hand: Pass best way in slamwatch")
+  self~status(text)
 ::method onHome unguarded
   self~source~build(self~first, self~fc~graph)
   self~fc~rebind
@@ -127,6 +159,15 @@ d~live = .false
   do link over links~makeArray(";")
     parse var link a b f .
     edges~append(.array~of(a, b, f, 0, 0))
+  end
+::method record                       -- (v0.6) a test result on an edge, as SlamStore's record
+  expose edges
+  use arg from, to, passed
+  do e over edges
+    if e[1] = from & e[2] = to then do
+      e[4] = e[4] + 1
+      if passed then e[5] = e[5] + 1
+    end
   end
 ::method tick                         -- a few more test results
   expose edges

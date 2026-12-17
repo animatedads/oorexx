@@ -1,4 +1,4 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.5.0
+# OodFlowChart: a flow chart control for ooDialog — v0.6.0
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
@@ -8,7 +8,45 @@
 
   For v0.4 Tom added: map a database design against the flow chart, and take an object graph of methods and attributes, the flow inside a method, and a database's structure with its foreign keys and triggers as flow control nodes.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026; v0.5.0 on 15 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026; v0.5.0 on 15 December 2026; v0.6.0 on 17 December 2026.
+
+## New in v0.6.0: a real SLAM, watched and tested
+
+The brief said the chart should let us interrogate a SLAM's graph in real
+time. Until v0.5 the SLAM demo ran on a simulated store. Now it runs on the
+real one too: ooRexx_slam's `SlamStore` (v0.1r2), unchanged.
+
+```
+rexx bin/slam.rex ingest slam.db SOURCE-FOLDER
+```
+```
+rexx slamwatch.rex slam.db #00E6
+```
+
+- Run the first command in the SLAM package. `REXX_PATH` and `LD_LIBRARY_PATH` are as ooRexx_slam's
+  `integration.json` gives them, with Rexx/SQL built by
+  `oorexx_rexxsql_backend_v0.1/tools/build_rexxsql.sh`.
+- `SlamStore` needs Rexx/SQL and SQLite, so this is native ooRexx and Qt6.
+  The browser has neither, so there the demo keeps its simulated store.
+- **Record a test on an edge.** Right-click an edge and choose **Record a
+  passed test** or **Record a failed test**. It writes a `lesson` to the store,
+  with its reason, or a `record` if the store has no `lesson`. The edge turns
+  TESTED, its score changes, and the chart reads the store again in place,
+  so breakpoints and marks stay. **Pass best way** in the demo does this to
+  the centre's best way out.
+- **Live** no longer asks a real store to `tick`; only the simulation has
+  one. A real store changes when SLAM, or this chart, writes to it.
+- The simulated store has `record` too, so the same menu works in the browser.
+
+Also: **text fits its box.** The font does not shrink below 5 pixels, so in a
+chart zoomed far out the text was wider than its boxes and ran into its
+neighbours. Each line is now cut to fit, ending in "...":
+- a plain node shows only the lines that fit its height;
+- a table or class cuts its title and each column at the box's edge;
+- rows closer together than the text is tall show their bands without text.
+
+Zoom in and the full text returns.
+
 
 ## New in v0.5.0: a running method, watched
 
@@ -323,6 +361,14 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - live classes are drawn; a clicked method row and Enter open the method's flow; Backspace closes it.
 
   It is browser only.
+- `tests/slamreal.sh SLAM_PACKAGE_DIR` (v0.6, native ooRexx) makes a SLAM database of this control's own source with SLAM's own `ingest`, and runs `tests/slamreal.rex` on it: 9 checks against the real `SlamStore`.
+  - The centre node and its text come from the store.
+  - Its ways out are the store's best, in the store's order.
+  - An untested edge is PRIOR, with its score as its label.
+  - A passed test makes the edge TESTED 1 of 1 in the store, and in the chart once the chart reads the store again.
+  - A failed test makes it 1 of 2.
+  - Breakpoints stay through a refresh.
+- `fc09_slamreal` (v0.6, Qt6 and native only; not in the browser suite) runs `slamwatch.rex` on a copy of the database named by `OODFC_SLAMDB`, centred on its busiest node: Pass best way, then Live on and off.
 - `fc08_watch` (v0.5) runs `rexxwatch.rex`:
   - Watch, then Run to the breakpoint;
   - Step to the next node;
