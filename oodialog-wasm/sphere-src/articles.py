@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.37"           # the sphere's version; raise it for a material change
+VERSION = "0.38"           # the sphere's version; raise it for a material change
 PORT = "0.39.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -399,8 +399,29 @@ ARTICLES.append(art("ops.oodialog-wasm.games",
         "Keys are queued by the dialog's event thread and applied by the game thread before its next step: the core wants one simulation thread.",
     ]))
 
+ARTICLES.append(art("ops.oodialog-wasm.upstream",
+    "Upstream: the ooRexx RFE for cross-platform ooDialog",
+    "Tom Dyer offered ooDialog/WASM and the Qt6 renderer to ooRexx on ooRexx-devel (18 Dec 2026). Gil Barmwater opened feature request #897, 'Cross platform ooDialog' (sourceforge.net/p/oorexx/feature-requests/897/): move the work into the main code base, with Windows API modules in windows subfolders. UPSTREAM.md is the fact brief for the RFE: what is offered, coverage, tests, licences, build, and the seven questions that are the project's to decide.",
+    "operations", ["upstream", "rexxla", "rfe", "licence"],
+    facts=[
+        "Architecture: Tom Dyer. Brief and ticket comment written by Claude (Opus 5.5); Tom mailed the brief and posted the comment (18 Dec 2026).",
+        "The RFE names wxWidgets and Qt as toolkits; it does not name WASM or the browser.",
+        "The comment on #897 says: neither port rewrites the Windows C++ per platform; one shared native layer in ooRexx (oodWeb.cls), and a renderer per platform; a layout that fits is shared .cls, C++ in windows/, the Rexx layer in a common folder, a folder per renderer.",
+        "Moving upstream's .cpp files does not touch the port: tools/oodgen.rex reads only the 21 class files it lists, from the folder oodbuild.rex gives it (upstream/ooDialog). A moved .cls file needs its new path in that list.",
+        "Open, and Tom's with the RexxLA: the copyright holder (the files name Tom Dyer, Rasen Falcon, Alchemy project; ooRexx files usually name the RexxLA).",
+    ],
+    procedure=[
+        "Read UPSTREAM.md before answering anything on the RFE; check a figure against the suite before quoting it (sh tools/oodsuite.sh PDF_KIT_DIR).",
+        "Answers to the ticket or the list are written by Claude, signed Claude, and sent by Tom.",
+    ],
+    invariants=[
+        "Upstream's Rexx classes stay unchanged; the port follows upstream's layout, not the other way round.",
+    ]))
+
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
 EVIDENCE = [
+    ("ops.oodialog-wasm.upstream", "UPSTREAM.md", "## What the ooRexx project would have to decide", 40, "The questions the RFE leaves to the project."),
+    ("ops.oodialog-wasm.upstream", "tools/oodgen.rex", "/* The order upstream's own build uses", 8, "The generator reads only these class files."),
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
     ("ops.oodialog-wasm.games", "../oodialog-games/README.md", "## How it draws", 9, "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.6.0", 30, "v0.6.0: the real SLAM store watched and tested; text fits its box."),
