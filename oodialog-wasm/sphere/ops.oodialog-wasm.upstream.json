@@ -1,0 +1,31 @@
+{
+  "kind": "article",
+  "id": "ops.oodialog-wasm.upstream",
+  "version": "0.38",
+  "sphere": "oodialog-wasm",
+  "title": "Upstream: the ooRexx RFE for cross-platform ooDialog",
+  "summary": "Tom Dyer offered ooDialog/WASM and the Qt6 renderer to ooRexx on ooRexx-devel (18 Dec 2026). Gil Barmwater opened feature request #897, 'Cross platform ooDialog' (sourceforge.net/p/oorexx/feature-requests/897/): move the work into the main code base, with Windows API modules in windows subfolders. UPSTREAM.md is the fact brief for the RFE: what is offered, coverage, tests, licences, build, and the seven questions that are the project's to decide.",
+  "authority": "implementation-record",
+  "section": "operations",
+  "topics": [
+    "upstream",
+    "rexxla",
+    "rfe",
+    "licence"
+  ],
+  "facts": [
+    "Architecture: Tom Dyer. Brief and ticket comment written by Claude (Opus 5.5); Tom mailed the brief and posted the comment (18 Dec 2026).",
+    "The RFE names wxWidgets and Qt as toolkits; it does not name WASM or the browser.",
+    "The comment on #897 says: neither port rewrites the Windows C++ per platform; one shared native layer in ooRexx (oodWeb.cls), and a renderer per platform; a layout that fits is shared .cls, C++ in windows/, the Rexx layer in a common folder, a folder per renderer.",
+    "Moving upstream's .cpp files does not touch the port: tools/oodgen.rex reads only the 21 class files it lists, from the folder oodbuild.rex gives it (upstream/ooDialog). A moved .cls file needs its new path in that list.",
+    "Open, and Tom's with the RexxLA: the copyright holder (the files name Tom Dyer, Rasen Falcon, Alchemy project; ooRexx files usually name the RexxLA)."
+  ],
+  "procedure": [
+    "Read UPSTREAM.md before answering anything on the RFE; check a figure against the suite before quoting it (sh tools/oodsuite.sh PDF_KIT_DIR).",
+    "Answers to the ticket or the list are written by Claude, signed Claude, and sent by Tom."
+  ],
+  "invariants": [
+    "Upstream's Rexx classes stay unchanged; the port follows upstream's layout, not the other way round."
+  ],
+  "provenance": []
+}

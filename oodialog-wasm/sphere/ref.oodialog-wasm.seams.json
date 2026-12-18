@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.seams",
-  "version": "0.37",
+  "version": "0.38",
   "sphere": "oodialog-wasm",
   "title": "Seams: the places where other work plugs in",
   "summary": "Four seams let other tasks build on the port without editing it: a resource provider for binary Windows resources, the list of live dialogs for system classes, the Windows file-name helper for loaders, and the file dialog class.",
@@ -26,42 +26,5 @@
     "winsystm.cls and OLE are Windows system libraries, not ooDialog. The port does not provide them. The sweep marks programs that need them as outside.",
     "The designer and the Qt6 renderer are other tasks' work. Their programs in tests/designer are copies kept as a contract test; they are not edited here."
   ],
-  "provenance": [
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 2892,
-      "line_end": 2892,
-      "claim": "The resourceProvider attribute; the shapes are in the comment above it.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 729,
-      "line_end": 738,
-      "claim": ".oodn~windows answers the live dialogs, oldest first.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/site/oodfiles.js",
-      "line_start": 1,
-      "line_end": 17,
-      "claim": "windowsNames(files) and its rules.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 943,
-      "line_end": 958,
-      "claim": "srcDir is taken from the bottom frame of the call stack.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    }
-  ]
+  "provenance": []
 }

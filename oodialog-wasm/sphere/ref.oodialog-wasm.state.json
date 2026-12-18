@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.state",
-  "version": "0.37",
+  "version": "0.38",
   "sphere": "oodialog-wasm",
   "title": "State at v0.39.0 and where the current state is recorded",
   "summary": "This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results.",
@@ -70,24 +70,5 @@
     "When this article and README.md disagree, README.md is right and this article needs a new version.",
     "A feature is listed as done only when a test with assertions covers it."
   ],
-  "provenance": [
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/README.md",
-      "line_start": 1025,
-      "line_end": 1044,
-      "claim": "What printing is here and what it needs.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/README.md",
-      "line_start": 82,
-      "line_end": 131,
-      "claim": "The state section with counts.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    }
-  ]
+  "provenance": []
 }

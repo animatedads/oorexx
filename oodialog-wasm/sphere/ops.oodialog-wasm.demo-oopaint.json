@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.demo-oopaint",
-  "version": "0.37",
+  "version": "0.38",
   "sphere": "oodialog-wasm",
   "title": "ooPaint: a natural-media paint program in plain ooDialog",
   "summary": "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export. Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
@@ -32,33 +32,5 @@
     "A stroke is played the same way live and in a replay. Anything random comes from the stroke's seed.",
     "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN."
   ],
-  "provenance": [
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 21,
-      "line_end": 42,
-      "claim": "The record of commands, the pigment grid and the registered families.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 72,
-      "line_end": 83,
-      "claim": "The region repaint and its check.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    },
-    {
-      "artifact": "oodialog-wasm-1758aba.zip",
-      "sha256": "1579b0393326749d54de364f2428a1e2f0b13db6f0780d7d099ff69c21afd17e",
-      "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 84,
-      "line_end": 95,
-      "claim": "The measured repaint time and the cost of a GDI call.",
-      "note": "git archive of animatedads/oorexx commit 1758aba (branch oodialog-wasm)"
-    }
-  ]
+  "provenance": []
 }
