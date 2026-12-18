@@ -36,5 +36,15 @@
     "An upstream example used as a test is copied unchanged.",
     "dist/ is build output. Edit src/ and run the build."
   ],
-  "provenance": []
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 12,
+      "line_end": 35,
+      "claim": "The parts of the port and their roles.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    }
+  ]
 }

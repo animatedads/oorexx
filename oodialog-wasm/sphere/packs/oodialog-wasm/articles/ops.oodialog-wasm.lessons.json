@@ -40,5 +40,24 @@
   "invariants": [
     "A lesson is added when a fault is found, in the same change that fixes it."
   ],
-  "provenance": []
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/src/oodWeb.cls",
+      "line_start": 774,
+      "line_end": 779,
+      "claim": "onPumpThread: the rule that came from the msSleep race.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 371,
+      "line_end": 386,
+      "claim": "ResizingAdmin was not ported until v0.17.0.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    }
+  ]
 }

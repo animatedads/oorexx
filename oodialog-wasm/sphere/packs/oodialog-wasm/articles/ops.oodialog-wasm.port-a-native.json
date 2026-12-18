@@ -29,5 +29,15 @@
     "Return what the C++ returns (0, .true, a .Rect ...). Programs test these values.",
     "Do not stub a native to return success without doing the work, unless the work is impossible in a browser; then say so in the README."
   ],
-  "provenance": []
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 12,
+      "line_end": 25,
+      "claim": "The generator redirects every external native to .oodn.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    }
+  ]
 }

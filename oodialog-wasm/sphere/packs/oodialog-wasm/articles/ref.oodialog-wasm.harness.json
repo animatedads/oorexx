@@ -38,5 +38,24 @@
     "Each test runs in a fresh page. Tests must not depend on today's date; compute dates in the step.",
     "Results that were measured on an older version are labelled with that version."
   ],
-  "provenance": []
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/tools/oodtest.py",
+      "line_start": 353,
+      "line_end": 353,
+      "claim": "An unknown step fails the test.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/tools/oodtest.py",
+      "line_start": 68,
+      "line_end": 77,
+      "claim": "The sweep verdicts outside and component.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    }
+  ]
 }

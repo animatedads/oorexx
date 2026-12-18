@@ -70,5 +70,24 @@
     "When this article and README.md disagree, README.md is right and this article needs a new version.",
     "A feature is listed as done only when a test with assertions covers it."
   ],
-  "provenance": []
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 1025,
+      "line_end": 1044,
+      "claim": "What printing is here and what it needs.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-6b92399.zip",
+      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "member": "oodialog-wasm/README.md",
+      "line_start": 82,
+      "line_end": 131,
+      "claim": "The state section with counts.",
+      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+    }
+  ]
 }
