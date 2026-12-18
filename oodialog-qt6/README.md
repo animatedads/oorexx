@@ -1,8 +1,8 @@
-# ooDialog on Linux: Qt6 renderer (v0.21.0)
+# ooDialog on Linux: Qt6 renderer (v0.24.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
-- **Written by:** Claude (Opus 5.5), 14 Nov 2026; updated 15 Nov to 11 Dec 2026 for v0.3.0 to v0.21.0; v0.19.0 by Claude (Fable 5.2)
+- **Written by:** Claude (Opus 5.5), 14 Nov 2026; updated 15 Nov to 11 Dec 2026 for v0.3.0 to v0.22.0; v0.19.0 by Claude (Fable 5.2)
 
 Upstream ooDialog's Rexx classes run on Linux unchanged. This is not a rewrite of ooDialog. `oodialog-wasm` (r13513 upstream classes plus `oodWeb.cls`) already replaces the Windows DLL with an ooRexx layer that talks to a renderer through one object. Here that renderer is Qt6 Widgets instead of a web page:
 
@@ -23,7 +23,7 @@ Three lessons from v0.1.0:
 - Calling Qt from a second Rexx thread crashed (t02).
 - Qt's "main thread" is the thread that creates the first `QObject`, and a global `QFile` silently made that the Rexx thread, which disabled the application-level key filter. The library therefore has no global `QObject`.
 
-**Steps.** The `.steps` files are the browser harness's own. A few browser steps are JavaScript against the page (`expect document.…`, `eval …`), which cannot run on Qt. For those tests, `tests/steps/NAME.qt.steps` gives the same steps in a Qt dialect: `expect text|value|size|moved SELECTOR ==> VALUE`, `focus SELECTOR`, `resize SELECTOR => W H`, `drag SELECTOR => N`, `dblclick SELECTOR => ITEM`, `mark SELECTOR` (for `expect moved`) and `dismiss` (the top message box's first button, or the newest dialog's close box). Without such a file the runner fails the step and names the file it needs, rather than skipping it. Selectors follow Playwright: an unquoted `text=X` is a case-insensitive substring match, with an exact match preferred.
+**Steps.** The `.steps` files are the browser harness's own. A few browser steps are JavaScript against the page (`expect document.…`, `eval …`), which cannot run on Qt. For those tests, `tests/steps/NAME.qt.steps` gives the same steps in a Qt dialect: `expect text|value|size|moved SELECTOR ==> VALUE`, `focus SELECTOR`, `resize SELECTOR => W H`, `drag SELECTOR => N`, `dblclick SELECTOR => ITEM`, `mark SELECTOR` (for `expect moved`) and `dismiss` (the top message box's first button, or the newest dialog's close box). Without such a file the runner fails the step and names the file it needs, rather than skipping it. Two lines of oodialog-wasm can carry different steps under one test's name (ooPaint v0.1.0's t42 and t43 on the v0.38 to v0.39 line, v0.3.0's on the oodialog-wasm branch; PropertySheetDemo before and after upstream r13953): a dialect then names the page steps it translates, `# page steps: sha256 HEX`, and alternates sit beside it as `NAME@TAG.qt.steps`; the runner takes the one whose HEX is the page steps' own, else `NAME.qt.steps` (v0.24.0). Files a dialect needs, such as files it drops, are in `tests/steps/NAME.qt.files/`. Selectors follow Playwright: an unquoted `text=X` is a case-insensitive substring match, with an exact match preferred.
 
 ## Licence
 
@@ -95,6 +95,53 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 18 Dec 2026 (v0.24.0), against oodialog-wasm v0.39.0 (`526ff0b`, PR #14)
+
+Coding: Claude (Opus 5.5).  oodialog-wasm's releases now come as stacked pull requests on main: v0.38.0 (connectDropFiles, PR #7), v0.38.1 (upstream is ooDialog trunk r13953, PR #9), v0.38.2 (clientRect and screen conversions on a dialog scaled to fit) and v0.39.0 (one paint, one step, PR #14). That line carries ooPaint v0.1.0; ooPaint v0.2.0 to v0.5.0 are on the `oodialog-wasm` branch (`99933d4`), whose `src/` and `dist/` are a34ec04's. Renderer v0.24.0 is qualified on v0.39.0 and keeps working on the other line (its dialects are kept, chosen by the page steps).
+
+- **Drops on the page's contract** (v0.38.0): the op `dropFiles` on the dialog (on and off), the event `DROP key id n "x y count"`, and `dropPath`, `dropName`, `dropSize`, `dropFile` and `dropFree`. A file here is on a disk, so `dropPath` answers its own name and oodWeb makes no copy. A dialog that did not ask for files now refuses them over its controls too, as Windows without DragAcceptFiles (before, an edit took a file as its name in text). The 11 and 12 Dec proposal (WM 0 DROPFILES) is withdrawn. Test t45_dropfiles (Qt dialect with real files in `tests/steps/t45_dropfiles.qt.files/`, and a Qt expect: the names are those on disk); the player's `dropfiles ... => refused` checks the refusal after disconnectDropFiles.
+- **One paint, one step** (v0.39.0): each drawing layer draws on a back buffer and shows its front; `gdiShow`, which oodWeb calls when a paint is done (at freeDC, after each event, at a sleep), shows every layer drawn on in one step, and a paint longer than 250 ms is shown then. Until oodWeb calls gdiShow once (an oodWeb before v0.39.0 never does), each call is shown as it comes, as before. Test t47_onepaint: the player's `watchpixel` records the colours a layer shows at a point each time it is painted (word `seenColors`). With gdiShow withheld, the quick paint's red is seen, so the check is real.
+- t46_scaledrect: the page scales a dialog wider than its window; this renderer never scales one, so the dialect checks that clientRect is the control's own size and that client2screen and screen2client come back to 30 40. `origin` keeps answering `left top` (the page adds the scale, 1 here).
+- up16/oovideo (upstream's sample, which parses from r13953): its dialect; the suite has the up16 group.
+- **Dialects per page steps** (above, "Steps"): ooPaint v0.1.0's t42 and t43 dialects back as `@oopaint-0.1`, PropertySheetDemo's for r13953 as `@r13953`.
+- Proposals: the owner-drawn control drawn again when sized is still open, as `proposals/oodWeb-v0.39.0-drawsize.patch`.
+- Checks: suite 94 of 94 offscreen and 94 of 94 on xcb (Xvfb); the sweep of upstream's samples (`sweep/sweep-v0.24.0.md`) shows 99 of 122, each program with the same verdict as v0.23.0. The sweep needs the resource reader on REXX_PATH (`packages/oorexx_win_resources/src` in the kit): without it, nine samples stop with Error 98.900.
+
+## State on 15 Dec 2026 (v0.23.1): three faults found by the first outside test program
+
+Coding: Claude (Opus 5.5).  oodialog-wasm is unchanged in `src/` and `dist/` since `a34ec04` (its tip, `99933d4`, adds ooPaint v0.4.0 and v0.5.0 only), so the classes are those v0.23.0 was qualified with.
+
+Shmuel Metz (oorexx-users, 15 Dec 2026) asked for his manuals tool (github.com/shmuelmetz/Tools, `src/manualsgui.rex`, MIT) to be tried on this port: a real tool written for Windows 11, not a test of ooDialog. Run here on kit 0.10 with ooRexx 5.3 built from the GitHub mirror, its steps (`tests/external/manualsgui.qt.steps`) passed, and three renderer faults showed in the pictures and by hand:
+- **List-view columns 1.75 times too wide.** `ListView~insertColumn` takes dialog units and converts them with the dialog's factorX; oodWeb sends pixels (`lv.insCol`), and the page takes them as CSS pixels. The renderer multiplied them by its dialog unit again, so the six columns Shmuel sized for 454 DU took 1,010 pixels of a 795-pixel list, and two were out of sight. Now pixels; -1 and -2 (LVSCW_AUTOSIZE, _USEHEADER) size a column to its cells after the rows are in.
+- **GRIDLINES** was ignored; the page draws them (`ood-grid`). Now a delegate draws each cell's bottom and right edges.
+- **A modal dialog did not block its owner.** Every dialog took input while a modal one was up: with Settings open, a real X click (xdotool) on Settings... behind it opened a second Settings. The page lays a backdrop under a modal dialog, and Windows disables the owner. Now a dialog made by `execute` (the spec has no `modeless`, and it is not inside another) is window-modal to the dialog in front when it opens, through QWindow's transient parent (which owns nothing). The same click now reaches nothing.
+
+## State on 12 Dec 2026 (v0.23.0), against oodialog-wasm `a34ec04` (ooPaint v0.2.0 and v0.3.0)
+
+Coding: Claude (Opus 5.5), except the Qt 6.11 build fix: ChatGPT (Codex, CODEX-PC, REQ-00010287 / REQ-00010433), applied unchanged.
+
+- Qt 6.11 builds: `findChild<T>` of a helper that is not a Q_OBJECT no longer compiles there; `findDirectHelper<T>` walks the children with `dynamic_cast` (status bar docks, button pictures) (ChatGPT).
+- A multiline edit takes EM_SETSEL (REQ-00010393 point 1, the Designer chat): Windows' positions count each line break as two characters (CR LF), so they are mapped to Qt's.
+- An owner-drawn control is drawn again when its size changes (REQ-00010393 point 2): the renderer sends `DRAW key id SIZE`; oodWeb answers it with the draw method. The oodWeb side, and the page's, are in `proposals/oodWeb-v0.38.0-dropfiles-drawsize.patch` with test t48_drawsize (`proposals/drawsize/`): it fails without the patch and passes with it, on Qt and on the page.
+- A menu bar is outside the client area, as on Windows: the window grows by the bar's height. Before, the layout took it from the client, and ooPaint v0.3.0, which sizes its canvas from the client, found 21 pixels fewer than it made (its scroll bars' range was off by that much).
+- Text is drawn one glyph per character, as GDI draws it (REQ-00010387): `-->`, `->` and `!=` are not joined into ligatures by fonts that have them (Fira Code, Cascadia Code, JetBrains Mono). Test tests/qt/t49_noligatures draws `->` whole and in two parts in Fira Code and compares the pixels; with the change undone it fails (47 pixels differ). It needs Fira Code installed; oodqt_suite runs tests/qt only then and says when it does not.
+- The player: a quoted `text="X"` reaches list-view rows, tree nodes and tabs and matches them exactly (REQ-00010441); `mouse rclick SELECTOR @ dx dy` is a right click: press, context-menu event, release (REQ-00010375). Test tests/qt/t50_player. New words for ooPaint's dialects: checks, comboSel, listSel, title, canvasCount, oopaintView, oopaintStatus, and gdiSame for t49.
+- ooPaint v0.3.0 (menus, a scrolled view of a 1200 x 800 picture, sketch layers traced from pictures): the Qt dialects of t42 and t43 follow the page's changed steps; t45_oopaint_view and t46_oopaint_sketch have dialects of their own. The palette's swatches are clicked at their Qt centres, measured on the shots (32 pixels apart; 50 after the window is made 300 pixels wider). t46 sleeps 10 s before waiting for the traced sketch: the tracing is ooRexx work, and the player's wait gives up after 10 s, the page's after 15.
+- `oodrun` adds Windows file names, as the test runner and the page do (`support\View.rex` for Support/View.rex): in the copy it runs in, or with `--here` beside the program for the run only, removed afterwards. Ctrl+C stops the program with one line, "stopped by Ctrl+C", instead of two interpreters' HALT tracebacks.
+- The drop-files proposal's test is t47_dropfiles now: a34ec04 took t45 and t46.
+
+## State on 11 Dec 2026 (v0.22.0): files dropped from the desktop
+
+Coding: Claude (Opus 5.5). Asked by the Designer chat (REQ-00010293, Tom's approval 12:35): ooDialog's `connectDropFiles`, the API of the Windows patch sent to the RexxLA developers, so OodRichEdit's drop handlers get files dragged from the desktop on Linux too.
+
+- The renderer: while a dialog is subscribed to DROPFILES, it takes a drag of local files anywhere on it, its edits included (they would otherwise insert the names as text), and sends `WM 0 DROPFILES` with the point in client pixels, the id of the shown control under it and the full paths (RENDERER_CONTRACT.md).
+- oodWeb.cls has no `connectDropFiles` yet. `proposals/oodWeb-v0.37.0-dropfiles.patch` gives it (52 lines, for the ooDialog/WASM chat, which REQ-00010291 asks for the page side); it applies to 16f76f0 with `git apply`. oodWeb `define`s the method on EventNotification at the first dialog, since upstream's ooDialog.cls has no forwarder for it.
+- Test t45_dropfiles (in `proposals/dropfiles/`, Qt steps in tests/steps): drops on an edit, a list box (two files), empty space and a hidden control; the edit stays empty. With the patch: 89 of 89 offscreen and on xcb, against 16f76f0 plus the patch.
+- The player: `dropfiles SELECTOR @ dx dy PATH ...`, the verb the Designer chat asked for.
+- The kit: `oodrun` copies, beside a program, the files its `::requires` name from its folder (ooPaint runs without `--here`); `kittest --suite --only WORD` runs only the suite's tests whose name holds WORD.
+
+The first drop from a real file manager (11 Dec 2026, 13:58, Tom Dyer): kit 0.9's t45_dropfiles under `oodrun` on Tom's KDE Plasma desktop (Wayland, the program on XWayland: DISPLAY :1), files dragged from Dolphin. A folder dropped on the list box (id 101, ListBox) and one, then three, zip files on the edit (id 100, Edit), each with its full path; the edit stayed empty. A dropped folder comes as its path, as Windows' WM_DROPFILES gives it. At 14:00 the same on native Wayland (`QT_QPA_PLATFORM=wayland`): two folders and two files at once on the list box (id 101), four full paths.
 
 ## State on 11 Dec 2026 (v0.21.0), against oodialog-wasm `16f76f0` (v0.36.0, ooPaint v0.1.0, v0.37.0)
 
@@ -390,4 +437,3 @@ Other kinds show as labelled placeholders, as the page does. The runner kills a 
 
 - A run of the whole suite on a physical desktop: Tom's run of kit 0.4 (13 of 13, 10 Dec 2026) is the first on one; the suite's own X runs are on Xvfb, with no window manager.
 - The sweep's 20 errors are `winsystm.cls` (18) and OLE (2): Windows itself, which neither oodWeb nor this renderer provides. The patch in `proposals/` is all in oodialog-wasm v0.35.1 or not needed.
-- A button's image list is drawn from v0.19.0 with its text beside it, clipped when the picture fills the button (AnimalGame); the margin and alignment given with the list are not sent to a renderer.

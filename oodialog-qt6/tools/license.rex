@@ -115,7 +115,7 @@ do dir over dirs
     end
     if kind == "block" then head = block~makeString("L", "0a"x) || "0a"x
     else head = short~makeString("L", "0a"x) || "0a"x
-    if kind == "block" then head = holderLine(head~changeStr("(c) 2026 ", "(c)" year""), HOLDER)
+    if kind == "block" then head = holderLine(head~changeStr("(c) 2026 ", "(c)" year" "), HOLDER)
     if text~left(2) == "#!" then do                          -- the #! line stays first
       parse var text first "0a"x rest
       text = first || "0a"x || head || rest

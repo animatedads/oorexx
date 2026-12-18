@@ -1,0 +1,73 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t46_oopaint_sketch.steps (ooPaint v0.3.0, a34ec04): a line drawing traced into
+# the sketch layer, which stays in sight over new paint, hides and shows; saved and opened again.  The page's
+# JavaScript checks are the words checks, listItems, listSel, comboSel and canvasCount sketch (the page's
+# oopaintSketchy: x 110-490, y 235-265).  Ultramarine is clicked at the palette's Qt centre, 176.
+# Qt (12 Dec 2026), Claude (Opus 5.5).
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+expect checks ==> Tilt the canvas (watercolour runs)=false, Show the sketch=false
+click .ood-menubar >> text=Layer
+shot t46_layer_menu
+click .ood-menu >> text=Import sketch picture
+wait .ood-dlg >> text=Import a sketch picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => sketch.bmp
+click .ood-dlg >> nth=1 >> button.ood-def
+# the tracing is ooRexx work, not the renderer's (12 Dec 2026: 21267 cells of ink still being thinned at 5.5 s, offscreen):
+# the player's wait gives up after 10 s, the page's after 15, so the dialect sleeps first
+sleep 10000
+wait .ood-dlg >> text=/Sketch traced from sketch.bmp \(\d+ lines, \d+ hatching strokes/
+expect listItems ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect listSel ==> [x] Paint - 100%
+expect checks ==> Tilt the canvas (watercolour runs)=false, Show the sketch=true
+shot t46_sketch
+mouse down .ood-dlg .ood-c >> nth=3 @ 176 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 176 15
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 250
+mouse move .ood-dlg .ood-c >> nth=0 @ 230 252
+mouse move .ood-dlg .ood-c >> nth=0 @ 360 248
+mouse up .ood-dlg .ood-c >> nth=0 @ 500 250
+sleep 1500
+expect canvasCount sketch 110,235 490,265 ==> >20
+shot t46_painted_under
+click .ood-dlg >> text=Show the sketch
+wait .ood-dlg >> text=/Sketch hidden: repainted/
+expect canvasCount sketch 110,235 490,265 ==> 0
+expect listItems ==> [ ] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=Layer
+click .ood-menu >> text=Show the sketch
+wait .ood-dlg >> text=/Sketch shown: repainted/
+expect canvasCount sketch 110,235 490,265 ==> >20
+click .ood-menubar >> text=Brush
+click .ood-menu >> text=Flat brush
+sleep 600
+expect comboSel 0 ==> Flat brush (45 degrees)
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => traced
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+click .ood-deliver >> text=Close
+wait .ood-dlg >> text=/Saved the record of \d+ commands to .*traced.oop/
+click .ood-menubar >> text=File
+click .ood-menu >> text=New
+wait .ood-dlg >> text=/Repainted 0 commands/
+expect listItems ==> [x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open
+wait .ood-dlg >> text=Open a picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => traced.oop
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-dlg >> text=/Repainted [1-9]\d* commands/
+expect listItems ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect canvasCount sketch 110,235 490,265 ==> >20
+shot t46_reopened
+click .ood-menubar >> text=Help
+click .ood-menu >> text=About ooPaint
+wait .ood-msgbox >> text=Architecture: Tom Dyer
+click .ood-msgbox >> text="OK"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -41,15 +41,17 @@
  *
  * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-11-23.
  *
- *   rexx tools/kittest.rex [--desktop] [--shots DIR] [--suite]
+ *   rexx tools/kittest.rex [--desktop] [--shots DIR] [--suite [--only WORD]]
  *
  * --suite runs, in place of the groups below, the renderer's whole suite (ooDialog/WASM's tests and upstream's
  * samples, in suite/): what the renderer is qualified with before a release, here on your computer.
+ * --only WORD runs only the suite's tests whose file name holds WORD (as --only oopaint: ooPaint's two).
  *
  * Offscreen by default (no windows); --desktop runs every program on your desktop through X (xcb;
  * XWayland on a Wayland desktop), where you see each dialog open, worked by its steps, and close.
  * Groups:
  *   kit           tests/kit/Hello: a dialog opened, clicked and closed
+ *   oodrun        tests/kit/winnames: a program that requires a file by its Windows name (kit 0.10)
  *   designer-qt   the Designer's tests/qt: NewKinds, Resizer, Catcher, written by its generator
  *   designer-gen  the Designer's tests/gen: Calculator, Contacts, Gadgets
  *   examples      the six examples in the Designer page (designer/examples): each must show its dialog
@@ -61,13 +63,15 @@ parse arg argline
 platform = "offscreen"
 shots = ""
 suite = .false
+only = ""
 do while argline \= ""
   parse var argline word argline
   if word == "--desktop" then platform = "xcb"
   else if word == "--shots" then parse var argline shots argline
   else if word == "--suite" then suite = .true
+  else if word == "--only" then parse var argline only argline
   else do
-    .error~lineout("usage: rexx tools/kittest.rex [--desktop] [--shots DIR] [--suite]")
+    .error~lineout("usage: rexx tools/kittest.rex [--desktop] [--shots DIR] [--suite [--only WORD]]")
     exit 2
   end
 end
@@ -107,6 +111,7 @@ if suite then do                        -- the renderer's whole suite, by its ow
   command = 'rexx "'kit'/tools/oodqt_suite.rex" --wasm "'kit'/suite/oodialog-wasm" --samples "'kit'/suite/samples" --designer "'kit'/tests/designer-gen" --platform' platform
   if SysIsFileDirectory(kit"/suite/pdfkit") then command = command '--pdfkit "'kit'/suite/pdfkit"'
   if shots \== "" then command = command '--shots "'shots'"'
+  if only \== "" then command = command '--only' only
   address system command
   exit rc
 end
@@ -161,6 +166,23 @@ do p over examples
   end
 end
 results~append(.array~of("examples", shown, examples~items, failed~makeString("L", ", ")))
+
+-- oodrun (kit 0.10): a program that requires a file by its Windows name runs, in a copy and with --here
+ok = 0
+why = ""
+do here over .array~of(.false, .true)
+  r = runner~run(kit"/tests/kit/winnames/main.rex", here, "offscreen", "", 12)
+  if \here then address system 'rm -rf "'runner~work'"'
+  if r["CODE"] == 0 & r["ERROR"] == "" then ok += 1
+  else why = why "(--here" here": code" r["CODE"] r["ERROR"]")"
+end
+if SysFileExists(kit"/tests/kit/winnames/support\view.rex") then do   -- --here takes its added names away again
+  ok -= 1
+  why = why "(the added name was left beside the program)"
+end
+if ok == 2 then log~log(.Log~INFO, "  PASS oodrun with Windows file names, in a copy and with --here")
+else log~log(.Log~WARN, "  FAIL oodrun with Windows file names" why)
+results~append(.array~of("oodrun", ok, 2, why~strip))
 
 total = 0
 all = 0

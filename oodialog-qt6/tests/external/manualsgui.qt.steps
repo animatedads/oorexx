@@ -1,0 +1,115 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Shmuel Metz's manuals tool on ooDialog for Linux: github.com/shmuelmetz/Tools (MIT), src/manualsgui.rex, tested at
+# 6f92900 (14 Dec 2026).  Claude (Opus 5.5), 15 Dec 2026.  The fixture, and how to run this, are in README.md beside it:
+# the settings (MANUALS_SETTINGS) name three PDFs catalogued as a collection, a download whose file has gone and a
+# viewer that records how it was started.  Checks that depend on the machine's packages (dpkg, rpm) are left out.
+wait .ood-dlg >> text=/^\d+ manuals/
+shot mg01_start
+expect lvHeaders ==> Product|Release|Form|Title|Kind|Source
+# insertColumn's widths are dialog units: 62 42 50 112 26 38, times factorX (1.75 here), truncated by ooDialog (v0.23.1)
+expect lvColWidths ==> 108|73|87|196|45|66
+expect lvGrid ==> true
+# the source: Collections only (List reads the combo box)
+select .ood-dlg select >> nth=0 => Collections
+click .ood-dlg >> text=List
+wait .ood-dlg >> text=/^3 manuals/
+expect lvCount ==> 3
+# a row selected: SELECTCHANGED; the status names its file
+click .ood-dlg >> text="SC24-6290-75"
+wait .ood-dlg >> text=/zvmcp.pdf$/
+shot mg02_collections
+# Show: the viewer is started with the file and no page
+click .ood-dlg >> text=Show
+wait .ood-dlg >> text=/^Opened .*zvmcp.pdf with recorder/
+# Search pages: words on one page of the collections
+select .ood-dlg select >> nth=0 => All sources
+fill .ood-dlg input.ood-edit >> nth=0 => SVC 99
+click .ood-dlg >> text=Search pages
+wait .ood-dlg >> text=/^2 pages in the collections/
+expect lvRows ==> z/OS/3.2/SA23-1371-60/Dynamic allocation with SVC 99 builds a request block./p. 2/Collections z/OS/3.2/SA23-1371-60/SVC 99 text units: DALDDNAM and DALDSNAM./p. 4/Collections
+shot mg03_search
+# a double click on the second hit: ACTIVATE; Show at its page
+mouse down .ood-dlg .ood-lv @ 100 44
+mouse up .ood-dlg .ood-lv @ 100 44
+mouse down .ood-dlg .ood-lv @ 100 44
+mouse up .ood-dlg .ood-lv @ 100 44
+wait .ood-dlg >> text=/^Opened .*zosauth.pdf with recorder/
+# a download whose file has gone: Show reports it with messageDialog
+select .ood-dlg select >> nth=0 => Downloads
+fill .ood-dlg input.ood-edit >> nth=0 => gone
+click .ood-dlg >> text=List
+wait .ood-dlg >> text=/^1 manuals/
+click .ood-dlg >> text="Missing"
+sleep 300
+click .ood-dlg >> text=Show
+wait .ood-msgbox >> text=/no such document/
+shot mg04_msgbox
+click .ood-msgbox >> text="OK"
+sleep 300
+# Refresh: the shelf read again
+click .ood-dlg >> text=Refresh
+wait .ood-dlg >> text=/^1 manuals/
+# the window made larger: ResizingAdmin gives the change to the list; the buttons keep to their corners
+marklayout .ood-dlg
+resize .ood-dlg => +300 +200
+sleep 1000
+expect delta 0 ==> 0 0 0 0
+expect delta 1 ==> 0 0 300 0
+expect delta 5 ==> 300 0 0 0
+expect delta 6 ==> 0 0 300 200
+expect delta 7 ==> 0 200 300 0
+expect delta 10 ==> 0 200 0 0
+expect delta 13 ==> 300 200 0 0
+shot mg05_larger
+# Settings...: a second UserDialog, modal, owned by the first
+click .ood-dlg >> text=Settings...
+wait .ood-dlg >> text=Section:
+sleep 500
+expect comboItems ^[A-Z] ==> Directories,Layout,Folders,Packages,PDF viewers,Web browsers
+expect lvRows ==> documents//tmp/manualsgui-test/docs catalog//tmp/manualsgui-test/catalog
+expect disabled Make default ==> True
+expect modality ==> window to Manuals
+shot mg06_settings
+# Browse... in Directories: simpleFolderBrowse, opened and cancelled
+click .ood-dlg >> nth=1 >> text=Browse...
+wait .ood-dlg >> text=Choose a directory
+expect modality ==> window to Settings of Manuals
+shot mg07_folder
+click .ood-dlg >> nth=2 >> text=Cancel
+sleep 500
+expect dlgTexts Section:,Browse... ==> true,true
+# the section combo box: SELCHANGE shows that section; Make default is enabled for viewers
+select .ood-dlg >> nth=1 >> select >> nth=0 => PDF viewers
+wait .ood-dlg >> text=/^A command: %f is the file/
+expect disabled Make default ==> False
+expect lvRows ==> default/recorder recorder//tmp/manualsgui-test/viewer.sh %f [--page %p]
+# a row selected fills Name and Value
+click .ood-dlg >> nth=1 >> text="default"
+sleep 500
+expect editValues ==> default | recorder
+# Browse... for a viewer: fileNameDialog; a program chosen by typing its path (Name was not empty: it is kept)
+click .ood-dlg >> nth=1 >> text=Browse...
+wait .ood-dlg >> text=Choose the program
+shot mg08_file
+fill .ood-dlg >> nth=2 >> input:not([readonly]) => /tmp/manualsgui-test/viewer.sh
+click .ood-dlg >> nth=2 >> text="Open"
+sleep 800
+expect editValues ==> default | "/tmp/manualsgui-test/viewer.sh" %f
+# Browse... again, cancelled: fileNameDialog gives 0, the edits are kept
+click .ood-dlg >> nth=1 >> text=Browse...
+wait .ood-dlg >> text=Choose the program
+click .ood-dlg >> nth=2 >> text="Cancel"
+sleep 500
+expect editValues ==> default | "/tmp/manualsgui-test/viewer.sh" %f
+shot mg09_viewers
+# Cancel: nothing saved; the shelf goes on
+click .ood-dlg >> nth=1 >> text="Cancel"
+sleep 500
+select .ood-dlg select >> nth=0 => All sources
+fill .ood-dlg input.ood-edit >> nth=0 => z/VM
+click .ood-dlg >> text=List
+wait .ood-dlg >> text=/^1 manuals/
+expect lvFirsts ==> z/OS
+click .ood-dlg >> text="Close"

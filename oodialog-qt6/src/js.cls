@@ -153,10 +153,16 @@
 ::method deliver;    return self~send("deliver", arg(1, "A"))      -- v0.20.0: a file handed to the user (name, mime, hex, title)
 ::method keyDown;    return self~send("keyDown", arg(1, "A"))      -- v0.24.0: is this virtual key held down now, 1 or 0
 ::method topDialog;  return self~send("topDialog", arg(1, "A"))    -- v0.24.0: the key of the top-level dialog in front, "" for none
-::method typeof                                                   -- v0.37.0: what this renderer has; oodWeb asks before it batches drawing
-  use strict arg name
-  if name == "gdiBatch" then return "function"
+::method typeof                                                   -- what this renderer has: oodWeb asks before it uses a call that came later
+  use strict arg name                                             -- (gdiBatch: oodialog-wasm v0.37.0; gdiShow and the drop calls: v0.38.0, v0.39.0)
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
+::method gdiShow;    return oodqt_call("gdiShow", "")             -- v0.24.0 (the page's v0.39.0): what was drawn appears, every layer in one step
+::method dropPath;   return self~send("dropPath", arg(1, "A"))    -- v0.24.0 (the page's v0.38.0): drop n's file i, its own name on disk
+::method dropName;   return self~send("dropName", arg(1, "A"))
+::method dropSize;   return self~send("dropSize", arg(1, "A"))
+::method dropFile;   return self~send("dropFile", arg(1, "A"))    -- (n, i, at, len): base64
+::method dropFree;   return self~send("dropFree", arg(1, "A"))
 ::method gdiBatch                                                 -- v0.37.0: drawing calls in one, apart by 1E, fields by 1D; sent raw, not through send,
   use strict arg batch                                            -- since a call's values keep the page's separator 1F, which send would make 1D
   return oodqt_call("gdiBatch", batch)
