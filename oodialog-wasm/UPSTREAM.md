@@ -51,7 +51,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 102 of 102, including printing (run 19 Dec 2026, port v0.40.1) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 103 of 103, including printing (run 19 Dec 2026, port v0.41.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |

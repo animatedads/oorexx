@@ -484,9 +484,13 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('pointerdown', () => { c.down = true; paintButton(c); });
         main.addEventListener('pointerup', () => { c.down = false; paintButton(c); });
         main.addEventListener('pointerleave', () => { if (c.down) { c.down = false; paintButton(c); } });
+        main.addEventListener('pointerenter', () => note(dlg, c, 'HOTITEM', '1'));    // BCN_HOTITEMCHANGE: entering
+        main.addEventListener('pointerleave', () => note(dlg, c, 'HOTITEM', '0'));    // and leaving
         break;
       case 'CHECK': case 'RADIO': {
         el = D.createElement('label'); el.className = 'ood-check';
+        el.addEventListener('pointerenter', () => note(dlg, c, 'HOTITEM', '1'));      // BCN_HOTITEMCHANGE
+        el.addEventListener('pointerleave', () => note(dlg, c, 'HOTITEM', '0'));
         main = D.createElement('input'); main.type = spec.kind === 'RADIO' ? 'radio' : 'checkbox';
         if (spec.kind === 'RADIO') main.name = 'oodg' + dlg.key + '_' + dlg.group;
         c.tri = has(o, '3STATE');
@@ -555,6 +559,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('dblclick', () => cmd(dlg, c, 2));
         main.addEventListener('focus', () => cmd(dlg, c, 4));
         main.addEventListener('blur', () => cmd(dlg, c, 5));
+        if (has(o, 'KEYINPUT')) main.addEventListener('keydown', (e) =>    // WM_VKEYTOITEM: the key and the caret's index
+          note(dlg, c, 'VKEYTOITEM', e.keyCode + SEP + Math.max(0, main.selectedIndex)));
         break;
       case 'COMBO':                                         // LIST -> drop-down list; else editable
         c.sort = has(o, 'SORT');
@@ -593,6 +599,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         el = main = D.createElement('div'); el.className = 'ood-tab'; c.tabs = []; c.cur = -1;
         c.strip = D.createElement('div'); c.strip.className = 'ood-tabstrip'; c.page = D.createElement('div'); c.page.className = 'ood-tabpage';
         el.append(c.strip, c.page); tabWire(dlg, c);
+        c.strip.addEventListener('keydown', (e) => note(dlg, c, 'KEYDOWN', e.keyCode));   // TCN_KEYDOWN
         break;
       case 'SCROLLBAR': {                                    // a scroll bar of its own
         /* The thumb's place is the program's: it changes only by the op sb.pos.  What the user
@@ -619,6 +626,21 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         el = main = D.createElement('input'); main.type = 'range'; main.min = 0; main.max = 100; main.value = 0; main.className = 'ood-track';
         c.page = 20; c.line = 1;
         if (has(o, 'VERTICAL')) { main.style.writingMode = 'vertical-lr'; main.style.direction = 'rtl'; }
+        /* Keys move the thumb as Windows' track bar does, not as the browser's range: left and up
+           go down by the line size (TB_LINEUP), right and down up by it (TB_LINEDOWN), Page Up down
+           by the page size (TB_PAGEUP), Page Down up by it, Home to the low end (TB_TOP), End to
+           the high (TB_BOTTOM); letting the key go sends TB_ENDTRACK. */
+        main.addEventListener('keydown', (e) => {
+          const lo = Number(main.min), hi = Number(main.max), v = Number(main.value);
+          const move = { ArrowLeft: ['UP', v - c.line], ArrowUp: ['UP', v - c.line], ArrowRight: ['DOWN', v + c.line], ArrowDown: ['DOWN', v + c.line],
+                         PageUp: ['PAGEUP', v - tbPage(c)], PageDown: ['PAGEDOWN', v + tbPage(c)], Home: ['TOP', lo], End: ['BOTTOM', hi] }[e.key];
+          if (!move) return;
+          e.preventDefault();
+          main.value = String(Math.max(lo, Math.min(hi, move[1])));
+          c.kbdMoved = true;
+          note(dlg, c, 'TRACK', main.value + SEP + move[0]);
+        });
+        main.addEventListener('keyup', () => { if (c.kbdMoved) { c.kbdMoved = false; note(dlg, c, 'TRACK', main.value + SEP + 'ENDTRACK'); } });
         main.addEventListener('input', () => note(dlg, c, 'TRACK', main.value + SEP + 'DRAG'));
         main.addEventListener('change', () => note(dlg, c, 'TRACK', main.value + SEP + 'ENDTRACK'));
         break;
@@ -628,6 +650,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
                  noToday: has(o, 'NOTODAY'), weekNumbers: has(o, 'WEEKNUMBERS'), dayState: has(o, 'DAYSTATE') };
         c.mc.view = new Date(c.mc.sel.getFullYear(), c.mc.sel.getMonth(), 1);
         mcRender(dlg, c);
+        el.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''));         // NM_RELEASEDCAPTURE: the button let go
         break;
       case 'DATETIMEPICKER':
         el = main = D.createElement('div'); el.className = 'ood-dtp'; el.tabIndex = 0; c.main = main; c.el = el;
@@ -673,6 +696,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         el = main = D.createElement('div'); el.className = 'ood-stb'; c.focusable = false; c.docked = true;
         c.parts = [{ edge: -1, text: '', tip: '' }]; c.simple = false; c.simpleText = '';
         stbRender(c);
+        {                                                   // NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_RDBLCLK: the part (from 1) and the point
+          const at = (e) => {
+            const r = el.getBoundingClientRect(), x = Math.round(e.clientX - r.left), y = Math.round(e.clientY - r.top);
+            let part = 1;
+            if (!c.simple) { const kids = [...el.children]; const k = kids.findIndex((n) => { const q = n.getBoundingClientRect(); return e.clientX >= q.left && e.clientX < q.right; }); part = k < 0 ? 0 : k + 1; }
+            return part + SEP + x + ' ' + y;
+          };
+          el.addEventListener('mousedown', (e) => {
+            if (e.button === 0) note(dlg, c, e.detail === 2 ? 'SBDBLCLK' : 'SBCLICK', at(e));
+            else if (e.button === 2) note(dlg, c, e.detail === 2 ? 'SBRDBLCLK' : 'SBRCLICK', at(e));
+          });
+        }
         break;
       default:                                              // a control kind not ported yet
         el = main = D.createElement('div'); el.className = 'ood-todo'; el.textContent = spec.kind + ' ' + c.id; c.focusable = false;
@@ -713,6 +748,20 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
 
   /* ---- list-view, tree-view, tab ----------------------------------------- */
   const SEP = '\x1f';
+  /* KEYDOWNEX: the key and what upstream's getKeyEventRexxArgs reads with GetAsyncKeyState:
+     "vKey SEP shift control alt SEP info", info as "numOn capsOff lShift scrollOff". */
+  const sides = { Shift: 'l', Control: 'l', Alt: 'l' };
+  W.addEventListener('keydown', (e) => { if (sides[e.key]) sides[e.key] = e.location === 2 ? 'r' : 'l'; }, true);
+  function keyEx(e) {
+    const st = (k) => (e.getModifierState && e.getModifierState(k)) ? 'On' : 'Off';
+    let info = 'num' + st('NumLock') + ' caps' + st('CapsLock');
+    if (e.shiftKey) info += ' ' + sides.Shift + 'Shift';
+    if (e.ctrlKey) info += ' ' + sides.Control + 'Control';
+    if (e.altKey) info += ' ' + sides.Alt + 'Alt';
+    info += ' scroll' + st('ScrollLock');
+    return e.keyCode + SEP + (e.shiftKey ? 1 : 0) + ' ' + (e.ctrlKey ? 1 : 0) + ' ' + (e.altKey ? 1 : 0) + SEP + info;
+  }
+  function tbPage(c) { return c.pageSet ? c.page : Math.max(1, Math.round((Number(c.main.max) - Number(c.main.min)) / 5)); }
   function note(dlg, c, ev, extra) {                           // a WM_NOTIFY to Rexx, if connected
     if (dlg.subs.has(c.id + '.' + ev)) fire(dlg.key, 'NOTIFY', c.id, ev, extra);
   }
@@ -835,6 +884,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order', 'lv.simg']);   // these do not read the drawing
   function lvSel(dlg, c, i, on) {
     const row = c.rows[i]; if (!row || !!row.sel === on) return;
+    note(dlg, c, 'CHANGING', String(i));                    // LVN_ITEMCHANGING, before the change
     row.sel = on; later(c, lvRender);
     note(dlg, c, 'SEL', i + SEP + (on ? 'SELECTED' : 'UNSELECTED'));
   }
@@ -965,6 +1015,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       else if (e.key === 'Enter' && i >= 0) { e.stopPropagation(); note(dlg, c, 'ACTIVATE', i); }
       else if (e.key === 'F2' && c.editLabels && i >= 0) { e.preventDefault(); labelEdit(dlg, c, i); }
       note(dlg, c, 'KEYDOWN', e.keyCode);
+      note(dlg, c, 'KEYDOWNEX', keyEx(e));
     });
   }
   function lvNext(c, start, flags) {
@@ -1059,7 +1110,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   }
   function tvSelect(dlg, c, h, action) {
     if (c.selH === h) return;
-    const old = c.selH; c.selH = h; later(c, tvRender);
+    const old = c.selH;
+    note(dlg, c, 'SELCHANGING', old + SEP + h + SEP + action);   // TVN_SELCHANGING, before the change
+    c.selH = h; later(c, tvRender);
     note(dlg, c, 'SELCHANGED', old + SEP + h + SEP + action);
   }
   function tvOpen(dlg, c, h, how) {
@@ -1077,7 +1130,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return c.roots[0] || 0;
   }
   function tvVisible(c) { const out = []; const walk = (l) => l.forEach((h) => { out.push(h); const nd = c.nodes.get(h); if (nd.open) walk(nd.kids); }); walk(c.roots); return out; }
-  function tvDrop(c, h) { const nd = c.nodes.get(h); if (!nd) return; nd.kids.slice().forEach((k) => tvDrop(c, k)); c.nodes.delete(h); if (c.selH === h) c.selH = 0; }
+  function tvDrop(c, h, dlg) {                                  // with dlg: TVN_DELETEITEM for the item and each below it, as Windows
+    const nd = c.nodes.get(h); if (!nd) return;
+    nd.kids.slice().forEach((k) => tvDrop(c, k, dlg));
+    if (dlg) note(dlg, c, 'DELETE', String(h));
+    c.nodes.delete(h); if (c.selH === h) c.selH = 0;
+  }
   function tvWire(dlg, c) {
     let editTimer = 0;
     dragWatch(dlg, c, (e) => { const row = e.target.closest('.ood-tvrow'); return row && !e.target.classList.contains('ood-tvtw') ? Number(row.dataset.h) : null; });
@@ -1095,6 +1153,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     });
     c.el.addEventListener('keydown', (e) => {
       note(dlg, c, 'KEYDOWN', e.keyCode);
+      note(dlg, c, 'KEYDOWNEX', keyEx(e));
       if (e.key === 'F2' && c.editLabels && c.selH) { e.preventDefault(); labelEdit(dlg, c, c.selH); return; }
       const vis = tvVisible(c), i = vis.indexOf(c.selH), nd = c.nodes.get(c.selH);
       if (e.key === 'ArrowDown' && i < vis.length - 1) { e.preventDefault(); tvSelect(dlg, c, vis[i + 1], 'KEYBOARD'); }
@@ -1657,8 +1716,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x406: m.min = l & 0xFFFF; m.max = l >>> 16; return '0';                    // TBM_SETRANGE
       case 0x407: m.min = l; return '0';                                               // TBM_SETRANGEMIN
       case 0x408: m.max = l; return '0';                                               // TBM_SETRANGEMAX
-      case 0x415: { const old = c.page; c.page = l; return String(old); }              // TBM_SETPAGESIZE
-      case 0x416: return String(c.page);
+      case 0x415: { const old = tbPage(c); c.page = l; c.pageSet = true; return String(old); }   // TBM_SETPAGESIZE
+      case 0x416: return String(tbPage(c));                                            // TBM_GETPAGESIZE: a fifth of the range until set, as Windows
       case 0x417: { const old = c.line; c.line = l; m.step = l; return String(old); }  // TBM_SETLINESIZE
       case 0x418: return String(c.line);
       case 0x40A: c.selStart = l & 0xFFFF; c.selEnd = l >>> 16; return '0';            // TBM_SETSEL
@@ -2481,7 +2540,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'has': return part || i === 255 ? '1' : '0';                // (part 256 of Windows, here 255, is the simple mode's text)
       case 'setTip': if (!part) return '0'; part.tip = String(b); stbRender(c); return '1';
       case 'tip': return part ? part.tip : '';
-      case 'simple': c.simple = (a === '1'); stbRender(c); return '1';
+      case 'simple': { const was = c.simple; c.simple = (a === '1'); stbRender(c); if (was !== c.simple) note(dlg, c, 'SIMPLEMODECHANGE', ''); return '1'; }   // SBN_SIMPLEMODECHANGE
       case 'isSimple': return c.simple ? '1' : '0';
       case 'rect': { const p = c.el.querySelector('[data-part="' + i + '"]'); if (!p) return ''; const o = c.el.getBoundingClientRect(), r = p.getBoundingClientRect();
         return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top].map(Math.round).join(' '); }
@@ -2525,14 +2584,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const at = i < 0 || i > c.rows.length ? c.rows.length : i;
         c.rows.splice(at, 0, { cells: String(b).split(SEP), sel: false, chk: false, uid: ++c.uid });
         if (c.focusIdx >= at) c.focusIdx++;
+        note(dlg, c, 'INSERTED', String(at));                 // LVN_INSERTITEM
         later(c, lvRender); return c2 === 'U' ? at + ' ' + c.uid : String(at); }       // (with 'U': the index and the new row's uid)
       case 'setCell': if (!c.rows[i]) return '0'; c.rows[i].cells[Number(b)] = String(c2); later(c, lvRender); return '1';
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
       case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
       case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
       case 'simg': if (!c.rows[i]) return '0'; if (b === '' || b == null) return String(c.rows[i].simg || 0); c.rows[i].simg = Number(b); later(c, lvRender); return '1';   // the item's state image index, 0 for none; b '' asks
-      case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
-      case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
+      case 'del': if (!c.rows[i]) return '0'; note(dlg, c, 'DELETE', String(i)); c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';   // LVN_DELETEITEM
+      case 'clear': note(dlg, c, 'DELETEALL', ''); c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';   // LVN_DELETEALLITEMS
       case 'next': return String(lvNext(c, i, String(b)));
       case 'state':
         if (!c.rows[i]) return '0';
@@ -2597,8 +2657,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         else if (b === 'LAST' || b === '') list.push(id);
         else { const k = list.indexOf(Number(b)); if (k < 0) list.push(id); else list.splice(k + 1, 0, id); }
         later(c, tvRender); return String(id); }
-      case 'del': if (!nd) return '0'; { const l = sibs(nd); l.splice(l.indexOf(h), 1); tvDrop(c, h); later(c, tvRender); return '1'; }
-      case 'clear': c.nodes.clear(); c.roots = []; c.selH = 0; later(c, tvRender); return '1';
+      case 'del': if (!nd) return '0'; { const l = sibs(nd); l.splice(l.indexOf(h), 1); tvDrop(c, h, dlg); later(c, tvRender); return '1'; }
+      case 'clear': c.roots.slice().forEach((r) => tvDrop(c, r, dlg)); c.nodes.clear(); c.roots = []; c.selH = 0; later(c, tvRender); return '1';
       case 'expand': return tvOpen(dlg, c, h, String(b)) ? '1' : '0';
       case 'find': {
         const t = String(a).toLowerCase(); let go = Number(b) === 0;

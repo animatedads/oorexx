@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.harness",
-  "version": "0.40",
+  "version": "0.41",
   "sphere": "oodialog-wasm",
   "title": "The test harness: test files, steps, the sweep and the probe",
   "summary": "tools/oodtest.py runs a Rexx program in headless Chromium, drives the page with steps, and compares the program's output. It also has two survey modes over all upstream examples.",
@@ -40,22 +40,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-df45440.zip",
-      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
+      "artifact": "oodialog-wasm-bc71657.zip",
+      "sha256": "2d55648bc7336817a8d03a068b23957b2be55299375a027924def21a96b9d071",
       "member": "oodialog-wasm/tools/oodtest.py",
       "line_start": 353,
       "line_end": 353,
       "claim": "An unknown step fails the test.",
-      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bc71657 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-df45440.zip",
-      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
+      "artifact": "oodialog-wasm-bc71657.zip",
+      "sha256": "2d55648bc7336817a8d03a068b23957b2be55299375a027924def21a96b9d071",
       "member": "oodialog-wasm/tools/oodtest.py",
       "line_start": 68,
       "line_end": 77,
       "claim": "The sweep verdicts outside and component.",
-      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bc71657 (branch oodialog-wasm)"
     }
   ]
 }
