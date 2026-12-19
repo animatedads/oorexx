@@ -49,6 +49,7 @@
  * name from its own directory, so those names are followed too.  The programs stay unchanged.
  *
  *   added = .WindowsNames~new(root)~apply      -- the number of names added
+ *   names = .WindowsNames~new(root)~plan       -- alias -> real path, nothing copied (v0.23.0)
  */
 ::class WindowsNames public
 ::method init
@@ -80,8 +81,19 @@
     dir = dir"/"part
   end
 
-::method apply
+::method apply                                  -- the names copied in place: their number
+  expose add
+  self~plan
+  do alias over add~allIndexes
+    self~copy(add[alias], alias)
+  end
+  return add~items
+
+/* The names to add, without copying anything (v0.23.0, for oodrun): a StringTable from each
+ * alias (an absolute path under root) to the real file it means. */
+::method plan
   expose files add
+  add = .stringtable~new
   do p over files~allIndexes~sort
     do winName over self~names(p)
       if winName~pos("\") == 0 then iterate     -- a plain name: the interpreter finds it by itself
@@ -105,10 +117,7 @@
       if real \== .nil then if real \== alias then if \self~has(alias) then add[alias] = real
     end
   end
-  do alias over add~allIndexes
-    self~copy(add[alias], alias)
-  end
-  return add~items
+  return add
 
 /* The strings in a program that look like file names, as oodfiles.js's regular expression finds them:
  * a quote, a run of letters, digits and _ . \ / - space ending in "." and 1 to 5 letters or digits,

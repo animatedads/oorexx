@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of OodFlowChart's fc01_chart (oodialog-flowchart v0.6.0, 1d8f673).
+# The page reads the probes static and its canvas with JavaScript; here {probe ID K} reads the same static,
+# and layerPixels the drawing layer over the chart control (laid at its top left, as the page's canvas).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  CPL 1.0.
+# page steps: sha256 2ea988d1bcb664001e32842eaf7fc68421e2a4d3bdc7640ba97ed334b3d99cf1
+
+wait .ood-dlg >> text=/probes: S/
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe S 1},{probe S 3} {probe R 1},{probe R 3} {probe V 1},{probe V 3} {probe P 1},{probe P 3} {probe F 1},{probe F 3} ==> 214,236,214 220,232,252 255,244,200 255,255,255 255,102,102
+shot fc01_start
+mouse click .ood-dlg .ood-c >> nth=0 @ {probe R 1} {probe R 2}
+wait .ood-dlg >> text=CLICK R
+click .ood-dlg button >> text=Run
+wait .ood-dlg >> text=PAUSED P
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe S 1},{probe S 3} {probe R 1},{probe R 3} {probe V 1},{probe V 3} {probe P 1},{probe P 3} {probe E 1},{probe E 3} ==> 205,235,205 205,235,205 205,235,205 255,150,60 214,236,214
+shot fc01_paused
+mouse rclick .ood-dlg .ood-c >> nth=0 @ {probe P 1} {probe P 2}
+click .ood-mi >> text=Continue
+wait .ood-dlg >> text=DONE
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe P 1},{probe P 3} {probe C 1},{probe C 3} {probe E 1},{probe E 3} ==> 205,235,205 205,235,205 255,210,80
+mouse rclick .ood-dlg .ood-c >> nth=0 @ {probe F 1} {probe F 2}
+click .ood-mi >> text=Set breakpoint
+wait .ood-dlg >> text=COMMAND F break
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe F 4},{probe F 5} ==> 210,30,30
+shot fc01_end
+click .ood-dlg button >> text=Close

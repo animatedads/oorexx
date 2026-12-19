@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+wait .ood-dlg >> text=Grow
+click .ood-dlg >> text=Grow
+sleep 500
+click .ood-dlg >> text=Move
+sleep 300
+click .ood-dlg >> text=Close

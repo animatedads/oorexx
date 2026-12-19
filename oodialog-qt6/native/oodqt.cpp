@@ -72,6 +72,8 @@
 #include <QJsonObject>
 #include <QSlider>
 #include <QStyledItemDelegate>
+#include <QWindow>
+#include <QStyleHints>
 #include <QScrollBar>
 #include <QStyleOptionSlider>
 #include <QPainter>
@@ -118,6 +120,9 @@
 #include <QSet>
 #include <QThread>
 #include <QTimer>
+#include <QFileInfo>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QPointer>
@@ -260,6 +265,7 @@ struct Ra {
 
 struct Dlg {
     int key = 0;
+    bool modal = false;                    // v0.23.1: made by execute (not popup, not inside another): modal to the dialog in front
     std::set<QString> mouseSubs;           // "id.NAME": the mouse events connected (Mouse~connectEvent)
     QString opts;
     OodDialog *win = nullptr;
@@ -384,6 +390,29 @@ void baseUnits(const QFont &f, double &fx, double &fy) {
 
 int focusIdIn(Dlg *d, QWidget *w);
 
+/* Files dropped from the desktop (v0.22.0): ooDialog's connectDropFiles, as proposed to the RexxLA developers
+ * on 11 Dec 2026 (oodialog-designer branch, upstream/).  A dialog subscribed to DROPFILES (sub key 0 DROPFILES)
+ * accepts a drag of local files anywhere on it, its controls included: an edit would otherwise take the drop and
+ * insert the names as text.  On the drop: WM 0 DROPFILES "x SEP y SEP id SEP path [SEP path ...]", x y in the
+ * dialog's client area, id the control under the point (0 for none; hidden controls are never under it).  The
+ * innermost dialog that asked takes it: a page of a property sheet before its sheet.  A drag of anything but
+ * files is left to the widgets, as before. */
+std::map<int, QStringList> drops;                         // v0.24.0: files dropped and not yet taken: n -> their names on disk
+int dropSeq = 0;
+void dropAccept(Dlg *d);                                  // (below)
+
+class DropWatch : public QObject {
+public:
+    using QObject::QObject;
+    static QStringList files(const QMimeData *m) {
+        QStringList v;
+        if (m && m->hasUrls()) for (const QUrl &u : m->urls()) if (u.isLocalFile()) v << u.toLocalFile();
+        return v;
+    }
+    static Dlg *taker(QWidget *w);                       // (defined below, where Dlg's controls are known)
+    bool eventFilter(QObject *o, QEvent *e) override;
+};
+
 class OodDialog : public QDialog {
 public:
     Dlg *d;
@@ -425,6 +454,9 @@ protected:
  * focused id).  For a press, the focused control is the one before the press, as the page's pointerdown.
  * When the active dialog is destroyed, the dialog in front becomes active. */
 QWidget *topDialog();
+class GdiLayer;
+GdiLayer *layerOver(QWidget *w);
+QString stepValues(const QString &line, QString *why);
 int activeKey = 0;
 QPointer<QWidget> lastFocus;
 struct { int key = 0; QPointer<QWidget> before, now; } pendingAct;   // a window the window system made active: a press in it may follow
@@ -451,6 +483,53 @@ void activateDlg(Dlg *d, const QString &how, QWidget *ref) {
     if (prev && prev->subs.count("0.ACTIVATE")) fire(prev->key, "WM", "0", "ACTIVATE", QString("INACTIVE") + FS + QString::number(d->key) + FS + QString::number(focusIdIn(prev, ref)));
     if (d->subs.count("0.ACTIVATE")) fire(d->key, "WM", "0", "ACTIVATE", how + FS + QString::number(prev ? prev->key : 0) + FS + QString::number(focusIdIn(d, ref)));
 }
+Dlg *DropWatch::taker(QWidget *w) {
+    for (QWidget *p = w; p; p = p->parentWidget())
+        for (auto &kv : dialogs) if (kv.second->win == p && kv.second->subs.count("0.DROPFILES")) return kv.second;
+    return nullptr;
+}
+bool DropWatch::eventFilter(QObject *o, QEvent *e) {
+    const QEvent::Type t = e->type();
+    if (t != QEvent::DragEnter && t != QEvent::DragMove && t != QEvent::Drop) return false;
+    auto *w = qobject_cast<QWidget *>(o);
+    if (!w) return false;
+    Dlg *d = taker(w);
+    auto *de = static_cast<QDropEvent *>(e);
+    const QStringList f = files(de->mimeData());
+    if (f.isEmpty()) return false;                        // not files: the widget's own drag and drop
+    if (!d) {                                             // v0.24.0: files over a dialog that did not ask for them are refused, as Windows
+        bool ours = false;                                // refuses them without DragAcceptFiles (before, an edit took them as text)
+        for (QWidget *p = w; p && !ours; p = p->parentWidget()) for (auto &kv : dialogs) if (kv.second->win == p) { ours = true; break; }
+        if (!ours) return false;
+        de->ignore();
+        return true;
+    }
+    de->setDropAction(Qt::CopyAction); de->accept();
+    if (t != QEvent::Drop) return true;
+    const QPoint at = d->client->mapFromGlobal(w->mapToGlobal(de->position().toPoint()));
+    int id = 0;
+    if (QWidget *u = d->client->childAt(at))             // (childAt: shown widgets only, and not the drawing layers, which let the mouse through)
+        for (int cid : d->order) {
+            Ctl &c = d->ctrls[cid];
+            QWidget *m = c.el ? c.el : c.main;
+            if (cid > 0 && m && m->isVisible() && (m == u || m->isAncestorOf(u))) { id = cid; break; }
+        }
+    // v0.24.0: the page's contract of oodialog-wasm v0.38.0: the drop is kept as n, and the dialog gets
+    // DROP key id n "x y count"; oodWeb then asks dropPath(n, i) for each file (here the file's own name on disk,
+    // so no copy is made) and ends with dropFree(n).  (v0.22.0's WM 0 DROPFILES was this renderer's proposal,
+    // which oodialog-wasm did not take.)
+    const int n = ++dropSeq;
+    drops[n] = f;
+    fire(d->key, "DROP", QString::number(id), QString::number(n), QString::number(at.x()) + " " + QString::number(at.y()) + " " + QString::number(f.size()));
+    return true;
+}
+
+void dropAccept(Dlg *d) {                                 // the dialog takes drops of files; one watcher on the application serves them all
+    if (d) d->win->setAcceptDrops(true);
+    static DropWatch *dropWatch = nullptr;
+    if (!dropWatch) { dropWatch = new DropWatch(qApp); qApp->installEventFilter(dropWatch); }
+}
+
 class DlgWatch : public QObject {                         // on the application: focus, presses, and the window system's sizes and moves
 public:
     using QObject::QObject;
@@ -732,6 +811,21 @@ Qt::Alignment lvAlign(const QString &fmt) {               // a column's format: 
     const QString f = fmt.toLower();
     return (f == "right" ? Qt::AlignRight : f == "center" ? Qt::AlignHCenter : Qt::AlignLeft) | Qt::AlignVCenter;
 }
+/* GRIDLINES (v0.23.1): the lines between a report view's cells, as Windows draws them and the page's ood-grid
+ * table does.  QTreeView has no grid of its own: each cell is painted as before, then its bottom and right edges. */
+class GridDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter *p, const QStyleOptionViewItem &o, const QModelIndex &i) const override {
+        QStyledItemDelegate::paint(p, o, i);
+        p->save();
+        p->setPen(o.palette.color(QPalette::Mid));
+        p->drawLine(o.rect.bottomLeft(), o.rect.bottomRight());
+        p->drawLine(o.rect.topRight(), o.rect.bottomRight());
+        p->restore();
+    }
+};
+
 void lvRender(Lv &L, double fx) {
     // In place: the rows Qt has are updated, not made anew, so a press that a render falls between and its
     // release still make a click (a rebuilt row is another row to Qt), and the view keeps its scroll position.
@@ -741,15 +835,29 @@ void lvRender(Lv &L, double fx) {
     const bool report = L.view == "REPORT";
     if (report) {
         w->setColumnCount(std::max<int>(1, (int)L.cols.size()));
+        w->header()->setStretchLastSection(false);         // v0.23.1: the last column keeps its width, as Windows' (Qt stretched it to the edge)
         QStringList heads;
         for (const LvCol &c : L.cols) heads << c.text;
         w->setHeaderLabels(heads);
         for (size_t k = 0; k < L.cols.size(); ++k) {
-            w->setColumnWidth((int)k, (int)std::lround(L.cols[k].w * fx));
+            // v0.23.1: a column's width is in pixels.  ListView~insertColumn converts its dialog units with the dialog's
+            // factorX before oodWeb sends lv.insCol; insertColumnPx sends pixels; the page takes them as CSS pixels.
+            // Before, the renderer multiplied them by fx again, and columns came out 1.75 times as wide as asked
+            // (found with Shmuel Metz's manualsgui, 15 Dec 2026).  -1 (LVSCW_AUTOSIZE): as wide as the cells;
+            // -2 (LVSCW_AUTOSIZE_USEHEADER): as wide as the cells or the header, whichever is wider.  Qt's
+            // resizeColumnToContents takes the header into account for both.
+            const double cw = L.cols[k].w;
+            if (cw >= 0) w->setColumnWidth((int)k, (int)std::lround(cw));   // (one below 0 is sized after the rows are in)
             w->headerItem()->setTextAlignment((int)k, lvAlign(L.cols[k].fmt));   // (the column's alignment, as the page's th and td)
         }
     } else w->setColumnCount(1);
     w->setHeaderHidden(!report);
+    const bool grid = report && L.ex.contains("GRIDLINES");       // v0.23.1
+    if (grid != (dynamic_cast<GridDelegate *>(w->itemDelegate()) != nullptr)) {
+        QAbstractItemDelegate *old = w->itemDelegate();
+        w->setItemDelegate(grid ? static_cast<QAbstractItemDelegate *>(new GridDelegate(w)) : new QStyledItemDelegate(w));
+        if (old && old->parent() == w) old->deleteLater();
+    }
     const bool checks = L.ex.contains("CHECKBOXES");
     const bool large = L.view == "ICON";                      // the ICON view draws from NORMAL, the others from SMALL (v0.32.0)
     const QString which = large ? "NORMAL" : "SMALL";
@@ -785,6 +893,7 @@ void lvRender(Lv &L, double fx) {
         else if (item->data(0, Qt::CheckStateRole).isValid()) item->setData(0, Qt::CheckStateRole, QVariant());
         if (item->isSelected() != r.sel) item->setSelected(r.sel);
     }
+    if (report) for (size_t k = 0; k < L.cols.size(); ++k) if (L.cols[k].w < 0) w->resizeColumnToContents((int)k);   // v0.23.1
     if (L.focusIdx >= 0 && L.focusIdx < w->topLevelItemCount())
         w->selectionModel()->setCurrentIndex(w->model()->index(L.focusIdx, 0), QItemSelectionModel::NoUpdate);
     if (L.iv) {                                               // v0.32.0: ICON, SMALLICON and LIST are laid out by a list view over the tree
@@ -2109,6 +2218,12 @@ void stbRender(Stb &s) {
         else { part(p.text, p.tip, std::max(0, p.edge - left), (int)i, p.icon); left = p.edge; }
     }
 }
+// QObject helpers without Q_OBJECT must use RTTI, not QObject::findChild<T>.
+template<typename T> T *findDirectHelper(QObject *parent) {
+    for (QObject *child : parent->children())
+        if (auto *typed = dynamic_cast<T *>(child)) return typed;
+    return nullptr;
+}
 class StbDock : public QObject {                          // keeps the bar along the bottom as the client area changes size
 public:
     QWidget *bar; Stb *s;
@@ -2151,7 +2266,7 @@ QString stbOp(Stb &s, const QString &name, const QString &a, const QString &b) {
         const int right = part->edge < 0 ? s.bar->width() : part->edge;
         return QString("%1 %2 %3 %4").arg(left).arg(0).arg(std::max(left, right)).arg(s.height);
     }
-    if (name == "minHeight") { s.height = std::max(s.height, a.toInt()); if (auto *dock = s.bar->findChild<StbDock *>()) dock->dock(); return "1"; }
+    if (name == "minHeight") { s.height = std::max(s.height, a.toInt()); if (auto *dock = findDirectHelper<StbDock>(s.bar)) dock->dock(); return "1"; }
     if (name == "bk") {
         const QString old = s.bar->property("oodBk").toString();
         s.bar->setProperty("oodBk", a);
@@ -2191,7 +2306,7 @@ class BtnPics : public QObject {
 public:
     QPushButton *pb; std::vector<IconCell> cells; bool hot = false;
     static void on(QPushButton *pb, const std::vector<IconCell> &cells) {
-        BtnPics *bp = pb->findChild<BtnPics *>(QString(), Qt::FindDirectChildrenOnly);
+        BtnPics *bp = findDirectHelper<BtnPics>(pb);
         if (cells.empty()) { delete bp; pb->setProperty("oodIconAt", QVariant()); pb->setProperty("oodIconState", QVariant()); pb->update(); return; }
         if (!bp) { bp = new BtnPics(pb); pb->installEventFilter(bp); qApp->installEventFilter(bp); }
         bp->cells = cells; pb->setIcon(QIcon()); bp->state(); pb->update();
@@ -3483,6 +3598,7 @@ public:
     std::map<QWidget *, QTimer *> moveTimer;
     std::map<QWidget *, QTimer *> hover;
     quint64 lastStamp = 0; int lastType = 0; QPointF lastGlobal;
+    QElapsedTimer lastPress; QPointF lastPressAt; Qt::MouseButton lastPressButton = Qt::NoButton; bool swallowDbl = false;   // v0.25.0: Windows' double click
     static QString button(Qt::MouseButton b) { return b == Qt::RightButton ? "R" : b == Qt::MiddleButton ? "M" : "L"; }
     bool deliver(QWidget *host, const QString &name, const QString &state, QPointF global, int delta) {
         auto h = mouseHosts.find(host);
@@ -3550,6 +3666,20 @@ public:
         // Qt passes an event a child ignores on to its parent: the same event, seen once
         if (stamp == lastStamp && t == lastType && global == lastGlobal) return false;
         lastStamp = stamp; lastType = t; lastGlobal = global;
+        /* v0.25.0: as Windows, the second press of a double click is xBUTTONDBLCLK in place of xBUTTONDOWN (DOWN UP DBLCLK UP).
+           Qt sends the press and then its own double-click event, so DOWN UP DOWN DBLCLK UP went to the program, and a program
+           that changes what is under the pointer on DBLCLK took the second press and release as a new click there (OodFlowChart's
+           fc06: a trigger opened, then the release clicked the node that took its place).  The press is judged by Qt's own
+           interval and distance; Qt's double-click event that follows it is then not sent again. */
+        if (t == QEvent::MouseButtonDblClick) {
+            if (swallowDbl) { swallowDbl = false; return false; }
+        } else if (t == QEvent::MouseButtonPress) {
+            const Qt::MouseButton b = static_cast<QMouseEvent *>(e)->button();
+            const bool second = lastPress.isValid() && lastPressButton == b && lastPress.elapsed() < QApplication::doubleClickInterval()
+                && (global - lastPressAt).manhattanLength() <= QApplication::styleHints()->mouseDoubleClickDistance();
+            if (second) { name = button(b) + "BUTTONDBLCLK"; swallowDbl = true; lastPress.invalidate(); }
+            else { swallowDbl = false; lastPress.start(); lastPressAt = global; lastPressButton = b; }
+        }
         QWidget *under = w;
         if (t == QEvent::MouseMove || t == QEvent::MouseButtonRelease) {   // the page's pointer: the element under it, not Qt's grab
             if (QWidget *at = QApplication::widgetAt(global.toPoint())) under = at;
@@ -3604,20 +3734,58 @@ QString mouseOp(Dlg *d, int id, const QString &verb, const QString &a) {
  * As oodialog-web.js's canvas: Rexx (oodWeb.cls) keeps the DC's state, every call brings what it needs.
  * values: the call's numbers and text; style: stroke, width, dash, fill, font, textColour, bkMode (O|T),
  * bkColour, align words.  The layer takes no mouse events, so the control under it still works. */
+/* One paint, one step (v0.24.0; the page's v0.39.0).  Every call draws on img, the back buffer; the layer shows front.
+ * oodWeb calls gdiShow when a paint is done (at freeDC, after each event, at a sleep): every layer drawn on since
+ * shows what was drawn, in one step, so an erase is never seen before what is drawn over it.  A paint that goes on
+ * longer than 250 ms is shown then, so it is seen to progress.  Reads (getPixel, flood, scroll) read img.  Until
+ * oodWeb has called gdiShow once (an oodWeb before v0.39.0 never does), each call is shown as it comes, as before. */
+class GdiLayer;
+struct { QPointer<QWidget> target; QPoint at; std::set<QString> seen; } gdiWatch;   // the player's watchpixel (v0.24.0): what was shown there
+bool gdiBuffered = false;
+std::set<GdiLayer *> gdiPending;
+int gdiShowAll();
 class GdiLayer : public QWidget {
 public:
-    QImage img;
+    QImage img, front;
     using QWidget::QWidget;
+    ~GdiLayer() override { gdiPending.erase(this); }
     void fit(const QSize &s) {
         if (img.size() == s) return;
-        QImage n(s.expandedTo(QSize(1, 1)), QImage::Format_ARGB32_Premultiplied);
-        n.fill(Qt::transparent);
-        if (!img.isNull()) { QPainter p(&n); p.drawImage(0, 0, img); }
-        img = n;
+        auto grown = [&s](const QImage &old) {
+            QImage n(s.expandedTo(QSize(1, 1)), QImage::Format_ARGB32_Premultiplied);
+            n.fill(Qt::transparent);
+            if (!old.isNull()) { QPainter p(&n); p.drawImage(0, 0, old); }
+            return n;
+        };
+        img = grown(img);
+        if (!front.isNull()) front = grown(front);
     }
+    void drawn() {                                        // the back buffer has changed
+        if (!gdiBuffered) { update(); return; }
+        if (front.isNull()) { front = QImage(img.size(), QImage::Format_ARGB32_Premultiplied); front.fill(Qt::transparent); }
+        const bool first = gdiPending.empty();
+        gdiPending.insert(this);
+        if (first) QTimer::singleShot(250, qApp, [] { gdiShowAll(); });   // (a long paint is seen to progress)
+    }
+    void show1() { front = img.copy(); update(); }
+    const QImage &shownImage() const { return gdiBuffered && !front.isNull() ? front : img; }
 protected:
-    void paintEvent(QPaintEvent *) override { QPainter p(this); p.drawImage(0, 0, img); }
+    void paintEvent(QPaintEvent *) override {
+        const QImage &shown = gdiBuffered && !front.isNull() ? front : img;
+        QPainter p(this); p.drawImage(0, 0, shown);
+        if (gdiWatch.target && parentWidget() && gdiWatch.target->isVisible()
+            && gdiWatch.target->mapTo(window(), QPoint(0, 0)) == mapTo(window(), QPoint(0, 0)) && shown.valid(gdiWatch.at)) {
+            const QColor c = shown.pixelColor(gdiWatch.at);   // (as the page's t47 reads its canvas at every animation frame)
+            if (c.alpha()) gdiWatch.seen.insert(QString("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue()));
+        }
+    }
 };
+int gdiShowAll() {
+    const int n = (int)gdiPending.size();
+    for (GdiLayer *g : gdiPending) g->show1();
+    gdiPending.clear();
+    return n;
+}
 
 GdiLayer *gdiLayer(Dlg *d, Ctl *c) {
     const int id = c ? c->id : 0;
@@ -3644,14 +3812,52 @@ QFont gdiFont(const QString &css, const QFont &dflt) {     // [italic] [bold] Np
     if (!m.hasMatch()) return dflt;
     QFont f(m.captured(3));
     f.setPixelSize(std::max(1, qRound(m.captured(2).toDouble() * 96 / 72)));
+    f.setStyleStrategy(QFont::PreferNoShaping);           // (v0.23.0) no ligatures, as GDI
     f.setItalic(m.captured(1).contains("italic"));
     f.setBold(m.captured(1).contains("bold"));
     return f;
 }
 
+/* An owner-drawn control sized again (v0.23.0): on Windows the control is invalidated and WM_DRAWITEM follows,
+ * from the message loop.  Here the renderer sends DRAW key id SIZE after the turn of the loop in which the size
+ * changed (a splitter dragged gives one per turn, not one per pixel), and oodWeb asks the control's draw method. */
+/* v0.25.0: arrow keys on an owner-drawn push button stay with it.  A QPushButton in a dialog takes an arrow key as a
+   move of the focus to the next button; the page's button keeps the focus, and a program that draws the control
+   itself takes its keys by connectKeyPress (OodFlowChart's fc05: Down selects the node below; here the focus went
+   to Close, and the program, asking getFocus, found the chart had none).  The dialog's KEY event has already gone
+   out (the application's filter runs first). */
+class OwnerKeys : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override {
+        if (e->type() != QEvent::KeyPress) return false;
+        const int k = static_cast<QKeyEvent *>(e)->key();
+        return k == Qt::Key_Up || k == Qt::Key_Down || k == Qt::Key_Left || k == Qt::Key_Right;
+    }
+};
+
+class DrawOnSize : public QObject {
+public:
+    int key, id; bool pending = false;
+    DrawOnSize(QWidget *w, int k, int i) : QObject(w), key(k), id(i) { w->installEventFilter(this); }
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type() != QEvent::Resize || pending) return false;
+        auto *re = static_cast<QResizeEvent *>(e);
+        if (!re->oldSize().isValid() || re->oldSize() == re->size() || !static_cast<QWidget *>(o)->isVisible()) return false;
+        pending = true;
+        QTimer::singleShot(0, this, [this] { pending = false; if (dialogs.count(key)) fire(key, "DRAW", QString::number(id), "SIZE"); });
+        return false;
+    }
+};
+
 QString gdi(Dlg *d, Ctl *c, const QString &verb, const QStringList &v, const QStringList &st) {
     if (verb == "ownerDraw") {                            // the program draws it: no text of its own
         if (c) { QPalette p = c->main->palette(); for (auto r : {QPalette::ButtonText, QPalette::WindowText, QPalette::Text}) p.setColor(r, Qt::transparent); c->main->setPalette(p); }
+        if (c && !c->main->property("oodDrawWatch").toBool()) {   // v0.23.0: a change of size asks the program to draw it again, as Windows'
+            c->main->setProperty("oodDrawWatch", true);           // CS_HREDRAW | CS_VREDRAW: DRAW key id SIZE, once for the sizes of one turn of the loop
+            new DrawOnSize(c->main, d->key, c->id);
+            if (qobject_cast<QPushButton *>(c->main)) c->main->installEventFilter(new OwnerKeys(c->main));
+        }
         return "1";
     }
     GdiLayer *layer = gdiLayer(d, c);
@@ -3677,7 +3883,7 @@ QString gdi(Dlg *d, Ctl *c, const QString &verb, const QStringList &v, const QSt
         }
         return QBrush(cssColor(fill));
     };
-    auto done = [&](const QString &r) { layer->update(); return r; };
+    auto done = [&](const QString &r) { layer->drawn(); return r; };
     const QRectF box(std::min(n(0), n(2)), std::min(n(1), n(3)), std::abs(n(2) - n(0)), std::abs(n(3) - n(1)));
     if (verb == "size") return QString::number(img.width()) + " " + QString::number(img.height());
     if (verb == "getPixel") {
@@ -3751,7 +3957,7 @@ QString gdi(Dlg *d, Ctl *c, const QString &verb, const QStringList &v, const QSt
         p.setRenderHint(QPainter::Antialiasing, true);
         p.strokePath(path, pen());
         const double a2 = -(n(3) + n(4)) * M_PI / 180;
-        layer->update();
+        layer->drawn();
         return QString::number(qRound(n(0) + r * std::cos(a2))) + " " + QString::number(qRound(n(1) + r * std::sin(a2)));
     }
     if (verb == "image") {                                // BitBlt(): key, x, y, xSource, ySource, width, height (0: all of it)
@@ -3971,6 +4177,7 @@ QString call(const QString &name, const QString &payload) {
             d->client->setMinimumSize(60, 30);
             d->client->installEventFilter(new SizeWatch(d, QSize(w, h), d->client));
         }
+        d->modal = !host && spec["modeless"].isEmpty();
         if (host) d->win->setObjectName("ood-child");          // a ControlDialog or a property sheet page, drawn inside its owner
         if (host) { d->win->setParent(host); d->win->setWindowFlags(Qt::Widget); d->win->move(spec["px"].toInt(), spec["py"].toInt()); }
         else if (has(d->opts, "CENTER")) {
@@ -3990,6 +4197,25 @@ QString call(const QString &name, const QString &payload) {
         Dlg *d = dialog(arg(0)); if (!d) return "0";
         if (has(arg(1), "HIDE")) { d->win->hide(); return "1"; }
         if (!d->shown) fitDialog(d);
+        if (!d->shown && d->modal) {
+            // v0.23.1: a modal dialog blocks the dialog in front of which it opens, as Windows disables a modal dialog's
+            // owner and as the page lays a backdrop over the dialogs below.  Before, every dialog took input while a modal
+            // one was up (Shmuel Metz's manualsgui, 15 Dec 2026: Settings... could be clicked again behind Settings).
+            // The dialog in front is the owner when the program named one (UserDialog~init's owner), and the dialog whose
+            // event method executes this one when it did not.  QWindow's transient parent owns nothing: a dialog closed
+            // first leaves the other alone.
+            QWidget *front = nullptr; int z = -1;
+            for (auto &kv : dialogs) {
+                QWidget *w = kv.second->win;
+                if (kv.second == d || !w->isVisible() || !w->isWindow()) continue;
+                if (w->property("oodZ").toInt() > z) { z = w->property("oodZ").toInt(); front = w; }
+            }
+            if (front) {
+                d->win->winId(); front->winId();
+                if (d->win->windowHandle() && front->windowHandle()) d->win->windowHandle()->setTransientParent(front->windowHandle());
+                d->win->setWindowModality(Qt::WindowModal);
+            }
+        }
         d->win->setProperty("oodZ", ++dialogZ);
         d->win->show();
         d->win->raise();
@@ -4020,8 +4246,25 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "sub") {
         Dlg *d = dialog(arg(0)); if (d) d->subs.insert(arg(1) + "." + arg(2));
+        if (d && arg(1) == "0" && arg(2) == "DROPFILES") dropAccept(d);   // v0.22.0: the dialog takes files dropped from the desktop
         return "1";
     }
+    // v0.24.0: the files of drop n (oodialog-wasm v0.38.0's contract): its file i's own name on disk, its name, its size,
+    // its bytes from at (base64, len of them), and the drop forgotten
+    if (name == "dropPath" || name == "dropName" || name == "dropSize" || name == "dropFile") {
+        auto it = drops.find(arg(0).toInt());
+        const int i = arg(1).toInt();
+        if (it == drops.end() || i < 0 || i >= it->second.size()) return name == "dropSize" ? "0" : "";
+        const QString path = it->second[i];
+        if (name == "dropPath") return path;
+        if (name == "dropName") return QFileInfo(path).fileName();
+        if (name == "dropSize") return QString::number(QFileInfo(path).size());
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly) || !file.seek(arg(2).toLongLong())) return "";
+        return QString::fromLatin1(file.read(arg(3).toLongLong()).toBase64());
+    }
+    if (name == "dropFree") { drops.erase(arg(0).toInt()); return "1"; }
+    if (name == "gdiShow") { gdiBuffered = true; return QString::number(gdiShowAll()); }   // v0.24.0: what was drawn appears, every layer in one step
     if (name == "keyDown") return keysDown.count(arg(0).toInt()) ? "1" : "0";   // v0.24.0: is this virtual key held down now
     if (name == "topDialog") {                            // v0.24.0: the key of the top-level dialog in front, '' for none
         if (QWidget *a = QApplication::activeWindow()) for (auto &e : dialogs) if (e.second->win == a && a->isWindow()) return QString::number(e.first);
@@ -4055,13 +4298,25 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "setMenu") {
         Dlg *d = dialog(arg(0)); if (!d) return "0";
+        // v0.23.0: as on Windows, a menu bar is outside the client area: the window grows by its height and the
+        // client keeps its size (before, the layout took the bar's height from the client, and a program that sizes
+        // its controls from the client, as ooPaint v0.3.0's ResizingAdmin does, found 21 pixels fewer than it made)
+        const int before = d->menuBar ? d->menuBar->sizeHint().height() : 0;
+        const QSize client = d->client->size();
         if (d->menuBar) { delete d->menuBar; d->menuBar = nullptr; }
         const QString data = arg(1);
-        if (data.isEmpty()) return "1";
+        auto keep = [d, client](int delta) {
+            if (!delta || !d->win->isWindow() || (d->win->windowState() & (Qt::WindowMaximized | Qt::WindowFullScreen))) return;
+            if (d->win->minimumHeight() > 0 && d->win->minimumHeight() == d->win->maximumHeight()) d->win->setFixedHeight(d->win->height() + delta);
+            else d->win->resize(d->win->width(), d->win->height() + delta);
+            d->client->resize(client);
+        };
+        if (data.isEmpty()) { keep(-before); return "1"; }
         d->menuBar = new QMenuBar(d->win);
         d->menuBar->setObjectName("ood-menubar");
         buildMenu(d, d->menuBar, data);
         static_cast<QVBoxLayout *>(d->win->layout())->setMenuBar(d->menuBar);
+        keep(d->menuBar->sizeHint().height() - before);
         return "1";
     }
     if (name == "msgBox") {                              // token, text, title, buttons, icon
@@ -4244,6 +4499,20 @@ QString call(const QString &name, const QString &payload) {
                 return QString::number(65536 + sb->value() - before);
             }
             case 0xCF: editReadOnly(t, w != 0); return "1";
+            case 0xB1: {                                   // EM_SETSEL (v0.23.0): Windows' positions count each line break as two (CR LF),
+                const QString text = t->toPlainText();     // Qt's as one; -1 for the end ends at the last character, a start of -1 takes the selection away
+                auto toQt = [&text](int win) {
+                    if (win < 0) return (int)text.size();
+                    int q = 0;
+                    for (int n = 0; q < text.size() && n < win; ++q) n += text[q] == '\n' ? 2 : 1;
+                    return q;
+                };
+                QTextCursor cur = t->textCursor();
+                if (w < 0) cur.clearSelection();
+                else { cur.setPosition(toQt(w)); cur.setPosition(toQt(l), QTextCursor::KeepAnchor); }
+                t->setTextCursor(cur);
+                return "1";
+            }
             }
         }
         if (auto *lw = qobject_cast<QListWidget *>(c.main)) {
@@ -4380,6 +4649,7 @@ QString call(const QString &name, const QString &payload) {
         if (op == "pointFont") {                          // name, points, style letters B I U
             QFont f(oa);
             f.setPixelSize(std::max(1, qRound(ob.toDouble() * 96 / 72)));
+            f.setStyleStrategy(QFont::PreferNoShaping);   // (v0.23.0) no ligatures, as GDI
             f.setBold(oc.contains('B')); f.setItalic(oc.contains('I')); f.setUnderline(oc.contains('U'));
             m->setFont(f);
             return "1";
@@ -4478,6 +4748,11 @@ QString call(const QString &name, const QString &payload) {
         }
         if (op == "rect") { const QRect r(el->mapToGlobal(QPoint(0, 0)), el->size()); return QString("%1 %2 %3 %4").arg(r.left()).arg(r.top()).arg(r.right() + 1).arg(r.bottom() + 1); }
         if (op == "clientRect") { QWidget *w = c ? el : d->client; return QString("0 0 %1 %2").arg(w->width()).arg(w->height()); }
+        if (op == "dropFiles") {                         // v0.24.0: connectDropFiles (1) and disconnectDropFiles (0) on a live dialog
+            if (oa.toInt()) { d->subs.insert("0.DROPFILES"); dropAccept(d); }
+            else d->subs.erase("0.DROPFILES");
+            return "1";
+        }
         if (op == "origin") { const QPoint p = d->client->mapToGlobal(QPoint(0, 0)); return QString("%1 %2").arg(p.x()).arg(p.y()); }
         if (op == "move") {                               // a child of another control (setParent): in that one's client area
             QPoint at(oa.toInt(), ob.toInt());
@@ -4742,6 +5017,8 @@ template <typename T, typename F> T matchText(const QList<T> &items, const QStri
     }
     for (T i : items) if (text(i) == want) return i;
     for (T i : items) if (text(i).contains(want, Qt::CaseInsensitive)) return i;
+    const QString w = want.simplified();                  // v0.25.0: Playwright collapses white space ("EDGE  S R" finds "EDGE S R", "OPENED line_added" "OPENED  line_added")
+    for (T i : items) if (text(i).simplified().contains(w, Qt::CaseInsensitive)) return i;
     return nullptr;
 }
 
@@ -4837,7 +5114,7 @@ QObject *find(const QString &selector, QString *why) {
         }
         *why = "no tool bar button " + rest; return nullptr;
     }
-    if (scope != ".ood-dlg" && scope != ".ood-child" && scope != ".ood-menubar" && scope != ".ood-menu" && scope != ".ood-msgbox") { rest = sel; scope = ".ood-dlg"; }
+    if (scope != ".ood-dlg" && scope != ".ood-child" && scope != ".ood-menubar" && scope != ".ood-menu" && scope != ".ood-mi" && scope != ".ood-msgbox") { rest = sel; scope = ".ood-dlg"; }
     if (rest.startsWith(">>")) rest = rest.mid(2).trimmed();
     if (scope == ".ood-dlg" && !scopeRoot) if (QRegularExpressionMatch m = QRegularExpression(R"(^nth=(\d+)(?: >> (.+))?$)").match(rest); m.hasMatch()) {
         int n = m.captured(1).toInt();                    // v0.20.0: .ood-dlg >> nth=N [>> REST]: the Nth shown top-level dialog, oldest first, as the page's order
@@ -4896,12 +5173,18 @@ QObject *find(const QString &selector, QString *why) {
         if (rest.startsWith("text=")) if (QAction *a = matchText(bar->actions(), rest.mid(5), [](QAction *x) { return plain(x->text()); })) return a;
         *why = "no menu bar item " + rest; return nullptr;
     }
-    if (scope == ".ood-menu") {
+    if (scope == ".ood-menu" || scope == ".ood-mi") {      // .ood-mi: the page's item of a pop-up menu (v0.25.0); here an item of the open QMenu
         for (QWidget *w : QApplication::topLevelWidgets()) if (auto *m = qobject_cast<QMenu *>(w)) if (m->isVisible())
             if (rest.startsWith("text=")) if (QAction *a = matchText(m->actions(), rest.mid(5), [](QAction *x) { return plain(x->text()); })) return a;
         *why = "no open menu item " + rest; return nullptr;
     }
     if (!root) { *why = "no visible dialog"; return nullptr; }
+    if (rest.startsWith("button >> text=")) {             // v0.25.0: SCOPE button >> text=X, a push button by its text (OodFlowChart's tests)
+        QList<QAbstractButton *> shown;
+        for (QPushButton *b : root->findChildren<QPushButton *>()) if (b->isVisible()) shown << b;
+        if (QAbstractButton *b = matchText(shown, rest.mid(15), [](QAbstractButton *x) { return plain(x->text()); })) return b;
+        *why = "no button " + rest.mid(15); return nullptr;
+    }
     if (QRegularExpressionMatch m = QRegularExpression(R"(^\.ood-lv tbody tr >> nth=(\d+)(?: >> td >> nth=(\d+))?$)").match(rest); m.hasMatch()) {
         for (auto *tw : root->findChildren<QTreeWidget *>("ood-lv")) {    // a row, or one cell of it, of the first list-view
             if (!tw->isVisible()) continue;
@@ -4995,6 +5278,10 @@ QObject *find(const QString &selector, QString *why) {
             for (auto *bar : root->findChildren<QTabBar *>("ood-tabstrip")) {
                 if (!bar->isVisible()) continue;
                 QList<int> idx; for (int k = 0; k < bar->count(); ++k) idx << k;
+                if (quoted(want)) {                           // text="X": the tab named X exactly (v0.23.0)
+                    for (int k : idx) if (plain(bar->tabText(k)) == want.mid(1, want.size() - 2)) { pendingTab = k; return bar; }
+                    continue;
+                }
                 for (int k : idx) if (plain(bar->tabText(k)) == want) { pendingTab = k; return bar; }
                 for (int k : idx) if (plain(bar->tabText(k)).contains(want, Qt::CaseInsensitive)) { pendingTab = k; return bar; }
             }
@@ -5034,8 +5321,8 @@ QObject *find(const QString &selector, QString *why) {
         QList<QWidget *> shown;
         for (QWidget *w : root->findChildren<QWidget *>()) if (w->isVisible() && !widgetText(w).isEmpty()) shown << w;
         if (QWidget *w = matchText(shown, want, [](QWidget *x) { return widgetText(x); })) return w;
-        if (quoted(want)) { *why = "no visible widget with the text " + want; return nullptr; }
-        if (root->isWindow() && root->windowTitle().contains(want, Qt::CaseInsensitive)) return root;   // the page draws the caption as an element
+        if (!quoted(want) && root->isWindow() && root->windowTitle().contains(want, Qt::CaseInsensitive)) return root;   // the page draws the caption as an element
+        // (v0.23.0, REQ-00010441) a quoted text="X" also reaches rows, nodes and tabs, matched exactly there
         for (const char *in : {".ood-lv >> text=", ".ood-tv >> text=", ".ood-tabbtn >> text="}) {   // the page's rows, nodes and tabs are elements too
             QString no;
             if (QObject *o = find(scope + " " + in + want, &no)) return o;
@@ -5506,7 +5793,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "lvIcons", "tvIcons", "tabIcons", "tbIcons", "stbIcon", "lvIconImage", "dlgImages", "bmpPixels",
                                       "childVisible", "childKinds", "childLvRows", "childLvIcons", "childTvIcons", "childGeom",
                                       "lvMask", "lvLayout", "lvChecks", "tvStates", "labelEditing", "tvDrop", "tvRows",
-                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels"};
+                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels"};
     if (!words.contains(what)) return false;
     if (what == "gdiPixels") {                            // v0.21.0: GDIPIXELS X,Y ...: "r,g,b" of each point of the drawing layer of the top dialog's first control that has one
         Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;
@@ -5520,6 +5807,92 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             v << QString("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
         }
         *got = v.join(' '); *ok = *got == want; return true;
+    }
+    if (what == "layerPixels") {                          // v0.25.0: LAYERPIXELS SELECTOR @ X,Y ...: "r,g,b" of each point of the drawing layer laid over the control
+        QString w2; QObject *o = find(arg.section(" @ ", 0, 0), &w2);   // the selector finds, as it is shown (the page reads its canvas there: OodFlowChart's tests)
+        GdiLayer *g = o && o->isWidgetType() ? layerOver(static_cast<QWidget *>(o)) : nullptr;
+        if (!g) { *got = o ? QString("no drawing layer over it") : w2; *ok = false; return true; }
+        const QImage &shown = g->shownImage();
+        QStringList v;
+        for (const QString &xy : arg.section(" @ ", 1).split(' ', Qt::SkipEmptyParts)) {
+            const int x = xy.section(',', 0, 0).toInt(), y = xy.section(',', 1, 1).toInt();
+            if (!shown.rect().contains(x, y)) { v << "outside"; continue; }
+            const QColor c = shown.pixelColor(x, y);
+            v << QString("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
+        }
+        *got = v.join(' '); *ok = *got == want; return true;
+    }
+    if (what == "gdiSame") {                              // v0.23.0: GDISAME X1,Y1 X2,Y2 W,H: "same" when the two W x H boxes of the drawing layer
+        Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;   // (as gdiPixels finds it) hold the same pixels, else "N differ" (t49 draws "->" whole and in two parts)
+        if (d) for (int id : d->order) if (d->gdi.count(id)) { g = static_cast<GdiLayer *>(d->gdi[id]); break; }
+        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);
+        if (!g || p.size() < 3) { *got = "no drawing layer"; *ok = false; return true; }
+        auto pt = [](const QString &xy) { return QPoint(xy.section(',', 0, 0).toInt(), xy.section(',', 1, 1).toInt()); };
+        const QPoint a = pt(p[0]), b = pt(p[1]), wh = pt(p[2]);
+        int n = 0, ink = 0;
+        for (int y = 0; y < wh.y(); ++y) for (int x = 0; x < wh.x(); ++x) {
+            const QRgb ca = g->img.rect().contains(a + QPoint(x, y)) ? g->img.pixel(a + QPoint(x, y)) : 0;
+            const QRgb cb = g->img.rect().contains(b + QPoint(x, y)) ? g->img.pixel(b + QPoint(x, y)) : 0;
+            if (ca != cb) ++n;
+            if (qAlpha(ca) && qGray(ca) < 128) ++ink;
+        }
+        *got = ink == 0 ? QString("nothing drawn") : n == 0 ? QString("same") : QString::number(n) + " differ";
+        *ok = *got == want; return true;
+    }
+    /* v0.23.0, for the Qt dialects of ooPaint v0.3.0's tests (t42, t43, t45, t46): */
+    if (what == "checks") {                               // CHECKS: the top dialog's shown check boxes, text=true|false, joined by ", " (as t42's expect)
+        QWidget *top = topDialog(); QStringList v;
+        if (top) for (QCheckBox *c : top->findChildren<QCheckBox *>()) if (c->isVisible()) v << plain(c->text()) + "=" + (c->isChecked() ? "true" : "false");
+        *got = v.join(", "); *ok = *got == want; return true;
+    }
+    if (what == "comboSel" || what == "listSel") {        // COMBOSEL N: the Nth shown combo box's current text; LISTSEL: the first shown list box's selected item
+        QWidget *top = topDialog(); *got = "none";
+        if (top && what == "comboSel") { int n = arg.toInt(); for (QComboBox *c : top->findChildren<QComboBox *>()) if (c->isVisible() && n-- == 0) { *got = c->currentText(); break; } }
+        if (top && what == "listSel") for (QListWidget *l : top->findChildren<QListWidget *>()) if (l->isVisible()) { *got = l->currentItem() ? l->currentItem()->text() : QString(); break; }
+        *ok = *got == want; return true;
+    }
+    if (what == "title") {                                // TITLE: the top dialog's caption
+        QWidget *top = topDialog(); *got = top ? top->windowTitle() : QString("no dialog"); *ok = *got == want; return true;
+    }
+    if (what == "canvasCount") {                          // CANVASCOUNT KIND X0,Y0 X1,Y1: on the top dialog's tallest drawing layer 300 pixels high or more (ooPaint's
+        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);   // canvas), the pixels of the box that are KIND: green (t43), blue (t45) or sketch (t46),
+        QWidget *top = topDialog(); GdiLayer *g = nullptr;          // as the page's tests count them; X may be R+N: N from the view's right, 1200 - its width (t45)
+        if (top) for (QWidget *w : top->findChildren<QWidget *>("ood-gdi")) if (w->height() >= 300 && (!g || w->height() > g->height())) g = static_cast<GdiLayer *>(w);
+        if (!g || p.size() < 3) { *got = "no drawing layer"; *ok = false; return true; }
+        auto num = [g](const QString &t) { return t.startsWith("R+") ? 1200 - g->width() + t.mid(2).toInt() : t.toInt(); };
+        const int x0 = num(p[1].section(',', 0, 0)), y0 = p[1].section(',', 1, 1).toInt(), x1 = num(p[2].section(',', 0, 0)), y1 = p[2].section(',', 1, 1).toInt();
+        int n = 0;
+        for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+            if (!g->img.rect().contains(x, y)) continue;
+            const QColor c = g->img.pixelColor(x, y);
+            const int r = c.red(), gr = c.green(), b = c.blue();
+            if (p[0] == "green" ? gr > r + 8 && gr > b + 8 : p[0] == "blue" ? b > r + 60 && b > gr + 40 : r > b + 10 && r > 70 && r < 200) ++n;
+        }
+        *got = QString::number(n);
+        *ok = want.startsWith('>') ? n > want.mid(1).toInt() : want.startsWith('<') ? n < want.mid(1).toInt() : *got == want;
+        return true;
+    }
+    if (what == "oopaintView" || what == "oopaintStatus") {   // OOPAINTVIEW: "fits" when ooPaint's status names a view the canvas's size and its scroll bars
+        Dlg *d = dialogOf(topDialog());                   // reach the picture's edges (1200 x 800) from 0, 0, as t45's oopaintBarsFit; OOPAINTSTATUS: the status,
+        if (!d || d->order.size() < 5) { *got = "no ooPaint"; *ok = false; return true; }   // with the view's x written R when it is 1200 - the canvas's width
+        QWidget *canvas = d->ctrls[d->order[0]].el;
+        auto *vbar = qobject_cast<QScrollBar *>(d->ctrls[d->order[1]].main), *hbar = qobject_cast<QScrollBar *>(d->ctrls[d->order[2]].main);
+        QString status;
+        for (QLabel *l : d->win->findChildren<QLabel *>()) if (QRegularExpression("^(Picture|View from|Left button)").match(l->text()).hasMatch()) { status = l->text(); break; }
+        const int w = canvas->width(), h = canvas->height();
+        if (what == "oopaintStatus") {
+            *got = status;
+            if (auto m = QRegularExpression(R"(^View from (\d+),)").match(status); m.hasMatch() && m.captured(1).toInt() == 1200 - w) got->replace(0, m.capturedEnd(1), "View from R");
+            *ok = *got == want; return true;
+        }
+        const auto m = QRegularExpression(R"(view (\d+) x (\d+) from (\d+), (\d+))").match(status);
+        QStringList bad;
+        if (!m.hasMatch()) bad << "status: " + status;
+        else if (m.captured(1).toInt() != w || m.captured(2).toInt() != h) bad << QString("view %1 x %2, canvas %3 x %4").arg(m.captured(1), m.captured(2)).arg(w).arg(h);
+        if (!vbar || !hbar) bad << "no scroll bars";
+        else if (vbar->maximum() != 800 - h || hbar->maximum() != 1200 - w || vbar->value() || hbar->value())
+            bad << QString("bars %1:%2 %3:%4, want %5 %6").arg(vbar->maximum()).arg(vbar->value()).arg(hbar->maximum()).arg(hbar->value()).arg(800 - h).arg(1200 - w);
+        *got = bad.isEmpty() ? QString("fits") : bad.join("; "); *ok = *got == want; return true;
     }
     if (what == "listItems") {                            // v0.21.0: the top dialog's first shown list box, its items joined by |
         QWidget *top = topDialog(); QStringList v; bool found = false;
@@ -5547,7 +5920,8 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         QStringList v;
         if (top) for (QPushButton *b : top->findChildren<QPushButton *>()) {
             if (!b->property("oodIconState").isValid()) continue;
-            BtnPics *bp = b->findChild<BtnPics *>(QString(), Qt::FindDirectChildrenOnly);
+            BtnPics *bp = findDirectHelper<BtnPics>(b);
+            if (!bp) continue;
             const IconCell &ic = bp->cells[b->property("oodIconState").toInt()];
             v << plain(b->text()) + ":" + b->property("oodIconState").toString() + " " + QString::number(ic.w) + "x" + QString::number(ic.h) + " fits " + (b->height() >= ic.h ? "true" : "false");
         }
@@ -6034,6 +6408,26 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             const int below = tr.top() + t->tab->bar->sizeHint().height();
             return truth(r.top() >= below && r.left() >= tr.left() && r.right() <= tr.right() && r.bottom() <= tr.bottom(), QString(" (%1,%2 %3x%4 in tab %5,%6 %7x%8)").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(tr.x()).arg(tr.y()).arg(tr.width()).arg(tr.height()));
         }
+        if (what == "lvColWidths" || what == "lvGrid") {   // v0.23.1: the first list-view's column widths in pixels, joined by |; whether it draws GRIDLINES
+            Ctl *c = firstLv();
+            if (!c) { *got = "no list-view"; *ok = false; return true; }
+            QTreeWidget *tw = c->lv->w;
+            QStringList v;
+            for (int i = 0; i < tw->columnCount(); ++i) v << QString::number(tw->columnWidth(i));
+            *got = what == "lvGrid" ? QString(dynamic_cast<GridDelegate *>(tw->itemDelegate()) ? "true" : "false") : v.join('|');
+            *ok = *got == want; return true;
+        }
+        if (what == "seenColors") {                       // v0.24.0: the colours watchpixel saw shown, "r,g,b" sorted, apart by blanks
+            QStringList v(gdiWatch.seen.begin(), gdiWatch.seen.end()); v.sort();
+            *got = v.join(' '); *ok = *got == want; return true;
+        }
+        if (what == "modality") {                         // v0.23.1: the top dialog's modality, and the caption of the dialog it blocks: "window to Manuals", or "none"
+            QWidget *top = topDialog(); *got = "none";
+            if (top && top->windowModality() == Qt::WindowModal && top->windowHandle() && top->windowHandle()->transientParent())
+                *got = "window to " + top->windowHandle()->transientParent()->title();
+            else if (top && top->windowModality() == Qt::ApplicationModal) *got = "application";
+            *ok = *got == want; return true;
+        }
         if (what == "lvColumn" || what == "lvHeaders") {  // a column of the first list-view's rows; its header labels (none outside report view)
             Ctl *c = firstLv();
             if (!c) { *got = "no list-view"; *ok = false; return true; }
@@ -6210,6 +6604,58 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
     return false;
 }
 
+GdiLayer *layerOver(QWidget *w) {                      // the drawing layer whose top left is the widget's (one per control that draws)
+    if (!w || !w->window()) return nullptr;
+    const QPoint at = w->mapTo(w->window(), QPoint(0, 0));
+    for (QWidget *c : w->window()->findChildren<QWidget *>())   // dynamic_cast: GdiLayer is no Q_OBJECT, so findChildren<GdiLayer *> would take any widget
+        if (auto *g = dynamic_cast<GdiLayer *>(c)) if (g->isVisible() && g->mapTo(g->window(), QPoint(0, 0)) == at) return g;
+    return nullptr;
+}
+
+/* v0.25.0: a step's {...} values, for tests whose program shows where it drew (OodFlowChart's tests write
+   "probes: ID x y ...; ID ..." in a static; the page's steps read it with JavaScript):
+     {probe ID K}         the Kth number (from 1) of the row ID of the top dialog's "probes:" text
+     {layerw SELECTOR}    the width of the drawing layer over the control, {layerh SELECTOR} its height
+   each with an optional whole number added, as {probe P 1 -110}.  A null string when one cannot be had yet. */
+QString stepValues(const QString &line, QString *why) {
+    QString out; int at = 0;
+    static const QRegularExpression value(R"(\{(?:probe|layerw|layerh) [^}]*\})");
+    while (true) {
+        const QRegularExpressionMatch vm = value.match(line, at);
+        const int open = vm.hasMatch() ? vm.capturedStart() : -1;
+        if (open < 0) { out += line.mid(at); break; }
+        const int close = line.indexOf('}', open);
+        if (close < 0) { *why = "a { with no }"; return QString(); }
+        out += line.mid(at, open - at);
+        QStringList p = line.mid(open + 1, close - open - 1).split(' ', Qt::SkipEmptyParts);
+        long add = 0;
+        if (p.size() > 1 && QRegularExpression("^[+-]\\d+$").match(p.last()).hasMatch()) add = p.takeLast().toLong();
+        long v = 0;
+        if (p.value(0) == "probe" && p.size() == 3) {
+            QWidget *top = topDialog(); QString text;
+            if (top) for (QLabel *l : top->findChildren<QLabel *>()) if (plain(l->text()).startsWith("probes:")) { text = plain(l->text()); break; }
+            if (text.isEmpty()) { *why = "no probes: text in the top dialog"; return QString(); }
+            bool found = false;
+            for (const QString &row : text.mid(7).split(';')) {
+                const QStringList f = row.split(' ', Qt::SkipEmptyParts);
+                if (f.value(0) != p[1]) continue;
+                const int k = p[2].toInt();
+                if (k < 1 || k >= f.size()) { *why = "probe " + p[1] + " has no number " + p[2]; return QString(); }
+                v = qRound(f[k].toDouble()); found = true; break;
+            }
+            if (!found) { *why = "no probe " + p[1]; return QString(); }
+        } else if ((p.value(0) == "layerw" || p.value(0) == "layerh") && p.size() >= 2) {
+            QString w2; QObject *o = find(p.mid(1).join(' '), &w2);
+            GdiLayer *g = o && o->isWidgetType() ? layerOver(static_cast<QWidget *>(o)) : nullptr;
+            if (!g) { *why = o ? QString("no drawing layer over ") + p.mid(1).join(' ') : w2; return QString(); }
+            v = p[0] == "layerw" ? g->width() : g->height();
+        } else { *why = "unknown value {" + p.join(' ') + "}"; return QString(); }
+        out += QString::number(v + add);
+        at = close + 1;
+    }
+    return out;
+}
+
 void stepFailed(const QString &line, const QString &why) {
     fflush(stdout);
     fprintf(stderr, "oodqt: STEP FAILED: %s (%s)\n", qPrintable(line), qPrintable(why));
@@ -6223,8 +6669,13 @@ void stepTick() {
         if (steps->since.elapsed() < steps->sleepUntil) return;
         steps->sleepUntil = -1; steps->at++; steps->since.restart(); return;
     }
-    const QString line = steps->lines[steps->at].trimmed();
+    QString line = steps->lines[steps->at].trimmed();
     if (line.isEmpty() || line.startsWith('#')) { steps->at++; return; }
+    if (line.contains("{probe ") || line.contains("{layerw ") || line.contains("{layerh ")) {   // v0.25.0: {probe ID K [+-D]}, {layerw SEL [+-D]}, {layerh SEL [+-D]}: numbers the program shows (other braces are JavaScript's)
+        QString why2; const QString subbed = stepValues(line, &why2);
+        if (subbed.isNull()) { if (steps->since.elapsed() > 5000) stepFailed(line, why2); return; }
+        line = subbed;
+    }
     const QString verb = line.section(' ', 0, 0), rest = line.section(' ', 1);
     QString why;
     auto done = [&] { fprintf(stderr, "oodqt: step %d ok: %s\n", steps->at + 1, qPrintable(line)); steps->at++; steps->since.restart(); };
@@ -6279,6 +6730,14 @@ void stepTick() {
         if (steps->since.elapsed() > 5000) stepFailed(line, o ? "got " + got : why);
         return;
     }
+    if (verb == "watchpixel") {                           // v0.24.0: watchpixel SELECTOR @ x y: record the colours a drawing layer over that widget shows there
+        QString why; QObject *o = find(rest.section(" @ ", 0, 0), &why);
+        if (!o || !o->isWidgetType()) { if (steps->since.elapsed() > 5000) stepFailed(line, why); return; }
+        const QStringList at = rest.section(" @ ", 1).split(' ', Qt::SkipEmptyParts);
+        gdiWatch.target = static_cast<QWidget *>(o); gdiWatch.at = QPoint(at.value(0).toInt(), at.value(1).toInt()); gdiWatch.seen.clear();
+        done(); return;
+    }
+    if (verb == "clearseen") { gdiWatch.seen.clear(); done(); return; }
     if (verb == "markvalue") {                            // v0.21.0: remember a control's value, for expect value ... ==> +N
         QString why; QObject *o = find(rest, &why);
         if (!o) { if (steps->since.elapsed() > 5000) stepFailed(line, why); return; }
@@ -6392,7 +6851,33 @@ void stepTick() {
         tw->verticalScrollBar()->setValue(tw->verticalScrollBar()->value() + rest.section(" => ", 1).toInt());
         done(); return;
     }
-    if (verb == "mouse") {                                // mouse move|down|up|wheel SELECTOR @ dx dy [delta]: as Playwright's mouse; rdown, rup: the right button
+    if (verb == "dropfiles") {                            // v0.22.0: dropfiles SELECTOR @ dx dy PATH [PATH ...]: files dropped from the desktop at that point
+        QString why;                                      // (as Qt delivers a drop: to the widget under the point that takes drops, or its nearest ancestor that does)
+        const bool refusal = rest.endsWith(" => refused");     // v0.24.0: ... => refused: the drop must be refused (and nothing is dropped)
+        const QString body = refusal ? rest.left(rest.size() - 11) : rest;
+        const QString sel = body.section(" @ ", 0, 0);
+        const QStringList w = body.section(" @ ", 1).split(' ', Qt::SkipEmptyParts);
+        auto *target = qobject_cast<QWidget *>(find(sel, &why));
+        if (!target || w.size() < 3) { if (steps->since.elapsed() > 10000) stepFailed(line, target ? QString("dropfiles needs dx dy and a path") : why); return; }
+        const QPoint p(w[0].toInt(), w[1].toInt());
+        QList<QUrl> urls;
+        for (int i = 2; i < w.size(); ++i) urls << QUrl::fromLocalFile(QFileInfo(w[i]).absoluteFilePath());
+        QMimeData mime; mime.setUrls(urls);
+        QWidget *under = target->childAt(p); if (!under) under = target;
+        QWidget *recv = under; while (recv && !recv->acceptDrops()) recv = recv->parentWidget();
+        if (!recv) { stepFailed(line, "nothing at that point takes drops"); return; }
+        const QPoint lp = recv->mapFromGlobal(target->mapToGlobal(p));
+        QDragEnterEvent enter(lp, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(recv, &enter);
+        if (refusal) { if (enter.isAccepted()) stepFailed(line, "the drop was taken"); else done(); return; }
+        if (!enter.isAccepted()) { stepFailed(line, "the drop was refused"); return; }
+        QDragMoveEvent move(lp, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(recv, &move);
+        QDropEvent drop(QPointF(lp), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(recv, &drop);
+        done(); return;
+    }
+    if (verb == "mouse") {                                // mouse move|down|up|wheel SELECTOR @ dx dy [delta]: as Playwright's mouse; rdown, rup, rclick: the right button
         const QString what = rest.section(' ', 0, 0), where = rest.section(' ', 1);
         QString sel = where.section(" @ ", 0, -2);
         const QStringList nums = where.section(" @ ", -1).split(' ', Qt::SkipEmptyParts);
@@ -6443,6 +6928,17 @@ void stepTick() {
         static QElapsedTimer lastDown; static QPoint lastDownAt;
         if (what == "rdown") { playerButtons |= Qt::RightButton; send(QEvent::MouseButtonPress, to, Qt::RightButton); }   // v0.33.0: the right button
         if (what == "rup") { playerButtons &= ~Qt::RightButton; send(QEvent::MouseButtonRelease, to, Qt::RightButton); }
+        if (what == "rclick") {                           // v0.23.0 (REQ-00010375): a right click, as Playwright's click({button: 'right'}):
+            playerButtons |= Qt::RightButton;             // press, the context-menu event (X11 and the browser on Linux give it on the press), release
+            send(QEvent::MouseButtonPress, to, Qt::RightButton);
+            QWidget *under = QApplication::widgetAt(to);
+            if (!under || under->window() != target->window()) under = target->childAt(target->mapFromGlobal(to));
+            if (!under) under = target;
+            QContextMenuEvent cm(QContextMenuEvent::Mouse, under->mapFromGlobal(to), to, Qt::NoModifier);
+            QApplication::sendEvent(under, &cm);
+            playerButtons &= ~Qt::RightButton;
+            send(QEvent::MouseButtonRelease, to, Qt::RightButton);
+        }
         if (what == "down") {                             // a second press soon on the same spot is a double click, as Qt's window makes it
             playerButtons |= Qt::LeftButton;
             const bool twice = lastDown.isValid() && lastDown.elapsed() < QApplication::doubleClickInterval() && (to - lastDownAt).manhattanLength() < 4;
@@ -6452,6 +6948,18 @@ void stepTick() {
             if (twice) lastDown.invalidate(); else { lastDown.start(); lastDownAt = to; }
         }
         if (what == "up") { playerButtons &= ~Qt::LeftButton; send(QEvent::MouseButtonRelease, to, Qt::LeftButton); }
+        if (what == "click" || what == "dblclick") {      // v0.25.0: Playwright's mouse.click and mouse.dblclick at the point (OodFlowChart's tests): press and release,
+            for (int k = 0; k < (what == "click" ? 1 : 2); ++k) {   // twice for a double click, the second press followed by Qt's double-click event
+                playerButtons |= Qt::LeftButton;
+                send(QEvent::MouseButtonPress, to, Qt::LeftButton);
+                if (k == 1) send(QEvent::MouseButtonDblClick, to, Qt::LeftButton);
+                playerButtons &= ~Qt::LeftButton;
+                send(QEvent::MouseButtonRelease, to, Qt::LeftButton);
+            }
+            lastDown.invalidate();
+        }
+        if (!QStringList{"move", "down", "up", "wheel", "rdown", "rup", "rclick", "click", "dblclick"}.contains(what))
+            stepFailed(line, "the player has no mouse " + what);   // v0.25.0: was taken as a move
         if (what == "wheel") {                            // Playwright's deltaY: down is positive; Qt's angle: up is positive
             QWidget *under = target->childAt(target->mapFromGlobal(to));
             if (!under) under = target;
@@ -6609,6 +7117,12 @@ void setUp() {                                         // on the Qt thread
     static char name[] = "oodqt";
     static char *argv[] = {name, nullptr};
     app = new QApplication(argc, argv);
+    dropAccept(nullptr);                                  // v0.24.0: the drop watcher from the start, so that dialogs that did not ask refuse files
+    {   // v0.23.0 (REQ-00010387): text as GDI draws it, one glyph per character, so "-->", "->" and "!=" are not joined into
+        // ligatures by fonts that have them (Fira Code, Cascadia Code, JetBrains Mono); every font made from the
+        // application's font inherits this, and gdiFont and pointFont set it on the fonts they make from a name
+        QFont f = QApplication::font(); f.setStyleStrategy(QFont::PreferNoShaping); QApplication::setFont(f);
+    }
     app->setQuitOnLastWindowClosed(false);
     app->installEventFilter(new KeyFilter(app));
     app->installEventFilter(new NmFilter(app));
@@ -6719,7 +7233,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.21.0",
+    "0.25.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

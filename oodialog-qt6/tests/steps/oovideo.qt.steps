@@ -1,0 +1,19 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/up16/oovideo.steps (v0.38.1): upstream's oovideo.rex, unchanged; it did not parse
+# until ooDialog r13953 (bug #2219: its header comment opened twice).  The page reads the first four edits'
+# values and counts errors in JavaScript; here value and the output checks.  Qt (18 Dec 2026), Claude (Opus 5.5).
+wait .ood-dlg >> text=Video Archive
+sleep 1500
+expect value .ood-dlg input.ood-edit >> nth=0 ==> 10000
+expect value .ood-dlg input.ood-edit >> nth=1 ==> Actionfilms 1
+expect value .ood-dlg input.ood-edit >> nth=2 ==> Gone with the Wind
+expect value .ood-dlg input.ood-edit >> nth=3 ==> True Lies
+output count Error ==> 0
+output count native function ==> 0
+shot oovideo
+click .ood-dlg >> text=Cancel
+# its Cancel asks "Do you really want to cancel?"
+wait .ood-msgbox >> text=Do you really want to cancel
+click .ood-msgbox >> text="Yes"

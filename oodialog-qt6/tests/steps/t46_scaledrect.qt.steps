@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t46_scaledrect.steps (v0.38.2).  The page scales a dialog wider than its window
+# down to fit, and checks that clientRect stays in the dialog's own pixels and that client2screen and
+# screen2client undo each other through the scale.  The Qt renderer never scales a dialog (a window may be
+# larger than the screen, as on Windows): here the checks are that clientRect is the control's own size and that
+# the round trip comes back to 30 40.  Qt (18 Dec 2026), Claude (Opus 5.5).
+wait .ood-dlg >> text=/rect [0-9]+ [0-9]+ back/
+expect size .ood-dlg .ood-c >> nth=0 ==> 700 263
+expect statics rect ==> rect 700 263 back 30 40
+click .ood-dlg >> text="Close"

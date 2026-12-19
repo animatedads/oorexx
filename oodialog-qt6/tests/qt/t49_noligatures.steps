@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t49_noligatures (Qt only): "->" drawn whole at 10,10 and in two parts at 10,50 hold the same pixels
+wait .ood-dlg >> text="drawn"
+sleep 200
+expect gdiSame 8,8 8,48 30,30 ==> same
+shot t49_noligatures
+click .ood-dlg >> text=Close

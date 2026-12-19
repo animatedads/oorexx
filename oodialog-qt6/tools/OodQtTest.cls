@@ -60,8 +60,8 @@
     name = filespec("name", path)
     base = name~left(name~lastPos(".") - 1)
     stepsFile = dir || base".steps"
-    qtSteps = filespec("location", .context~package~name)"../tests/steps/"base".qt.steps"
-    if sysFileExists(qtSteps) then stepsFile = qtSteps     -- the Qt dialect where the browser steps use JavaScript
+    qtSteps = self~dialect(base, stepsFile)
+    if qtSteps \== "" then stepsFile = qtSteps            -- the Qt dialect where the browser steps use JavaScript
     expectFile = dir || base".expect"
     -- the Qt expect, only where a run here differs from the page's for a reason written in README ("Qt expect
     -- files"): t34_gridinfo (Qt's calendar grid starts a week earlier), tabOwnerDemoRc (ooRexx trunk's sample
@@ -187,9 +187,52 @@
     end
   end
   if sysIsFileDirectory(dir || base".files") then address system 'cp -r "'dir || base'.files"/. "'work'"/'
+  qtFiles = filespec("location", .context~package~name)"../tests/steps/"base".qt.files"   -- (v0.24.0) files a Qt dialect uses, such as files it drops
+  if sysIsFileDirectory(qtFiles) then address system 'cp -r "'qtFiles'"/. "'work'"/'
   added = .WindowsNames~new(work)~apply           -- Windows names, as the page's oodfiles.js adds them
   if added > 0 then log~log(.Log~INFO, "  " added "Windows file name(s) added")
   return work
+
+/* The Qt dialect of a test, "" for none (v0.24.0).  tests/steps/BASE.qt.steps, and alternates BASE@TAG.qt.steps for
+ * other versions of the page's steps: two lines of oodialog-wasm can carry different steps under one name (ooPaint
+ * v0.1.0's t42 and t43 on the v0.38-v0.39 line, v0.3.0's on the oodialog-wasm branch).  A dialect may name the
+ * page steps it translates with a line "# page steps: sha256 HEX"; the one whose HEX is the page steps' own is
+ * taken, else BASE.qt.steps. */
+::method dialect private
+  expose log
+  use strict arg base, pageSteps
+  dir = filespec("location", .context~package~name)"../tests/steps/"
+  plain = dir || base".qt.steps"
+  call SysFileTree dir || base"@*.qt.steps", "alt.", "FO"
+  if \sysFileExists(pageSteps) then do
+    if sysFileExists(plain) then return plain
+    return ""
+  end
+  out = .array~new
+  address system 'sha256sum "'pageSteps'"' with output using (out)
+  sha = out[1]~word(1)
+  named = .array~new                        -- dialects that name other page steps
+  do i = 0 to alt.0
+    if i == 0 then f = plain
+    else f = alt.i
+    if \sysFileExists(f) then iterate
+    s = .stream~new(f)
+    hex = ""
+    do while s~lines > 0
+      parse value s~linein with "# page steps: sha256 " hex .
+      if hex \== "" then leave
+    end
+    s~close
+    if hex == sha then do
+      if i > 0 then log~log(.Log~INFO, "   the Qt dialect for these page steps:" filespec("name", f))
+      return f
+    end
+    if hex \== "" then named~append(filespec("name", f))
+  end
+  if named~items > 0 then                   -- v0.25.0: said, not passed over: the page's steps have changed since the dialect was written
+    log~log(.Log~WARN, "   the page steps" filespec("name", pageSteps) "(sha256" sha~left(12)"...) are none of those the Qt dialects were written for:" named~makeString("L", ", "))
+  if sysFileExists(plain) then return plain
+  return ""
 
 ::method firstDifference private          -- "at line N: got X, expected Y": where a program's output first leaves its .expect
   use strict arg got, want
