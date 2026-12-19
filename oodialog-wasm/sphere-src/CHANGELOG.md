@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39
+- Port v0.40.0: the last 16 natives (CategoryDialog, the debugging hooks); 1,182 of 1,182. Embedded dialogs destroyed by name (a Qt6 crash). Tests 101 of 101; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
 ## 0.38
 - New article ops.oodialog-wasm.upstream: the ooRexx RFE #897 (cross-platform ooDialog, Gil Barmwater), the fact brief UPSTREAM.md, and the comment posted on the ticket. Tests 99 of 99, demo 30 of 30 (18 Dec 2026).
 - Written by Claude (Opus 5.5).
