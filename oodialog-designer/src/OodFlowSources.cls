@@ -68,7 +68,7 @@
    OodFlowSlamInspector, an inspector for such a chart, adds to the pop-up
    menu: Centre on this node (the neighbourhood of that node is shown) and
    Show its ways out (each edge's score, tier, tests and count, told to the
-   chart's listener as INFO).
+   chart's listener as INFO); over an edge, Show this edge's scores.
 */
 
 ::class OodFlowObjectSource public
@@ -208,7 +208,7 @@
   graph~title = fresh~title
   graph~touch
   return graph
-::method edgeIn private
+::method edgeIn                       -- the edge from one id to another in a graph, or .nil (public from v0.6: the inspector uses it)
   use strict arg graph, fromId, toId
   a = graph~node(fromId)
   if a == .nil then return .nil
@@ -257,6 +257,53 @@ noCanon:
   if node == .nil then return .array~new
   if \node~data~isA(.String) | \datatype(node~data, "W") then return .array~new
   return .array~of("slam.centre Centre on this node", "slam.ways Show its ways out")
+::method edgeMenuItems
+  expose source
+  use strict arg chart, edge
+  if \edge~data~isA(.Directory) then return .array~new
+  items = .array~of("slam.edge Show this edge's scores")
+  if self~canRecord then do              -- (v0.6) a test result, kept in the store
+    items~append("slam.pass Record a passed test on this edge")
+    items~append("slam.fail Record a failed test on this edge")
+  end
+  return items
+::method canRecord                       -- (v0.6) does the store keep test results?
+  expose source
+  return source~store~hasMethod("LESSON") | source~store~hasMethod("RECORD")
+/* (v0.6) A test result on an edge, written to the store: SlamStore's lesson
+   (kept with its reason) when it has one, else record.  The store's TESTED
+   tier and score change; the chart reads the store again and shows them. */
+::method recordOn
+  expose source
+  use strict arg chart, edge, passed, reason = "recorded by hand in the flow chart"
+  f = edge~from~data
+  t = edge~to~data
+  store = source~store
+  if store~hasMethod("LESSON") then store~lesson(f, t, passed, "", reason, "")
+  else store~record(f, t, passed)
+  source~refresh(chart~graph)
+  chart~redraw
+  return self~scoresOf(source~edgeIn(chart~graph, edge~from~id, edge~to~id))
+::method scoresOf                        -- an edge's scores as text
+  use strict arg edge
+  d = edge~data
+  text = edge~from~id "to" edge~to~id": score" edge~label
+  if d~hasIndex("TIER") then text = text d["TIER"]
+  return text "tests" d["PASSES"]"/"d["TRIALS"] "count" d["FREQ"]
+::method performOnEdge
+  use strict arg chart, edge, command
+  if command == "slam.pass" | command == "slam.fail" then do
+    text = self~recordOn(chart, edge, command == "slam.pass")
+    chart~tell("INFO", edge, text)
+    return .true
+  end
+  if command \== "slam.edge" then return .false
+  d = edge~data
+  text = edge~from~id "to" edge~to~id": score" edge~label
+  if d~hasIndex("TIER") then text = text d["TIER"]
+  text = text "tests" d["PASSES"]"/"d["TRIALS"] "count" d["FREQ"]
+  chart~tell("INFO", edge, text)
+  return .true
 ::method perform
   expose source
   use strict arg chart, node, command

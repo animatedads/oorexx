@@ -4,5 +4,4 @@ event COMMAND P continue
 event RESUMED P 
 run done
 event COMMAND F break
-states: S=VISITED R=VISITED V=VISITED P*=VISITED F*= E=CURRENT C=VISITED
 fc01 ended

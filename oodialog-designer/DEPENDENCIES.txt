@@ -59,6 +59,11 @@ The plugins (plugins/, optional, none loaded until switched on):
   cornerman.home or the newest in ESTATE_PACKAGES.  t27 runs the stand-ins
   (tests/fakeagent.rex), and the real programs and Code-Assist where they
   are, skipping each, saying so, where not.
+- OodFlowChart (src/OodFlow*.cls, flowdemo.rex, slamwatch.rex, rexxwatch.rex,
+  dbdemo.rex; tests/ood/fc01_chart): v0.6.0 from oodialog-flowchart on the
+  ooDialog/WASM chat's branch oodialog-wasm-v0.40, taken unchanged but for
+  the licence notice (v0.74; v0.1.0 from v0.35 to v0.73).  OodFlowJson needs
+  ooRexx's json.cls.
 - business rules (rules, v0.64): ChatGPT's oorexx_business_rules, the newest
   the estate has of v0.1-dev13, dev12, dev11, dev10, dev6, dev3, laid out
   whole by tools/plugins.rex and loaded by path.  v0.73: dev13's

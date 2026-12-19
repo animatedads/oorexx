@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.73.0
+# ooDialog Designer — v0.74.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,27 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-19, v0.74.0)
+
+v0.74: **on ooDialog/WASM v0.40.0 and Qt6 v0.25.0, with OodFlowChart
+v0.6.0.** Code: Claude (Opus 5.5), designer chat; the port, the flow chart
+and their tests: Claude (Opus 5.5) in the ooDialog/WASM chat; the Qt6
+renderer: the Qt6 chat. Nothing of theirs was changed.
+- **ooDialog/WASM v0.40.0** (all 1,182 natives; CategoryDialog; embedded
+  dialogs destroyed by name): the page and the studio page are built on it
+  (the build logs 0.40.0).
+- **OodFlowChart v0.6.0** replaces the designer's copy of v0.1.0 (taken in
+  at v0.35, not changed since): JSON, ER and class diagrams, SQL, tables and
+  triggers, the Rexx tracer, the real SLAM store. The studio's code-flow
+  chart, the overview and t16 run on it unchanged. Its own fc01_chart
+  replaces the designer's older one, so the Qt6 renderer's dialect for it
+  (tests/steps/fc01_chart.qt.steps, which expects v0.6.0's probes) matches.
+- **Qualified:** native 39/39; ooRexx/WASM 37/39 (t27, t30 as before); page
+  dialog tests 32/33 (st08 as before); Qt6 v0.25.0 39/40; page designer
+  31/31. The Qt6 failure is ns01_shell: a click on the canvas does not
+  select the OK button. It fails the same way on v0.72's code and on Qt6
+  v0.24, so it is not this release's; reported to the Qt6 chat.
 
 ## State (2026-12-19, v0.73.0)
 

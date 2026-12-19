@@ -80,6 +80,7 @@
     when node~kind == "IO" then return self~rgb(220, 232, 252)
     when node~kind == "SUB" then return self~rgb(236, 226, 250)
     when node~kind == "NOTE" then return self~rgb(255, 255, 222)
+    when node~kind == "TRIGGER" then return self~rgb(255, 228, 200)
     otherwise return self~rgb(255, 255, 255)
   end
 ::method borderOf                    -- "width colour"
@@ -91,9 +92,34 @@
 ::method textColour
   use strict arg node
   return self~rgb(25, 25, 25)
+::method headerFill                  -- (v0.4) the title band of a table or a class
+  use strict arg node
+  if node~kind == "CLASS" then return self~rgb(226, 232, 250)
+  return self~rgb(220, 238, 226)
+::method rowFill                     -- (v0.4) a row's band by its state, or .nil
+  use strict arg row
+  select
+    when row~state == "WRITTEN" then return self~rgb(250, 196, 170)
+    when row~state == "READ" then return self~rgb(196, 230, 250)
+    when row~state == "CURRENT" then return self~rgb(255, 210, 80)
+    when row~state == "VISITED" then return self~rgb(205, 235, 205)
+    otherwise return .nil
+  end
+::method markColour                  -- (v0.4) the marks column: keys and visibility
+  return self~rgb(150, 90, 20)
+::method typeColour
+  return self~rgb(90, 90, 110)
 ::method edgeOf                      -- "width colour" of an edge
   use strict arg edge
   colour = self~rgb(70, 70, 70)
+  select
+    when edge~relation == "READS" then colour = self~rgb(40, 130, 200)
+    when edge~relation == "WRITES" then colour = self~rgb(205, 80, 40)
+    when edge~relation == "FIRES" then colour = self~rgb(215, 120, 20)
+    when edge~relation == "FK" | edge~relation == "ER" then colour = self~rgb(60, 110, 80)
+    when edge~relation == "CALLS" | edge~relation == "USES" then colour = self~rgb(120, 120, 150)
+    otherwise nop
+  end
   if edge~tier == "TESTED" then colour = self~rgb(30, 30, 30)
   if edge~tier == "PRIOR" then colour = self~rgb(140, 140, 140)
   if edge~tier == "NONE" then colour = self~rgb(195, 195, 195)
@@ -104,6 +130,12 @@
   return width colour
 ::method labelColour
   return self~rgb(60, 60, 120)
+::method groupFill                   -- (v0.3) a group's box: a little darker the deeper it is
+  use strict arg group
+  d = min(group~depth, 3) * 8
+  return self~rgb(242 - d, 245 - d, 252 - d)
+::method groupBorder
+  return self~rgb(150, 160, 195)
 ::method breakpointColour
   return self~rgb(210, 30, 30)
 ::method fontName
@@ -126,8 +158,17 @@
 ::method perform
   use strict arg chart, node, command
   return .false
+::method clickedEdge                 -- (v0.2) a click on an edge; .true: dealt with
+  use strict arg chart, edge, x, y
+  return .false
+::method edgeMenuItems               -- (v0.2) the menu over an edge
+  use strict arg chart, edge
+  return .array~new
+::method performOnEdge
+  use strict arg chart, edge, command
+  return .false
 
-/* The inspector every chart has: breakpoints, states, Continue, Fit. */
+/* The inspector every chart has: breakpoints, states, places, Continue, Fit. */
 ::class OodFlowBreakInspector public subclass OodFlowInspector
 ::method clicked
   use strict arg chart, node, x, y
@@ -136,7 +177,10 @@
 ::method menuItems
   use strict arg chart, node
   items = .array~new
-  if chart~pausedAt \== .nil then items~append("continue Continue")
+  if chart~pausedAt \== .nil then do
+    items~append("continue Continue")
+    items~append("step Step to the next node")              -- (v0.5)
+  end
   if node \== .nil then do
     if node~breakpoint then items~append("break Remove breakpoint")
     else items~append("break Set breakpoint")
@@ -145,19 +189,60 @@
     items~append("state.VISITED Mark as visited")
     items~append("state.FAILED Mark as failed")
     items~append("state. Clear the mark")
+    if node~pinned then items~append("unpin Let the layout place it")
+    r = chart~view~selectedRow                        -- (v0.5) a method row: watch it run
+    if r \== .nil then if r~kind == "METHOD" & r~hasBody & r~data~isA(.Method) then items~append("watch Watch" r~name "run (objects made from now on)")
     items~append("-")
   end
+  if chart~watching then items~append("unwatch Stop watching" chart~tracer~row~ref)
   items~append("clearAll Clear all marks")
+  if chart~canUndo then items~append("undo Undo the last move")
+  items~append("relayout Lay out again (forget places set by hand)")
   items~append("fit Fit to the window")
   return items
 ::method perform
   use strict arg chart, node, command
   select
     when command == "continue" then chart~resume
+    when command == "step" then chart~stepOn
+    when command == "watch" then do
+      r = chart~view~selectedRow
+      if r \== .nil then chart~watch(r)
+    end
+    when command == "unwatch" then chart~unwatch
     when command == "break" & node \== .nil then node~toggleBreakpoint
     when command~left(6) == "state." & node \== .nil then node~setState(command~substr(7))
     when command == "clearAll" then chart~graph~clearStates
     when command == "fit" then chart~fit
+    when command == "unpin" & node \== .nil then node~unpin
+    when command == "undo" then chart~undoMove
+    when command == "relayout" then do
+      chart~graph~unpinAll
+      chart~fit
+    end
+    otherwise return .false
+  end
+  chart~redraw
+  return .true
+::method clickedEdge
+  use strict arg chart, edge, x, y
+  chart~selectEdge(edge)
+  return .true
+::method edgeMenuItems
+  use strict arg chart, edge
+  items = .array~new
+  if chart~pausedAt \== .nil then items~append("continue Continue")
+  items~append("edge.TAKEN Mark as taken")
+  items~append("edge. Clear the mark")
+  return items
+::method performOnEdge
+  use strict arg chart, edge, command
+  select
+    when command == "continue" then chart~resume
+    when command~left(5) == "edge." then do
+      edge~state = command~substr(6)
+      chart~graph~touch
+    end
     otherwise return .false
   end
   chart~redraw
@@ -172,15 +257,21 @@
 ::attribute ox get                   -- where the chart's 0 0 is, in pixels of the window
 ::attribute oy get
 ::attribute selected                 -- a node, or .nil
+::attribute selectedEdge             -- an edge, or .nil
+::attribute selectedRow              -- (v0.4) a row of the selected node, or .nil
+::attribute crumb                    -- (v0.4) the way down to an opened body ("" at the top): drawn in a band at the top
 ::attribute laidOut                  -- the graph's version when it was laid out
 ::method init
-  expose graph style layout scale ox oy selected laidOut fonts
+  expose graph style layout scale ox oy selected selectedEdge laidOut fonts
   use strict arg graph, style = (.OodFlowStyle~new)
   layout = .OodFlowLayout~new
   scale = 1
   ox = 0
   oy = 0
   selected = .nil
+  selectedEdge = .nil
+  self~selectedRow = .nil
+  self~crumb = ""
   laidOut = -1
   fonts = .directory~new
 
@@ -188,7 +279,89 @@
   expose graph layout laidOut
   use strict arg measure = (.OodFlowMeasure~new)
   layout~layout(graph, measure)
+  self~applyPins
   laidOut = graph~structure
+
+/* Places set by hand (v0.2).  A pinned node goes back to its place after a
+   layout, and every edge that touches a pinned node runs straight between
+   the two nodes' nearest sides. */
+::method applyPins private
+  expose graph
+  any = .false
+  do n over graph~nodes
+    if \n~pinned then iterate
+    n~x = n~pinX
+    n~y = n~pinY
+    any = .true
+  end
+  if \any then return
+  do e over graph~edges
+    if e~from~pinned | e~to~pinned then self~reroute(e)
+  end
+::method moveNode                    -- by dx dy pixels; the node is pinned there
+  expose graph scale
+  use strict arg node, dx, dy
+  node~pinAt(node~x + dx / scale, node~y + dy / scale)
+  do e over graph~edges
+    if e~from == node | e~to == node then self~reroute(e)
+  end
+::method placeNode                   -- (v0.3) at x y in chart units, pinned there (undo uses it)
+  expose graph
+  use strict arg node, cx, cy
+  node~pinAt(cx, cy)
+  do e over graph~edges
+    if e~from == node | e~to == node then self~reroute(e)
+  end
+::method reroute                     -- an edge straight between its nodes' nearest sides
+  use strict arg e
+  if e~fromRow \== .nil | e~toRow \== .nil then do      -- (v0.4) side to side at its rows
+    .OodFlowLayout~rowRoute(e, 0, self~graph)
+    return
+  end
+  s = e~from
+  t = e~to
+  if s == t then do
+    x1 = s~x + s~w / 2
+    e~points = .array~of(x1, s~y - s~h / 4, x1 + 16, s~y - s~h / 4, x1 + 16, s~y + s~h / 4, x1, s~y + s~h / 4)
+    return
+  end
+  dx = t~x - s~x
+  dy = t~y - s~y
+  if abs(dy) * (s~w + t~w) >= abs(dx) * (s~h + t~h) then do     -- more above or below than beside
+    sy = sign(dy)
+    e~points = .array~of(s~x, s~y + sy * s~h / 2, t~x, t~y - sy * t~h / 2)
+  end
+  else do
+    sx = sign(dx)
+    e~points = .array~of(s~x + sx * s~w / 2, s~y, t~x - sx * t~w / 2, t~y)
+  end
+
+::method edgeAt                      -- the edge within 5 pixels of a point, or .nil (the nearest)
+  expose graph scale ox oy
+  use strict arg px, py
+  best = .nil
+  bestD = 5.0001
+  do e over graph~edges
+    p = e~points
+    do i = 1 to p~items - 3 by 2
+      d = self~segmentDistance(px, py, p[i] * scale + ox, p[i + 1] * scale + oy, p[i + 2] * scale + ox, p[i + 3] * scale + oy)
+      if d < bestD then do
+        bestD = d
+        best = e
+      end
+    end
+  end
+  return best
+::method segmentDistance private
+  use strict arg px, py, x1, y1, x2, y2
+  dx = x2 - x1
+  dy = y2 - y1
+  len2 = dx * dx + dy * dy
+  t = 0
+  if len2 > 0 then t = max(0, min(1, ((px - x1) * dx + (py - y1) * dy) / len2))
+  cx = x1 + t * dx - px
+  cy = y1 + t * dy - py
+  return .OodFlowMaths~sqrt(cx * cx + cy * cy)
 ::method needsLayout
   expose graph laidOut
   return laidOut \== graph~structure
@@ -197,11 +370,14 @@
   expose layout scale ox oy
   use strict arg w, h
   if layout~width <= 0 | layout~height <= 0 then return
-  scale = min(w / layout~width, h / layout~height, 1.6)
+  top = 0
+  if self~crumb \== "" then top = 22     -- (v0.5) below the band of an opened body
+  scale = min(w / layout~width, (h - top) / layout~height, 1.6)
   scale = max(scale, 0.2)
   ox = (w - layout~width * scale) / 2
-  oy = (h - layout~height * scale) / 2
+  oy = (h - top - layout~height * scale) / 2
   if oy > 8 then oy = 8 + (oy - 8) / 4    -- (a short chart sits near the top)
+  oy = oy + top
 ::method zoomAt                      -- by a factor, keeping the chart's point under px py where it is
   expose scale ox oy
   use strict arg px, py, factor
@@ -210,6 +386,9 @@
   scale = max(0.2, min(4, scale * factor))
   ox = px - cx * scale
   oy = py - cy * scale
+::method restore                     -- (v0.4) a scale and offset kept from before
+  expose scale ox oy
+  use strict arg scale, ox, oy
 ::method pan
   expose ox oy
   use strict arg dx, dy
@@ -219,6 +398,24 @@
   expose scale ox oy
   use strict arg px, py
   return (px - ox) / scale (py - oy) / scale
+::method rowAt                       -- (v0.4) the row under a point in pixels, or .nil
+  use strict arg px, py
+  n = self~nodeAt(px, py)
+  if n == .nil then return .nil
+  parse value self~toChart(px, py) with cx cy
+  top = n~y - n~h / 2
+  best = .nil
+  bestD = 1e9
+  do r over n~rows
+    d = abs(cy - (top + r~offset))
+    if d < bestD then do
+      bestD = d
+      best = r
+    end
+  end
+  if best == .nil then return .nil
+  if cy < top + n~titleH then return .nil     -- the title band
+  return best
 ::method nodeAt                      -- the node under a point in pixels, or .nil
   expose graph
   use strict arg px, py
@@ -239,14 +436,43 @@
   font = self~fontFor(win, scale)
   oldFont = win~fontToDC(dc, font)
   win~transparentText(dc)
+  do g over graph~groups                -- (v0.3) the groups' boxes, outer ones first, under the edges and nodes
+    self~paintGroup(win, dc, pen, g)
+  end
   do e over graph~edges
     self~paintEdge(win, dc, pen, e)
   end
   do n over graph~nodes
     self~paintNode(win, dc, pen, n, n == selected)
   end
+  if self~crumb \== "" then do          -- (v0.4) the band: back, and the way down
+    pen~fill(0, 0, w, 20, style~rgb(232, 236, 246))
+    pen~pen(1, style~groupBorder)
+    win~drawLine(dc, 0, 20, w, 20)
+    win~fontToDC(dc, self~fontFor(win, 1))   -- (the band's text does not zoom)
+    win~fontColor(style~rgb(40, 60, 140), dc)
+    win~writeDirect(dc, 6, 3, "< Back    " || self~crumb)
+  end
   win~fontToDC(dc, oldFont)
   pen~release
+
+/* (v0.6) A line cut to fit a width in pixels, ending "..."; "" when not even
+   that fits.  The font does not shrink below 5 pixels, so a chart zoomed far
+   out has text wider than its boxes: cut, it stays inside them. */
+::method fitText private
+  use strict arg win, dc, text, maxW
+  if maxW <= 0 then return ""
+  w = win~getTextExtent(dc, text)~width
+  if w <= maxW then return text
+  dots = win~getTextExtent(dc, "...")~width
+  if dots > maxW then return ""
+  n = max(0, text~length * (maxW - dots) / w) % 1  -- (a first guess from the widths; then shorter until it fits)
+  do while n > 0
+    t = text~left(n)~strip("T") || "..."
+    if win~getTextExtent(dc, t)~width <= maxW then return t
+    n = n - 1
+  end
+  return "..."
 
 ::method fontFor private             -- one font per size, kept
   expose style fonts
@@ -264,12 +490,26 @@
   use strict arg y
   return (y * scale + oy)~format(, 0)
 
+::method paintGroup private
+  expose style
+  use strict arg win, dc, pen, g
+  if g~x2 <= g~x1 then return
+  pen~brush(style~groupFill(g))
+  pen~pen(1, style~groupBorder)
+  win~rectangle(dc, self~px(g~x1), self~py(g~y1), self~px(g~x2), self~py(g~y2), "FILL")
+  win~fontColor(style~labelColour, dc)
+  win~writeDirect(dc, self~px(g~x1 + 6), self~py(g~y1 + 4), g~title~changeStr("0a"x, " "))
+
 ::method paintEdge private
   expose style scale
   use strict arg win, dc, pen, e
   p = e~points
   if p~items < 4 then return
   parse value style~edgeOf(e) with width colour
+  if e == self~selectedEdge then do       -- the selected edge: blue, a little thicker
+    width = width + 1
+    colour = style~rgb(40, 90, 210)
+  end
   width = max(1, (width * min(scale, 1.5))~format(, 0))
   pen~pen(width, colour)
   do i = 1 to p~items - 3 by 2
@@ -279,6 +519,27 @@
   x1 = p[p~items - 3]; y1 = p[p~items - 2]; x2 = p[p~items - 1]; y2 = p[p~items]
   dx = x2 - x1; dy = y2 - y1
   len = .OodFlowMaths~sqrt(dx * dx + dy * dy)
+  if e~relation == "FK" | e~relation == "ER" then do       -- (v0.4) crow's feet, not an arrow
+    self~erEnds(win, dc, pen, e, width, colour)
+    len = 0
+  end
+  if (e~relation == "INHERITS" | e~relation == "REALIZES") & len > 0 then do   -- a hollow triangle
+    ux = dx / len; uy = dy / len
+    size = 11
+    ax = x2 - ux * size; ay = y2 - uy * size
+    nx = -uy * size * 0.55; ny = ux * size * 0.55
+    self~polygon(win, dc, pen, .array~of(x2, y2, ax + nx, ay + ny, ax - nx, ay - ny), style~rgb(255, 255, 255), 1, colour)
+    len = 0
+  end
+  if (e~relation == "HAS") & len > 0 then do                 -- a diamond at the start
+    fx = p[3] - p[1]; fy = p[4] - p[2]
+    fl = .OodFlowMaths~sqrt(fx * fx + fy * fy)
+    if fl > 0 then do
+      ux = fx / fl; uy = fy / fl
+      k = 7
+      self~polygon(win, dc, pen, .array~of(p[1], p[2], p[1] + ux * k + -uy * k * 0.5, p[2] + uy * k + ux * k * 0.5, p[1] + ux * 2 * k, p[2] + uy * 2 * k, p[1] + ux * k - -uy * k * 0.5, p[2] + uy * k - ux * k * 0.5), colour, 1, colour)
+    end
+  end
   if len > 0 then do
     ux = dx / len; uy = dy / len
     size = 8
@@ -296,14 +557,149 @@
     win~writeDirect(dc, self~px(lx), self~py(ly), e~label)
   end
 
+/* (v0.4) An erDiagram or foreign key edge's ends: a bar for "one", a ring
+   for "zero", a crow's foot for "many".  A foreign key: many at its from,
+   one at its to.  An ER edge: as its ends are written, ||--o{ */
+::method erEnds private
+  use strict arg win, dc, pen, e, width, colour
+  p = e~points
+  if e~relation == "FK" then do
+    leftEnd = "}o"; rightEnd = "||"
+    if e~fromRow \== .nil then if e~fromRow~has("UK") | e~fromRow~has("PK") then leftEnd = "|o"
+  end
+  else do
+    parse value e~ends with leftEnd "--" rightEnd
+    if rightEnd == "" then parse value e~ends with leftEnd ".." rightEnd
+  end
+  n = p~items
+  self~erMark(win, dc, pen, p[1], p[2], p[3], p[4], leftEnd~reverse, colour)
+  self~erMark(win, dc, pen, p[n - 1], p[n], p[n - 3], p[n - 2], rightEnd, colour)
+::method erMark private              -- at x y, the line going towards nx ny; mark: two of | o { }
+  use strict arg win, dc, pen, x, y, nx, ny, mark, colour
+  dx = nx - x; dy = ny - y
+  len = .OodFlowMaths~sqrt(dx * dx + dy * dy)
+  if len == 0 then return
+  ux = dx / len; uy = dy / len
+  vx = -uy; vy = ux
+  pen~pen(1, colour)
+  outer = mark~right(1)               -- the mark at the node
+  inner = mark~left(1)
+  if outer == "{" | outer == "}" then do              -- many: three lines out of a point 10 along
+    fx = x + ux * 10; fy = y + uy * 10
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x + vx * 6), self~py(y + vy * 6))
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x), self~py(y))
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x - vx * 6), self~py(y - vy * 6))
+  end
+  else if outer == "|" then do
+    bx = x + ux * 6; by = y + uy * 6
+    win~drawLine(dc, self~px(bx + vx * 5), self~py(by + vy * 5), self~px(bx - vx * 5), self~py(by - vy * 5))
+  end
+  if inner == "|" then do
+    bx = x + ux * 14; by = y + uy * 14
+    win~drawLine(dc, self~px(bx + vx * 5), self~py(by + vy * 5), self~px(bx - vx * 5), self~py(by - vy * 5))
+  end
+  else if inner == "o" then do
+    cx = self~px(x + ux * 15); cy = self~py(y + uy * 15)
+    r = max(2, (3 * self~scale)~format(, 0))
+    pen~brush(self~style~background)
+    win~drawPie(dc, cx - r, cy - r, cx + r, cy + r, cx - r, cy - r, cx - r, cy - r)
+  end
+
+/* (v0.4) A table or a class: the title band, then a row a line in three
+   columns; a line between a class's attributes and its methods; a row's
+   band coloured by its state; a small triangle at the right of a row with
+   a body (a double click opens it). */
+::method paintBoxed private
+  expose style scale
+  use strict arg win, dc, pen, n, isSelected
+  x1 = n~x - n~w / 2; y1 = n~y - n~h / 2; x2 = n~x + n~w / 2; y2 = n~y + n~h / 2
+  parse value style~borderOf(n, isSelected) with bw bc
+  bw = max(1, (bw * min(scale, 1.5))~format(, 0))
+  pen~brush(style~fillOf(n))
+  pen~pen(bw, bc)
+  win~rectangle(dc, self~px(x1), self~py(y1), self~px(x2), self~py(y2), "FILL")
+  head = style~headerFill(n)
+  if n~state \== "" then head = style~fillOf(n)
+  pen~fill(self~px(x1) + bw, self~py(y1) + bw, self~px(x2) - bw + 1, self~py(y1 + n~titleH), head)
+  pen~pen(1, bc)
+  win~drawLine(dc, self~px(x1), self~py(y1 + n~titleH), self~px(x2), self~py(y1 + n~titleH))
+  win~fontColor(style~textColour(n), dc)
+  lines = n~text~makeArray("0a"x)
+  ty = self~py(y1) + 5 * scale
+  boxW = ((x2 - x1) * scale - 6)~format(, 0)
+  do l over lines
+    l = self~fitText(win, dc, l, boxW)               -- (v0.6) inside the box
+    sz = win~getTextExtent(dc, l)
+    if ty + sz~height > self~py(y1 + n~titleH) + 2 then leave
+    win~writeDirect(dc, (self~px(n~x) - sz~width / 2)~format(, 0), ty~format(, 0), l)
+    ty = ty + sz~height
+  end
+  parse value n~cols with mw nw yw .
+  xm = x1 + 10
+  xn = xm
+  if mw > 0 then xn = xm + mw + 8
+  xt = xn + nw + 14
+  last = ""
+  do r over n~rows
+    ry = y1 + r~offset
+    if last \== "" & last \== r~kind then do         -- attributes, then methods
+      pen~pen(1, bc)
+      sy = ry - 9
+      win~drawLine(dc, self~px(x1), self~py(sy), self~px(x2), self~py(sy))
+    end
+    last = r~kind
+    band = style~rowFill(r)
+    if r == self~selectedRow then band = style~rgb(200, 215, 250)
+    c = r~columns
+    sz = win~getTextExtent(dc, c[2])
+    hh = sz~height
+    if band \== .nil then pen~fill(self~px(x1) + bw, (self~py(ry) - hh / 2 - 1)~format(, 0), self~px(x2) - bw + 1, (self~py(ry) + hh / 2 + 1)~format(, 0), band)
+    top = (self~py(ry) - hh / 2)~format(, 0)
+    rowPx = 0                                       -- (v0.6) rows closer than the text is tall: bands only
+    if n~rows~items > 1 then rowPx = (n~rows[2]~offset - n~rows[1]~offset) * scale
+    if n~rows~items > 1 & hh > rowPx + 3 then iterate
+    rightX = self~px(x2) - 4
+    if c[1] \== "" then do
+      win~fontColor(style~markColour, dc)
+      win~writeDirect(dc, self~px(xm), top, self~fitText(win, dc, c[1], self~px(xn) - self~px(xm) - 2))
+    end
+    win~fontColor(style~textColour(n), dc)
+    nameEnd = rightX
+    if c[3] \== "" then nameEnd = self~px(xt) - 4
+    win~writeDirect(dc, self~px(xn), top, self~fitText(win, dc, c[2], nameEnd - self~px(xn)))
+    if c[3] \== "" then do
+      win~fontColor(style~typeColour, dc)
+      win~writeDirect(dc, self~px(xt), top, self~fitText(win, dc, c[3], rightX - self~px(xt)))
+    end
+    if r~hasBody then do
+      k = 3.5
+      self~polygon(win, dc, pen, .array~of(x2 - 9, ry - k, x2 - 4, ry, x2 - 9, ry + k), style~rgb(80, 80, 160), 1, style~rgb(80, 80, 160))
+    end
+  end
+  if n~breakpoint then do
+    r = max(4, (5 * scale)~format(, 0))
+    cx = self~px(x1); cy = self~py(y1)
+    pen~brush(style~breakpointColour)
+    pen~pen(1, style~rgb(120, 0, 0))
+    win~drawPie(dc, cx - r, cy - r, cx + r, cy + r, cx - r, cy - r, cx - r, cy - r)
+  end
+
 ::method paintNode private
   expose style scale
   use strict arg win, dc, pen, n, isSelected
+  if n~boxed then do
+    self~paintBoxed(win, dc, pen, n, isSelected)
+    return
+  end
   x1 = n~x - n~w / 2; y1 = n~y - n~h / 2; x2 = n~x + n~w / 2; y2 = n~y + n~h / 2
   fill = style~fillOf(n)
   parse value style~borderOf(n, isSelected) with bw bc
   bw = max(1, (bw * min(scale, 1.5))~format(, 0))
   select
+    when n~kind == "TRIGGER" then do                        -- (v0.4) a hexagon
+      k = min(14, n~w / 5)
+      self~polygon(win, dc, pen, .array~of(x1 + k, y1, x2 - k, y1, x2, n~y, x2 - k, y2, x1 + k, y2, x1, n~y), fill, bw, bc)
+    end
     when n~kind == "DECISION" then self~polygon(win, dc, pen, .array~of(n~x, y1, x2, n~y, n~x, y2, x1, n~y), fill, bw, bc)
     when n~kind == "IO" then do
       k = min(12, n~w / 6)
@@ -328,13 +724,23 @@
       end
     end
   end
-  -- the text, each line centred
+  -- the text, each line centred; (v0.6) cut to fit inside the shape, and only the lines that fit
   win~fontColor(style~textColour(n), dc)
-  lines = n~text~makeArray("0a"x)
+  inner = 0.92
+  if n~kind == "DECISION" then inner = 0.62
+  if n~kind == "IO" | n~kind == "TRIGGER" then inner = 0.8
+  maxW = ((x2 - x1) * scale * inner - 4)~format(, 0)
+  maxH = (y2 - y1) * scale - 2
+  lines = .array~new
   sizes = .array~new
   total = 0
-  do l over lines
+  do l over n~text~makeArray("0a"x)
     s = win~getTextExtent(dc, l)
+    if total + s~height > maxH & lines~items > 0 then leave
+    if total + s~height > maxH + s~height / 2 then leave
+    l = self~fitText(win, dc, l, maxW)
+    s = win~getTextExtent(dc, l)
+    lines~append(l)
     sizes~append(s)
     total = total + s~height
   end
@@ -342,6 +748,10 @@
   do i = 1 to lines~items
     win~writeDirect(dc, (self~px(n~x) - sizes[i]~width / 2)~format(, 0), ty~format(, 0), lines[i])
     ty = ty + sizes[i]~height
+  end
+  if n~body \== .nil then do               -- (v0.4) a body: a small triangle at the right
+    k = 3.5
+    self~polygon(win, dc, pen, .array~of(x2 - 14, n~y - k, x2 - 9, n~y, x2 - 14, n~y + k), style~rgb(80, 80, 160), 1, style~rgb(80, 80, 160))
   end
   if n~breakpoint then do                 -- a red spot at the top left
     r = max(4, (5 * scale)~format(, 0))
