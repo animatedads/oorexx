@@ -60,7 +60,7 @@ def main():
     # 1. the evidence archive
     commit = subprocess.run(['git', '-C', a.repo, 'rev-parse', '--short', a.commit], capture_output=True, text=True).stdout.strip()
     zname = 'oodialog-wasm-%s.zip' % commit
-    members = ['oodialog-wasm/README.md', 'oodialog-wasm/src', 'oodialog-wasm/tools', 'oodialog-wasm/site/oodfiles.js', 'oodialog-wasm/sphere-src', 'oodialog-wasm/demos/oopaint/README.md']
+    members = ['oodialog-wasm/README.md', 'oodialog-wasm/src', 'oodialog-wasm/tools', 'oodialog-wasm/site/oodfiles.js', 'oodialog-wasm/sphere-src', 'oodialog-wasm/demos/oopaint/README.md', 'oodialog-flowchart/README.md']
     subprocess.run(['git', '-C', a.repo, 'archive', '--format=zip', '-o', str(out / zname), commit, *members], check=True)
     sha = hashlib.sha256((out / zname).read_bytes()).hexdigest()
     log('archive', zname, sha)
@@ -82,13 +82,14 @@ def main():
 
     # 3. evidence: find each cited line in the archived file
     for (aid, member, text, span, claim) in articles.EVIDENCE:
-        lines = z.read('oodialog-wasm/' + member).decode('utf-8', 'replace').split('\n')
+        zpath = member[3:] if member.startswith('../') else 'oodialog-wasm/' + member   # ../x: a project beside the port
+        lines = z.read(zpath).decode('utf-8', 'replace').split('\n')
         at = next((i for i, l in enumerate(lines) if text in l), None)
         if at is None:
             log('FAIL evidence: "%s" is not in %s' % (text, member)); sys.exit(1)
         need('evidence %s %s:%d' % (aid.split('.')[-1], member, at + 1),
              edit('evidence', 'article', aid, '--sphere', S, '--path', str(tree), '--artifact', zname, '--sha256', sha,
-                  '--member', 'oodialog-wasm/' + member, '--line-start', str(at + 1), '--line-end', str(at + span),
+                  '--member', zpath, '--line-start', str(at + 1), '--line-end', str(at + span),
                   '--claim', claim, '--note', 'git archive of animatedads/oorexx commit %s (branch oodialog-wasm)' % commit), 'UPDATED')
 
     # 4. the corpus: every statement of the articles, for search

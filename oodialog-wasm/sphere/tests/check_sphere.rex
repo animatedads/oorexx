@@ -38,7 +38,7 @@ do i = 1 to f.0 + p.0
   end
   if doc["kind"] == "sphere" then start = doc["start_here"][1]
 end
-if articles~items \== 10 then call fail "expected 10 articles, found" articles~items
+if articles~items \== 11 then call fail "expected 11 articles, found" articles~items
 if start == "" then call fail "the sphere names no start_here article"
 if \articles~hasIndex(start) then call fail "start_here names" start", which is not an article"
 say "PASS oodialog-wasm sphere:" count "JSON documents parse," articles~items "articles with evidence, start_here" start
