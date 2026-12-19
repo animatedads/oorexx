@@ -1,4 +1,4 @@
-ooDialog/WASM Gopher sphere v0.32 qualification
+ooDialog/WASM Gopher sphere v0.33 qualification
 ================================================
 Architecture: Tom Dyer. Sphere written and qualified by Claude (Fable 5.2).
 Required engine: LLM Gopher v0.21-dev1+
@@ -12,14 +12,14 @@ Authoring toolchain:
 - tools/oodsphere.py and sphere-src/articles.py of the project
 
 Primary project provenance:
-- oodialog-wasm-fffdff3.zip
-  git archive of animatedads/oorexx commit fffdff3 (branch oodialog-wasm, port v0.38.1):
+- oodialog-wasm-7603aec.zip
+  git archive of animatedads/oorexx commit 7603aec (branch oodialog-wasm, port v0.38.1):
   oodialog-wasm/README.md, src/, tools/, site/oodfiles.js, sphere-src/
-  SHA-256 fe1ad54d8759cf204ea39f319c2c007920b4717c6d8b2a24a3e0277354266e10
+  SHA-256 a3f5c9b0d7a73e7f3514bff65ebd020f989587b56cbfddc37948d9d8b5f874e2
 
 Steps passed:
 - Sphere Editor: create, put of 12 articles, evidence (each cited line found in the archive),
-  put of the corpus (248 records), validate VALID, lint CLEAN, package PACKAGED.
+  put of the corpus (249 records), validate VALID, lint CLEAN, package PACKAGED.
 - tests/check_sphere.rex with ooRexx 5.3.0: every JSON document parses, 12 articles
   with evidence, the start_here article exists.
 - tests/run.sh through LLM Gopher: sphere resolve, sphere load into a fresh environment,

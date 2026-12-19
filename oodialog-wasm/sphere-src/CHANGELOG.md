@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.33
+- Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.3.0 (groups, keys, undo for moves).
+- Written by Claude (Opus 5.5).
+
 ## 0.32
 - Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.2.0 (places set by hand, edges clicked, JSON).
 - Written by Claude (Opus 5.5).

@@ -36,6 +36,7 @@
 ::attribute h
 ::attribute rank                     -- the layout's row (or column, left to right)
 ::attribute order                    -- the place in the rank
+::attribute group                    -- the innermost OodFlowGroup it is in, or .nil (v0.3)
 ::attribute pinned                   -- .true: placed by hand; the layout keeps it at pinX pinY
 ::attribute pinX
 ::attribute pinY
@@ -52,6 +53,7 @@
   x = 0; y = 0; w = 0; h = 0
   rank = 0; order = 0
   pinned = .false; pinX = 0; pinY = 0
+  self~group = .nil
 ::method "kind="
   expose kind
   use strict arg k
@@ -86,6 +88,14 @@
   self~breakpoint = \self~breakpoint
   self~touch
   return self~breakpoint
+::method groups                      -- its groups, outermost first
+  out = .array~new
+  g = self~group
+  do while g \== .nil
+    out~insert(g, .nil)
+    g = g~parent
+  end
+  return out
 ::method contains                    -- is the point (in chart units) inside the node's box?
   expose x y w h
   use strict arg px, py
@@ -126,7 +136,9 @@
 ::attribute direction                -- TD (top down) or LR (left to right)
 ::attribute title
 ::method init
-  expose nodes order edges version structure direction title
+  expose nodes order edges version structure direction title groups groupOrder
+  groups = .directory~new              -- id -> group (v0.3)
+  groupOrder = .array~new
   nodes = .directory~new               -- id -> node
   order = .array~new                   -- the nodes in the order they were added
   edges = .array~new
@@ -214,8 +226,43 @@
   edges~delete(i)
   self~reshape
   return .true
+::method addGroup                    -- a new group (a Mermaid subgraph), or the group of that id
+  expose groups groupOrder
+  use strict arg id, title = (id), parent = .nil
+  g = groups[id]
+  if g == .nil then do
+    g = .OodFlowGroup~new(id, title, parent)
+    groups[id] = g
+    groupOrder~append(g)
+  end
+  self~reshape
+  return g
+::method group                       -- the group of an id, or .nil
+  expose groups
+  use strict arg id
+  return groups[id]
+::method groups                      -- the groups, outer ones before the ones inside them
+  expose groupOrder
+  return groupOrder~copy
+::method membersOf                   -- the nodes in a group, or in a group inside it
+  expose order
+  use strict arg g
+  out = .array~new
+  do n over order
+    x = n~group
+    do while x \== .nil
+      if x == g then do
+        out~append(n)
+        leave
+      end
+      x = x~parent
+    end
+  end
+  return out
 ::method clear
-  expose nodes order edges
+  expose nodes order edges groups groupOrder
+  groups~empty
+  groupOrder~empty
   nodes~empty
   order~empty
   edges~empty
@@ -238,6 +285,30 @@
 ::method items
   expose order
   return order~items
+
+/* OodFlowGroup (v0.3): a box round some nodes, a Mermaid subgraph.  A
+   node belongs to its innermost group; a group may be inside another.  The
+   layout keeps a group's nodes together in each rank and sets its box. */
+::class OodFlowGroup public
+::attribute id get
+::attribute title
+::attribute parent get
+::attribute x1
+::attribute y1
+::attribute x2
+::attribute y2
+::method init
+  expose id title parent x1 y1 x2 y2
+  use strict arg id, title = (id), parent = .nil
+  x1 = 0; y1 = 0; x2 = 0; y2 = 0
+::method depth                       -- 0 for a group in no other
+  d = 0
+  g = self~parent
+  do while g \== .nil
+    d = d + 1
+    g = g~parent
+  end
+  return d
 
 /* OodFlowGate: where a program waits at a breakpoint.  wait blocks the
    calling thread until open is sent from another thread (the dialog's, when

@@ -31,6 +31,11 @@ call check "Mermaid: a place set by hand is kept", mermaidAt(), "1 120 40"
 call check "a moved node is pinned, its edges run straight, and a new layout keeps it", moved(), "1 4 1 1"
 call check "unpinAll gives the node back to the layout", unpinned(), "0 1"
 call check "an edge is found near its line, not away from it", edgeHit(), "S>R none"
+call check "subgraphs: groups, nesting and members", groupsRead(), "B:chk C:chk D:deep chk:3 deep:1:chk"
+call check "subgraphs: Mermaid written and read again is the same", groupsMermaid()
+call check "subgraphs: JSON keeps groups and members", groupsJson(), "chk deep chk deep"
+call check "layout: a group's nodes stay together in each rank", groupsTogether()
+call check "layout: a group's box holds its nodes and no other", groupsBoxes()
 say checks - fails "of" checks "checks pass"
 return fails
 
@@ -243,6 +248,60 @@ edgeHit:
   f = "none"
   if far \== .nil then f = far~from~id">"far~to~id
   return out f
+
+grouped:
+  return .OodFlowMermaid~read(.array~of("flowchart TD", "S --> A", "S --> X", "S --> W", "subgraph chk [Checks]", "  A --> B{Ok?}", "  B --> C", "  subgraph deep [Deep check]", "    C --> D", "  end", "end", "X --> Y", "W --> Y", "Y --> D", "D --> E"))
+
+groupsRead:
+  g = grouped()
+  out = ""
+  do id over .array~of("B", "C", "D")
+    out = out id":"g~node(id)~group~id
+  end
+  out = out "chk:"g~membersOf(g~group("chk"))~items "deep:"g~membersOf(g~group("deep"))~items":"g~group("deep")~parent~id
+  return out~strip
+
+groupsMermaid:
+  a = .OodFlowMermaid~write(grouped())
+  b = .OodFlowMermaid~write(.OodFlowMermaid~read(a))
+  return a~makeString("L", "|") == b~makeString("L", "|")
+
+groupsJson:
+  g = .OodFlowJson~read(.OodFlowJson~write(grouped()))
+  return g~node("B")~group~id g~node("D")~group~id g~group("deep")~parent~id g~groups[2]~id
+
+groupsTogether:                        -- in each rank, no node of another group comes between two of chk
+  g = grouped()
+  .OodFlowLayout~new~layout(g)
+  chk = g~group("chk")
+  do r = 0 to 6
+    xs = .array~new; others = .array~new
+    do n over g~nodes
+      if n~rank \== r then iterate
+      if n~groups~index(chk) \== .nil then xs~append(n~x); else others~append(n~x)
+    end
+    if xs~items < 2 then iterate
+    lo = 1e9; hi = -1e9
+    do x over xs; lo = min(lo, x); hi = max(hi, x); end
+    do o over others
+      if o > lo & o < hi then return 0
+    end
+  end
+  return 1
+
+groupsBoxes:                           -- every member inside its groups' boxes; no other node overlaps a box
+  g = grouped()
+  .OodFlowLayout~new~layout(g)
+  do x over g~groups
+    do n over g~nodes
+      inside = n~x - n~w / 2 >= x~x1 & n~x + n~w / 2 <= x~x2 & n~y - n~h / 2 >= x~y1 & n~y + n~h / 2 <= x~y2
+      apart = n~x + n~w / 2 <= x~x1 | n~x - n~w / 2 >= x~x2 | n~y + n~h / 2 <= x~y1 | n~y - n~h / 2 >= x~y2
+      member = (n~groups~index(x) \== .nil)
+      if member & \inside then return 0
+      if \member & \apart then return 0
+    end
+  end
+  return 1
 
 ::class Thing
 ::attribute name

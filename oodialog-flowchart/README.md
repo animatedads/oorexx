@@ -1,4 +1,4 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.2.0
+# OodFlowChart: a flow chart control for ooDialog — v0.3.0
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
@@ -6,7 +6,24 @@
   - has plug-in pop-up behaviour on a click, for breakpoints and state;
   - lets us interrogate a SLAM's graph in real time.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0 on 13 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0 and v0.3.0 on 13 December 2026.
+
+## New in v0.3.0
+
+- **Groups.** Mermaid's `subgraph ID [Title] ... end` becomes a group, drawn as a box with its title round its nodes. Groups may be inside groups.
+  - A node goes in the subgraph where it is first written. One written before the subgraph and used inside it stays where it was.
+  - The layout keeps a group's nodes together in each rank, and moves other nodes sideways out of the box.
+  - Groups are kept in JSON (`"groups"`, and each node's `"group"`) and written back as subgraphs in Mermaid.
+- **Keys**, when the chart has the focus (a click gives it):
+  - the arrows select the next node that way;
+  - Home fits the chart;
+  - + and - zoom;
+  - F5 is Continue;
+  - Shift+F10 or the menu key opens the menu;
+  - Ctrl+Z undoes the last move.
+
+  The keys are connected once for the dialog with `connectKeyPress`. Each key goes to the chart that has the focus, so typing in another control is left alone. The listener is told SELECT.
+- **Undo for moves.** Each drag is remembered, up to 50. Ctrl+Z, or "Undo the last move" in the menu, puts the node back: pinned where it was, or handed back to the layout if the layout had placed it. The listener is told UNDONE.
 
 ## New in v0.2.0
 
@@ -40,7 +57,7 @@ OodFlowSources.cls  charts from objects: any object graph; a SLAM store's neighb
 OodFlowLayout.cls   layered layout (Sugiyama): loops, ranks, waypoints, ordering, placing, routes
 OodFlowMermaid.cls  Mermaid's flowchart text, read and written
 OodFlowJson.cls     JSON (ood-flow/1), read and written, with json.cls
-OodFlowModel.cls    nodes, edges, the graph (with versions), the gate
+OodFlowModel.cls    nodes, edges, groups, the graph (with versions), the gate
 ```
 
 ## Using it
@@ -152,7 +169,7 @@ To run the model tests, from this directory:
 ```
 rexx tests/model.rex
 ```
-They make 25 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, and edge hits. They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
+They make 30 checks, with no dialog: the parser, the writer, the layout, both sources, the gate, structure versus state, JSON, places set by hand, edge hits, and groups (reading, writing, members kept together, boxes clear of other nodes). They pass on ooRexx/WASM 0.2.5 and on native ooRexx 5.3.0.
 
 Tests in the ooDialog/WASM harness, run from `oodialog-wasm/`:
 ```
@@ -166,17 +183,17 @@ python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/test
   - Continue from the pop-up menu;
   - a breakpoint set from the menu is drawn.
 - `fc04_edit` drags a node and checks that it stays where it was put, clicks an edge and marks it TAKEN from its menu, then saves the chart as JSON and reads it back with the place kept. It is browser only, like fc01.
-- `fc02_flowdemo` and `fc03_slamwatch` run the demos. fc02 also writes the chart as JSON and draws it again. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
+- `fc05_keys` checks a group's box is drawn, that a click gives the chart the focus and Down selects the node below, and that a dragged node goes back with Ctrl+Z. It is browser only.
+- `fc02_flowdemo` and `fc03_slamwatch` run the demos. fc02 also writes the chart as JSON and draws it again. The demo's chart now has a subgraph. Their steps are in the form both harnesses read, so they also run on Qt6, from `oodialog-qt6/`:
 ```
 rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex
 ```
 - `fc01_chart` reads the drawing's pixels and works out click points with JavaScript in the page, so it runs only in the browser. A Qt run of it would need a Qt dialect file in `oodialog-qt6/tests/steps/`, which is the Qt6 lane's.
 
-## Not done yet (v0.2)
+## Not done yet (v0.3)
 
 - Scroll bars (the chart moves by dragging and the wheel).
-- Mermaid's subgraphs drawn as boxes (their nodes are kept).
 - Curved edges.
-- Keyboard use.
-- Undo for places set by hand.
+- Edges routed round group boxes: they cross a box's border where they must.
+- Folding a group to one box.
 - A run on Windows.

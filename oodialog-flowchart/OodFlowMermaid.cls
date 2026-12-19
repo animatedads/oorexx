@@ -20,8 +20,11 @@
      chains (A --> B --> C) and A & B --> C
      style A fill:#ffcc00   (the node's fill)
      %% comments; lines ending in ;
-   What is passed over: subgraph and end (their nodes are kept),
-   classDef, class, click, linkStyle.
+     subgraph ID [Title] ... end (v0.3): a group, drawn as a box round its
+       nodes; groups may be inside groups.  A node goes in the subgraph
+       where it is first written: one written before the subgraph and
+       used inside it stays where it was.
+   What is passed over: classDef, class, click, linkStyle, direction.
    Our own, in a Mermaid comment so other tools pass it over:
      %% ood: breakpoint A B      %% ood: state A CURRENT      %% ood: at A 120 40
    (at: a place set by hand, in chart units; the layout keeps the node there)
@@ -46,12 +49,13 @@
   return self~new~emit(graph)
 
 ::method parse
-  expose graph shapes
+  expose graph shapes stack
   use strict arg text
   if text~isA(.String) then lines = text~changeStr("0d"x, "")~makeArray("0a"x)
   else lines = text
   graph = .OodFlowGraph~new
   shapes = .directory~new             -- id -> the Mermaid shape it was given
+  stack = .array~new                  -- the subgraphs open at this line, outermost first
   do line over lines
     t = line~strip
     if t~left(6)~lower == "%% ood" then do
@@ -101,7 +105,15 @@
       else graph~direction = "TD"
       return
     end
-    when first == "subgraph" | first == "end" | first == "direction" then return
+    when first == "subgraph" then do
+      self~openGroup(s~subword(2))
+      return
+    end
+    when first == "end" then do
+      self~closeGroup
+      return
+    end
+    when first == "direction" then return
     when first == "classdef" | first == "class" | first == "click" | first == "linkstyle" then return
     when first == "style" then do
       self~styleLine(s~subword(2))
@@ -203,11 +215,39 @@
         kind = "STEP"                    -- START or END, decided when all is read
       end
     end
-    graph~addNode(id, kind, text)
+    isNew = (graph~node(id) == .nil)
+    n = graph~addNode(id, kind, text)
+    if isNew then self~placed(n)
     return "1" after id
   end
-  graph~addNode(id)
+  if graph~node(id) == .nil then self~placed(graph~addNode(id))
   return "1" e id
+
+::method openGroup                    -- subgraph ID [Title], subgraph ID, subgraph "Title"
+  expose graph stack
+  use strict arg rest
+  rest = rest~strip
+  b = rest~pos("[")
+  if b > 0 then do
+    id = rest~left(b - 1)~strip
+    title = rest~substr(b + 1)
+    title = title~left(max(0, title~lastPos("]") - 1))~strip~strip("B", '"')
+    if id == "" then id = title~space(0)
+  end
+  else do
+    title = rest~strip("B", '"')
+    id = title~space(1)~translate("_", " ")
+  end
+  parent = .nil
+  if stack~items > 0 then parent = stack[stack~items]
+  stack~append(graph~addGroup(id, title~changeStr("<br>", "0a"x), parent))
+::method closeGroup
+  expose stack
+  if stack~items > 0 then stack~delete(stack~items)
+::method placed private              -- a node first written inside a subgraph goes in it
+  expose stack
+  use strict arg n
+  if stack~items > 0 & n~group == .nil then n~group = stack[stack~items]
 
 /* A link at pos: "1 newPos label", or "0 pos" when there is none. */
 ::method link
@@ -312,7 +352,10 @@
   out = .array~new
   out~append("flowchart" graph~direction)
   do n over graph~nodes
-    out~append("    " || n~id || self~shaped(n))
+    if n~group == .nil then out~append("    " || n~id || self~shaped(n))
+  end
+  do g over graph~groups
+    if g~parent == .nil then self~emitGroup(graph, g, out, "    ")
   end
   do e over graph~edges
     link = "-->"
@@ -334,6 +377,16 @@
     if n~pinned then out~append("%% ood: at" n~id self~class~place(n~pinX) self~class~place(n~pinY))
   end
   return out
+::method emitGroup private            -- subgraph ID [Title], its nodes, the groups inside it, end
+  use strict arg graph, g, out, pad
+  out~append(pad || "subgraph" g~id "[" || self~quoted(g~title~changeStr("0a"x, "<br>"), "[]") || "]")
+  do n over graph~nodes
+    if n~group == g then out~append(pad || "    " || n~id || self~shaped(n))
+  end
+  do inner over graph~groups
+    if inner~parent == g then self~emitGroup(graph, inner, out, pad || "    ")
+  end
+  out~append(pad || "end")
 ::method shaped
   use strict arg n
   t = self~quoted(n~text~changeStr("0a"x, "<br>"), "[](){}")

@@ -15,7 +15,9 @@
      "nodes": [ { "id": "S", "kind": "START", "text": "Start",
                   "state": "", "breakpoint": false, "fill": "#ffcc00",
                   "at": [120, 40],                 (only when placed by hand)
+                  "group": "checks",               (v0.3: the innermost group)
                   "data": { ... } } ],             (only when the data is JSON's kind)
+     "groups": [ { "id": "checks", "title": "Checks", "parent": "..." } ],
      "edges": [ { "from": "S", "to": "R", "label": "",
                   "weight": 0.83, "tier": "TESTED", "state": "",
                   "data": { ... } } ]
@@ -58,6 +60,13 @@
   g = .OodFlowGraph~new
   if d~hasIndex("title") then g~title = d["title"]
   if d~hasIndex("direction") then if d["direction"]~upper == "LR" then g~direction = "LR"
+  if d~hasIndex("groups") then do gd over d["groups"]          -- (v0.3) outer groups first
+    parent = .nil
+    if gd~hasIndex("parent") then if gd["parent"] \== .nil then parent = g~group(gd["parent"])
+    title = gd["id"]
+    if gd~hasIndex("title") then title = gd["title"]
+    g~addGroup(gd["id"], title, parent)
+  end
   if d~hasIndex("nodes") then do nd over d["nodes"]
     kind = "STEP"
     if nd~hasIndex("kind") then kind = nd["kind"]
@@ -69,6 +78,7 @@
     if nd~hasIndex("fill") then if nd["fill"] \== .nil then n~fill = .OodFlowMermaid~colourRef(nd["fill"])
     if nd~hasIndex("at") then if nd["at"]~isA(.Array) then n~pinAt(nd["at"][1], nd["at"][2])
     if nd~hasIndex("data") then n~data = nd["data"]
+    if nd~hasIndex("group") then if nd["group"] \== .nil then n~group = g~group(nd["group"])
   end
   if d~hasIndex("edges") then do ed over d["edges"]
     label = ""
@@ -87,6 +97,17 @@
   d["format"] = "ood-flow/1"
   d["title"] = g~title
   d["direction"] = g~direction
+  if g~groups~items > 0 then do
+    groups = .array~new
+    do x over g~groups
+      gd = .directory~new
+      gd["id"] = x~id
+      gd["title"] = x~title
+      if x~parent \== .nil then gd["parent"] = x~parent~id
+      groups~append(gd)
+    end
+    d["groups"] = groups
+  end
   nodes = .array~new
   do n over g~nodes
     nd = .directory~new
@@ -98,6 +119,7 @@
     if n~fill \== .nil then nd["fill"] = "#" || .OodFlowMermaid~new~hex(n~fill)
     if n~pinned then nd["at"] = .array~of(.OodFlowMermaid~place(n~pinX), .OodFlowMermaid~place(n~pinY))
     if self~jsonable(n~data) then nd["data"] = n~data
+    if n~group \== .nil then nd["group"] = n~group~id
     nodes~append(nd)
   end
   d["nodes"] = nodes

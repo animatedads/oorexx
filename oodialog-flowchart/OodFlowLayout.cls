@@ -78,12 +78,14 @@
 ::attribute gapX                     -- between nodes in a rank
 ::attribute gapY                     -- between ranks
 ::attribute margin
+::attribute groupGap                 -- (v0.3) more room between ranks when there are groups
 ::attribute width get                -- of the whole chart, in chart units, after layout
 ::attribute height get
 ::method init
   expose gapX gapY margin width height
   gapX = 28
   gapY = 44
+  self~groupGap = 0
   margin = 20
   width = 0
   height = 0
@@ -107,14 +109,78 @@
       n~w = w; n~h = h
     end
   end
+  deep = 0                              -- (v0.3) groups need room above for their titles
+  do g over graph~groups
+    deep = max(deep, g~depth + 1)
+  end
+  self~groupGap = 0
+  if deep > 0 then self~groupGap = 14 * deep + 6
   self~findBackEdges(graph, nodes)
   ranks = self~rankNodes(graph, nodes)
   ranks = self~addWaypoints(graph, ranks)
   self~orderRanks(graph, ranks)
   self~placeRanks(graph, ranks)
+  self~clearGroups(graph, ranks)
   self~routeEdges(graph, ranks)
   if lr then self~turn(graph)
+  self~groupBoxes(graph)
   return self
+
+/* (v0.3) Each group's box: round its nodes and the groups inside it, 10
+   apart, with 14 above for the title.  Inner groups first. */
+::method groupBoxes
+  expose width height
+  use strict arg graph, final = .true
+  list = graph~groups
+  if list~items == 0 then return
+  byDepth = .array~new
+  do g over list
+    byDepth~append(.array~of(-g~depth, byDepth~items + 1, g))
+  end
+  byDepth~sortWith(.OodFlowKeyOrder~new)
+  do item over byDepth
+    g = item[3]
+    x1 = 1e9; y1 = 1e9; x2 = -1e9; y2 = -1e9
+    do n over graph~membersOf(g)
+      x1 = min(x1, n~x - n~w / 2); y1 = min(y1, n~y - n~h / 2)
+      x2 = max(x2, n~x + n~w / 2); y2 = max(y2, n~y + n~h / 2)
+    end
+    do inner over list
+      if inner~parent \== g then iterate
+      x1 = min(x1, inner~x1); y1 = min(y1, inner~y1)
+      x2 = max(x2, inner~x2); y2 = max(y2, inner~y2)
+    end
+    if x1 > x2 then do                   -- an empty group: nothing to put round
+      g~x1 = 0; g~y1 = 0; g~x2 = 0; g~y2 = 0
+      iterate
+    end
+    g~x1 = x1 - 10; g~y1 = y1 - 24; g~x2 = x2 + 10; g~y2 = y2 + 10
+    if final then do
+      width = max(width, g~x2 + 10)
+      height = max(height, g~y2 + 10)
+    end
+  end
+  if \final then return
+  shiftX = 0; shiftY = 0                 -- a box may now start left of or above the margin
+  do g over list
+    shiftX = max(shiftX, 6 - g~x1)
+    shiftY = max(shiftY, 6 - g~y1)
+  end
+  if shiftX > 0 | shiftY > 0 then do
+    do n over graph~nodes
+      n~x = n~x + shiftX; n~y = n~y + shiftY
+    end
+    do e over graph~edges
+      p = e~points
+      do i = 1 to p~items by 2
+        p[i] = p[i] + shiftX; p[i + 1] = p[i + 1] + shiftY
+      end
+    end
+    do g over list
+      g~x1 = g~x1 + shiftX; g~x2 = g~x2 + shiftX; g~y1 = g~y1 + shiftY; g~y2 = g~y2 + shiftY
+    end
+    width = width + shiftX; height = height + shiftY
+  end
 
 /* 1: a depth-first walk; an edge to a node on the walk's path is a back edge */
 ::method findBackEdges
@@ -303,10 +369,47 @@
     end
     keys~append(.array~of(k, i, item))
   end
+  self~clusterKeys(keys)
   keys~sortWith(.OodFlowKeyOrder~new)
   do i = 1 to keys~items
     rank[i] = keys[i][3]
     rank[i]~order = i
+  end
+
+/* (v0.3) The nodes of a group stay together in a rank: each item is sorted
+   first by the mean key of its outermost group's items in the rank, then by
+   that of the next group in, and so on, and last by its own key. */
+::method clusterKeys
+  use strict arg keys
+  deep = 0
+  chains = .array~new
+  do key over keys
+    item = key[3]
+    if item~isA(.OodFlowNode) then c = item~groups; else c = .array~new
+    chains~append(c)
+    deep = max(deep, c~items)
+  end
+  if deep == 0 then return
+  sums = .identityTable~new
+  counts = .identityTable~new
+  do i = 1 to keys~items
+    do g over chains[i]
+      if \sums~hasIndex(g) then do
+        sums[g] = 0; counts[g] = 0
+      end
+      sums[g] = sums[g] + keys[i][1]
+      counts[g] = counts[g] + 1
+    end
+  end
+  do i = 1 to keys~items
+    k = keys[i][1]
+    c = chains[i]
+    lead = .array~new
+    do level = 1 to deep
+      if level <= c~items then lead~append(sums[c[level]] / counts[c[level]])
+      else lead~append(k)
+    end
+    keys[i] = .array~of(lead, keys[i][2], keys[i][3], k)
   end
 
 /* 5: coordinates.  Each rank is packed, then each item moves towards the
@@ -326,7 +429,7 @@
       item~y = y + tall / 2
       x = x + item~w + gapX
     end
-    y = y + tall + gapY
+    y = y + tall + gapY + self~groupGap
   end
   do pass = 1 to 8
     order = .array~new
@@ -382,21 +485,74 @@
     a[i] = r[i]~x
     b[i] = r[i]~x
   end
+  gaps = .array~new                     -- (v0.3) gaps[i]: between item i-1 and item i; wider across group boxes
   do i = 2 to r~items
-    least = a[i - 1] + r[i - 1]~w / 2 + gapX + r[i]~w / 2
+    gaps[i] = gapX + 12 * self~boxesBetween(r[i - 1], r[i])
+  end
+  do i = 2 to r~items
+    least = a[i - 1] + r[i - 1]~w / 2 + gaps[i] + r[i]~w / 2
     if a[i] < least then a[i] = least
   end
   do i = r~items - 1 to 1 by -1
-    most = b[i + 1] - r[i + 1]~w / 2 - gapX - r[i]~w / 2
+    most = b[i + 1] - r[i + 1]~w / 2 - gaps[i + 1] - r[i]~w / 2
     if b[i] > most then b[i] = most
   end
   do i = 1 to r~items
     r[i]~x = (a[i] + b[i]) / 2
   end
   do i = 2 to r~items                  -- the mean can bring two too close again: push right
-    least = r[i - 1]~x + r[i - 1]~w / 2 + gapX + r[i]~w / 2
+    least = r[i - 1]~x + r[i - 1]~w / 2 + gaps[i] + r[i]~w / 2
     if r[i]~x < least then r[i]~x = least
   end
+
+/* (v0.3) A node that is not in a group but lies in its box is moved out
+   sideways, with the items beyond it in its rank; a few passes, as each
+   move can change the boxes. */
+::method clearGroups
+  use strict arg graph, ranks
+  if graph~groups~items == 0 then return
+  do pass = 1 to 8
+    self~groupBoxes(graph, .false)
+    moved = .false
+    do r over ranks
+      do i = 1 to r~items
+        n = r[i]
+        if \n~isA(.OodFlowNode) then iterate
+        chain = n~groups
+        do g over graph~groups
+          if g~x2 <= g~x1 | chain~index(g) \== .nil then iterate
+          if n~y + n~h / 2 <= g~y1 | n~y - n~h / 2 >= g~y2 then iterate
+          if n~x + n~w / 2 <= g~x1 - 8 | n~x - n~w / 2 >= g~x2 + 8 then iterate
+          if n~x >= (g~x1 + g~x2) / 2 then do
+            d = g~x2 + 8 - (n~x - n~w / 2)
+            do j = i to r~items
+              r[j]~x = r[j]~x + d
+            end
+          end
+          else do
+            d = (n~x + n~w / 2) - (g~x1 - 8)
+            do j = 1 to i
+              r[j]~x = r[j]~x - d
+            end
+          end
+          moved = .true
+        end
+      end
+    end
+    if \moved then leave
+  end
+
+::method boxesBetween                 -- how many group box sides lie between two neighbours in a rank
+  use strict arg a, b
+  ca = .array~new; cb = .array~new
+  if a~isA(.OodFlowNode) then ca = a~groups
+  if b~isA(.OodFlowNode) then cb = b~groups
+  shared = 0
+  do i = 1 to min(ca~items, cb~items)
+    if ca[i] \== cb[i] then leave
+    shared = i
+  end
+  return (ca~items - shared) + (cb~items - shared)
 
 /* 6: the edges' points */
 ::method routeEdges
@@ -465,11 +621,21 @@
   end
   t = width; width = height; height = t
 
-::class OodFlowKeyOrder               -- by key, then by place (a stable sort)
+::class OodFlowKeyOrder               -- by key (a number, or an array of numbers in turn), then by place: a stable sort
 ::method compare
   use strict arg a, b
-  if a[1] < b[1] then return -1
-  if a[1] > b[1] then return 1
+  if a[1]~isA(.Array) then do
+    do i = 1 to a[1]~items
+      if a[1][i] < b[1][i] then return -1
+      if a[1][i] > b[1][i] then return 1
+    end
+    if a[4] < b[4] then return -1
+    if a[4] > b[4] then return 1
+  end
+  else do
+    if a[1] < b[1] then return -1
+    if a[1] > b[1] then return 1
+  end
   if a[2] < b[2] then return -1
   if a[2] > b[2] then return 1
   return 0

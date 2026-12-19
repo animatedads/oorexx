@@ -4,6 +4,10 @@
    decision it takes a way out at random), stopping at each breakpoint
    until Continue is chosen from the pop-up menu.
 
+   Keys, once the chart has been clicked: arrows move the selection, Home
+   fits, + and - zoom, F5 continues, Shift+F10 opens the menu, Ctrl+Z puts
+   back the last node moved.
+
    The mouse: click a node or an edge to select it; right button for the
    menu; drag a node to place it by hand (it stays there); drag the
    background to move the chart; the wheel zooms; double-click the
@@ -43,11 +47,13 @@ d~execute("SHOWTOP")
   text = .array~of("flowchart TD", ,
     "  S([Start]) --> R[/Read an order/]", ,
     "  R --> V{Valid?}", ,
-    "  V -->|yes| P[Price each line]", ,
     "  V -->|no| F[Reject it]", ,
-    "  P --> C{Stock for all?}", ,
+    "  subgraph pricing [Pricing and stock]", ,
+    "    V -->|yes| P[Price each line]", ,
+    "    P --> C{Stock for all?}", ,
+    "    C -->|no| B[Back-order]", ,
+    "  end", ,
     "  C -->|yes| D[[Despatch]]", ,
-    "  C -->|no| B[Back-order]", ,
     "  B --> D", ,
     "  D --> M{More orders?}", ,
     "  F --> M", ,
