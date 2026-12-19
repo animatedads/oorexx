@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.29",
+  "version": "0.30",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -20,7 +20,7 @@
       "topic": "start",
       "article": "ops.oodialog-wasm.start",
       "field": "facts",
-      "rule": "Upstream: ooDialog trunk, SourceForge oorexx code-0 r13513. About 11,700 lines of Rexx classes over 104,000 lines of C++, joined by about 1,180 native entry points."
+      "rule": "Upstream: ooDialog trunk, SourceForge oorexx code-0 r13953 (r13513 until port v0.38.1). About 11,700 lines of Rexx classes over 104,000 lines of C++, joined by about 1,180 native entry points."
     },
     {
       "topic": "start",
@@ -823,25 +823,25 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.38.0 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.38.1 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.38.0, 11 December 2026."
+      "rule": "Version 0.38.1, 12 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.37.0; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.38.0; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 86 of 86 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 87 of 87 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -980,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.38.1 (coded by Claude (Opus 5.5)): upstream moves from ooDialog trunk r13513 to r13953, fetched by ALCHEMYFETCH (REQ-00010971). Only the three upstream faults this port reported changed, fixed by Josep Maria Blasco (bug #2219): EventNotification.cls defTreeDragHandler returns no value after REPLY (no more Error 98.936 after a tree drop); userStringDTP.rex strips only leading zeros and keeps a lone 0, still refusing 10:; oovideo.rex's header comment is closed and the sample runs. Tests up12/PropertySheetDemo, up13/userStringDTP (on r13953's copy) and new up16/oovideo."
     },
     {
       "topic": "state",

@@ -8574,7 +8574,7 @@ syntax:
    pos = self~CursorPos
    parse var pos x y
    self~SetCursorPos(x+1, y+1)  /* move cursor to force redraw */
-   return 0
+   return
 
 
 -- DEPRECATED (all methods to end of file.)

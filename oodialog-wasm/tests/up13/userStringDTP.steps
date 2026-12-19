@@ -5,12 +5,35 @@ click .ood-dtp
 press F2
 wait .ood-dtp-parse
 press Control+A
-# (not 10:30: the example strips zeros from both ends of each number, so 10:30 becomes 01:03, on Windows too)
 type 12/25/2026 11:45:12
 press Enter
 sleep 800
 expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Today is: Friday December 25, 2026 at 11:45:12 AM
 expect [...document.querySelectorAll('.ood-dlg input.ood-edit')].slice(2, 4).map(e => e.value).join(' ') ==> 12/25/2026 11:45:12
+# numbers with zeros: until ooDialog r13953 (bug #2219) the example stripped zeros from both ends, so 10:30 became 01:03
+press F2
+wait .ood-dtp-parse
+press Control+A
+type 12/20/2026 10:30
+press Enter
+sleep 800
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent.includes('December 20, 2026 at 10:30:') ==> True
+# a lone 0 stays 0
+press F2
+wait .ood-dtp-parse
+press Control+A
+type 12/20/2026 0:00:00
+press Enter
+sleep 800
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Today is: Sunday December 20, 2026 at 12:00:00 AM
+# an incomplete time is still refused (r13953 keeps that)
+press F2
+wait .ood-dtp-parse
+press Control+A
+type 10:
+press Enter
+sleep 600
+expect document.querySelector('.ood-dlg').textContent.includes('Invalid shortcut string: 10:') ==> True
 # a text it cannot read: the handler answers the old date and says why
 press F2
 wait .ood-dtp-parse
@@ -19,7 +42,7 @@ type nonsense
 press Enter
 sleep 600
 expect document.querySelector('.ood-dlg').textContent.includes('Invalid shortcut string: nonsense') ==> True
-expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Today is: Friday December 25, 2026 at 11:45:12 AM
+expect document.querySelector('.ood-dtp .ood-dtp-view').textContent ==> Today is: Sunday December 20, 2026 at 12:00:00 AM
 expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
 shot userstringdtp
 click .ood-dlg >> text=Cancel
