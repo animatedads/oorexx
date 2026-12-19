@@ -1,4 +1,4 @@
-# Business rules in the designer (v0.64)
+# Business rules in the designer (v0.64; v0.73 the engine's editor session)
 
 Architecture: Tom Dyer. Business rules engine and its language plugins:
 ChatGPT (`oorexx_business_rules`, v0.1-dev3). This plugin: Claude (Opus 5.5).
@@ -44,12 +44,44 @@ The buttons:
 | New rule | `ID [LANGUAGE/VERSION]` | Makes a rule and an empty source file. The language defaults to `FEEL/1.5-profile2`. |
 | Edit | (none) | Opens the source on its own tab, as a project document. |
 | Run | `ROOT:name=value,...;ROOT2:...` | Runs the rule on fresh objects with those getters. With the line empty: the last objects, else the rule's first test's. |
-| Run tests | (none) | Runs every test through the engine's `RuleTestSuite`, on an engine of their own, so the monitor does not record them. |
+| Run tests | (none) | Runs every test through the engine's `RuleTestSuite`, on an engine of their own, so the monitor does not record them. A changed source is saved first as a new revision. |
+| Test draft | (none) | (v0.73) Runs the chosen rule's tests on its source **as it is typed**, through the engine's `RuleEditorSession~runTests` (dev13): in a temporary engine and library of the session's own. Nothing is saved, the rule's revision does not move, and the saved results stay as they were; each test shows its draft result beside its saved one. An invalid draft is not run, and its code is said. |
 | Bind | `PATH ROOT METHOD [KIND]` | Adds a path to the vocabulary. The engine refuses a kind it does not have; at dev3 it has only NUMBER. |
 | Add test | `NAME STATUS VALUE FIXTURE` | Adds a test for the chosen rule. `-` means no value or no objects. |
 
 **Rule runs** shows the engine's `RuleMonitor`, newest first: the rule,
 revision, language, status and trace of each run. **Clear** empties it.
+
+## The engine's editor session (v0.73)
+
+From `oorexx_business_rules` v0.1-dev12 the engine publishes
+`RuleEditorSession`, a headless model of a rule's draft for an editor, and
+from dev13 it runs tests on that draft. The designer consumes it as
+published; it does not keep a draft model of its own:
+
+- **Each rule's kit holds a session** of its draft (`OodRulesKit~session`).
+  As the editor's text changes, only the changed span is sent with
+  `edit(revision, start, length, replacement)`, so the session's revision
+  counts the edits. A text the same as the draft is `UNCHANGED` and makes no
+  revision.
+- **The check is the session's `inspect`** (`OodRuleCheck`): its status,
+  code, place, what it expected and, for a valid draft, the plugin's graph.
+  The chart, the guard in the editor and the list all read that one check.
+  The rule's detail names the draft revision it was checked at.
+- **Completion is the session's** `completion(cursor)`: its candidates,
+  already as LABEL, INSERT and KIND. Placeholders (no INSERT) are not
+  offered. The editor puts the chosen one in, and the next edit tells the
+  session.
+- **A new vocabulary makes the session again.** The contract asks the host
+  to keep plugin and bindings stable for a session or recreate it; Bind does
+  that, and the draft is kept.
+- **Limits are the engine's.** A draft longer than 8192 characters is a
+  `SOURCE_LIMIT` check. Test draft runs only that rule in its temporary
+  engine, so a rule that reads another rule's result (`RULE:` bindings) gets
+  no value there; Run tests, on the whole library, is the run for that.
+- With an engine before dev12 the kit checks and completes through the
+  language plugin as before, in the same shapes, and Test draft says which
+  engine it needs.
 
 ## The source on its tab
 

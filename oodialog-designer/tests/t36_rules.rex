@@ -66,7 +66,7 @@ call check "the rules plugin offers three views", p~provides == "view" & p~views
 v = p~openView("rules", ctx)
 call check "  the engine loaded, shared in .local, with a monitor", v~why == "" & .local["OOD.RULES.ENGINE"] == v~engine & v~engine~monitor \== .nil
 call check "  the set is the project's Loans.rules, empty", v~set~path == dir"/Loans.rules" & v~rows~items == 0
-call check "  six buttons", v~actions~items == 6 & v~actions[1][2] == "New rule"
+call check "  seven buttons (v0.73: Test draft)", v~actions~items == 7 & v~actions[1][2] == "New rule" & v~actions[5][2] == "Test draft"
 call check "  a rule needs an id; Run needs a rule chosen", v~act("new", 0, "")~pos("id") > 0 & v~act("run", 0, "")~pos("Choose a rule") > 0
 call check "  an unknown language refused, the languages named", v~act("new", 0, "x COBOL/1")~pos("FEEL/1.5-profile2") > 0
 call check "  New rule: FEEL by default", v~act("new", 0, "eligible") == "Rule eligible made: FEEL/1.5-profile2, its source in eligible.feel." & v~chosenRow == 1
@@ -155,6 +155,38 @@ call check "  Run tests: 2 passed, 1 failed", r == "Tests: 2 passed, 1 failed." 
 call check "  on an engine of their own: the monitor not touched", v~engine~monitor~snapshot["EVENTS"]~items == mon
 dt = v~detail(1)
 call check "  the detail: PASS adult, FAIL minor with what it got", dt~pos("PASS adult: OK yes") > 0 & dt~pos("FAIL minor: expected OK yes, got OK no") > 0 & dt~pos("PASS missing: UNKNOWN -") > 0
+
+-- (v0.73) the engine's editor session (dev12, dev13): the draft as typed, its checks, its tests
+est = v~class~package~findClass("OodRulesEstate")      -- (the plugin's classes: loaded with it, not required here)
+checkClass = v~class~package~findClass("OodRuleCheck")
+call check "the engine: dev13, which keeps an editor's draft and tests it", est~version == "oorexx_business_rules_v0.1-dev13" & est~sessions
+se = k~session
+call check "  the rule's kit holds the engine's session of the draft, as typed", se \== .nil & se~source == src & se~revision >= 1
+rv = se~revision
+call check "  the same text again: UNCHANGED, no new revision", k~sync(src) == "UNCHANGED" & se~revision == rv
+c = v~set~rule("eligible")~check
+call check "  the rule's check is the session's inspect, at its revision, with its graph", c~isA(checkClass) & c~status == "VALID" & c~revision == rv & c~graph \== .nil
+call check "  the detail names the draft revision", v~detail(1)~pos("(draft revision" rv")") > 0
+cp = k~completion('if customer.age >= 18 th', 25)   -- (the buffer's text: the draft follows it)
+call check "  completion is the session's, on the buffer's text (its revision, LABEL INSERT KIND)", cp \== .nil & cp["REVISION"] == rv + 1 & se~revision == rv + 1 & cp["CANDIDATES"][1]["INSERT"] == "then"
+rv = se~revision
+saved = v~set~rule("eligible")~revision
+src3 = 'if customer.age >= 21 and customer.debt < 5 then "yes" else "no"'
+d~setText(src3)
+call check "  typed again: one new revision, the session's source the editor's", se~revision == rv + 1 & se~source == src3
+call check "  only the changed span was sent (18 -> 21): the session's text is whole", se~source~pos("debt < 5") > 0 & se~source~left(2) == "if"
+r = v~act("draft", 1, "")
+call check "  Test draft: the tests on the draft (21): adult fails now", r == "Draft of eligible (revision" rv + 1"): 1 passed, 2 failed. Nothing was saved."
+dt = v~detail(1)
+call check "  the detail: each test's draft result beside its saved one", dt~pos("PASS adult: OK yes") > 0 & dt~pos("draft FAIL (revision" rv + 1"): OK no") > 0
+call check "  nothing saved: the rule's revision, its saved tests (2/3)", v~set~rule("eligible")~revision == saved & v~rows[1][4] == "2/3"
+d~setText('if customer.age >= 21 th')
+call check "  an invalid draft: its tests not run, the code said", v~act("draft", 1, "")~pos("is not valid (") > 0
+call check "  longer than the session takes: SOURCE_LIMIT, said as a check", k~inspect(copies("1+", 4200) || "1")~code == "SOURCE_LIMIT" & v~act("draft", 1, "")~pos("8192") = 0
+d~setText(src)
+call check "  typed back: VALID at a later revision", v~rows[1][3] == "VALID" & se~revision > rv + 1
+k~bindings = k~bindings
+call check "  a new vocabulary: the session made again (the engine's rule), the draft kept", k~session \== se & k~session~revision == 0 & (k~sync(src) == "OK" | k~sync(src) == "UNCHANGED") & k~session~source == src
 
 -- the set file read again
 s2 = v~set~class~read(dir"/Loans.rules")

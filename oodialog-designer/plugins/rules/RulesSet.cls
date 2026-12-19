@@ -92,7 +92,7 @@
 
 /* ---- the engine, from the estate ---- */
 ::class OodRulesEstate public
-::constant versions "oorexx_business_rules_v0.1-dev10 oorexx_business_rules_v0.1-dev6 oorexx_business_rules_v0.1-dev3"   -- newest first
+::constant versions "oorexx_business_rules_v0.1-dev13 oorexx_business_rules_v0.1-dev12 oorexx_business_rules_v0.1-dev11 oorexx_business_rules_v0.1-dev10 oorexx_business_rules_v0.1-dev6 oorexx_business_rules_v0.1-dev3"   -- newest first
 ::method load class                        -- the engine's packages loaded (once): "" or why not
   expose packages why version
   use strict arg pluginsDir = ""
@@ -106,7 +106,7 @@
   if f == "" then f = oodEstateUse(pluginsDir, .array~of(self~versions~word(1)), "business_rules.cls")   -- (refused, saying which)
   dir = f~left(f~lastPos("/") - 1)
   packages = .array~new
-  do name over .array~of("business_rules.cls", "feel_rules.cls", "feel_expression.cls", "datalog_rules.cls", "rule_tests.cls")
+  do name over .array~of("business_rules.cls", "feel_rules.cls", "feel_expression.cls", "datalog_rules.cls", "rule_tests.cls", "rule_editor_session.cls")
     if SysFileExists(dir"/"name) then packages~append(.context~package~loadPackage(dir"/"name))
   end
   return ""
@@ -124,6 +124,12 @@ refused:
   use strict arg name
   if \var("PACKAGES") then return .false
   do p over packages; if p~findClass(name) \== .nil then return .true; end
+  return .false
+::method sessions class                    -- (v0.73) the engine keeps an editor's draft (dev12) and tests it (dev13)
+  if \self~has("RuleEditorSession") then return .false
+  signal on syntax name none                -- (Class~method: an error when the class has no such method)
+  return self~cls("RuleEditorSession")~method("RUNTESTS")~isA(.Method)
+none:
   return .false
 ::method dependencies class                -- (v0.68) the engine plans rule dependencies (dev7)
   if \self~has("RuleDependencyPlan") then return .false
@@ -197,10 +203,12 @@ refused:
 ::attribute value                          -- "-" none
 ::attribute fixture                        -- "-" none
 ::attribute outcome                        -- the runner's Directory for it, after Tests
+::attribute draft                          -- (v0.73) its Directory from the last Test draft, and the draft's revision
+::attribute draftRevision
 ::method init
   use strict arg name, rule, status, value = "-", fixture = "-"
   self~name = name; self~rule = rule; self~status = status~upper; self~value = value; self~fixture = fixture
-  self~outcome = .nil
+  self~outcome = .nil; self~draft = .nil; self~draftRevision = ""
 ::method expected                          -- the value the runner compares with
   if self~value == "-" then return .nil
   return self~value
@@ -545,17 +553,75 @@ refused:
    bindings: the set's RuleBindings, renewed when the vocabulary changes. */
 ::class OodRulesKit public
 ::attribute plugin
-::attribute bindings
 ::attribute language get
 ::attribute provider get
 ::attribute guard get
 ::method init
-  expose language provider guard
+  expose language provider guard bindings session
   use strict arg plugin, bindings
-  self~plugin = plugin; self~bindings = bindings
+  self~plugin = plugin
+  session = .nil
   language = .OodRulesLanguage~new(self)
   provider = .OodRulesCompletion~new(self)
   guard = .OodRulesGuard~new(self)
+::method bindings                          -- the vocabulary its rules are checked against
+  expose bindings
+  return bindings
+::method "BINDINGS="                       -- (v0.73) a new vocabulary: the engine's session is made again with it
+  expose bindings session
+  use strict arg b
+  bindings = b
+  session = .nil
+::method session                           -- (v0.73) the engine's RuleEditorSession of this rule's draft, or .nil (an engine before dev12)
+  expose bindings session
+  if session \== .nil then return session
+  if \.OodRulesEstate~sessions then return .nil
+  session = .OodRulesEstate~cls("RuleEditorSession")~new(self~plugin, bindings, "")
+  return session
+::method sync                              -- (v0.73) the session's draft made the editor's text: OK, UNCHANGED, SOURCE_LIMIT... ("" no session)
+  use strict arg text
+  se = self~session
+  if se == .nil then return ""
+  old = se~source
+  if old == text then return "UNCHANGED"
+  a = 1                                    -- the changed span: what is the same at both ends is kept
+  m = min(old~length, text~length)
+  do while a <= m
+    if old~subchar(a) \== text~subchar(a) then leave
+    a += 1
+  end
+  z = 0
+  do while z < m - a + 1
+    if old~subchar(old~length - z) \== text~subchar(text~length - z) then leave
+    z += 1
+  end
+  return se~edit(se~revision, a, old~length - z - a + 1, text~substr(a, text~length - z - a + 1))
+::method inspect                           -- (v0.73) the text checked: an OodRuleCheck, from the engine's session when it has one
+  use strict arg text
+  said = self~sync(text)
+  if said == "SOURCE_LIMIT" then return .OodRuleCheck~tooLong(text)
+  se = self~session
+  if se \== .nil then return .OodRuleCheck~new(se~inspect)
+  return .OodRuleCheck~validated(self~plugin, text, self~bindings)
+::method completion                        -- (v0.73) the candidates at a caret: the session's (LABEL INSERT KIND), or .nil
+  use strict arg text, caret
+  if self~sync(text) == "SOURCE_LIMIT" then return .nil
+  se = self~session
+  if se \== .nil then return se~completion(caret)
+  signal on syntax name none
+  c = self~plugin~complete(text, caret, self~bindings)
+  if c == .nil then return .nil
+  if c["CANDIDATES"] \== .nil then return c
+  cands = .array~new                       -- (an engine before dev12: its ITEMS, as the session gives them)
+  do i over c["ITEMS"]
+    d = .directory~new; d["LABEL"] = i; d["INSERT"] = i; d["KIND"] = "TOKEN"
+    if i~left(1) == "<" then do; d["INSERT"] = .nil; d["KIND"] = "PLACEHOLDER"; end
+    cands~append(d)
+  end
+  c["CANDIDATES"] = cands
+  return c
+none:
+  return .nil
 ::method keywords                          -- the plugin's keywords
   signal on syntax name none
   k = self~plugin~describe["KEYWORDS"]
@@ -567,6 +633,38 @@ none:
   return self~bindings~paths
 none:
   return .array~new
+
+/* OodRuleCheck (v0.73): a rule's check as the engine's editor session
+   inspects it (STATUS CODE START LENGTH EXPECTED GRAPH REVISION); with an
+   engine before dev12, the plugin's validation, in the same shape. */
+::class OodRuleCheck public
+::attribute status
+::attribute code
+::attribute start
+::attribute length
+::attribute expected
+::attribute graph                          -- the plugin's graph of a valid draft, or .nil
+::attribute revision                       -- the session's draft revision ("" no session)
+::method init
+  use strict arg d
+  self~status = d["STATUS"]; self~code = d["CODE"]; self~start = d["START"]; self~length = d["LENGTH"]
+  self~expected = d["EXPECTED"]; self~graph = d["GRAPH"]; self~revision = d["REVISION"]
+  if self~expected == .nil then self~expected = .array~new
+::method validated class                   -- the plugin's own validation (no session)
+  use strict arg plugin, text, bindings
+  d = .directory~new; d["REVISION"] = ""; d["GRAPH"] = .nil; d["EXPECTED"] = .array~new
+  d["STATUS"] = "PLUGIN_ERROR"; d["CODE"] = "PLUGIN_FAILURE"; d["START"] = 1; d["LENGTH"] = 0
+  signal on syntax name failed
+  v = plugin~validate(text, bindings)
+  d["STATUS"] = v~status; d["CODE"] = v~code; d["START"] = v~start; d["LENGTH"] = v~length; d["EXPECTED"] = v~expected
+  if v~status == "VALID" then d["GRAPH"] = plugin~graph(v)
+failed:
+  return self~new(d)
+::method tooLong class                     -- longer than a session takes (8192)
+  use strict arg text
+  d = .directory~new; d["REVISION"] = ""; d["GRAPH"] = .nil; d["EXPECTED"] = .array~new
+  d["STATUS"] = "INVALID"; d["CODE"] = "SOURCE_LIMIT"; d["START"] = 8193; d["LENGTH"] = max(1, text~length - 8192)
+  return self~new(d)
 
 /* OodRulesLanguage: a line's runs from the plugin's own tokens (lex); a
    plugin without lex: words, keywords and numbers.  A word that is a path
@@ -624,7 +722,7 @@ none:
   use strict arg text, stage, ctx, buffer = .nil
   out = .array~new
   signal on syntax name failed
-  v = self~kit~plugin~validate(text, self~kit~bindings)
+  v = self~kit~inspect(text)               -- (v0.73) the engine's session
   if v~status == "VALID" then return out
   sev = "BLOCK"
   if v~status == "INCOMPLETE" then sev = "INFO"
@@ -654,18 +752,10 @@ failed:
   use strict arg request
   out = .array~new
   signal on syntax name failed
-  c = self~kit~plugin~complete(request~text, request~caret, self~kit~bindings)
+  c = self~kit~completion(request~text, request~caret)   -- (v0.73) the engine's session: LABEL INSERT KIND
   if c == .nil then return out
   a = c["START"]; b = a + c["LENGTH"]
   cands = c["CANDIDATES"]
-  if cands == .nil then do
-    cands = .array~new
-    do i over c["ITEMS"]
-      d = .directory~new; d["LABEL"] = i; d["INSERT"] = i; d["KIND"] = "TOKEN"
-      if i~left(1) == "<" then d["INSERT"] = .nil
-      cands~append(d)
-    end
-  end
   do d over cands
     if d["INSERT"] == .nil then iterate
     kind = "KEYWORD"

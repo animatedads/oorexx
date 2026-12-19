@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.72.0
+# ooDialog Designer — v0.73.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,25 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-19, v0.73.0)
+
+v0.73: **the rule editor on the engine's editor session; Test draft.**
+Code: Claude (Opus 5.5). Engine: ChatGPT's `oorexx_business_rules`
+v0.1-dev13 (`docs/RULES.md`, "The engine's editor session").
+- **Each rule's kit holds the engine's `RuleEditorSession`** (dev12). The
+  editor sends it only the span that changed; its `inspect` is the rule's
+  check (status, place, what it expected, the graph), and its `completion`
+  gives the candidates. The designer keeps no draft model of its own.
+- **Test draft** runs a rule's tests on its source as it is typed, through
+  the session's `runTests` (dev13), in the session's own temporary engine:
+  nothing is saved and the revision does not move. Each test shows its
+  draft result beside its saved one.
+- **A new vocabulary makes the session again**, as the engine's contract
+  asks; a draft over 8192 characters is a SOURCE_LIMIT check.
+- The newest engine in the estate is laid out (dev13 to dev3); an engine
+  before dev12 still works, without Test draft.
+- t36_rules 77 checks (15 new); st22 presses Test draft.
 
 ## State (2026-12-14, v0.72.0)
 

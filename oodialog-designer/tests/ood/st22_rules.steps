@@ -24,6 +24,10 @@ click .ood-dlg >> button:text-is("Run tests")
 wait .ood-dlg >> text=Tests: 1 passed, 1 failed
 sleep 800
 shot st22_tests
+click .ood-dlg >> button:text-is("Test draft")
+wait .ood-dlg >> text=Draft of eligible (revision
+sleep 800
+shot st22_draft
 click .ood-dlg >> button:text-is("Edit")
 wait .ood-dlg >> text=The source of eligible on its tab
 sleep 800

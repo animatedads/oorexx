@@ -68,7 +68,8 @@
 ::constant IDPLV   197                     -- a plugin view (v0.62): its list, its detail, its input line, its buttons
 ::constant IDPLD   198
 ::constant IDPLI   199
-::constant IDPLB   240                     -- 240 to 245
+::constant IDPLB   240                     -- 240 to 247 (v0.73: eight; six before)
+::constant PLBUTTONS 8                     -- (v0.73) the most buttons a plugin view has
 ::attribute project                        -- the OodProject
 ::attribute tabs                           -- .array of OodStudioTab, in the strip's order
 ::attribute tabAt                          -- the tab shown (its index)
@@ -106,14 +107,14 @@ notProject:
   p~addForm(design)
   return p
 ::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
-  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"; self~pluginActions = 0
+  self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"; self~pluginActions = 0; self~pluginLabels = .array~new
   self~docMarkdown = .nil; self~viewGraphShown = .false; self~pluginDocShown = .false
   self~createTab(self~IDTABS, 0, 0, 10, 10, "")
   self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
   self~createListView(self~IDPLV, 0, 0, 10, 10, "REPORT SHOWSELALWAYS SINGLESEL")   -- (a plugin view, v0.62)
   self~createEdit(self~IDPLD, 0, 0, 10, 10, "MULTILINE READONLY VSCROLL HSCROLL")
   self~createEdit(self~IDPLI, 0, 0, 10, 10, "AUTOSCROLLH")
-  do i = 1 to 6
+  do i = 1 to self~PLBUTTONS
     self~createPushButton(self~IDPLB + i - 1, 0, 0, 10, 10, "", "", "onPluginAct" || i)
   end
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
@@ -595,12 +596,14 @@ refused:
   if self~pluginRow > rows then self~pluginRow = 0
   if self~pluginRow > 0 then lv~select(self~pluginRow - 1)
   acts = v~actions
-  do i = 1 to 6
+  labels = .array~new
+  do i = 1 to self~PLBUTTONS
     b = self~newPushButton(self~IDPLB + i - 1)
-    if i <= acts~items then b~setText(acts[i][2])
+    if i <= acts~items then do; b~setText(acts[i][2]); labels~append(acts[i][2]); end
     else b~setText("")
   end
-  self~pluginActions = acts~items
+  self~pluginActions = min(acts~items, self~PLBUTTONS)   -- (a view with more: those past the eighth have no button)
+  self~pluginLabels = labels
   self~newEdit(self~IDPLI)~setText(v~inputText)
   self~splitter~relayout
   self~drawPluginDetail(v)
@@ -683,6 +686,7 @@ failed:
 skip:
   if said \== "" then self~status(said)
 ::attribute pluginActions                  -- how many buttons the shown view has
+::attribute pluginLabels                   -- (v0.73) their labels, for the layout: each button as wide as its label
 ::method shownPluginView unguarded          -- the plugin view on the shown tab, or .nil
   t = self~tab
   if t == .nil then return .nil
@@ -734,6 +738,10 @@ skip:
   return self~pluginAct(5)
 ::method onPluginAct6 unguarded
   return self~pluginAct(6)
+::method onPluginAct7 unguarded
+  return self~pluginAct(7)
+::method onPluginAct8 unguarded
+  return self~pluginAct(8)
 ::method pluginViewChanged unguarded        -- (a view) its data changed: drawn again when it is shown
   use strict arg v
   if self~shownPluginView == v then do
@@ -919,7 +927,7 @@ refused:
   use arg x, y, w, h
   lv = dlg~newListView(dlg~IDPLV); de = dlg~newEdit(dlg~IDPLD); in = dlg~newEdit(dlg~IDPLI)
   bs = .array~new
-  do i = 1 to 6; bs~append(dlg~newPushButton(dlg~IDPLB + i - 1)); end
+  do i = 1 to dlg~PLBUTTONS; bs~append(dlg~newPushButton(dlg~IDPLB + i - 1)); end
   if w < 60 | h < 80 then do
     all = .array~of(lv, de, in)
     do b over bs; all~append(b); end
@@ -929,29 +937,68 @@ refused:
   row = 22
   n = dlg~pluginActions
   if n~dataType("W") = 0 then n = 0
+  labels = dlg~pluginLabels
+  if \labels~isA(.Array) then labels = .array~new
+  -- (v0.73) the foot: the input line and the buttons, each button as wide as its label; on one
+  -- row when they fit, else the input line on a row of its own and the buttons in as many rows
+  -- as they need.  Before, the buttons shared what was left equally and their labels were cut.
+  need = .array~new
+  do i = 1 to n
+    t = ""; if i <= labels~items then t = labels[i]
+    need~append(max(44, 7 * t~length + 18))
+  end
+  inW = max(110, trunc(w * 0.28))
+  sum = 0; do nd over need; sum += nd; end
+  lines = .array~new                       -- each: the buttons (indexes) on that row
+  if inW + 4 + sum + 3 * max(0, n - 1) <= w then do
+    one = .array~new; do i = 1 to n; one~append(i); end
+    lines~append(one)
+    oneRow = .true
+  end
+  else do
+    oneRow = .false
+    cur = .array~new; used = 0
+    do i = 1 to n
+      add = need[i]; if cur~items > 0 then add += 3
+      if cur~items > 0 & used + add > w then do; lines~append(cur); cur = .array~new; used = 0; add = need[i]; end
+      cur~append(i); used += add
+    end
+    if cur~items > 0 then lines~append(cur)
+  end
+  rows = lines~items; if \oneRow then rows += 1
+  if rows < 1 then rows = 1
+  foot = rows * row + (rows - 1) * 3
   if dlg~pluginDocShown == .true then do      -- (v0.64) the row's document in the editor, above the buttons
-    listH = trunc((h - row - 9) * 0.22)
-    deH = trunc((h - row - 9) * 0.2)
+    listH = trunc((h - foot - 9) * 0.22)
+    deH = trunc((h - foot - 9) * 0.2)
     lv~moveTo(x, y); lv~resizeTo(w, listH)
     de~moveTo(x, y + listH + 3); de~resizeTo(w, deH)
     ey = y + listH + deH + 6
-    call oodPlaceDocEditor dlg, x, ey, w, h - row - 3 - (ey - y)
+    call oodPlaceDocEditor dlg, x, ey, w, h - foot - 3 - (ey - y)
   end
   else do
-    listH = trunc((h - row - 6) * 0.55)
+    listH = trunc((h - foot - 6) * 0.55)
     lv~moveTo(x, y); lv~resizeTo(w, listH)
-    de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - row - 9)
+    de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - foot - 9)
   end
-  by = y + h - row
-  inW = trunc(w * 0.28)
-  in~moveTo(x, by); in~resizeTo(inW, row)
-  bx = x + inW + 4
-  bw = 0
-  if n > 0 then bw = trunc((w - inW - 4 - (n - 1) * 3) / n)
-  do i = 1 to 6
-    b = bs[i]
-    if i <= n then do; b~moveTo(bx, by); b~resizeTo(bw, row); bx += bw + 3; end
-    else call oodPark dlg, .array~of(b)
+  by = y + h - foot
+  placed = .set~new
+  if oneRow then do
+    in~moveTo(x, by); in~resizeTo(inW, row)
+    call oodPlaceButtonLine bs, need, lines[1], x + inW + 4, by, w - inW - 4, row
+    do i over lines[1]; placed~put(i); end
+  end
+  else do
+    in~moveTo(x, by); in~resizeTo(w, row)
+    ly = by + row + 3
+    do line over lines
+      call oodPlaceButtonLine bs, need, line, x, ly, w, row
+      do i over line; placed~put(i); end
+      ly += row + 3
+    end
+  end
+  do i = 1 to bs~items
+    if \placed~hasIndex(i) then call oodPark dlg, .array~of(bs[i])
   end
 ::method hideAll
   self~placeAt(0, 0, 0, 0)
@@ -1075,3 +1122,17 @@ skip:
 ::requires "OodEditGuard.cls"
 ::requires "OodFlowMermaid.cls"
 ::requires "OodSplitter.cls"
+
+::routine oodPlaceButtonLine               -- (v0.73) a row of buttons across a width: each its label's width, what is left shared out
+  use strict arg bs, need, line, x, y, w, row
+  sum = 0
+  do i over line; sum += need[i]; end
+  spare = w - sum - 3 * (line~items - 1)
+  if spare < 0 then spare = 0
+  each = trunc(spare / max(1, line~items))
+  bx = x
+  do i over line
+    bw = need[i] + each
+    bs[i]~moveTo(bx, y); bs[i]~resizeTo(bw, row)
+    bx += bw + 3
+  end

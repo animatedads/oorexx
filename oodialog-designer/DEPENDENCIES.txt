@@ -59,6 +59,13 @@ The plugins (plugins/, optional, none loaded until switched on):
   cornerman.home or the newest in ESTATE_PACKAGES.  t27 runs the stand-ins
   (tests/fakeagent.rex), and the real programs and Code-Assist where they
   are, skipping each, saying so, where not.
+- business rules (rules, v0.64): ChatGPT's oorexx_business_rules, the newest
+  the estate has of v0.1-dev13, dev12, dev11, dev10, dev6, dev3, laid out
+  whole by tools/plugins.rex and loaded by path.  v0.73: dev13's
+  rule_editor_session.cls (RuleEditorSession: the draft, inspect, completion,
+  runTests) for the editor and Test draft; with an older engine the kit uses
+  the language plugin directly, and Test draft says which engine it needs.
+  t36_rules (77 checks), t37, t38; tests/ood/st22-st24.
 
 OodRichEdit's dialog tests (tests/ood/re01_editor.rex, re02_assist.rex; .steps, .expect)
 runs under ooDialog/WASM's tools/oodtest.py (--tree src) and the Linux Qt6

@@ -135,12 +135,12 @@
   b = self~set~apply(self~engine)
   do k over self~kits~allItems; k~bindings = b; end
   do r over self~set~rules; self~recheck(r); end
-::method recheck                           -- one rule's check, by its plugin
+::method recheck                           -- one rule's check: (v0.73) its kit's session of the engine inspects its draft
   use strict arg r
-  p = self~engine~plugin(r~language, r~version)
-  if p == .nil then do; r~check = "NO_PLUGIN"; return; end
+  k = self~kitOf(r)
+  if k == .nil then do; r~check = "NO_PLUGIN"; return; end
   signal on syntax name failed
-  r~check = p~validate(r~source, .local["OOD.RULES.BINDINGS"])
+  r~check = k~inspect(r~source)
   return
 failed:
   r~check = "PLUGIN_FAILURE"
@@ -252,8 +252,8 @@ failed:
   select
     when c == .nil then t = t || p~nls("r.check", "-")
     when c~isA(.String) then t = t || p~nls("r.check", c)
-    when c~status == "VALID" then t = t || p~nls("r.check", "VALID")
-    otherwise t = t || p~nls("r.checkAt", oodRulesSaid(c), c~start, c~length)
+    when c~status == "VALID" then t = t || p~nls("r.check", "VALID") || oodRulesDraftWord(p, c)
+    otherwise t = t || p~nls("r.checkAt", oodRulesSaid(c), c~start, c~length) || oodRulesDraftWord(p, c)
   end
   g = self~graphData(r)
   if g \== .nil then t = t || nl || p~nls("r.graph", g["NODES"]~items, g["EDGES"]~items)
@@ -268,13 +268,19 @@ failed:
     if o == .nil then t = t || nl || "  " || p~nls("r.test.notRun", x~name, x~status, x~value, x~fixture)
     else if o["PASS"] then t = t || nl || "  PASS" x~name":" o["ACTUAL_STATUS"] oodRulesValue(o["ACTUAL_VALUE"])
     else t = t || nl || "  FAIL" x~name":" p~nls("r.test.got", x~status, x~value, o["ACTUAL_STATUS"], oodRulesValue(o["ACTUAL_VALUE"]))
+    dr = x~draft                           -- (v0.73) the last Test draft
+    if dr \== .nil then do
+      w = "FAIL"; if dr["PASS"] then w = "PASS"
+      t = t || nl || "    " || p~nls("r.test.draft", w, x~draftRevision, dr["ACTUAL_STATUS"], oodRulesValue(dr["ACTUAL_VALUE"]))
+    end
   end
   return t
 ::method actions
   p = self~plugin
   if self~why \== "" then return .array~new
   return .array~of(.array~of("new", p~nls("r.act.new")), .array~of("edit", p~nls("r.act.edit")), .array~of("run", p~nls("r.act.run")), -
-    .array~of("tests", p~nls("r.act.tests")), .array~of("bind", p~nls("r.act.bind")), .array~of("test", p~nls("r.act.test")))
+    .array~of("tests", p~nls("r.act.tests")), .array~of("draft", p~nls("r.act.draft")), .array~of("bind", p~nls("r.act.bind")), -
+    .array~of("test", p~nls("r.act.test")))
 ::method inputCue
   return self~plugin~nls("r.cue")
 ::method refresh
@@ -302,6 +308,7 @@ failed:
     end
     when id == "run" then return self~run(r, input)
     when id == "test" then return self~addTest(r, input)
+    when id == "draft" then return self~draftTests(r)
     otherwise return ""
   end
 ::method newRule private
@@ -411,6 +418,30 @@ failed:
     self~set~tests[i]~outcome = cases[i]
   end
   return p~nls("r.tested", report["PASSED"], report["FAILED"])
+::method draftTests private               -- (v0.73) the rule's tests on its draft as it is typed: the engine's session runs them
+  use strict arg r                         -- in an engine of its own; nothing is saved, the library is not changed
+  p = self~plugin
+  ts = self~set~testsOf(r~id)
+  if ts~items == 0 then return p~nls("r.noTests")
+  k = self~kitOf(r)
+  if k == .nil then return p~nls("r.noPlugin", r~languageName, self~languages)
+  if k~session == .nil then return p~nls("r.draftOld", .OodRulesEstate~version)
+  said = k~sync(r~source)
+  if said == "SOURCE_LIMIT" then return p~nls("r.draftLong")
+  se = k~session
+  suite = .OodRulesEstate~cls("RuleTestSuite")~new
+  do t over ts
+    suite~add(.OodRulesEstate~cls("RuleTestCase")~new(t~name, t~rule, .OodRuleFixture~new(t~fixture), t~status, t~expected))
+  end
+  report = se~runTests(se~revision, r~id, suite)
+  st = report["STATUS"]
+  if st == "INVALID_DRAFT" then return p~nls("r.draftInvalid", r~id, report["CODE"])
+  if st \== "COMPLETE" then return p~nls("r.draftNot", r~id, st)
+  cases = report["TESTS"]["CASES"]
+  do i = 1 to cases~items
+    ts[i]~draft = cases[i]; ts[i]~draftRevision = report["REVISION"]
+  end
+  return p~nls("r.drafted", r~id, report["REVISION"], report["TESTS"]["PASSED"], report["TESTS"]["FAILED"])
 ::method bind private
   use strict arg input
   p = self~plugin
@@ -457,12 +488,7 @@ failed:
   if c == .nil then return .nil
   if c~isA(.String) then return .nil
   if c~status \== "VALID" then return .nil
-  pl = self~engine~plugin(r~language, r~version)
-  if pl == .nil then return .nil
-  signal on syntax name none
-  return pl~graph(c)
-none:
-  return .nil
+  return c~graph                           -- (v0.73) the session's inspect gave it
 ::method graph
   use strict arg n
   if self~set == .nil then return .nil
@@ -600,6 +626,14 @@ r.act.new = New rule
 r.act.edit = Edit
 r.act.run = Run
 r.act.tests = Run tests
+r.act.draft = Test draft
+r.draftOld = Test draft needs the business rules engine v0.1-dev13 or later; this one is %1.
+r.draftLong = The draft is longer than the engine's editor takes (8192 characters).
+r.draftInvalid = The draft of %1 is not valid (%2): its tests were not run.
+r.draftNot = The tests of %1's draft were not run: %2.
+r.drafted = Draft of %1 (revision %2): %3 passed, %4 failed. Nothing was saved.
+r.test.draft = draft %1 (revision %2): %3 %4
+r.draftRev = (draft revision %1)
 r.act.bind = Bind
 r.act.test = Add test
 r.cue = The input line: a new rule's id, the objects to run on, a binding or a test.
@@ -765,6 +799,14 @@ r.act.new = Neue Regel
 r.act.edit = Bearbeiten
 r.act.run = Ausführen
 r.act.tests = Tests ausführen
+r.act.draft = Entwurf testen
+r.draftOld = Entwurf testen braucht die Business-Rules-Engine v0.1-dev13 oder neuer; diese ist %1.
+r.draftLong = Der Entwurf ist länger, als der Editor der Engine annimmt (8192 Zeichen).
+r.draftInvalid = Der Entwurf von %1 ist nicht gültig (%2): seine Tests wurden nicht ausgeführt.
+r.draftNot = Die Tests des Entwurfs von %1 wurden nicht ausgeführt: %2.
+r.drafted = Entwurf von %1 (Revision %2): %3 bestanden, %4 nicht bestanden. Nichts wurde gespeichert.
+r.test.draft = Entwurf %1 (Revision %2): %3 %4
+r.draftRev = (Entwurfsrevision %1)
 r.act.bind = Binden
 r.act.test = Test hinzufügen
 r.cue = Die Eingabezeile: die Kennung einer neuen Regel, die Objekte für einen Lauf, eine Bindung oder ein Test.
@@ -899,3 +941,9 @@ l.noDepend = %1 braucht %2 nicht.
 l.planNotRun = Plan für %1: %2; nichts lief.
 l.planRan = Plan für %1: %2; %1 ist %3 %4; %5 Regel(n) im Lauf.
 ::END
+
+::routine oodRulesDraftWord                -- (v0.73) " (draft revision n)" when the engine's session checked it
+  use strict arg p, c
+  if \c~isA(.OodRuleCheck) then return ""
+  if c~revision == "" then return ""
+  return " " || p~nls("r.draftRev", c~revision)

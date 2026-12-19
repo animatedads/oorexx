@@ -116,9 +116,20 @@ return .DialogTests~new(root, estate, wasm, qt)~run(which, names)
     list = ""
     do t over tests; list = list '"'t'"'; end
     rp = qt"/src:"wasm"/dist:"estate"/oorexx_logging_v0.7/src:"plugins"/agentbox:"plugins"/common:"plugins"/estate/oorexx_logging_v0.7/src:"root"/tests"
-    stream = "/home/claude/src/alch146/packages/oorexx_logging_stream_target_v0.1/src"
-    if SysIsFileDirectory(estate"/oorexx_logging_stream_target_v0.1/src") then stream = estate"/oorexx_logging_stream_target_v0.1/src"
-    rp = rp":"stream
+    -- the runner's progress log needs LogStreamTarget.cls (oorexx_logging_stream_target, not on
+    -- the estate's main line): the estate's, else wherever the caller's REXX_PATH has it (v0.73;
+    -- before, a path of one machine was written here)
+    if SysIsFileDirectory(estate"/oorexx_logging_stream_target_v0.1/src") then rp = rp":"estate"/oorexx_logging_stream_target_v0.1/src"
+    caller = value("REXX_PATH", , "ENVIRONMENT")
+    if caller \== "" then rp = rp":"caller
+    found = .false
+    do dir over rp~makeArray(":")
+      if SysFileExists(dir"/LogStreamTarget.cls") then found = .true
+    end
+    if \found then do
+      log~log(.Log~ERROR, "Qt6: LogStreamTarget.cls (oorexx_logging_stream_target v0.1) is on no path: put its src on REXX_PATH")
+      return failed + 1
+    end
     env = 'LD_LIBRARY_PATH="'qt'/build:$LD_LIBRARY_PATH" REXX_PATH="'rp'" OOD_PLUGINS="'plugins'" ESTATE_PACKAGES="'estate'" QT_QPA_PLATFORM=offscreen'   -- (the estate: components that run its packages, v0.58)
     address system 'cd "'qt'" &&' env 'rexx tools/oodqt_test.rex --shots "'shots'" --tree "'tree'"' list '> "'work'/qt.log" 2>&1'
     failed += self~report("Qt6", work"/qt.log", "FAIL", "passed")
@@ -130,9 +141,14 @@ return .DialogTests~new(root, estate, wasm, qt)~run(which, names)
   expose log
   use strict arg runner, file, failWord, sumWord
   n = 0
+  summed = .false
   do l over .stream~new(file)~arrayIn
     if l~pos(failWord) > 0 & l~pos("STEP FAILED") = 0 then do; n += 1; log~log(.Log~WARN, runner":" l~strip); end
-    else if l~pos(sumWord) > 0 then log~log(.Log~INFO, runner":" l~strip)
+    else if l~pos(sumWord) > 0 then do; summed = .true; log~log(.Log~INFO, runner":" l~strip); end
+  end
+  if \summed then do                      -- (v0.73) a runner that never got to its summary did not pass: it stopped
+    n += 1
+    log~log(.Log~ERROR, runner": the runner ended without its summary: see" file)
   end
   return n
 

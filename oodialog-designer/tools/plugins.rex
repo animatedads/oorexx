@@ -95,7 +95,7 @@ end
 call layoutWhole "queues", estate, "oorexx_queue_fabric_v0.9-dev10/src"
 call layoutWhole "storage", estate, "oorexx_storage_fabric_v0.1-dev24-zoning2/src"
 call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
-do v over .array~of("oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.65 the newest the estate has) the engine, loaded by path when a view opens
+do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
   if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
 call log "plugins: laid out in" dst
