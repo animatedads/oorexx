@@ -5616,6 +5616,10 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             r.rc = entry("RC"); r.description = entry("DESCRIPTION"); r.additional = entry("ADDITIONAL");
             if (r.description && !r.description->isObject() && r.description->bytes.empty()) r.description.reset();
             if (hasValue) r.result = toValue(item);
+            // RAISE HALT / NOMETHOD that nobody traps becomes its error here, with the blocks still active, as a RAISE
+            // of the compiled code does (the string runs in this activation: RexxActivation::raiseExit then
+            // raiseBecomesError; trunk r13762, bug #2202). It went on to the caller and became the error there.
+            raiseBecomesError(r);
             throw r;
         }
         bool exitDoor = false;

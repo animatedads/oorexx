@@ -28,6 +28,14 @@ github.com/JosepMariaBlasco/oorexx-bugs with the leading '+' removed, see HANDOF
 | FINALLY.testGroup | 204 | dbce633a4a7fc605bd2d01e7f3859f36157dc849b8214956a8f371ff8be7b85e |
 | THROW.testGroup | 37 | 6287a0bae93c0f4f4ca75db53dc4499797bfd51bf356785ffe2947674ee585cc |
 
+Since 2026-12-19 (the gate of the TRACE work, reference trunk r14150), newer copies from ooRexx test/trunk
+(ooRexx/base/keyword/, fetched by Tom Dyer; THROW unchanged), with the shim line added:
+
+| group | tests | sha256 |
+|---|---|---|
+| CATCH.testGroup | 172 | fdd5acb9b68ea03d1199c74d7bb0635c496be73a8a1a68315c281029729bc39d |
+| FINALLY.testGroup | 222 | d396b99ffcd4b6bc1a81c7fbac8ade11bd8e3534abf17a9cb0002d53297979a8 |
+
 A newer copy (from ooRexx test/trunk or a newer patch) is fine: add `::requires 'ooTestShim.cls'` after the
 FileUtils.cls line, record its sha256 and test count here, and run the interpreted side first.
 
@@ -50,3 +58,5 @@ shim is a stand-in written from their use in the groups (Claude (Opus 5.5), 2026
 | 2026-12-11 | 9e52944 | trunk r13929 | 146/148 | 203/204 | 36/37 |
 | 2026-12-11 | 3a5ee9c | trunk r13949 | 146/148 | 203/204 | 36/37 |
 | 2026-12-11 | 5918790 | trunk r13949 | 146/148 | 203/204 | 36/37 |
+| 2026-12-19 | ac93f94 (main) | trunk r14150 | 168/172 | - | - |
+| 2026-12-19 | 91276c9 | trunk r14150 | 169/172 | build failed (MessageNotification) | 36/37 |
