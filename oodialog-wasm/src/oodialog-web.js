@@ -14,7 +14,13 @@
   'use strict';
   if (W.__ood) return;
   const D = W.document;
-  const ood = W.__ood = { version: '0.1.0', dialogs: new Map(), handler: null, z: 5000, scale: 1.25, log: [] };
+  const ood = W.__ood = { version: '0.1.0', dialogs: new Map(), handler: null, z: 5000, scale: 1.25, log: [], clip: '' };
+  // WM_COPY and WM_CUT: the page keeps the text for WM_PASTE (a page cannot read the system clipboard
+  // without the user's leave and a promise); the system clipboard is also offered the text where allowed.
+  function clipPut(m) {
+    ood.clip = m.value.slice(m.selectionStart, m.selectionEnd);
+    try { if (navigator.clipboard) navigator.clipboard.writeText(ood.clip).catch(() => {}); } catch (e) { /* not allowed here */ }
+  }
 
   const CSS = `
 .ood-back{position:fixed;inset:0;background:rgba(0,0,0,.18)}
@@ -528,6 +534,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (has(o, 'READONLY')) main.readOnly = true;
         if (has(o, 'CENTER')) main.style.textAlign = 'center'; else if (has(o, 'RIGHT')) main.style.textAlign = 'right';
         if (has(o, 'NOBORDER')) main.style.border = '0';
+        main.addEventListener('beforeinput', (e) => {      // EM_UNDO's one level: the text before this run of typing
+          const run = e.inputType === 'insertText' || e.inputType === 'deleteContentBackward';
+          if (!run || !c.typing) c.undo = main.value;
+          c.typing = run;
+        });
         main.addEventListener('input', () => {
           if (has(o, 'NUMBER')) main.value = main.value.replace(/\D/g, '');
           if (has(o, 'UPPER')) main.value = main.value.toUpperCase();
@@ -535,7 +546,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           c.modified = true; cmd(dlg, c, 0x400); cmd(dlg, c, 0x300);
         });
         main.addEventListener('focus', () => cmd(dlg, c, 0x100));
-        main.addEventListener('blur', () => cmd(dlg, c, 0x200));
+        main.addEventListener('blur', () => { c.typing = false; cmd(dlg, c, 0x200); });
         break;
       case 'LIST':
         el = main = D.createElement('select'); main.size = 2; main.multiple = has(o, 'MULTI');
@@ -1031,7 +1042,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     c.body.textContent = '';
     const walk = (list, depth) => list.forEach((h) => {
       const nd = c.nodes.get(h), row = D.createElement('div'); row.className = 'ood-tvrow'; row.dataset.h = h;
-      row.style.paddingLeft = (depth * 1.3 + 0.2) + 'em';
+      row.style.paddingLeft = c.indent != null ? (depth * c.indent + 3) + 'px' : (depth * 1.3 + 0.2) + 'em';   // TVM_SETINDENT
       if (h === c.selH) row.classList.add('ood-sel');
       if (h === c.dropH) row.classList.add('ood-drop');                // TVM_SELECTITEM TVGN_DROPHILITE
       const tw = D.createElement('span'); tw.className = 'ood-tvtw';
@@ -1477,12 +1488,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const c = dlg.ctrls.get(Number(id)); if (!c) return '0';
     msg = Number(msg); w = Number(w); l = Number(l);
     const m = c.main;
+    switch (msg) {                                   // the common controls' own messages, any control
+      case 0x2005: { const old = c.ansi ? '0' : '1'; c.ansi = w === 0; return old; }   // CCM_SETUNICODEFORMAT: the format before
+      case 0x2006: return c.ansi ? '0' : '1';                                          // CCM_GETUNICODEFORMAT
+      case 0x2007: { const old = c.ccVersion || 6; c.ccVersion = w; return String(old); } // CCM_SETVERSION: the version before
+      case 0x2008: return String(c.ccVersion || 6);                                    // CCM_GETVERSION: 6, comctl32 version 6
+    }
     switch (c.kind) {
       case 'MONTHCALENDAR':
         switch (msg) {
           case 0x1015: return mcOp(dlg, c, 'todayWidth');                     // MCM_GETMAXTODAYWIDTH
           case 0x1003: return '1';                                            // MCM_GETMAXSELCOUNT: one day
           case 0x1013: return '1';                                            // MCM_GETMONTHDELTA
+          case 0x1004: return w === 1 ? '1' : '0';                            // MCM_SETMAXSELCOUNT: one day is the only count shown
         }
         return '0';
       case 'BUTTON': case 'CHECK': case 'RADIO':
@@ -1501,7 +1519,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0xB9: c.modified = w !== 0; return '0';                                 // EM_SETMODIFY
           case 0xBA: return String(m.value.split('\n').length);                        // EM_GETLINECOUNT
           case 0xC5: if (w > 0) m.maxLength = w; else m.removeAttribute('maxlength'); return '0'; // EM_LIMITTEXT
-          case 0xC6: return '0';
+          case 0xC6: return c.undo == null ? '0' : '1';                                 // EM_CANUNDO
           case 0xCC: if (m.tagName === 'INPUT') m.type = w === 0 ? 'text' : 'password'; return '0'; // EM_SETPASSWORDCHAR
           case 0xD2: return m.type === 'password' ? '42' : '0';                        // EM_GETPASSWORDCHAR
           case 0xCF: m.readOnly = w !== 0; return '1';                                 // EM_SETREADONLY
@@ -1511,6 +1529,23 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
             return String(65536 + Math.round((m.scrollTop - before) / lh)); }
           case 0xB7: m.scrollTop = m.scrollHeight; return '0';                         // EM_SCROLLCARET
           case 0x303: m.setRangeText(''); return '0';                                  // WM_CLEAR
+          case 0x301: clipPut(m); return '0';                                          // WM_COPY
+          case 0x300: clipPut(m); m.setRangeText(''); c.modified = true; return '0';    // WM_CUT
+          case 0x302: m.setRangeText(ood.clip, m.selectionStart, m.selectionEnd, 'end'); c.modified = true; return '0'; // WM_PASTE: what the page last copied or cut
+          case 0xCE: { if (m.tagName !== 'TEXTAREA') return '0';                       // EM_GETFIRSTVISIBLELINE
+            const lh = parseFloat(getComputedStyle(m).lineHeight) || 16; return String(Math.floor(m.scrollTop / lh)); }
+          case 0xB6: { if (m.tagName !== 'TEXTAREA') return '0';                       // EM_LINESCROLL: w characters across, l lines down
+            const cs = getComputedStyle(m), lh = parseFloat(cs.lineHeight) || 16, cw = (parseFloat(cs.fontSize) || 13) * 0.55;
+            m.scrollLeft += (w << 0) * cw; m.scrollTop += (l << 0) * lh; return '1'; }
+          case 0xD3: {                                                                 // EM_SETMARGINS: w EC_LEFTMARGIN 1, EC_RIGHTMARGIN 2, EC_USEFONTINFO 0xFFFF
+            if (w === 0xFFFF || (w === 0 && l === 0xFFFF)) { m.style.paddingLeft = m.style.paddingRight = ''; return '0'; }
+            if (w & 1) m.style.paddingLeft = (l & 0xFFFF) + 'px';
+            if (w & 2) m.style.paddingRight = (l >>> 16) + 'px';
+            return '0'; }
+          case 0xD4: { const cs = getComputedStyle(m);                                 // EM_GETMARGINS: left in the low word, right in the high
+            return String(((Math.round(parseFloat(cs.paddingRight)) || 0) * 65536) + (Math.round(parseFloat(cs.paddingLeft)) || 0)); }
+          case 0xC7: { if (c.undo == null) return '0';                                      // EM_UNDO: back to the text before the last change, as Windows' one level
+            const now = m.value; m.value = c.undo; c.undo = now; c.modified = true; return '1'; }
         }
         break;
       case 'LIST':
@@ -1525,6 +1560,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0x190: return String(m.selectedOptions.length);                         // LB_GETSELCOUNT
           case 0x18E: return '0';                                                      // LB_GETTOPINDEX
           case 0x194: case 0x193: return '0';                                          // LB_SETHORIZONTALEXTENT, LB_GETHORIZONTALEXTENT
+          case 0x195: c.colW = w; return '0';                                          // LB_SETCOLUMNWIDTH: kept; the list shows one column
+          case 0x19B: {                                                                // LB_SELITEMRANGE: w select or not, l first (low word) to last (high)
+            if (!m.multiple) return '-1';
+            const a = l & 0xFFFF, b = l >>> 16;
+            for (let i = Math.min(a, b); i <= Math.max(a, b) && i < m.options.length; i++) m.options[i].selected = w !== 0;
+            return '0'; }
           case 0x197: if (m.options[w]) m.options[w].scrollIntoView({ block: 'nearest' }); return '0'; // LB_SETTOPINDEX
           case 0x1A0: c.itemH = Math.max(1, Number(l) | 0); m.style.lineHeight = c.itemH + 'px'; return '0'; // LB_SETITEMHEIGHT (v0.35.1)
           case 0x1A1: {                                                                // LB_GETITEMHEIGHT: the height of a row, in pixels (v0.35.1;
@@ -1538,6 +1579,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         switch (msg) {
           case 0x144: if (w < 0 || w >= kids.length) return '-1'; kids[w].remove(); return String(kids.length); // CB_DELETESTRING
           case 0x146: return String(kids.length);                                      // CB_GETCOUNT
+          case 0x15B: return String(Math.max(0, c.items ? Math.floor(c.items.scrollTop / 16) : 0)); // CB_GETTOPINDEX
+          case 0x15D: return String(c.hext || 0);                                      // CB_GETHORIZONTALEXTENT
+          case 0x15E: c.hext = w; if (c.items) c.items.style.minWidth = w + 'px'; return '0'; // CB_SETHORIZONTALEXTENT
           case 0x147: return String(curSel(c));                                        // CB_GETCURSEL
           case 0x14B: (c.items || m).textContent = ''; if (!c.droplist) m.value = ''; return '0'; // CB_RESETCONTENT
           case 0x14E:                                                                  // CB_SETCURSEL
@@ -1564,18 +1608,43 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         }
         break;
     }
+    if (c.kind === 'DATETIMEPICKER') switch (msg) {
+      case 0x1009: c.mcFont = w; return '0';                                           // DTM_SETMCFONT: kept for DTM_GETMCFONT
+      case 0x100A: return String(c.mcFont || 0);                                       // DTM_GETMCFONT
+    }
     if (c.kind === 'LISTVIEW') switch (msg) {
       case 0x1004: return String(c.rows.length);                                       // LVM_GETITEMCOUNT
       case 0x1032: return String(c.rows.filter((r) => r.sel).length);                  // LVM_GETSELECTEDCOUNT
       case 0x101D: return String(c.cols[w] ? Math.max(0, c.cols[w].w) : 0);            // LVM_GETCOLUMNWIDTH
       case 0x1013: { const tr = c.tbody.children[w]; if (tr) tr.scrollIntoView({ block: 'nearest' }); return '1'; } // LVM_ENSUREVISIBLE
       case 0x102F: case 0x1027: case 0x102A: case 0x1015: return '0';
+      case 0x1047: { const old = c.hover == null ? -1 : c.hover; c.hover = l; return String(old); } // LVM_SETHOVERTIME: kept; -1 is the system's
+      case 0x1048: return String(c.hover == null ? -1 : c.hover);                      // LVM_GETHOVERTIME
+      case 0x1014: c.el.scrollLeft += (w << 0); c.el.scrollTop += (l << 0); return '1';   // LVM_SCROLL: w across, l down, in pixels
+      case 0x1028: {                                                                   // LVM_GETCOUNTPERPAGE: rows that fit, in the report and list views
+        const tr = c.tbody.children[0], rh = tr ? tr.getBoundingClientRect().height : 0;
+        if (!rh) return String(c.rows.length);
+        const head = c.view === 'REPORT' && c.thead ? c.thead.getBoundingClientRect().height : 0;
+        return String(Math.max(1, Math.floor((c.el.clientHeight - head) / rh))); }
+      case 0x1033: {                                                                   // LVM_GETITEMSPACING: w true for the small icon view; cx low word, cy high
+        const big = w === 0, cx = big ? 75 : 16 + 64, cy = big ? 70 : 20;
+        return String(cy * 65536 + cx); }
       case 0x1017: case 0x1076:                                                         // LVM_EDITLABEL: row w; -1 ends the edit
         if (w === -1 || w === 0xFFFFFFFF) { labelEditEnd(dlg, c, true); return '0'; }
         return labelEdit(dlg, c, w) ? '1' : '0';
     }
     if (c.kind === 'TREEVIEW') switch (msg) {
       case 0x1105: return String(c.nodes.size);                                        // TVM_GETCOUNT
+      case 0x1106: return String(c.indent || 19);                                      // TVM_GETINDENT: pixels a level (19, as Windows)
+      case 0x1107: c.indent = Math.max(0, w); tvRender(c); return '0';                 // TVM_SETINDENT
+      case 0x1110: {                                                                   // TVM_GETVISIBLECOUNT: the rows that fit
+        const row = c.body.firstChild, rh = row ? row.getBoundingClientRect().height : 0;
+        return String(rh ? Math.floor(c.body.clientHeight / rh) : 0); }
+      case 0x1113: {                                                                   // TVM_SORTCHILDREN: l the item (root if none), w recurse
+        const by = (x, y) => c.nodes.get(x).text.localeCompare(c.nodes.get(y).text);
+        const sort = (list) => { list.sort(by); if (w) list.forEach((h) => sort(c.nodes.get(h).kids)); };
+        const nd = c.nodes.get(l);                                                     // (TVI_ROOT, 0xFFFF0000, or no item: the top level)
+        sort(nd ? nd.kids : c.roots); tvRender(c); return '1'; }
       case 0x1114: return '1';                                                         // TVM_ENSUREVISIBLE
       case 0x110E: case 0x1141: return labelEdit(dlg, c, l) ? '1' : '0';               // TVM_EDITLABEL: item l
       case 0x1116: { const was = !!c.editing; labelEditEnd(dlg, c, !w); return was ? '1' : '0'; }   // TVM_ENDEDITLABELNOW: w true cancels
@@ -1598,8 +1667,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x411: return String(c.selStart || 0);                                      // TBM_GETSELSTART
       case 0x412: return String(c.selEnd || 0);                                        // TBM_GETSELEND
       case 0x413: c.selStart = 0; c.selEnd = 0; return '0';                            // TBM_CLEARSEL
-      case 0x414: case 0x404: case 0x409: return '0';
-      case 0x410: return '2';
+      case 0x403: { const t = (c.tics || []).slice().sort((a, b) => a - b); return String(w >= 0 && w < t.length ? t[w] : -1); } // TBM_GETTIC: the tic w set by TBM_SETTIC
+      case 0x404: if (l < Number(m.min) || l > Number(m.max)) return '0'; (c.tics = c.tics || []).push(l); return '1'; // TBM_SETTIC
+      case 0x409: c.tics = []; return '0';                                             // TBM_CLEARTICS
+      case 0x414: c.freq = w; return '0';                                              // TBM_SETTICFREQ
+      case 0x410: return String(c.freq > 0 ? Math.floor((Number(m.max) - Number(m.min)) / c.freq) + 1 : 2 + (c.tics || []).length); // TBM_GETNUMTICS
     }
     if (c.kind === 'UPDOWN') switch (msg) {
       case 0x471: { const old = c.pos; udSet(dlg, c, l); return String(old); }         // UDM_SETPOS32
@@ -2117,6 +2189,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'gdi': return gdi(dlg, c, el, a, String(b).split(SEP), String(c2).split(SEP));
       case 'clientRect': { const e = c ? el : dlg.client, r = e.getBoundingClientRect(), k = shrink(e); return '0 0 ' + Math.round(r.width / k) + ' ' + Math.round(r.height / k); }   // the control's own pixels, also when fit() scaled its dialog
       case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top) + ' ' + shrink(dlg.client).toFixed(6); }   // and the scale, for screen2client
+      case 'reposition': {                                     // DM_REPOSITION: a dialog partly off the page comes back on it
+        if (c || dlg.child) return '0';
+        const r = el.getBoundingClientRect(), vw = W.innerWidth, vh = W.innerHeight;
+        const dx = r.right > vw ? vw - r.right : 0, dy = r.bottom > vh ? vh - r.bottom : 0;
+        const nx = Math.max(0, el.offsetLeft + dx - Math.min(0, r.left + dx)), ny = Math.max(0, el.offsetTop + dy - Math.min(0, r.top + dy));
+        el.style.left = nx + 'px'; el.style.top = ny + 'px'; return '0'; }
       case 'move': {
         let x = Number(a), y = Number(b);
         if (c && c.parentCtl) { x += c.parentCtl.el.offsetLeft + c.parentCtl.el.clientLeft; y += c.parentCtl.el.offsetTop + c.parentCtl.el.clientTop; }   // a child of another control: in that one's client area

@@ -79,6 +79,48 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-19 (v0.40.1)
+
+- v0.40.1 (Claude (Opus 5.5)): the messages upstream's own Rexx classes send. Many control methods upstream writes in Rexx as one Win32 message through a generic native (`self~sendWinIntMsg(self~TCM_GETCURSEL, 0, 0)`). A message the page did not answer gave 0 and did nothing, silently. New tool `tools/oodmsgcover.rex` (ooRexx, logging through oorexx_logging) lists each such message, class by class, and whether the page or the layer answers it. Before: 84 of 114 control messages answered, and the 9 dialog-level and common-control messages not counted. Now: 122 of 123. See "Messages the classes send (v0.40.1)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it answers messages sent through natives already there.
+- Two upstream faults found (they fail on Windows too), reported for upstream:
+  - `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` end in `!= 0`. In ooRexx `!` is a symbol, so `x != 0` compares `x || " !"` with `0` and is never true: the three always answer .false.
+  - `MonthCalendar~setMonthDelta` sends `self~MCM_SETMAXTODAYWIDTH`, a constant no class defines (`MCM_SETMONTHDELTA`, 0x1014, is meant); the call stops with "not a method". This is the one message left unanswered.
+- `sendWinIntMsgH` answers a handle, as upstream (it answered a number).
+- Tests: 102 of 102 in headless Chromium (new `t50_messages`); demo page 30 of 30. Qt6: the renderer answers its own messages, so `t50` shows which it does not yet (notice to the Qt6 lane); the rest of its suite is as at v0.40.0.
+
+## Messages the classes send (v0.40.1)
+
+`rexx tools/oodmsgcover.rex [--missing]` reads the generated `dist/ooDialog.cls`,
+finds every `send...Msg(self~CONSTANT, ...)`, resolves the constant, and checks
+it against the cases of `ood.msg` in `src/oodialog-web.js` (by control kind) and
+the `code == N` tests of `wb_sendWinIntMsg` in `src/oodWeb.cls` (dialog-level).
+Answered in v0.40.1:
+
+- Edit: copyText, cutText, pasteText (the page keeps the copied text for paste,
+  and offers it to the system clipboard where the browser allows; a page cannot
+  read the system clipboard without the user's leave), firstVisibleLine,
+  lineScroll, getMargins and setMargins (as padding), undo and canUndo (one
+  level: the text before the last run of typing, as Windows' one level).
+- ComboBox: getFirstVisible, get and setHorizontalExtent.
+- ListBox: selectRange, deselectRange (multiple selection), columnWidthPx= (kept;
+  the list shows one column).
+- TrackBar: setTickAt, getTick, countTicks, clearTicks, the tick frequency (kept;
+  no tick marks are drawn).
+- ListView: get and setHoverTime (kept), itemsPerPage, scroll, spacing and
+  smallSpacing (fixed values, 75 x 70 and 80 x 20).
+- TreeView: indent and indent= (pixels a level, drawn), sortChildren (by text;
+  TVI_ROOT, 0xFFFF0000, or no item sorts the top level), visibleItems.
+- DateTimePicker: get and setMonthCalFont (kept).
+- MonthCalendar: setMaxSelection (one day is the only count: 1 answers .true).
+- Every control: useVersion, usingUnicode, useUnicode (comctl32 version 6).
+- Dialogs: setControlFont (the handle in its fourth argument is now honoured),
+  ensureVisible (a dialog partly off the page comes back on it),
+  PropertySheetDialog restartWindows and rebootSystem (execute then answers
+  ID_PSRESTARTWINDOWS 2 or ID_PSREBOOTSYSTEM 3 after Ok), recalcPageSizes.
+
+Test: `tests/t50_messages`. Not tested: the move of ensureVisible (only its
+answer), and the property sheet's restart answers.
+
 ## State on 2026-12-19 (v0.40.0)
 
 - v0.40.0 (Claude (Opus 5.5)) ports the last 16 natives: every one of the 1,182 that upstream's classes call is now in the layer. See "CategoryDialog (v0.40.0)" and "Debugging hooks (v0.40.0)". Natives: 1,182 of 1,182 (1,166 at v0.39.0): the 4 of CategoryDialog and the 12 test hooks.
