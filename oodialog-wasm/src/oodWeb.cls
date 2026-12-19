@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.38.2"
+  return "0.39.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.38.2"
+  return "0.39.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.38.2"
+  return "0.39.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.38.2"
+  return "0.39.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version unguarded
@@ -257,6 +257,22 @@ noBatch:
   return gdiBatching
 ::method gdiFlush unguarded        -- send what is queued, in one call (the queue keeps its lock while it sends)
   self~gdiQueue~flush(self~webRaw, 500)
+/* (v0.39.0) The page draws on an off-screen copy of each canvas and shows it when told: a
+   paint is done.  gdiShow sends what is queued, then has the page show every canvas drawn on,
+   in one step.  It is called at freeDC, after each event, in the pump every 0.2 s and at a
+   sleep; the flush before a call that answers (getTextExtent, a pen, a font) sends the
+   drawing without showing it, so an erase is never seen before what is drawn over it. */
+::method gdiShow unguarded
+  self~gdiFlush
+  if self~gdiShowing then self~webRaw~gdiShow
+::method gdiShowing unguarded      -- does the renderer take gdiShow?  (one written before v0.39.0 shows each batch itself)
+  expose gdiShowing
+  if var("GDISHOWING") then return gdiShowing
+  gdiShowing = .false
+  signal on syntax name noShow
+  if self~webRaw~typeof("gdiShow") == "function" then gdiShowing = .true
+noShow:
+  return gdiShowing
 ::method webRaw                    -- the page's __ood, loading the runtime the first time
   expose web
   if var("WEB") then return web
@@ -774,11 +790,11 @@ syntax:
 ::method pumpUntilFinished unguarded
   use arg dlg
   do while \dlg~finished
-    self~gdiFlush                     -- (drawing of a thread that keeps its DC is shown within 0.2 s)
+    self~gdiShow                      -- (drawing of a thread that keeps its DC is shown within 0.2 s)
     event = .js~nextEvent(0.2)
     if event \== .nil then do
       event~dispatch
-      self~gdiFlush
+      self~gdiShow                    -- (what the event drew appears whole)
     end
   end
 
@@ -5644,7 +5660,7 @@ noPackage:
   return 1
 ::method winex_freeDC unguarded
   use arg self_, msg, a
-  self~gdiFlush                       -- (the frame drawn on this DC appears now, whole)
+  self~gdiShow                        -- (the frame drawn on this DC appears now, whole)
   if a~hasIndex(1) then self~gdiDrop(a[1])
   return 1
 ::method winex_createPen unguarded -- createPen(width, style, colour)
@@ -8979,7 +8995,10 @@ noPackage:
   self~web~popupMenu(token, where~x, where~y, records~makeString("L", x2c("1E")))
   do while \msgResults~hasIndex(token)
     event = .js~nextEvent(0.2)
-    if event \== .nil then event~dispatch
+    if event \== .nil then do
+      event~dispatch
+      self~gdiShow                    -- (v0.39.0: what an event drew while the menu or box is open appears)
+    end
   end
   return msgResults~remove(token)
 ::method popMenu_show unguarded    -- show(location, dlg, ...): the choice arrives as the dialog's command event
@@ -9072,7 +9091,10 @@ noPackage:
   self~web~msgBox(token, a[1], title, buttons, icon)
   do while \msgResults~hasIndex(token)
     event = .js~nextEvent(0.2)
-    if event \== .nil then event~dispatch
+    if event \== .nil then do
+      event~dispatch
+      self~gdiShow                    -- (v0.39.0: what an event drew while the menu or box is open appears)
+    end
   end
   return msgResults~remove(token)
 
@@ -9107,7 +9129,7 @@ noPackage:
   -- An event method that is still looping after the last dialog has gone (the
   -- user closed it meanwhile) has nothing to wait for: on Windows it would run on
   -- its own thread beside the program's end; here the program ends only when it returns.
-  self~gdiFlush                       -- (what was drawn before a sleep is seen during it)
+  self~gdiShow                        -- (what was drawn before a sleep is seen during it)
   if self~handlerOutlivedDialogs then return 0
   -- Only the thread that takes the page's events may take them here.  A thread the
   -- program started itself (an animation) just sleeps: were it to run an event method
@@ -9123,7 +9145,7 @@ noPackage:
     event = .js~nextEvent(min(left, 0.05))
     if event \== .nil then do
       event~dispatch
-      self~gdiFlush
+      self~gdiShow
     end
   end
   return 0

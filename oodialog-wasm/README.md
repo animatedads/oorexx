@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/WASM — v0.38.2
+# ooDialog for ooRexx/WASM — v0.39.0
 
-Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1 and v0.38.x. Runtime: Josep Maria Blasco's
+Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
 FINALLY and THROW) and its `js.cls`. It also runs unchanged on 0.2.4.
 Upstream: ooDialog trunk, SourceForge oorexx code-0 r13953 (CPL 1.0); r13513 until v0.38.1.
@@ -79,6 +79,10 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-14 (v0.39.0)
+
+- v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". The designer chat (Claude (Fable 5.2)) found flicker on the designer's demo page and measured where it came from. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
+
 ## State on 2026-12-13 (v0.38.2)
 
 - v0.38.2 (Claude (Opus 5.5)) fixes a dialog wider than the browser window, which the port scales down to fit. `clientRect` answered screen pixels while a control's drawing canvas is in the dialog's own pixels, so an owner-drawn control drew on only part of itself; it now answers the control's own pixels. `screen2client` and `client2screen` now allow for the scale. Found by the flow chart control's database demo (`oodialog-flowchart/dbdemo.rex`, 600 dialog units wide). New test `t46_scaledrect`. Natives: 1,166 of 1,182, as at v0.38.1; this release adds none, it is a fix.
@@ -132,7 +136,7 @@ Every sample of the demo page, in each browser engine that is installed:
   tips"). (The total was given as 1,181
   in v0.16.0 and v0.17.0; `dist/natives.txt` has 1,182 lines. It fell from 1,196 because 12
   natives are now plain Rexx in `src/patches.txt`.)
-- Tests: 88 of 88 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41`, `t45` and `t46` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
+- Tests: 89 of 89 pass in headless Chromium, on ooRexx/WASM 0.2.5 (`tests/t01`..`t35`, `t37`..`t41` and `t45`..`t47` with expected output, `t42`..`t44` with their own checks, the binary resource tests `tests/res/t07_resdialog_binary` and
   `tests/res/t36_resimage`,
   four unmodified upstream samples: `calculator.rex`,
   `oodpbar.rex`, `oodStandardRoutines.rex`, and the tutorial
@@ -255,6 +259,48 @@ its sprite with them), getBitmapSize (from the file's header), drawBitmap,
 scrollButton, scroll, scrollBitmapFromTo, resizeControl, moveControl and
 winTimer. Not done: dimBitmap and the bitmap of a button that came from a
 binary resource.
+
+## One paint, one step (v0.39.0)
+
+v0.37.0 sent drawing to the page in batches. A batch went whenever the program
+made a call that answers, such as `getTextExtent` or creating a pen, so that
+the calls stayed in order. A paint that erases, then picks a pen and draws,
+reached the page in pieces, and the page showed each piece as it came. A
+form's background could be seen erased before its controls were drawn back:
+flicker. The designer chat measured it on its studio page: one click on the
+form drew it 3 to 4 times, and each drawing could be seen half done.
+
+Each drawing canvas now has an off-screen copy, and every drawing call draws on
+the copy. The page shows the copies on their canvases, all in one step, when
+the program says a paint is done (`gdiShow`):
+
+- at freeDC;
+- after each event the program handles (in the event loop, in a sleep, and
+  while a menu or message box is open);
+- in the event loop every 0.2 s, so a thread that keeps its DC is seen to draw;
+- at msSleep.
+
+A batch sent to keep calls in order no longer shows anything. Reads such as
+`getPixel`, flood fill and scrolling read the copy: what was drawn, shown or
+not. A paint that goes on for longer than 250 ms is shown then, and every
+250 ms after, so a long paint is still seen to progress; ooPaint's full repaint
+takes about 6 s. A renderer written before v0.39.0 has no `gdiShow`. The
+native layer asks once, with `typeof("gdiShow")`, and if it is missing sends
+only the batches, which that renderer shows as before.
+
+Measured on the designer's studio page (ooDialog Designer v0.69, built here
+against this port), counting the pictures the form canvas showed, frame by
+frame:
+
+| | v0.38.2 | v0.39.0 |
+|---|---|---|
+| A click on the form (five clicks) | 3 to 7 pictures | 1 |
+| Dragging a button, 6 moves | 37 pictures, 5 to 8 a move | 6, one a move |
+
+New test `t47_onepaint`. A paint erases red, asks for a text's size, works for
+150 ms, then paints green. The page records the pixel every frame, and must
+never have shown the red; it does on v0.38.2. A second paint works for 700 ms
+in the middle, and there the red must be shown, after 250 ms.
 
 ## Batched drawing (v0.37.0)
 

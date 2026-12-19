@@ -1649,6 +1649,37 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     cv.style.left = left + 'px'; cv.style.top = top + 'px';
     return cv;
   }
+  /* Drawing is double buffered (v0.39.0).  Every call draws on the canvas's back buffer, an
+     off-screen copy; the canvas on the page shows it only when the program says a paint is
+     done (gdiShow: at freeDC, after each event, at a sleep) or, if a paint goes on longer than
+     SHOW_AFTER ms, then, so a long paint is still seen to progress.  Before, each batch of
+     calls was shown as it came, so an erase could be seen before what was drawn over it.
+     Reads (getPixel, flood, scroll) read the back buffer: what was drawn, shown or not. */
+  const SHOW_AFTER = 250;
+  const gdiPending = new Set();
+  let gdiTimer = null;
+  function gdiBack(cv) {
+    let b = cv.back;
+    if (!b) { b = cv.back = D.createElement('canvas'); b.width = cv.width; b.height = cv.height; }
+    else if (b.width !== cv.width || b.height !== cv.height) { b.width = cv.width; b.height = cv.height; }   // (resized: both are cleared, as the canvas was)
+    return b;
+  }
+  function gdiShowOne(cv) {
+    if (!cv.back) return;
+    const f = cv.getContext('2d');
+    f.clearRect(0, 0, cv.width, cv.height); f.drawImage(cv.back, 0, 0);
+  }
+  function gdiShowAll() {
+    if (gdiTimer !== null) { clearTimeout(gdiTimer); gdiTimer = null; }
+    let n = 0;
+    for (const cv of gdiPending) { if (cv.isConnected) { gdiShowOne(cv); n++; } }
+    gdiPending.clear();
+    return n;
+  }
+  function gdiDrawn(cv) {                                      // the back buffer has changed: shown at the next gdiShow
+    gdiPending.add(cv);
+    if (gdiTimer === null) gdiTimer = setTimeout(() => { gdiTimer = null; gdiShowAll(); }, SHOW_AFTER);
+  }
   function gdiHatch(kind, color) {
     const t = D.createElement('canvas'); t.width = 8; t.height = 8;
     const g = t.getContext('2d'); g.strokeStyle = color; g.lineWidth = 1; g.beginPath();
@@ -1666,7 +1697,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return g.getImageData(0, 0, 1, 1).data;
   }
   function gdi(dlg, c, el, verb, v, st) {
-    const cv = gdiCanvas(dlg, c, el), g = cv.getContext('2d', { willReadFrequently: true });
+    const front = gdiCanvas(dlg, c, el), cv = gdiBack(front), g = cv.getContext('2d', { willReadFrequently: true });
+    if (verb !== 'extent' && verb !== 'size' && verb !== 'getPixel') gdiDrawn(front);
     const n = (i) => Number(v[i]) || 0;
     const [stroke, width, dash, fill, font, textColor, bkMode, bkColor, align] = st;
     const lw = Math.max(1, Number(width) || 1);
@@ -1764,6 +1796,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           const w = n(5) || img.naturalWidth, h = n(6) || img.naturalHeight;
           const sw = Math.min(w, img.naturalWidth - n(3)), sh = Math.min(h, img.naturalHeight - n(4));
           if (sw > 0 && sh > 0) g.drawImage(img, n(3), n(4), sw, sh, n(1), n(2), sw, sh);
+          gdiDrawn(front);
         };
         if (img.complete && img.naturalWidth) put(); else img.addEventListener('load', put, { once: true });   // not decoded yet: drawn when it is
         return '1'; }
@@ -2033,6 +2066,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
      done as op(key, id, 'gdi', verb, values, style); a call to a dialog that has gone is
      skipped. */
   ood.typeof = function (name) { return typeof ood[String(name)]; };   // (lets the native layer ask what this renderer has)
+  ood.gdiShow = function () { return String(gdiShowAll()); };   // (v0.39.0) what was drawn appears, every canvas in one step
   ood.gdiBatch = function (batch) {
     let n = 0;
     for (const call of String(batch).split('\x1e')) {
