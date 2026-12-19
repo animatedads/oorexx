@@ -1,0 +1,39 @@
+diff --git a/oodialog-wasm/src/oodWeb.cls b/oodialog-wasm/src/oodWeb.cls
+index ea03a4b..48fd64c 100644
+--- a/oodialog-wasm/src/oodWeb.cls
++++ b/oodialog-wasm/src/oodWeb.cls
+@@ -363,6 +363,10 @@ noShow:
+     when kind == "CD" then self~cdEvent(key, id, extra)
+     when kind == "SB" then self~sbEvent(key, id, code, extra)
+     when kind == "DROP" then self~dropEvent(key, id, code, extra)
++    when kind == "DRAW" then do        -- (proposed) an owner-drawn control sized again: its draw method, as Windows' WM_DRAWITEM
++      d = self~dialogOf(key)
++      if d \== .nil then self~gdiPaint(d, id, .true)
++    end
+     otherwise nop
+   end
+ 
+diff --git a/oodialog-wasm/src/oodialog-web.js b/oodialog-wasm/src/oodialog-web.js
+index 53d471f..82c1f1b 100644
+--- a/oodialog-wasm/src/oodialog-web.js
++++ b/oodialog-wasm/src/oodialog-web.js
+@@ -1786,7 +1786,18 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
+         }
+         g.putImageData(img, 0, 0);
+         return '1'; }
+-      case 'ownerDraw': if (c) (c.textEl || c.main || el).style.color = 'transparent'; return '1';   // the program draws it: no text of its own
++      case 'ownerDraw':                                        // the program draws it: no text of its own
++        if (c) (c.textEl || c.main || el).style.color = 'transparent';
++        if (c && W.ResizeObserver && !c.drawWatch) {           // (proposed) sized again: DRAW key id SIZE, and oodWeb asks the draw method again, as WM_DRAWITEM
++          let w0 = el.offsetWidth, h0 = el.offsetHeight;
++          c.drawWatch = new W.ResizeObserver(() => {
++            if (el.offsetWidth === w0 && el.offsetHeight === h0) return;
++            w0 = el.offsetWidth; h0 = el.offsetHeight;
++            if (el.offsetParent && ood.dialogs.has(dlg.key)) fire(dlg.key, 'DRAW', c.id, 'SIZE');
++          });
++          c.drawWatch.observe(el);
++        }
++        return '1';
+       case 'image': {                                          // BitBlt(): key, x, y, xSource, ySource, width, height (0: all of it)
+         const url = ood.images.get(v[0]); if (!url) return '0';
+         ood.imgEls = ood.imgEls || new Map();

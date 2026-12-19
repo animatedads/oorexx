@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t48_catdlg.steps (v0.40.0, 034f080): the CategoryDialog.
+# The page counts the child dialogs shown with JavaScript (childVisible: pages shown, tree-view, list-view);
+# its DROPDOWN combo box is an input with a list, here a QComboBox chosen by its text.
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+# page steps: sha256 9dc501b541d394f6b4bfbaacc7548db03c2ebe0abadf06a546754c63d9d55eb5
+wait .ood-dlg >> text="Shout"
+expect childVisible ==> 1 false false
+click .ood-dlg >> text="Shout"
+sleep 500
+click .ood-dlg >> text="Address"
+sleep 300
+click .ood-dlg >> text=Forward
+sleep 300
+expect childVisible ==> 1 false false
+click .ood-dlg >> text="Fast"
+sleep 300
+click .ood-dlg >> text=Ok
+wait .ood-dlg >> text="Check one"
+select .ood-dlg select => Two
+press Tab
+sleep 400
+click .ood-dlg >> text=Ok
+wait .ood-dlg >> text="Second"
+click .ood-dlg >> text="Second"
+sleep 400
+click .ood-dlg button.ood-def

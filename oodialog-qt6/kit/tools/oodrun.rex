@@ -85,7 +85,8 @@ do line over runner~interesting(outcome["STDERR"])
   .error~lineout(line)
 end
 if outcome["ERROR"] \== "" then log~log(.Log~ERROR, outcome["ERROR"])
-log~log(.Log~INFO, "ended with" outcome["CODE"])
+if outcome["STOPPED"] then log~log(.Log~INFO, "stopped by Ctrl+C")
+else log~log(.Log~INFO, "ended with" outcome["CODE"])
 if \here then address system 'rm -rf "'runner~work'"'
 exit outcome["CODE"]
 

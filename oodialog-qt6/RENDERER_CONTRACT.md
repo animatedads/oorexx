@@ -323,3 +323,49 @@ One new message, the 20th: `gdiBatch`, with `typeof` to ask for it.
 - **LBN_SELCHANGE is the user's.** A list box's selection changed by the program (LB_SETCURSEL, LB_RESETCONTENT, any list box message) sends no LBN_SELCHANGE, as Windows and the page. Before v0.21.0 the renderer sent one for every change of the current row, and ooPaint's layer list overwrote its own status line.
 - The player gained `text=/RE/` (a regular expression, as Playwright's), `.ood-c >> nth=N` (the Nth shown control, in the order made), `KIND >> nth=N` for the kinds it knows (`select`, `.ood-track`, `input`...), `fill` on a track bar (dragged there and let go: TRACK then ENDTRACK), `markvalue SEL` with `expect value SEL ==> +N`, `expect value SEL ==> A..B`, and the words `btnPics`, `greenPixels X Y` (`>N`, `<N`) and `listItems`.
 - **Dialog units differ.** Qt's dialog units come from Qt's font (here 1.75 pixels across), the page's from its own (2.0). A test that clicks at page pixels inside a control drawn by the program, as t43 does on ooPaint's palette, needs Qt's coordinates in its Qt dialect; points inside a large canvas usually need none.
+
+## Files dropped from the desktop (added 11 Dec 2026, v0.22.0; proposed with ooDialog's connectDropFiles, not yet in oodialog-wasm)
+
+No new message. The Designer chat asked for ooDialog's `connectDropFiles` on all three platforms (REQ-00010291 to the page, REQ-00010293 here), with the API of the Windows patch sent to the RexxLA developers on 11 Dec 2026. oodWeb.cls does not have it yet; `proposals/oodWeb-v0.37.0-dropfiles.patch` gives it, and this renderer side is built to that patch.
+
+- `sub(key, 0, "DROPFILES")`: the dialog takes a drag of local files anywhere on it. The drag goes to the dialog even over a control that takes drops itself (an edit would insert the names as text); a drag of anything but files is left to the widgets. The innermost dialog that asked takes it (a ControlDialog or page before its owner).
+- On the drop: `WM 0 DROPFILES "x SEP y SEP id SEP path [SEP path ...]"`. x y: the point in the dialog's client area, in pixels. id: the control under the point, 0 for none; a hidden control is never under it (as Windows' CWP_SKIPINVISIBLE), a disabled one is. The paths are full local paths.
+- The player: `dropfiles SELECTOR @ dx dy PATH [PATH ...]` drops the files (made absolute) at that point of the selected widget, as Qt delivers a drop: DragEnter, DragMove and Drop to the widget under the point that takes drops, or its nearest ancestor that does. The step fails when nothing there takes drops, or the drop is refused. The Designer chat asked for the same verb on the page's runner, so one steps file can serve both.
+
+## Owner-drawn controls sized again, menu bars, EM_SETSEL, text without ligatures (added 12 Dec 2026, v0.23.0, as read from oodialog-wasm `a34ec04`)
+
+- New event `DRAW key id SIZE`: an owner-drawn control (`gdi ownerDraw`) whose size changed. Sent once per turn of the event loop however many sizes the turn saw, not for a move, and not before the control is shown. The host answers it by asking the control's draw method again, as Windows sends WM_DRAWITEM after the control is invalidated; an oodWeb without the answer ignores it. Proposed for oodWeb.cls and the page in `proposals/oodWeb-v0.38.0-dropfiles-drawsize.patch`.
+- `setMenu`: the window grows by the menu bar's height and the client keeps its size (a menu bar taken away gives the height back). Windows puts the bar outside the client area; programs size their controls from the client.
+- EM_SETSEL (0xB1) on a multiline edit: wParam, lParam are Windows positions, where a line break counts as two (CR LF); -1 as the start clears the selection, -1 as the end is the end of the text.
+- Text: every font the renderer makes, and the application font, asks for no shaping (`QFont::PreferNoShaping`), so each character is its own glyph as in GDI: no ligatures, no contextual alternates.
+- The player: `mouse rclick SELECTOR @ dx dy`; a quoted `text="X"` with no widget of that text goes on to list-view rows, tree nodes and tabs, matched exactly. Words for the ooPaint dialects (oodqt.cpp, `qtExpect`): `checks`, `comboSel N`, `listSel`, `title`, `canvasCount KIND X0,Y0 X1,Y1`, `oopaintView`, `oopaintStatus`; `gdiSame X1,Y1 X2,Y2 W,H` for t49.
+
+## List-view column widths, GRIDLINES, modal dialogs (added 15 Dec 2026, v0.23.1)
+
+- `lv.insCol`, `lv.setColWidth`, `lv.setCol`: the width is in pixels (ListView~insertColumn has already converted its dialog units with factorX); -1 sizes the column to its cells, -2 to its cells or header.
+- `lv.ex ADD GRIDLINES`: lines between a report view's cells, as the page's `ood-grid`.
+- `create` without `modeless`, not inside another dialog: the dialog is modal to the dialog in front of which it is shown, which takes no input until it closes (the page: a backdrop under it; Windows: the owner disabled).
+
+## Relied on by ood3d (the oodialog-3d chat, REQ-00011341, 13 Dec 2026)
+
+ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D views over ooDialog controls. It relies on three behaviours; tell lane oodialog-3d before changing any of them:
+- op `rect` on a control answers `l t r b`: l t is the control widget's mapToGlobal(0,0), r b are exclusive;
+- op `getText` on a dialog (id 0) answers the title given to setWindowTitle;
+- a control's widget (Ctl::el) is a child, at some depth, of its dialog's top-level window, not a window of its own.
+
+## Drops, one paint one step (added 18 Dec 2026, v0.24.0, as read from oodialog-wasm v0.39.0, `526ff0b`)
+
+- op `dropFiles` on a dialog (id 0), value 1 or 0: the dialog takes files dropped from the desktop, or no longer. At creation the same comes as `sub key 0 DROPFILES`. A dialog that did not ask refuses a drag of files over any of its controls.
+- event `DROP key id n "x y count"`: n names the drop, id the innermost shown control under the point (0: none), x y in the client area. Then `dropPath(n, i)` (the file's own name; the page answers "" and gives the bytes), `dropName(n, i)`, `dropSize(n, i)`, `dropFile(n, i, at, len)` (base64), `dropFree(n)`.
+- `gdiShow`: every drawing layer drawn on since the last shows what was drawn, in one step; the answer is how many. A layer drawn on and not shown within 250 ms is shown then. `typeof` answers "function" for gdiBatch, gdiShow and the drop calls.
+- `origin` answers `left top`; the page adds a third word, the dialog's scale, which oodWeb takes as 1 when it is missing.
+
+
+## A double click, and an owner-drawn button's arrows (added 19 Dec 2026, v0.25.0, found by OodFlowChart v0.6.0's tests)
+
+- **A double click is `xBUTTONDOWN xBUTTONUP xBUTTONDBLCLK xBUTTONUP`, as Windows sends it**: the second press is the double click, and no second `xBUTTONDOWN` goes out. Qt sends the second press and then its own double-click event; the renderer judges the second press by Qt's interval and distance (`QApplication::doubleClickInterval`, `QStyleHints::mouseDoubleClickDistance`), sends `xBUTTONDBLCLK` for it, and drops Qt's double-click event after it. The page sends the browser's order, `DOWN UP DOWN UP DBLCLK`; a program that acts on each press and release sees one click more there (OodFlowChart's fc06: `tests/steps/fc06_db.qt.expect`).
+- **An owner-drawn push button keeps its arrow keys.** A QPushButton in a dialog takes Up, Down, Left and Right as a move to the next button; once the program has drawn it (`ownerDraw`) it keeps them, as the page's button does. The dialog's `KEY` event goes out first, as for every key.
+
+## An embedded dialog starts hidden (added 19 Dec 2026, v0.26.0, found by oodialog-wasm v0.40.0's t48_catdlg)
+
+- **A dialog made with `parent` (a ControlDialog, a property sheet page, a CategoryDialog page) is hidden until it is shown**, by `show KEY` or the op `show` on it (id 0), as the page's `visibility: hidden` until `ood.show`. Before, it showed with its owner whether or not it had been shown, so a CategoryDialog's pages, all made before the dialog showed, came up together.

@@ -39,12 +39,14 @@
  *
  * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-11-15.
  *
- *   rexx tools/oodqt_suite.rex --wasm DIR --samples DIR [--designer DIR] [--pdfkit DIR] [--platform offscreen|xcb] [--shots DIR]
+ *   rexx tools/oodqt_suite.rex --wasm DIR --samples DIR [--designer DIR] [--pdfkit DIR] [--flowchart DIR] [--platform offscreen|xcb] [--shots DIR]
  *
  * --wasm      the oodialog-wasm directory (its dist/ must be on REXX_PATH, as for oodqt_test.rex)
  * --samples   upstream ooRexx's samples/windows/oodialog: the --tree for each group, as the README's commands
  * --designer  optional: the ooDialog Designer's tests/gen, run as they are
  * --pdfkit    optional: the directory tools/oodpdfkit.rex of oodialog-wasm made; tests/print runs with it as the tree
+ * --flowchart optional (v0.25.0): an OodFlowChart folder (oodialog-flowchart); its tests/ood run with it as the tree,
+ *             fc09_slamreal only when OODFC_SLAMDB names a SLAM database (it needs Rexx/SQL and ooRexx_slam on REXX_PATH)
  * --platform  offscreen (the default) or xcb, for an X server (DISPLAY), e.g. under xvfb-run
  *
  * The groups: tests/designer and tests/res with no tree; tests/t*.rex and tests/up with the samples;
@@ -62,8 +64,10 @@ do while argline \= ""
     when word == "--samples" then opts["SAMPLES"] = value
     when word == "--designer" then opts["DESIGNER"] = value
     when word == "--pdfkit" then opts["PDFKIT"] = value
+    when word == "--flowchart" then opts["FLOWCHART"] = value
     when word == "--platform" then opts["PLATFORM"] = value
     when word == "--shots" then opts["SHOTS"] = value
+    when word == "--only" then opts["ONLY"] = value             -- only the tests whose file name holds this (v0.22.0)
     otherwise do
       .error~lineout("oodqt_suite: unknown argument" word)
       exit 2
@@ -71,7 +75,7 @@ do while argline \= ""
   end
 end
 if \opts~hasIndex("WASM") | \opts~hasIndex("SAMPLES") then do
-  .error~lineout("usage: rexx oodqt_suite.rex --wasm DIR --samples DIR [--designer DIR] [--pdfkit DIR] [--platform offscreen|xcb] [--shots DIR]")
+  .error~lineout("usage: rexx oodqt_suite.rex --wasm DIR --samples DIR [--designer DIR] [--pdfkit DIR] [--flowchart DIR] [--platform offscreen|xcb] [--shots DIR] [--only WORD]")
   exit 2
 end
 t = opts["WASM"]"/tests"
@@ -98,23 +102,45 @@ groups~append(.array~of(s"/controls", files(t"/up13/*.rex")))                   
 groups~append(.array~of(s"/resizableDialogs/DialogAreaU", files(t"/up14/*.rex")))              -- a dialog's RESIZING (v0.20.0)
 groups~append(.array~of(s"/menus", files(t"/up15/BinaryMenuBar.rex")))                         -- an empty BinaryMenuBar (oodialog-wasm v0.35.1)
 groups~append(.array~of(s"/examples", files(t"/up15/imageButton.rex")))                        -- a 64-bit image list handle (oodialog-wasm v0.35.1)
+groups~append(.array~of(s, files(t"/up16/*.rex")))                                             -- upstream samples fixed in r13953 (oodialog-wasm v0.38.1)
 groups~append(.array~of(opts["WASM"]"/demos/oopaint", files(t"/t4?_oopaint*.rex")))           -- ooPaint, with its own folder as the tree (v0.21.0)
 if opts~hasIndex("PDFKIT") then groups~append(.array~of(opts["PDFKIT"], files(t"/print/*.rex")))   -- the standby printer, with oodialog-wasm's PDF kit as the tree
+if opts~hasIndex("FLOWCHART") then do                                                     -- OodFlowChart's tests, its folder as the tree (v0.25.0)
+  fc = files(opts["FLOWCHART"]"/tests/ood/fc0[1-8]_*.rex")
+  if value("OODFC_SLAMDB", , "ENVIRONMENT") \== "" then fc = fc || files(opts["FLOWCHART"]"/tests/ood/fc09_*.rex")
+  else noSlamDb = .true
+  groups~append(.array~of(opts["FLOWCHART"], fc))
+end
+own = filespec("location", .context~package~name)"../tests/qt"   -- the renderer's own tests (v0.23.0); t49 needs the Fira Code font
+fira = .array~new
+address system "fc-list" with output using (fira)
+if fira~makeString("L", " ")~caselessPos("Fira Code") > 0 then groups~append(.array~of("", files(own"/*.rex")))
+else noFira = .true
 
 runner = .OodQtTest~new
 log = .ToolProgress~new("oodqt-suite", runner, "RUN")~logger
 runner~useLogger(log)
+if var("NOSLAMDB") then log~warn("fc09_slamreal left out: OODFC_SLAMDB names no SLAM database")
 shots = ""
 if opts~hasIndex("SHOTS") then shots = opts["SHOTS"]
 passed = 0; total = 0; failed = .array~new
 do g over groups
   if g[2]~words == 0 then iterate
   tests = g[2]~space~makeArray(" ")
+  if opts~hasIndex("ONLY") then do
+    kept = .array~new
+    do f over tests
+      if filespec("name", f)~caselessPos(opts["ONLY"]) > 0 then kept~append(f)
+    end
+    tests = kept
+    if tests~items == 0 then iterate
+  end
   runner~run(tests, shots, g[1], opts["PLATFORM"])
   passed += runner~passed
   total += tests~items
   do f over runner~failed; failed~append(f); end
 end
+if var("NOFIRA") then log~log(.Log~WARN, "the renderer's own tests (tests/qt) not run: the Fira Code font is not installed (fc-list)")
 log~log(.Log~INFO, "suite on" opts["PLATFORM"]":" passed "of" total "passed")
 if failed~items > 0 then log~log(.Log~WARN, "failed:" failed~makeString("L", " "))
 exit failed~items > 0

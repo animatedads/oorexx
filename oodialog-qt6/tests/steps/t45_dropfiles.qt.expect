@@ -1,0 +1,7 @@
+drop on 100 at 23 24 files 2
+   /home/rexx/hello.txt 11 bytes: Hello, drop
+   /home/rexx/bytes.bin 2000000 bytes, as sent: 1
+drop on 0 at 300 4 files 1
+   /home/rexx/one.txt 1 bytes: x
+disconnect 1
+t45 ended

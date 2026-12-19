@@ -1,0 +1,31 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of OodFlowChart's fc04_edit (oodialog-flowchart v0.6.0, 1d8f673).
+# The page reads the probes static and its canvas with JavaScript; here {probe ID K} reads the same static,
+# and layerPixels the drawing layer over the chart control (laid at its top left, as the page's canvas).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  CPL 1.0.
+# page steps: sha256 2ef450a0e62aa2e1bf5dab462f405e408a265a672b2d5f90873e65f772465647
+
+wait .ood-dlg >> text=/probes: S/
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe P 1},{probe P 3} ==> 255,255,255
+mouse down .ood-dlg .ood-c >> nth=0 @ {probe P 1} {probe P 2}
+mouse move .ood-dlg .ood-c >> nth=0 @ {probe P 1 -110} {probe P 2}
+mouse up .ood-dlg .ood-c >> nth=0 @ {probe P 1 -110} {probe P 2}
+wait .ood-dlg >> text=MOVED P
+sleep 500
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe P 1},{probe P 3} ==> 255,255,255
+shot fc04_moved
+mouse click .ood-dlg .ood-c >> nth=0 @ {probe e 1} {probe e 2}
+wait .ood-dlg >> text=EDGE  S R
+mouse rclick .ood-dlg .ood-c >> nth=0 @ {probe e 1} {probe e 2}
+click .ood-mi >> text=Mark as taken
+wait .ood-dlg >> text=COMMAND  edge.TAKEN
+sleep 300
+mouse click .ood-dlg .ood-c >> nth=0 @ 3 3
+sleep 400
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe e 1},{probe e 2} ==> 200,120,0
+click .ood-dlg >> text="Save"
+wait .ood-dlg >> text=saved
+shot fc04_end
+click .ood-dlg >> text="Close"

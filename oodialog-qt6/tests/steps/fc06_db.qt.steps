@@ -1,0 +1,44 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of OodFlowChart's fc06_db (oodialog-flowchart v0.6.0, 1d8f673).
+# The page reads the probes static and its canvas with JavaScript; here {probe ID K} reads the same static,
+# and layerPixels the drawing layer over the chart control (laid at its top left, as the page's canvas).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  CPL 1.0.
+# page steps: sha256 2d4ae8690edc77488d4f9d495f4071c0b6cd294789694749568fc4888574d7ef
+
+wait .ood-dlg >> text=/probes: C/
+shot fc06_db
+# a step clicked: the columns it writes go red, those another step reads stay plain
+mouse click .ood-dlg .ood-c >> nth=0 @ {probe O 1} {probe O 2}
+wait .ood-dlg >> text=CLICK O
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=1 @ {probe orders.status 1},{probe orders.status 3} {probe customer.name 1},{probe customer.name 3} ==> 250,196,170 255,255,255
+shot fc06_lit
+mouse click .ood-dlg .ood-c >> nth=0 @ {probe C 1} {probe C 2}
+wait .ood-dlg >> text=CLICK C
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=1 @ {probe orders.status 1},{probe orders.status 3} {probe customer.name 1},{probe customer.name 3} ==> 255,255,255 196,230,250
+# a row clicked: which steps use it
+mouse click .ood-dlg .ood-c >> nth=1 @ {probe line.qty 1} {probe line.qty 2}
+wait .ood-dlg >> text=ROW line qty by L
+# the trigger's body opened, and closed by the band
+mouse dblclick .ood-dlg .ood-c >> nth=1 @ {probe line_added 1} {probe line_added 2}
+wait .ood-dlg >> text=OPENED line_added
+sleep 300
+expect layerPixels .ood-dlg .ood-c >> nth=1 @ {layerw .ood-dlg .ood-c >> nth=1 -8},4 ==> 232,236,246
+shot fc06_trigger
+mouse click .ood-dlg .ood-c >> nth=1 @ 40 8
+wait .ood-dlg >> text=CLOSED line_added
+# live classes: a method row clicked, Enter opens its flow, Backspace closes it
+click .ood-dlg >> text="Classes"
+wait .ood-dlg >> text=/probes: .*Duck.quack/
+mouse click .ood-dlg .ood-c >> nth=1 @ {probe Duck.quack 1} {probe Duck.quack 2}
+wait .ood-dlg >> text=ROW Duck quack
+press Enter
+wait .ood-dlg >> text=OPENED Duck.quack
+sleep 300
+shot fc06_method
+press Backspace
+wait .ood-dlg >> text=CLOSED Duck.quack
+click .ood-dlg >> text="Close"
