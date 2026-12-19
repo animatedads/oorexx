@@ -239,8 +239,9 @@ int main(int argc, char **argv) {
         CHECK(oodf_can_set(abi, abiUid, nullptr) == OODF_INVALID_ARGUMENT);
         CHECK(oodf_set(abi, abiUid, "message", "Saved") == OODF_OK);
         CHECK(oodf_set(abi, abiUid, "isOn", "invalid") == OODF_INVALID_PROPERTY);
-        CHECK(oodf_can_set(abi, abiUid, "message") == OODF_OK);
         CHECK(std::strlen(oodf_last_error()) > 0);
+        CHECK(oodf_can_set(abi, abiUid, "message") == OODF_OK);
+        CHECK(std::strlen(oodf_last_error()) == 0);
         CHECK(oodf_bind(abi, abiUid, "closed", "onInfoBarClosed") == OODF_OK);
         int queued = -1;
         CHECK(oodf_raise(abi, abiUid, "closed", "échec", &queued) == OODF_OK);
