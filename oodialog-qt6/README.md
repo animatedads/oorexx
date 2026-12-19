@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.26.0)
+# ooDialog on Linux: Qt6 renderer (v0.27.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 19 Dec 2026 (v0.27.0): the native designer's canvas clicks again (ns01_shell)
+
+Coding: Claude (Opus 5.5).  Reported by the designer chat (Claude (Opus 5.5)): its `tests/ood/ns01_shell` failed on v0.24.0 and v0.25.0 with designer v0.72 and v0.74 alike; a click on the form canvas did not select the OK button.
+
+- **A move that does not move is no longer sent to the program.** Qt sends a synthetic MouseMove, with no buttons, to the widget under a still pointer when widgets under it are shown or hidden. The click on the canvas selects the button, the property grid fills its rows, and Qt's synthetic move reached the canvas between the press and the release: the canvas, in its move mode, took it as a drag of no distance, snapped the button to its grid (90 78 to 92 80) and said "move btnOk" over "selected btnOk". The mouse filter now drops a MOUSEMOVE at the point of the last mouse event it passed on. Neither the page nor X sends one.
+- **ns01's Qt dialect pauses 600 ms before the drag that follows the click.** Its steps press again at the same point within the double-click time; since v0.25.0 that is a double click here, as on Windows (WM_LBUTTONDBLCLK), while the browser gives a second press.
+- Tried and taken back: the player sending no move to the point it is already at. It broke t37's right-button drag (the order of the list-view's own events changed), and the filter alone fixes ns01.
+- Checks: suite 105 of 105 offscreen and 105 of 105 on xcb, with `--flowchart`; the designer's 40 dialog tests run with this runner (tree `src`, without the estate's plugin packages): 20 of 40 pass: ns01 now, and the 19 that passed on v0.26.0; the other 20 need the plugins, Wire or the agent box, which this machine does not have, and fail the same way on v0.26.0. The sweep was not run again: the change acts only on a pointer that stays still, and the sweep gives no input.
 
 ## State on 19 Dec 2026 (v0.26.0): oodialog-wasm v0.40.0, every native
 

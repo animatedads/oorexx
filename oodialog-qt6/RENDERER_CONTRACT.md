@@ -369,3 +369,7 @@ ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D vie
 ## An embedded dialog starts hidden (added 19 Dec 2026, v0.26.0, found by oodialog-wasm v0.40.0's t48_catdlg)
 
 - **A dialog made with `parent` (a ControlDialog, a property sheet page, a CategoryDialog page) is hidden until it is shown**, by `show KEY` or the op `show` on it (id 0), as the page's `visibility: hidden` until `ood.show`. Before, it showed with its owner whether or not it had been shown, so a CategoryDialog's pages, all made before the dialog showed, came up together.
+
+## A move that does not move (added 19 Dec 2026, v0.27.0, found by the designer's ns01_shell)
+
+- **`MOUSEMOVE` is sent only when the pointer has moved** since the last mouse event the renderer passed on. Qt's synthetic MouseMove to a still pointer (widgets under it shown or hidden) is dropped, as the page and X give none.
