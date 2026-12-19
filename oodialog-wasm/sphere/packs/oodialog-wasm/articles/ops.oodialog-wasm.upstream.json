@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.upstream",
-  "version": "0.40",
+  "version": "0.41",
   "sphere": "oodialog-wasm",
   "title": "Upstream: the ooRexx RFE for cross-platform ooDialog",
   "summary": "Tom Dyer offered ooDialog/WASM and the Qt6 renderer to ooRexx on ooRexx-devel (18 Dec 2026). Gil Barmwater opened feature request #897, 'Cross platform ooDialog' (sourceforge.net/p/oorexx/feature-requests/897/): move the work into the main code base, with Windows API modules in windows subfolders. UPSTREAM.md is the fact brief for the RFE: what is offered, coverage, tests, licences, build, and the seven questions that are the project's to decide.",
@@ -29,22 +29,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-df45440.zip",
-      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
+      "artifact": "oodialog-wasm-bc71657.zip",
+      "sha256": "2d55648bc7336817a8d03a068b23957b2be55299375a027924def21a96b9d071",
       "member": "oodialog-wasm/UPSTREAM.md",
       "line_start": 112,
       "line_end": 151,
       "claim": "The questions the RFE leaves to the project.",
-      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bc71657 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-df45440.zip",
-      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
+      "artifact": "oodialog-wasm-bc71657.zip",
+      "sha256": "2d55648bc7336817a8d03a068b23957b2be55299375a027924def21a96b9d071",
       "member": "oodialog-wasm/tools/oodgen.rex",
       "line_start": 62,
       "line_end": 69,
       "claim": "The generator reads only these class files.",
-      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bc71657 (branch oodialog-wasm)"
     }
   ]
 }
