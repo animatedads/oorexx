@@ -3598,6 +3598,7 @@ public:
     std::map<QWidget *, QTimer *> moveTimer;
     std::map<QWidget *, QTimer *> hover;
     quint64 lastStamp = 0; int lastType = 0; QPointF lastGlobal;
+    QPointF lastPointerAt; bool havePointer = false;   // v0.27.0: where the last mouse event that went through was
     QElapsedTimer lastPress; QPointF lastPressAt; Qt::MouseButton lastPressButton = Qt::NoButton; bool swallowDbl = false;   // v0.25.0: Windows' double click
     static QString button(Qt::MouseButton b) { return b == Qt::RightButton ? "R" : b == Qt::MiddleButton ? "M" : "L"; }
     bool deliver(QWidget *host, const QString &name, const QString &state, QPointF global, int delta) {
@@ -3666,6 +3667,12 @@ public:
         // Qt passes an event a child ignores on to its parent: the same event, seen once
         if (stamp == lastStamp && t == lastType && global == lastGlobal) return false;
         lastStamp = stamp; lastType = t; lastGlobal = global;
+        /* v0.27.0: a move that does not move is not sent.  Qt sends a synthetic MouseMove (no buttons) to the widget under a
+           still pointer when widgets under it are shown or hidden; neither the page nor X gives one.  The native designer's
+           canvas (ns01_shell), mid-click, took it as a drag of no distance and snapped the control it had just selected:
+           "move btnOk" in place of "selected btnOk". */
+        if (t == QEvent::MouseMove && havePointer && global == lastPointerAt) return false;
+        havePointer = true; lastPointerAt = global;
         /* v0.25.0: as Windows, the second press of a double click is xBUTTONDBLCLK in place of xBUTTONDOWN (DOWN UP DBLCLK UP).
            Qt sends the press and then its own double-click event, so DOWN UP DOWN DBLCLK UP went to the program, and a program
            that changes what is under the pointer on DBLCLK took the second press and release as a new click there (OodFlowChart's
@@ -7238,7 +7245,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.26.0",
+    "0.27.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
