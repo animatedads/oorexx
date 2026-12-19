@@ -3,7 +3,7 @@
   "package": {
     "name": "oorexx_oodialog_fluent",
     "version": "0.2",
-    "kind": "oorexx-native"
+    "kind": "oorexx"
   },
   "tests": [
     {
