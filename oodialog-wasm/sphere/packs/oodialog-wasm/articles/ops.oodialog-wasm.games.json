@@ -1,0 +1,41 @@
+{
+  "kind": "article",
+  "id": "ops.oodialog-wasm.games",
+  "version": "0.31",
+  "sphere": "oodialog-wasm",
+  "title": "ooDialog games: the estate's game core drawn in a dialog",
+  "summary": "oodialog-games, beside this port, puts oorexx_game_core (ChatGPT; Crate Crasher by Muse) in a plain ooDialog dialog. OodGameView.cls draws the core's drawing commands [appearance, x, y, width, height] into one control with getDC, createBrush, fillRect and freeDC; CrateCrasherGame.rex queues keys to one game thread that steps and draws. Read its README.md.",
+  "authority": "implementation-record",
+  "section": "operations",
+  "topics": [
+    "game",
+    "drawing",
+    "keys",
+    "threads"
+  ],
+  "facts": [
+    "Architecture: Tom Dyer. Game core: ChatGPT (GPT-6.2). Crate Crasher: Muse. Adapter and host: Claude (Opus 5.5). v0.1.0.",
+    "CrateCrasher.cls, Gameplay.cls and GameCore.cls are unchanged copies of oorexx_game_core v0.1-dev8; CORE-SHA256SUMS holds their checksums. Changes belong in the core's lane (oorexx-game-development).",
+    "An appearance with no colour is drawn grey and listed in view~unknown.",
+    "A frame is drawn between one getDC and its freeDC: since port v0.37.0 it reaches the page whole."
+  ],
+  "procedure": [
+    "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-games ../oodialog-games/tests/ood/cc01_frame.rex (and cc02_play). cc02_play also runs on Qt6: from oodialog-qt6, rexx tools/oodqt_test.rex --tree ../oodialog-games ../oodialog-games/tests/ood/cc02_play.rex.",
+    "Play it on the demo page: Crate Crasher."
+  ],
+  "invariants": [
+    "The dialog class must not be named CrateCrasher: a program class of that name hides the engine class.",
+    "Keys are queued by the dialog's event thread and applied by the game thread before its next step: the core wants one simulation thread."
+  ],
+  "provenance": [
+    {
+      "artifact": "oodialog-wasm-6466e9d.zip",
+      "sha256": "f3a26554eae54230184392fdd58f2c900d74f6a50e4e65408f227bd65dbec802",
+      "member": "oodialog-games/README.md",
+      "line_start": 17,
+      "line_end": 25,
+      "claim": "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed.",
+      "note": "git archive of animatedads/oorexx commit 6466e9d (branch oodialog-wasm)"
+    }
+  ]
+}

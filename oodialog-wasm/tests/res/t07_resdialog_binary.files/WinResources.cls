@@ -2,6 +2,10 @@
  *
  * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-11-14.
  *
+ * Copyright (c) 2026 Tom Dyer, Alchemy Project, Rasen Falcon.
+ * Licensed under the Common Public License v1.0, the licence of ooRexx and
+ * ooDialog (https://www.oorexx.org/license.html).
+ *
  * Reads compiled resource files (.res, as written by rc.exe, windres and
  * llvm-rc) and the .rsrc section of PE images (.dll, .exe), and decodes
  * DIALOG/DIALOGEX and MENU/MENUEX templates.  Pure ooRexx, one file, no

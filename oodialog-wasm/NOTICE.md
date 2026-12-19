@@ -64,5 +64,8 @@ and the four picture files; CPL, as the port).
 
 `app.dll` and `WinResources.cls` in `tests/res/t07_resdialog_binary.files/` are from the estate's
 package oorexx_win_resources (animatedads/alchemy), by Claude (Opus 5.5) under
-Tom Dyer's architecture. They are copied unchanged. That package states its own
-licence; this notice does not change it.
+Tom Dyer's architecture. The package is under the Common Public License v1.0,
+Copyright (c) 2026 Tom Dyer, Alchemy Project, Rasen Falcon (Tom Dyer's decision,
+13 December 2026). The copies here (and in `site/samples/` and
+`tests/res/t36_resimage.files/`) are unchanged apart from those lines in the
+header comment of `WinResources.cls`.
