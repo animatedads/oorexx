@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.seams",
-  "version": "0.39",
+  "version": "0.40",
   "sphere": "oodialog-wasm",
   "title": "Seams: the places where other work plugs in",
   "summary": "Four seams let other tasks build on the port without editing it: a resource provider for binary Windows resources, the list of live dialogs for system classes, the Windows file-name helper for loaders, and the file dialog class.",
@@ -28,40 +28,40 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 2913,
       "line_end": 2913,
       "claim": "The resourceProvider attribute; the shapes are in the comment above it.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 733,
       "line_end": 742,
       "claim": ".oodn~windows answers the live dialogs, oldest first.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-wasm/site/oodfiles.js",
       "line_start": 1,
       "line_end": 17,
       "claim": "windowsNames(files) and its rules.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 947,
       "line_end": 962,
       "claim": "srcDir is taken from the bottom frame of the call stack.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     }
   ]
 }

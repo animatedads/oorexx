@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.40.0"
+  return "0.40.1"
 ::method module_lastChanged class
   return "2026-12-19"
 ::attribute key unguarded
@@ -3592,7 +3592,10 @@ noPackage:
     end
   end
   self_~stopIt
-  if info~outcome == "CLOSEDOK" then return 1
+  if info~outcome == "CLOSEDOK" then do
+    if info~restart \== .nil then if info~restart > 0 then return info~restart   -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM
+    return 1
+  end
   return 2
 
 /* Show page number index; make its dialog the first time. */
@@ -8272,19 +8275,46 @@ noPackage:
 /* Win32 messages: a control's go to the page; a dialog's few are done here. */
 ::method wb_sendWinIntMsg unguarded
   use arg self_, msg, a
+  if msg == "SENDWININTMSGH" then do        -- sendWinIntMsgH answers a handle, as upstream (v0.40.1)
+    answer = self~wb_sendWinIntMsg(self_, "SENDWININTMSG", a)
+    return "0x"d2x(answer~abs)~right(16, "0")
+  end
   t = self~target(self_)
+  if a~hasIndex(4) then if a[4] \== "" & a[4] \== 0 then do  -- a window's handle: the message goes to it (setControlFont)
+    w = self~windowOfHandle(a[4])
+    if w \== .nil then t = w
+  end
   code = self~number(a[1])
   wParam = 0
   lParam = 0
   if a~hasIndex(2) then wParam = self~number(a[2])
   if a~hasIndex(3) then lParam = self~number(a[3])
+  if code == 48 then do                         -- WM_SETFONT: wParam a font handle, to a dialog or a control (v0.40.1)
+    answer = self~userMessage(t[1], t[2], code, wParam, lParam)
+    if answer \== .nil then return answer
+    font = .nil
+    if a~hasIndex(2) then font = self~fontOf(a[2])
+    if font == .nil then font = self~fontOf("0x"d2x(wParam)~right(16, "0"))
+    if font \== .nil & t[1]~live then self~web~op(t[1]~key, t[2], "pointFont", font[1], font[2], font[3])
+    return 0
+  end
   if t[2] == 0 then do
     answer = self~userMessage(t[1], 0, code, wParam, lParam)
     if answer \== .nil then return answer
     select
       when code == 40 then self~ctlOp(t[1], 0, "tab", (wParam == 0))        -- WM_NEXTDLGCTL
       when code == 1025 then self~ctlOp(t[1], 0, "default", wParam)         -- DM_SETDEFID
-      otherwise nop
+      when code == 1129 | code == 1130 then do                              -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM (v0.40.1)
+        sheet = t[1]~sheet
+        if sheet \== .nil then do               -- execute answers ID_PSRESTARTWINDOWS 2 or ID_PSREBOOTSYSTEM 3
+          need = code - 1127
+          if sheet~restart == .nil then sheet~restart = 0
+          sheet~restart = max(sheet~restart, need)
+        end
+      end
+      when code == 1160 then return t[1]~sheet \== .nil                    -- PSM_RECALCPAGESIZES: the pages keep their size; done
+      when code == 1026 then self~ctlOp(t[1], 0, "reposition")             -- DM_REPOSITION: back onto the page
+      otherwise nop                             -- DM_REPOSITION and the rest: answered 0
     end
     return 0
   end

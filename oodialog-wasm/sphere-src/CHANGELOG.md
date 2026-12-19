@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40
+- Port v0.40.1: the Win32 messages upstream's Rexx classes send, 122 of 123 answered (tools/oodmsgcover.rex); two upstream faults. Tests 102 of 102; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
 ## 0.39
 - Port v0.40.0: the last 16 natives (CategoryDialog, the debugging hooks); 1,182 of 1,182. Embedded dialogs destroyed by name (a Qt6 crash). Tests 101 of 101; demo 30 of 30.
 - Written by Claude (Opus 5.5).

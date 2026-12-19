@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.flowchart",
-  "version": "0.39",
+  "version": "0.40",
   "sphere": "oodialog-wasm",
   "title": "OodFlowChart: a flow chart control made of plain ooDialog calls",
   "summary": "oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. From v0.4.0 it also draws tables (from SQL DDL or erDiagram) with foreign keys and triggers, classes (from classDiagram or live ooRexx classes), a method's or a trigger's flow (double click to open it), and lights the columns a flow step reads and writes. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
@@ -39,67 +39,67 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 13,
       "line_end": 42,
       "claim": "v0.6.0: the real SLAM store watched and tested; text fits its box.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 51,
       "line_end": 90,
       "claim": "v0.5.0: a running method watched in its flow; ooRexx's limits measured.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 99,
       "line_end": 138,
       "claim": "v0.4.0: tables, classes, triggers, bodies, the map.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 166,
       "line_end": 187,
       "claim": "v0.3.0: groups (subgraphs), keys, undo for moves.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 183,
       "line_end": 188,
       "claim": "v0.2.0: places set by hand, edges clicked, JSON.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 201,
       "line_end": 214,
       "claim": "The control's layers; only OodFlowChart.cls needs ooDialog.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-9169eb8.zip",
-      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
+      "artifact": "oodialog-wasm-df45440.zip",
+      "sha256": "314770749557782ecd9e8c553b5d619982065a1c1d58103d2cc3fd0adc6ef000",
       "member": "oodialog-flowchart/README.md",
       "line_start": 308,
       "line_end": 327,
       "claim": "The SLAM source, refresh in place, and what pausing SLAM itself would need.",
-      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit df45440 (branch oodialog-wasm)"
     }
   ]
 }
