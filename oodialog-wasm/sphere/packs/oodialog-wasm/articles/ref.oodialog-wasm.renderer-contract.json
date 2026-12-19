@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.renderer-contract",
-  "version": "0.27",
+  "version": "0.28",
   "sphere": "oodialog-wasm",
   "title": "The renderer contract: what the native layer asks of the page, and what the page sends back",
   "summary": "oodWeb.cls talks to a renderer through one object, window.__ood in the browser. Any renderer (the browser page, the Qt6 renderer) that answers the same calls and sends the same events can run the same ooDialog programs. The reference implementation is src/oodialog-web.js. This article names the calls and the rules; the source is the authority for each argument.",
@@ -42,6 +42,7 @@
     "Also v0.24.0, ops on any control: scrollPos, idealSize, optAt(x, y) answers the nearest item of a list and whether the point is inside the control (index inside), gbAlign(LEFT CENTER RIGHT) for a group box's title. On a dialog: childAt(x, y) answers the id of the child at a point of the client area, 0 for none, empty outside the client area. dtp.range and dtp.getRange on a date-time picker. tab.itemRect(index). lv.setCol(index, text SEP width SEP align SEP given). tip.colors(back, fore), tip.margin(left top right bottom), tip.toolRect(key, rect), tip.measure(text) answers width and height. Track bar messages 0x40A to 0x413 keep a selection range. Functions of the page object: keyDown(virtual key) answers 1 or 0, topDialog() answers the key of the dialog in front.",
     "New in v0.25.0. Every control sends six more NOTIFY events when the program has subscribed to them with sub(key, id, code): NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_SETFOCUS, NM_KILLFOCUS, NM_RETURN (the Enter key). The extra value is empty. The subscription code *.* on id * means every command event of every control: send them all. addControl(key, spec) may now arrive with kind TOOLBAR, STATUSBAR or REBAR after the dialog is shown. An up-down control sends DELTAPOS before it changes its position, as before; the program may then set another position with message 1137 (UDM_SETPOS32).",
     "New in v0.26.0. System images. When the page object is first used the native layer calls image(name, dataUrl) once for each of 20 KDE Breeze icons; the names begin with kde: and end with .svg, for example kde:dialog-error.svg. They stand for the system images of Windows. A message box must show kde:dialog-error.svg, kde:dialog-warning.svg, kde:dialog-question.svg or kde:dialog-information.svg for its icon. A renderer on a KDE desktop may show its own theme's icon of the same name instead.",
+    "New in v0.38.0, for a renderer: files dropped from the desktop (connectDropFiles, an addition: upstream has none). op(key, 0, \"dropFiles\", 1 or 0): the dialog takes dropped files, or no longer. A renderer that takes a drop keeps the files as drop n (a number it chooses) and sends (\"DROP\", id, n, \"x y count\"): x y in the dialog's client area, id the innermost control under the point, 0 for none. It then answers dropName(n, i), dropSize(n, i), dropFile(n, i, at, len) with that piece of the bytes in base64, and dropFree(n), which forgets the drop; i counts from 0. Optional: dropPath(n, i), the file's own name on a real disk; the native layer asks typeof(\"dropPath\") and, when it is a function and answers a name, gives that name and copies nothing. Files held over a part of the window that takes no drop must be refused.",
     "New in v0.37.0, for a renderer, and optional. typeof(name) answers the JavaScript typeof of the renderer's member name. gdiBatch(batch) does many gdi ops in one call: calls separated by hex 1E, the five fields of one call (key, id, verb, values, style) by hex 1D; do each as op(key, id, \"gdi\", verb, values, style), in order, and skip a call whose dialog has gone; answer the number done. The native layer asks typeof(\"gdiBatch\") once: a renderer that answers anything but function, or has no typeof, gets one op per drawing call as before. Batched verbs: line rect arc pixel flood fillRect text. Verbs that answer (getPixel extent angleArc) and every other call come after what was queued.",
     "New in v0.36.0, for a renderer. (1) A BUTTON gets an image list through op icons (which = NORMAL): rows in order for the button normal, hot (pointer over it), pushed, disabled, the default button, stylus hot; a list of one row serves every state. Op ilAlign(LEFT | RIGHT | TOP | BOTTOM | CENTER, l t r b) gives the side of the picture and its margins in pixels. Setting the button's text must keep the picture. (2) An UPDOWN gets op ud.accel(rows): rows are seconds increment, joined by semicolons. A click steps by the first row's increment; while a button is held, after half a second step ten times a second by the increment of the last row whose seconds have passed. The reference is btnIcon and the UPDOWN case of addControl in src/oodialog-web.js.",
     "New in v0.35.0, for a renderer. (1) ACTIVATE: keep one active top-level dialog. When another is clicked or gets the focus, send to the old one (if it has sub 0.ACTIVATE) WM ACTIVATE with INACTIVE SEP key of the other SEP id of its focused control, then to the new one ACTIVE or CLICKACTIVE SEP key of the old one (0 for none) SEP focused id. When the active dialog is destroyed, the one in front becomes active. (2) HELP: F1 in a dialog with sub 0.HELP sends WM HELP: focused id SEP x SEP y of the pointer; without the sub F1 is command 9. (3) RESIZING: while the user sizes a dialog with sub 0.RESIZING, send WM RESIZING: l t r b of the whole dialog SEP the edge, before RESIZE. Op sizing(l t r b) on the dialog gives the rectangle it must take; do not ask again for a size the program gave. (4) POSCHANGED (no data) when the user moves or sizes a dialog with sub 0.POSCHANGED. (5) A TOOLBAR gets image lists HOT, DISABLED and PRESSED through op icons; draw the one that fits the button's state, the NORMAL one if it was not given. (6) Op icons may now come again for the same control and list at any time: draw from the new rows. The reference is activate, wireDialog and tbRender in src/oodialog-web.js.",
@@ -74,76 +75,85 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
-      "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1996,
-      "line_end": 2001,
-      "claim": "op(key, id, name, a, b, c) is the entry for everything that is not a Win32 message.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
+      "member": "oodialog-wasm/src/oodWeb.cls",
+      "line_start": 400,
+      "line_end": 429,
+      "claim": "The native side of a drop: dropPath when the renderer has it, otherwise a copy taken in pieces with dropFile.",
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
+      "member": "oodialog-wasm/src/oodialog-web.js",
+      "line_start": 2045,
+      "line_end": 2050,
+      "claim": "op(key, id, name, a, b, c) is the entry for everything that is not a Win32 message.",
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
+    },
+    {
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 1475,
       "line_end": 1480,
       "claim": "msg(key, id, msg, w, l) is the entry for Win32 control messages.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 704,
       "line_end": 704,
       "claim": "The separator character is hex 1F.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 1668,
       "line_end": 1672,
       "claim": "The gdi verbs and the style fields.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 282,
       "line_end": 306,
       "claim": "The ResizingAdmin arithmetic.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 1786,
       "line_end": 1799,
       "claim": "The tool tip operations and events.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 2490,
-      "line_end": 2497,
+      "line_start": 2540,
+      "line_end": 2547,
       "claim": "deliver: what the page does with a file.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-886b1ac.zip",
-      "sha256": "4c6271170007ac128195e2ce4614b023cd34c702538d01fcef4506cb7fa47b54",
+      "artifact": "oodialog-wasm-dd7e2a3.zip",
+      "sha256": "7d6b59bbd2ccb1c5d109affb50920d86965eb31c305c87a0c9fb185433e7c0b0",
       "member": "oodialog-wasm/src/oodialog-web.js",
       "line_start": 309,
       "line_end": 320,
       "claim": "The pages of a paged tab take its display area after each layout.",
-      "note": "git archive of animatedads/oorexx commit 886b1ac (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit dd7e2a3 (branch oodialog-wasm)"
     }
   ]
 }

@@ -1,0 +1,17 @@
+wait .ood-dlg >> text=nothing yet
+eval window.__drop = (el, files, dx, dy) => { const dt = new DataTransfer(); for (const f of files) dt.items.add(f); const r = el.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, clientX: r.left + dx, clientY: r.top + dy, dataTransfer: dt }; const over = new DragEvent('dragover', o); el.dispatchEvent(over); const drop = new DragEvent('drop', o); el.dispatchEvent(drop); return (over.defaultPrevented ? 'taken' : 'left') + ' ' + (drop.defaultPrevented ? 'taken' : 'left'); }; 'ready'
+expect (() => { const b = new Uint8Array(2000000); for (let i = 0; i < b.length; i++) b[i] = i % 256; return window.__drop(document.querySelector('.ood-dlg textarea'), [new File(['Hello, drop'], 'hello.txt'), new File([b], 'bytes.bin')], 5, 6); })() ==> taken taken
+wait .ood-dlg >> text=dropped 2 on 100
+expect window.__drop(document.querySelector('.ood-dlg .ood-client'), [new File(['x'], 'one.txt')], 300, 4) ==> taken taken
+wait .ood-dlg >> text=dropped 1 on 0
+eval window.__ood.dropPath = (n, i) => '/real/disk/name' + i; 'renderer with real files'
+expect window.__drop(document.querySelector('.ood-dlg textarea'), [new File(['q'], 'q.txt')], 5, 6) ==> taken taken
+wait .ood-dlg >> text=dropped 1 on 100
+eval delete window.__ood.dropPath; 'gone'
+expect window.__drop(document.body, [new File(['y'], 'outside.txt')], 1, 1) ==> taken taken
+click .ood-dlg button >> text=Stop drops
+sleep 300
+expect window.__drop(document.querySelector('.ood-dlg textarea'), [new File(['z'], 'late.txt')], 5, 6) ==> taken taken
+sleep 500
+expect String(document.querySelector('.ood-dlg').textContent.includes('dropped 1 on 100')) ==> true
+click .ood-dlg button >> text=Close

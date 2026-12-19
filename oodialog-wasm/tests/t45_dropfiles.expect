@@ -1,0 +1,9 @@
+drop on 100 at 25 26 files 2
+   /drop/1/hello.txt 11 bytes: Hello, drop
+   /drop/1/bytes.bin 2000000 bytes, as sent: 1
+drop on 0 at 300 4 files 1
+   /drop/2/one.txt 1 bytes: x
+drop on 100 at 25 26 files 1
+   /real/disk/name0 0 bytes: 
+disconnect 1
+t45 ended
