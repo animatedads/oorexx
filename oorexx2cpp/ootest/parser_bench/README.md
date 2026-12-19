@@ -112,5 +112,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-19, 91276c9, **Release interpreter** trunk r14150 | Claude | 3 passes 39.7 s | 3 passes 26.4 s (1.50x) | Release interpreter for both columns |
 | 2026-12-19, fee227f (wip; interpreter mixins, INTERPRET RAISE HALT) | Claude | dump pass 33.9 s; 3 passes 100.2 s | dump pass 8.4 s; 3 passes 23.3 s (4.30x) | dumps identical over 162,260 elements; Debug r14150 |
 | 2026-12-19, fee227f, **Release interpreter** trunk r14150 | Claude | 3 passes 37.4 s | 3 passes 21.8 s (1.71x) | Release interpreter for both columns |
+| 2026-12-19, cb8fbe3 (main, merge of fee227f; oorexx2cpp/ identical to fee227f) | Claude | dump pass 26.0 s; 3 passes 85.9 s | dump pass 7.7 s; 3 passes 21.5 s (3.99x) | merge gate; Debug r14150; dumps identical over 162,260 elements |
+| 2026-12-19, cb8fbe3, **Release interpreter** trunk r14150 | Claude | 3 passes 33.4 s | 3 passes 20.8 s (1.61x) | merge gate; Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
