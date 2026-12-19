@@ -1,4 +1,4 @@
-# ooDialog on ooRexx/WASM: sphere v0.41
+# ooDialog on ooRexx/WASM: sphere v0.42
 
 How ooDialog runs in a web browser on ooRexx/WASM, for the tasks that use,
 extend, render or test it. Start with `OODIALOG_WASM_SPHERE.md`.
