@@ -1,0 +1,6 @@
+event MOVED P 
+event EDGE  S R
+event COMMAND  edge.TAKEN
+event CLICK  
+saved and read: P pinned 1 at the same place 1 taken TAKEN
+fc04 ended

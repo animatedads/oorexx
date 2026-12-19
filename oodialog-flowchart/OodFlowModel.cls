@@ -36,8 +36,11 @@
 ::attribute h
 ::attribute rank                     -- the layout's row (or column, left to right)
 ::attribute order                    -- the place in the rank
+::attribute pinned                   -- .true: placed by hand; the layout keeps it at pinX pinY
+::attribute pinX
+::attribute pinY
 ::method init
-  expose id kind text state breakpoint data fill x y w h rank order graph
+  expose id kind text state breakpoint data fill x y w h rank order graph pinned pinX pinY
   use strict arg id, kind = "STEP", text = (id)
   kind = kind~upper
   if self~class~kinds~wordPos(kind) == 0 then kind = "STEP"
@@ -48,6 +51,7 @@
   graph = .nil
   x = 0; y = 0; w = 0; h = 0
   rank = 0; order = 0
+  pinned = .false; pinX = 0; pinY = 0
 ::method "kind="
   expose kind
   use strict arg k
@@ -68,6 +72,16 @@
   use strict arg s
   self~state = s
   self~touch
+::method pinAt                       -- placed by hand at x y (chart units); the layout will keep it there
+  expose x y pinned pinX pinY
+  use strict arg px, py
+  x = px; y = py
+  pinned = .true; pinX = px; pinY = py
+  self~touch
+::method unpin                       -- the layout places it again
+  expose pinned graph
+  pinned = .false
+  if graph \== .nil then graph~reshape
 ::method toggleBreakpoint
   self~breakpoint = \self~breakpoint
   self~touch
@@ -205,6 +219,12 @@
   nodes~empty
   order~empty
   edges~empty
+  self~reshape
+::method unpinAll                    -- every node placed by the layout again
+  expose order
+  do n over order
+    n~pinned = .false
+  end
   self~reshape
 ::method clearStates                 -- every node's and edge's state back to ""
   expose order edges

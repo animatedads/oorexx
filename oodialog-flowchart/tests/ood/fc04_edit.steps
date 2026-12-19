@@ -1,0 +1,23 @@
+wait .ood-dlg >> text=/probes: S/
+eval window.__fc = (id, what) => { const t = [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('probes:')); const row = t.slice(7).split(';').map(s => s.trim().split(' ')).find(r => r[0] === id); const el = document.querySelectorAll('.ood-dlg .ood-c')[0]; const c = document.querySelector('.ood-dlg canvas.ood-gdi'); const cr = c.getBoundingClientRect(), er = el.getBoundingClientRect(); const [cx, cy, fy] = row.slice(1).map(Number); if (what === 'at') return (cr.left - er.left + cx) + ' ' + (cr.top - er.top + cy); if (what === 'left') return (cr.left - er.left + cx - 110) + ' ' + (cr.top - er.top + cy); const r = c.width / cr.width; const g = c.getContext('2d'); const px = (x, y) => [...g.getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(','); if (what === 'line') return px(cx, cy); return px(cx, fy); }; 'ready'
+expect window.__fc('P', 'fill') ==> 255,255,255
+mouse down .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'at')
+mouse move .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'left')
+mouse up .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'left')
+wait .ood-dlg >> text=MOVED P
+sleep 500
+expect window.__fc('P', 'fill') ==> 255,255,255
+shot fc04_moved
+mouse click .ood-dlg .ood-c >> nth=0 @ =window.__fc('e', 'at')
+wait .ood-dlg >> text=EDGE  S R
+mouse rclick .ood-dlg .ood-c >> nth=0 @ =window.__fc('e', 'at')
+click .ood-mi >> text=Mark as taken
+wait .ood-dlg >> text=COMMAND  edge.TAKEN
+sleep 300
+mouse click .ood-dlg .ood-c >> nth=0 @ 3 3
+sleep 400
+expect window.__fc('e', 'line') ==> 200,120,0
+click .ood-dlg >> text="Save"
+wait .ood-dlg >> text=saved
+shot fc04_end
+click .ood-dlg >> text="Close"

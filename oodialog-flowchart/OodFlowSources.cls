@@ -31,7 +31,7 @@
    OodFlowSlamInspector, an inspector for such a chart, adds to the pop-up
    menu: Centre on this node (the neighbourhood of that node is shown) and
    Show its ways out (each edge's score, tier, tests and count, told to the
-   chart's listener as INFO).
+   chart's listener as INFO); over an edge, Show this edge's scores.
 */
 
 ::class OodFlowObjectSource public
@@ -220,6 +220,19 @@ noCanon:
   if node == .nil then return .array~new
   if \node~data~isA(.String) | \datatype(node~data, "W") then return .array~new
   return .array~of("slam.centre Centre on this node", "slam.ways Show its ways out")
+::method edgeMenuItems
+  use strict arg chart, edge
+  if \edge~data~isA(.Directory) then return .array~new
+  return .array~of("slam.edge Show this edge's scores")
+::method performOnEdge
+  use strict arg chart, edge, command
+  if command \== "slam.edge" then return .false
+  d = edge~data
+  text = edge~from~id "to" edge~to~id": score" edge~label
+  if d~hasIndex("TIER") then text = text d["TIER"]
+  text = text "tests" d["PASSES"]"/"d["TRIALS"] "count" d["FREQ"]
+  chart~tell("INFO", edge, text)
+  return .true
 ::method perform
   expose source
   use strict arg chart, node, command

@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.31",
+  "version": "0.32",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -1354,7 +1354,13 @@
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0. Files: OodFlowModel, OodFlowMermaid, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.2.0. Files: OodFlowModel, OodFlowMermaid, OodFlowJson, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "v0.2.0: dragging a node pins it (the layout keeps it; its edges run straight; MOVED); edges are clicked within 5 pixels (EDGE; inspectors' edgeMenuItems, performOnEdge, clickedEdge); JSON ood-flow/1 with json.cls keeps data, weights, tiers, places, breakpoints and marks; loadFile and saveFile choose by extension."
     },
     {
       "topic": "flowchart",
@@ -1402,7 +1408,7 @@
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
       "field": "procedure",
-      "rule": "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02, fc03). The model alone, from oodialog-flowchart: rexx tests/model.rex."
+      "rule": "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02, fc03, fc04). fc02 and fc03 also run on Qt6 (oodialog-qt6: rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ...). The model alone, from oodialog-flowchart: rexx tests/model.rex (25 checks)."
     },
     {
       "topic": "flowchart",

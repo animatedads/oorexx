@@ -19,10 +19,14 @@
      fc~listener = obj                                obj~flowEvent(fc, event, node, detail):
                                                       CLICK, COMMAND (when chosen), PAUSED, RESUMED
      fc~reached("A")                                  from a running program's thread
-   The mouse: a click selects a node (and asks the inspectors); the right
-   button opens the inspectors' pop-up menu (breakpoints, marks, Continue);
-   dragging the background moves the chart; the wheel zooms; a double click
-   on the background fits the chart to the control.
+   The mouse: a click selects a node or an edge (and asks the inspectors);
+   the right button opens the inspectors' pop-up menu for a node, an edge or
+   the chart (breakpoints, marks, Continue, places); dragging a node moves it
+   and pins it there (the layout keeps it); dragging the background moves
+   the chart; the wheel zooms; a double click on the background fits it.
+   Listener events: CLICK (node or .nil), EDGE (the edge as the node
+   argument; detail "fromId toId"), MOVED (detail the new x y in chart
+   units), COMMAND, PAUSED, RESUMED, INFO.
 
    reached(id) is the hook for a program being watched (a SLAM's turns, an
    interpreter's steps): the node becomes CURRENT, the one before VISITED,
@@ -59,15 +63,35 @@
   view~graph = graph
   view~laidOut = -1
   view~selected = .nil
+  view~selectedEdge = .nil
   current = .nil
   fitPending = .true
   self~redraw
-::method loadFile                    -- a Mermaid file
+::method loadFile                    -- a chart file: .json in our JSON form, anything else Mermaid
   use strict arg path
-  self~setGraph(.OodFlowMermaid~readFile(path))
-::method select                      -- a node, or .nil
+  if path~right(5)~lower == ".json" then self~setGraph(.OodFlowJson~readFile(path))
+  else self~setGraph(.OodFlowMermaid~readFile(path))
+::method saveFile                    -- the chart, places set by hand, breakpoints and marks: .json or Mermaid
+  use strict arg path
+  if path~right(5)~lower == ".json" then .OodFlowJson~writeFile(self~graph, path)
+  else do
+    s = .stream~new(path)
+    s~open("WRITE REPLACE")
+    s~arrayOut(.OodFlowMermaid~write(self~graph))
+    s~close
+  end
+::method selectEdge                  -- an edge, or .nil; a node selected is let go
+  expose view
+  use strict arg edge
+  view~selectedEdge = edge
+  view~selected = .nil
+::method selectedEdge
+  expose view
+  return view~selectedEdge
+::method select                      -- a node, or .nil; an edge selected is let go
   expose view
   use strict arg node
+  view~selectedEdge = .nil
   view~selected = node
 ::method selected
   expose view
@@ -120,12 +144,11 @@
     if abs(x - down[1]) + abs(y - down[2]) < 5 then return
     down[4] = .true                      -- a drag, not a click
   end
-  if down[3] == .nil then do             -- the background: the chart moves
-    view~pan(x - down[1], y - down[2])
-    down[1] = x
-    down[2] = y
-    self~redraw
-  end
+  if down[3] == .nil then view~pan(x - down[1], y - down[2])   -- the background: the chart moves
+  else view~moveNode(down[3], x - down[1], y - down[2])        -- a node: it moves, and stays where it is put
+  down[1] = x
+  down[2] = y
+  self~redraw
 ::method mouseUp unguarded
   expose view down inspectors
   use strict arg x, y, mouse
@@ -134,8 +157,21 @@
   wasDrag = down[4]
   node = down[3]
   down = .nil
-  if wasDrag then return
+  if wasDrag then do
+    if node \== .nil then self~tell("MOVED", node, node~x~format(, 0) node~y~format(, 0))
+    return
+  end
   node = view~nodeAt(x, y)
+  edge = .nil
+  if node == .nil then edge = view~edgeAt(x, y)
+  if edge \== .nil then do
+    do insp over inspectors
+      if insp~clickedEdge(self, edge, x, y) then leave
+    end
+    self~redraw
+    self~tell("EDGE", edge, edge~from~id edge~to~id)
+    return
+  end
   do insp over inspectors
     if insp~clicked(self, node, x, y) then leave
   end
@@ -163,14 +199,21 @@
   expose view inspectors surface dialog
   use strict arg x, y
   node = view~nodeAt(x, y)
+  edge = .nil
+  if node == .nil then edge = view~edgeAt(x, y)
   if node \== .nil then do
-    view~selected = node
+    self~select(node)
+    self~redraw
+  end
+  if edge \== .nil then do
+    self~selectEdge(edge)
     self~redraw
   end
   commands = .array~new                   -- id - 1000 -> (inspector, command)
   labels = .array~new                     -- "id label", or "-"
   do insp over inspectors
-    items = insp~menuItems(self, node)
+    if edge \== .nil then items = insp~edgeMenuItems(self, edge)
+    else items = insp~menuItems(self, node)
     if items~items == 0 then iterate
     if labels~items > 0 then labels~append("-")
     do item over items
@@ -206,7 +249,12 @@
   menu~destroy
   if chosen < 1001 | chosen > 1000 + commands~items then return
   pick = commands[chosen - 1000]
-  self~tell("COMMAND", node, pick[2])     -- (told when chosen, before it is done: a Continue lets the program run at once)
+  if edge \== .nil then do
+    self~tell("COMMAND", edge, pick[2])   -- (told when chosen, before it is done: a Continue lets the program run at once)
+    pick[1]~performOnEdge(self, edge, pick[2])
+    return
+  end
+  self~tell("COMMAND", node, pick[2])
   pick[1]~perform(self, node, pick[2])
 
 /* ---- a program being watched ---- */
@@ -349,3 +397,4 @@ told:
 ::requires "OodFlowLayout.cls"
 ::requires "OodFlowView.cls"
 ::requires "OodFlowSources.cls"
+::requires "OodFlowJson.cls"

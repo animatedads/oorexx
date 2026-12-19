@@ -24,6 +24,13 @@ call check "SLAM source: refresh keeps breakpoints and marks", slamRefresh(), "1
 call check "SLAM source: refresh changes the graph in place", slamInPlace(), "1 0 #0004"
 call check "gate: a waiting thread goes on when opened", gate()
 call check "graph: state changes do not ask for a new layout", structure()
+call check "JSON: written and read again gives the same chart", jsonRoundTrip()
+call check "JSON: data, a place set by hand, weight and tier kept", jsonKeeps(), "concept:order 1 120 40 0.83 TESTED 1"
+call check "JSON: only id, from and to are needed", jsonMinimal(), "STEP A 1"
+call check "Mermaid: a place set by hand is kept", mermaidAt(), "1 120 40"
+call check "a moved node is pinned, its edges run straight, and a new layout keeps it", moved(), "1 4 1 1"
+call check "unpinAll gives the node back to the layout", unpinned(), "0 1"
+call check "an edge is found near its line, not away from it", edgeHit(), "S>R none"
 say checks - fails "of" checks "checks pass"
 return fails
 
@@ -168,6 +175,75 @@ structure:
   g~node("P")~text = "Price it"
   return same & g~structure > s
 
+jsonRoundTrip:
+  a = order()
+  a~node("P")~breakpoint = .true
+  a~node("C")~pinAt(300, 200)
+  t1 = .OodFlowJson~write(a)
+  t2 = .OodFlowJson~write(.OodFlowJson~read(t1))
+  return t1 == t2
+
+jsonKeeps:
+  g = .OodFlowGraph~new
+  d = .directory~new
+  d["concept"] = "order"
+  n = g~addNode("A", "STEP", "Read")
+  n~data = d
+  n~pinAt(120, 40)
+  n~breakpoint = .true
+  e = g~addEdge("A", "B", "")
+  e~weight = 0.83
+  e~tier = "TESTED"
+  b = .OodFlowJson~read(.OodFlowJson~write(g))
+  m = b~node("A")
+  x = b~edges[1]
+  return "concept:"m~data["concept"] m~pinned m~pinX m~pinY x~weight x~tier m~breakpoint
+
+jsonMinimal:
+  g = .OodFlowJson~read('{"nodes": [{"id": "A"}], "edges": [{"from": "A", "to": "B"}]}')
+  return g~node("A")~kind g~node("A")~text g~edges~items
+
+mermaidAt:
+  g = .OodFlowMermaid~read(.array~of("graph TD", "A --> B", "%% ood: at A 120 40"))
+  b = .OodFlowMermaid~read(.OodFlowMermaid~write(g))
+  return b~node("A")~pinned b~node("A")~pinX b~node("A")~pinY
+
+moved:                                -- the view moves R by 200 pixels at scale 1; a later layout puts it back there
+  g = order()
+  v = .OodFlowView~new(g)
+  v~relayout
+  r = g~node("R")
+  x0 = r~x
+  v~moveNode(r, 200, 0)
+  e = g~into(r)[1]
+  straight = e~points~items
+  g~addNode("Z", "STEP", "new")       -- the structure changes: the next layout runs
+  v~relayout
+  return r~pinned straight (r~x = x0 + 200) (v~needsLayout = 0)
+
+unpinned:
+  g = order()
+  v = .OodFlowView~new(g)
+  v~relayout
+  v~moveNode(g~node("R"), 200, 0)
+  g~unpinAll
+  return g~node("R")~pinned v~needsLayout
+
+edgeHit:
+  g = order()
+  v = .OodFlowView~new(g)
+  v~relayout
+  e = g~outOf(g~node("S"))[1]
+  p = e~points
+  mx = (p[1] + p[3]) / 2; my = (p[2] + p[4]) / 2
+  near = v~edgeAt(mx + 3, my)
+  far = v~edgeAt(mx + 300, my + 300)
+  out = "none"
+  if near \== .nil then out = near~from~id">"near~to~id
+  f = "none"
+  if far \== .nil then f = far~from~id">"far~to~id
+  return out f
+
 ::class Thing
 ::attribute name
 ::attribute next
@@ -225,3 +301,4 @@ structure:
 ::requires "OodFlowMermaid.cls"
 ::requires "OodFlowLayout.cls"
 ::requires "OodFlowSources.cls"
+::requires "OodFlowJson.cls"

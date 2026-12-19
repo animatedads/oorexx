@@ -89,8 +89,17 @@
 ::method perform
   use strict arg chart, node, command
   return .false
+::method clickedEdge                 -- (v0.2) a click on an edge; .true: dealt with
+  use strict arg chart, edge, x, y
+  return .false
+::method edgeMenuItems               -- (v0.2) the menu over an edge
+  use strict arg chart, edge
+  return .array~new
+::method performOnEdge
+  use strict arg chart, edge, command
+  return .false
 
-/* The inspector every chart has: breakpoints, states, Continue, Fit. */
+/* The inspector every chart has: breakpoints, states, places, Continue, Fit. */
 ::class OodFlowBreakInspector public subclass OodFlowInspector
 ::method clicked
   use strict arg chart, node, x, y
@@ -108,9 +117,11 @@
     items~append("state.VISITED Mark as visited")
     items~append("state.FAILED Mark as failed")
     items~append("state. Clear the mark")
+    if node~pinned then items~append("unpin Let the layout place it")
     items~append("-")
   end
   items~append("clearAll Clear all marks")
+  items~append("relayout Lay out again (forget places set by hand)")
   items~append("fit Fit to the window")
   return items
 ::method perform
@@ -121,6 +132,34 @@
     when command~left(6) == "state." & node \== .nil then node~setState(command~substr(7))
     when command == "clearAll" then chart~graph~clearStates
     when command == "fit" then chart~fit
+    when command == "unpin" & node \== .nil then node~unpin
+    when command == "relayout" then do
+      chart~graph~unpinAll
+      chart~fit
+    end
+    otherwise return .false
+  end
+  chart~redraw
+  return .true
+::method clickedEdge
+  use strict arg chart, edge, x, y
+  chart~selectEdge(edge)
+  return .true
+::method edgeMenuItems
+  use strict arg chart, edge
+  items = .array~new
+  if chart~pausedAt \== .nil then items~append("continue Continue")
+  items~append("edge.TAKEN Mark as taken")
+  items~append("edge. Clear the mark")
+  return items
+::method performOnEdge
+  use strict arg chart, edge, command
+  select
+    when command == "continue" then chart~resume
+    when command~left(5) == "edge." then do
+      edge~state = command~substr(6)
+      chart~graph~touch
+    end
     otherwise return .false
   end
   chart~redraw
@@ -135,15 +174,17 @@
 ::attribute ox get                   -- where the chart's 0 0 is, in pixels of the window
 ::attribute oy get
 ::attribute selected                 -- a node, or .nil
+::attribute selectedEdge             -- an edge, or .nil
 ::attribute laidOut                  -- the graph's version when it was laid out
 ::method init
-  expose graph style layout scale ox oy selected laidOut fonts
+  expose graph style layout scale ox oy selected selectedEdge laidOut fonts
   use strict arg graph, style = (.OodFlowStyle~new)
   layout = .OodFlowLayout~new
   scale = 1
   ox = 0
   oy = 0
   selected = .nil
+  selectedEdge = .nil
   laidOut = -1
   fonts = .directory~new
 
@@ -151,7 +192,78 @@
   expose graph layout laidOut
   use strict arg measure = (.OodFlowMeasure~new)
   layout~layout(graph, measure)
+  self~applyPins
   laidOut = graph~structure
+
+/* Places set by hand (v0.2).  A pinned node goes back to its place after a
+   layout, and every edge that touches a pinned node runs straight between
+   the two nodes' nearest sides. */
+::method applyPins private
+  expose graph
+  any = .false
+  do n over graph~nodes
+    if \n~pinned then iterate
+    n~x = n~pinX
+    n~y = n~pinY
+    any = .true
+  end
+  if \any then return
+  do e over graph~edges
+    if e~from~pinned | e~to~pinned then self~reroute(e)
+  end
+::method moveNode                    -- by dx dy pixels; the node is pinned there
+  expose graph scale
+  use strict arg node, dx, dy
+  node~pinAt(node~x + dx / scale, node~y + dy / scale)
+  do e over graph~edges
+    if e~from == node | e~to == node then self~reroute(e)
+  end
+::method reroute                     -- an edge straight between its nodes' nearest sides
+  use strict arg e
+  s = e~from
+  t = e~to
+  if s == t then do
+    x1 = s~x + s~w / 2
+    e~points = .array~of(x1, s~y - s~h / 4, x1 + 16, s~y - s~h / 4, x1 + 16, s~y + s~h / 4, x1, s~y + s~h / 4)
+    return
+  end
+  dx = t~x - s~x
+  dy = t~y - s~y
+  if abs(dy) * (s~w + t~w) >= abs(dx) * (s~h + t~h) then do     -- more above or below than beside
+    sy = sign(dy)
+    e~points = .array~of(s~x, s~y + sy * s~h / 2, t~x, t~y - sy * t~h / 2)
+  end
+  else do
+    sx = sign(dx)
+    e~points = .array~of(s~x + sx * s~w / 2, s~y, t~x - sx * t~w / 2, t~y)
+  end
+
+::method edgeAt                      -- the edge within 5 pixels of a point, or .nil (the nearest)
+  expose graph scale ox oy
+  use strict arg px, py
+  best = .nil
+  bestD = 5.0001
+  do e over graph~edges
+    p = e~points
+    do i = 1 to p~items - 3 by 2
+      d = self~segmentDistance(px, py, p[i] * scale + ox, p[i + 1] * scale + oy, p[i + 2] * scale + ox, p[i + 3] * scale + oy)
+      if d < bestD then do
+        bestD = d
+        best = e
+      end
+    end
+  end
+  return best
+::method segmentDistance private
+  use strict arg px, py, x1, y1, x2, y2
+  dx = x2 - x1
+  dy = y2 - y1
+  len2 = dx * dx + dy * dy
+  t = 0
+  if len2 > 0 then t = max(0, min(1, ((px - x1) * dx + (py - y1) * dy) / len2))
+  cx = x1 + t * dx - px
+  cy = y1 + t * dy - py
+  return .OodFlowMaths~sqrt(cx * cx + cy * cy)
 ::method needsLayout
   expose graph laidOut
   return laidOut \== graph~structure
@@ -233,6 +345,10 @@
   p = e~points
   if p~items < 4 then return
   parse value style~edgeOf(e) with width colour
+  if e == self~selectedEdge then do       -- the selected edge: blue, a little thicker
+    width = width + 1
+    colour = style~rgb(40, 90, 210)
+  end
   width = max(1, (width * min(scale, 1.5))~format(, 0))
   pen~pen(width, colour)
   do i = 1 to p~items - 3 by 2
