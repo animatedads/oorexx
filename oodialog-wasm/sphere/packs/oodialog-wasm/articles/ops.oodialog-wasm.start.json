@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.start",
-  "version": "0.38",
+  "version": "0.39",
   "sphere": "oodialog-wasm",
   "title": "Start here: what ooDialog/WASM is and where it lives",
   "summary": "ooDialog/WASM runs unchanged ooDialog programs in a web browser on Josep Maria Blasco's ooRexx/WASM runtime. Upstream's Rexx classes are kept. Only the Windows DLL is replaced: by a native layer in Rexx (oodWeb.cls) and a page runtime in JavaScript (oodialog-web.js). The code is in animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/. The README.md there is the current state; this sphere explains how the parts fit and what other tasks may rely on.",
@@ -38,13 +38,13 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-6b92399.zip",
-      "sha256": "3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7",
+      "artifact": "oodialog-wasm-9169eb8.zip",
+      "sha256": "fa235938153f3de793bfeea8e145bfaa73498532a8536282679f7f45a26ac985",
       "member": "oodialog-wasm/README.md",
       "line_start": 12,
       "line_end": 35,
       "claim": "The parts of the port and their roles.",
-      "note": "git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 9169eb8 (branch oodialog-wasm)"
     }
   ]
 }
