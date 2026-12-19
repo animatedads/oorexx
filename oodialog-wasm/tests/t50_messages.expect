@@ -20,6 +20,7 @@ t50 tree visible 1
 t50 version 6 5 unicode 1
 t50 dtp font 1
 t50 max selection 1 0
+t50 month delta 1 2
 t50 ensureVisible 0
-t50 undo 0 text []
+t50 undo 1 text []
 t50 rc 1

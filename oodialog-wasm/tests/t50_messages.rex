@@ -1,9 +1,9 @@
 /* t50: the control methods upstream writes in Rexx as one Win32 message, which
    the page did not answer before v0.40.1 (tools/oodmsgcover.rex lists them).
    Each is called through upstream's own method and its answer printed.
-   Edit~undo answers 0 (.false) even when it undoes: upstream writes "!= 0", and
-   in ooRexx "!" is a symbol, so "x != 0" compares x || " !" with 0 and is never
-   true.  The same holds on Windows; reported upstream.  The text shows the undo.
+   Edit~undo answered 0 (.false) up to upstream r14159, even when it undid:
+   upstream wrote "!= 0", and in ooRexx "!" is a symbol.  Reported (bug #2258)
+   and fixed by Josep Maria Blasco in trunk r14160; it now answers 1.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  CPL 1.0. */
 d = .Msgs~new
@@ -91,6 +91,7 @@ say "t50 rc" rc
   say "t50 dtp font" (dtp~getMonthCalFont == f)
   mc = self~newMonthCalendar(108)
   say "t50 max selection" mc~setMaxSelection(1) mc~setMaxSelection(3)
+  say "t50 month delta" mc~setMonthDelta(2) mc~getMonthDelta   -- upstream's setMonthDelta works from r14160
   self~setControlFont(101, f)
   say "t50 ensureVisible" self~ensureVisible
 ::method ok unguarded

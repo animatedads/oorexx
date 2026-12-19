@@ -1173,7 +1173,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const m = c.mc, el = c.el; el.textContent = '';
     const head = D.createElement('div'); head.className = 'ood-mc-head';
     const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
-      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by); }); return b; };
+      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by * (c.mc.delta || 1)); }); return b; };   // MCM_SETMONTHDELTA's rate
     const title = D.createElement('span'); title.className = 'ood-mc-title';
     title.textContent = m.view.toLocaleString('en-US', { month: 'long' }) + ' ' + m.view.getFullYear();
     head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
@@ -1558,7 +1558,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         switch (msg) {
           case 0x1015: return mcOp(dlg, c, 'todayWidth');                     // MCM_GETMAXTODAYWIDTH
           case 0x1003: return '1';                                            // MCM_GETMAXSELCOUNT: one day
-          case 0x1013: return '1';                                            // MCM_GETMONTHDELTA
+          case 0x1013: return String(c.mc.delta || 1);                           // MCM_GETMONTHDELTA: the scroll rate, the months shown (1) until set
+          case 0x1014: { const old = c.mc.delta || 1; c.mc.delta = w > 0 ? w : 0; return String(old); }   // MCM_SETMONTHDELTA (upstream's setMonthDelta from r14160)
           case 0x1004: return w === 1 ? '1' : '0';                            // MCM_SETMAXSELCOUNT: one day is the only count shown
         }
         return '0';

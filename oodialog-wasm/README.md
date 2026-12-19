@@ -79,6 +79,17 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-19 (v0.41.1)
+
+- v0.41.1 (Claude (Opus 5.5)): generated from upstream trunk r14160 (it was r13953). From r13953 to r14160 the Rexx classes changed in five files, ignoring the licence URL in every header:
+  - Josep Maria Blasco fixed the two faults the port found (bug #2258, r14160, with a test in test/trunk r14161): `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` compare with `<> 0`, and `MonthCalendar~setMonthDelta` sends `MCM_SETMONTHDELTA`. The page now answers MCM_SETMONTHDELTA (the arrows step by it; MCM_GETMONTHDELTA gives it): 123 of 123 messages answered (`tools/oodmsgcover.rex`).
+  - `PropertySheetDialog~recalcPageSizes`: Windows always answers 0 to PSM_RECALCPAGESIZES (JM, on Windows 10.0.26100 in upstream's CI), so the layer answers 0 as well (v0.40.1 answered 1), and the method answers .false.
+  - `connectDropFiles` is upstream's: `EventNotification` defines it through `en_connectWmEvent` (WM_DROPFILES), and the event method gets (files, point, id, control). The port's own definition is gone; `en_connectWmEvent` sends it to the port's drop code, which now passes the control's object (or .nil) fourth. `disconnectDropFiles` stays an addition.
+  - `DeprecatedClasses.cls` line 741 (`id =` for `i =`), and `ApplicationManager` gets `::constant pkg (self~package)`; both run here unchanged.
+- The C++ changed too (other upstream work); no `external` came or went, so the natives are the same: 1,182 of 1,182; this release adds none.
+- Upstream's examples are still r13953's: only the ooDialog folder was taken (from the SVN server over HTTPS).
+- Tests: 103 of 103 in headless Chromium (`t50` now shows undo answering 1 and the month delta); demo page 30 of 30. Qt6 offscreen: 81 of 92, the same failures as at v0.41.0.
+
 ## State on 2026-12-19 (v0.41.0)
 
 - v0.41.0 (Claude (Opus 5.5)): the events upstream's connectXxxEvent methods accept. New tool `tools/oodeventcover.rex` (ooRexx, logging through oorexx_logging) reads upstream's keyword tables (keyword2lvn, keyword2tvn ... in oodMessaging.cpp) and lists, method by method, each keyword and whether the layer's own table has it. Before (v0.40.1): 110 of 185. Now: 134 of 185. The 51 left: the tool bar's 34 and the re-bar's 15 (both accepted, not produced, as before), the button's DROPDOWN (split buttons are not drawn), the month calendar's VIEWCHANGE (it shows months only) and none else. See "Events the classes connect (v0.41.0)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it produces events through natives already there.

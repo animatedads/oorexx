@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.41.0"
+  return "0.41.1"
 ::method module_lastChanged class
   return "2026-12-19"
 ::attribute key unguarded
@@ -384,6 +384,7 @@ noShow:
   if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
   if msg == "CONNECTRESIZING" then event = "RESIZING"
   if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
+  if msg == "CONNECTDROPFILES" then return self~en_connectDropFiles(self_, msg, a)   -- upstream's since r14160
   if event == "" then do
     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
     return .true
@@ -394,7 +395,8 @@ noShow:
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
-/* Files dropped from the desktop (v0.38.0): an addition, see connectDropFiles in patches.txt.
+/* Files dropped from the desktop (v0.38.0; upstream's connectDropFiles since trunk r14160, through
+   en_connectWmEvent, with the control's object as a fourth argument from port v0.41.1).
    The page keeps the dropped files' bytes and sends ("DROP", id, n, "x y count"): n names the
    drop, id is the control under the point.  Here each file is copied, in pieces of 768 KiB
    (dropFile answers base64), to /drop/n/name; then the page forgets the drop and the
@@ -464,7 +466,9 @@ noPath:
   end
   self~web~dropFree(n)
   if files~items == 0 then return
-  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id))
+  ctl = .nil                           -- (files, point, id, control), as upstream's since r14160
+  if id > 0 then if d~kinds[id] \== .nil then ctl = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
+  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id, ctl))
 
 ::method wmEvent unguarded         -- the arguments are wParam and lParam, as for WM_SIZE and WM_MOVE
   use arg key, event, extra
@@ -988,7 +992,7 @@ noPackage:
   return acc~c2d
 ::method dlgutil_version_cls unguarded
   use arg self_, msg, a
-  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r13953; native layer oodWeb.cls)"
+  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r14160; native layer oodWeb.cls)"
 ::method dlgutil_comctl32Version_cls unguarded
   return "6.10"
 ::method dlgutil_screenSize_cls unguarded
@@ -8375,7 +8379,7 @@ noPackage:
           sheet~restart = max(sheet~restart, need)
         end
       end
-      when code == 1160 then return t[1]~sheet \== .nil                    -- PSM_RECALCPAGESIZES: the pages keep their size; done
+      when code == 1160 then return 0           -- PSM_RECALCPAGESIZES: 0, as Windows answers it whatever its documentation says (JM, CI on 10.0.26100)
       when code == 1026 then self~ctlOp(t[1], 0, "reposition")             -- DM_REPOSITION: back onto the page
       otherwise nop                             -- DM_REPOSITION and the rest: answered 0
     end
@@ -11904,7 +11908,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const m = c.mc, el = c.el; el.textContent = '';
     const head = D.createElement('div'); head.className = 'ood-mc-head';
     const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
-      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by); }); return b; };
+      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by * (c.mc.delta || 1)); }); return b; };   // MCM_SETMONTHDELTA's rate
     const title = D.createElement('span'); title.className = 'ood-mc-title';
     title.textContent = m.view.toLocaleString('en-US', { month: 'long' }) + ' ' + m.view.getFullYear();
     head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
@@ -12289,7 +12293,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         switch (msg) {
           case 0x1015: return mcOp(dlg, c, 'todayWidth');                     // MCM_GETMAXTODAYWIDTH
           case 0x1003: return '1';                                            // MCM_GETMAXSELCOUNT: one day
-          case 0x1013: return '1';                                            // MCM_GETMONTHDELTA
+          case 0x1013: return String(c.mc.delta || 1);                           // MCM_GETMONTHDELTA: the scroll rate, the months shown (1) until set
+          case 0x1014: { const old = c.mc.delta || 1; c.mc.delta = w > 0 ? w : 0; return String(old); }   // MCM_SETMONTHDELTA (upstream's setMonthDelta from r14160)
           case 0x1004: return w === 1 ? '1' : '0';                            // MCM_SETMAXSELCOUNT: one day is the only count shown
         }
         return '0';

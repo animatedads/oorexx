@@ -1,12 +1,12 @@
 /*----------------------------------------------------------------------------*/
 /*                                                                            */
 /* Copyright (c) 1995, 2004 IBM Corporation. All rights reserved.             */
-/* Copyright (c) 2005-2014 Rexx Language Association. All rights reserved.    */
+/* Copyright (c) 2005-2024 Rexx Language Association. All rights reserved.    */
 /*                                                                            */
 /* This program and the accompanying materials are made available under       */
 /* the terms of the Common Public License v1.0 which accompanies this         */
 /* distribution. A copy is also available at the following address:           */
-/* http://www.oorexx.org/license.html                                         */
+/* https://www.oorexx.org/license.html                                        */
 /*                                                                            */
 /* Redistribution and use in source and binary forms, with or                 */
 /* without modification, are permitted provided that the following            */
@@ -248,6 +248,7 @@
 ::class 'ApplicationManager' public inherit ResourceUtils
 ::attribute oodPeer unguarded
 
+::constant pkg (self~package)
 ::method srcDir 
   forward to (.oodn) message "app_srcDir_atr" arguments (.array~of(self, "SRCDIR", arg(1, "A")))
 
@@ -3164,7 +3165,7 @@ expose dlgObjList
 
 ::method recalcPageSizes unguarded
     use strict arg
-    return self~sendWinIntMsg(self~PSM_RECALCPAGESIZES, 0, 0) != 0
+    return self~sendWinIntMsg(self~PSM_RECALCPAGESIZES, 0, 0) <> 0
 
 ::method restartWindows unguarded
     use strict arg
@@ -4322,7 +4323,7 @@ expose dlgObjList
   forward to (.oodn) message "e_style" arguments (.array~of(self, "ADDSTYLE", arg(1, "A")))
 ::method canUndo unguarded
     use strict arg
-    return self~sendWinIntMsg(self~EM_CANUNDO, 0, 0) != 0
+    return self~sendWinIntMsg(self~EM_CANUNDO, 0, 0) <> 0
 
 ::method clearText unguarded
     use strict arg
@@ -4483,7 +4484,7 @@ expose dlgObjList
 
 ::method undo unguarded
     use strict arg
-    return self~sendWinIntMsg(self~EM_UNDO, 0, 0) != 0
+    return self~sendWinIntMsg(self~EM_UNDO, 0, 0) <> 0
 
 ::method wantReturn unguarded
   use strict arg mthName = 'onReturn'
@@ -4718,7 +4719,7 @@ expose dlgObjList
 
 ::method setMonthDelta unguarded
    use strict arg amount
-   return self~sendWinIntMsg(self~MCM_SETMAXTODAYWIDTH, amount, 0)
+   return self~sendWinIntMsg(self~MCM_SETMONTHDELTA, amount, 0)
 
 ::method setRange unguarded
   forward to (.oodn) message "mc_setRange" arguments (.array~of(self, "SETRANGE", arg(1, "A")))
@@ -8362,14 +8363,10 @@ syntax:
  */
 ::class 'EventNotification' mixinclass Object public
 ::attribute oodPeer unguarded
--- An addition: upstream ooDialog has no file drop (no DragAcceptFiles, no WM_DROPFILES).
--- connectDropFiles(method = "onDropFiles"): the dialog takes files dropped on it from the
--- desktop.  The method gets (files, point, id): files an .array of file names, point a .Point
--- in the dialog's client area, id the control under the point (0: the dialog).  In the
--- browser the names are of copies in the file system, under /drop/N/.
--- disconnectDropFiles: it takes them no more.  Both answer .true.
-::method connectDropFiles
-  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))
+-- connectDropFiles is upstream's since trunk r14160 (en_connectWmEvent, WM_DROPFILES): the
+-- method gets (files, point, id, control).  In the browser the names are of copies in the
+-- file system, under /drop/N/.  An addition still: disconnectDropFiles, the dialog takes
+-- dropped files no more (upstream has none).  It answers .true.
 ::method disconnectDropFiles
   forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "DISCONNECTDROPFILES", arg(1, "A")))
 
@@ -8394,6 +8391,8 @@ syntax:
   forward to (.oodn) message "en_connectDraw" arguments (.array~of(self, "CONNECTDRAW", arg(1, "A")))
 ::method connectEachSBEvent 
   forward to (.oodn) message "en_connectEachSBEvent" arguments (.array~of(self, "CONNECTEACHSBEVENT", arg(1, "A")))
+::method connectDropFiles 
+  forward to (.oodn) message "en_connectWmEvent" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))
 ::method connectEditEvent 
   forward to (.oodn) message "en_connectEditEvent" arguments (.array~of(self, "CONNECTEDITEVENT", arg(1, "A")))
 ::method connectFKeyPress unguarded
@@ -8575,7 +8574,7 @@ syntax:
    pos = self~CursorPos
    parse var pos x y
    self~SetCursorPos(x+1, y+1)  /* move cursor to force redraw */
-   return
+   return -- cannot return a value after a REPLY
 
 
 -- DEPRECATED (all methods to end of file.)
@@ -11308,7 +11307,7 @@ syntax:
          self~sendWith(attributeName'=', .array~of(data))
          return
       end
-      i = self~dataConnection~Next(i)
+      id = self~dataConnection~Next(i)
    end
 
 ::method setDataAttribute unguarded
