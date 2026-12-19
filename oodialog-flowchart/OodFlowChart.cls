@@ -28,8 +28,11 @@
    argument; detail "fromId toId"), MOVED (detail the new x y in chart
    units), UNDONE, SELECT (by a key), COMMAND, PAUSED, RESUMED, INFO;
    (v0.4) ROW (detail the row's name), OPENED and CLOSED (detail the body's name).
+   (v0.5) WATCHING, UNWATCHED (detail the method), TRACE (a result, or "left NAME").
+   watch(row) and unwatch: a running method in its flow (OodFlowTracer).
+   stepOn: a program waiting goes on to the next node and waits there.
    Keys, when the chart has the focus (v0.3): arrows select the next node
-   that way, Home fits, + and - zoom, F5 is Continue, Shift+F10 or the menu
+   that way, Home fits, + and - zoom, F5 is Continue, F6 is Step (v0.5), Shift+F10 or the menu
    key opens the menu, Ctrl+Z undoes the last move.  Mermaid subgraphs are
    drawn as boxes round their nodes.
 
@@ -57,15 +60,18 @@
 ::attribute listener                 -- .nil, or an object with flowEvent(chart, event, node, detail)
 ::attribute pausedAt get             -- the node a program waits at, or .nil
 ::attribute map                      -- (v0.4) an OodFlowMap, or .nil: its flow's steps light its db's rows
+::attribute stepping                 -- (v0.5) .true: a program waits at every node it reaches, not only at breakpoints
 ::attribute mapView                  -- (v0.4) the chart that shows the map's db graph: redrawn when lit
 ::method init
-  expose dialog surface view inspectors listener pausedAt gate current fitPending down undos stack keepPlace
+  expose dialog surface view inspectors listener pausedAt gate current fitPending down undos stack keepPlace tracer
   use strict arg dialog, surface, graph = (.OodFlowGraph~new)
   undos = .array~new
   stack = .array~new
+  tracer = .nil
   keepPlace = .false
   self~map = .nil
   self~mapView = .nil
+  self~stepping = .false
   view = .OodFlowView~new(graph)
   inspectors = .array~of(.OodFlowBreakInspector~new)
   listener = .nil
@@ -274,6 +280,32 @@
     t = t || s[2]
   end
   return t
+/* ---- a running method, watched (v0.5): OodFlowTracer ---- */
+::method watch unguarded             -- a METHOD row's method traced in its flow; the flow opened
+  expose tracer
+  use strict arg row
+  if tracer == .nil then tracer = .OodFlowTracer~new(self)
+  g = tracer~watch(row)
+  if self~graph \== g then self~open(g, row~ref)
+  self~tell("WATCHING", .nil, row~ref)
+  return tracer
+::method unwatch unguarded           -- the method as it was
+  expose tracer
+  if tracer == .nil then return .false
+  if \tracer~watching then return .false
+  ref = tracer~row~ref
+  tracer~unwatch
+  if self~pausedAt \== .nil then self~resume       -- (a method waiting goes on)
+  self~tell("UNWATCHED", .nil, ref)
+  return .true
+::method tracer unguarded            -- the tracer, or .nil
+  expose tracer
+  return tracer
+::method watching unguarded
+  expose tracer
+  if tracer == .nil then return .false
+  return tracer~watching
+
 ::method lightMap unguarded          -- (v0.4) the rows a step touches lit in the map's chart
   use strict arg node
   if self~map == .nil then return 0
@@ -301,6 +333,7 @@
   if node == .nil then edge = view~edgeAt(x, y)
   if node \== .nil then do
     self~select(node)
+    view~selectedRow = view~rowAt(x, y)     -- (v0.5) the menu can act on the row under the mouse
     self~redraw
   end
   if edge \== .nil then do
@@ -382,7 +415,7 @@
 
 /* ---- the keyboard (v0.3), when the chart has the focus ----
    Arrows: the next node that way is selected.  Home: fit.  + and -: zoom.
-   F5: Continue.  Shift+F10 or the menu key: the pop-up menu for the
+   F5: Continue.  F6 (v0.5): Step.  Shift+F10 or the menu key: the pop-up menu for the
    selected node.  Ctrl+Z: undo the last move. */
 ::method key unguarded
   expose view
@@ -400,6 +433,7 @@
     when key == 107 | key == 187 then self~wheel("", "", 120)
     when key == 109 | key == 189 then self~wheel("", "", -120)
     when key == 116 then self~resume
+    when key == 117 then if self~pausedAt \== .nil then self~stepOn     -- (v0.5) F6: step
     when key == 93 | (key == 121 & shift) then do
       n = view~selected
       if n == .nil then do
@@ -503,7 +537,7 @@
   current = node
   node~setState("CURRENT")
   self~lightMap(node)
-  if node~breakpoint then do
+  if node~breakpoint | self~stepping then do       -- (v0.5) a breakpoint, or stepping: wait here
     node~setState("PAUSED")
     pausedAt = node
     gate~close
@@ -516,8 +550,13 @@
   end
   self~redraw
   return .true
-::method resume unguarded            -- a program waiting at a breakpoint goes on
+::method resume unguarded            -- a program waiting at a breakpoint goes on (and stepping stops)
   expose gate
+  self~stepping = .false
+  gate~open
+::method stepOn unguarded            -- (v0.5) a program waiting goes on to the next node and waits there
+  expose gate
+  self~stepping = .true
   gate~open
 ::method restart unguarded           -- every mark cleared, for a new run
   expose current
@@ -576,7 +615,7 @@ told:
   m~connectEvent("LBUTTONDBLCLK", "oodfc_dbl", .true)
   m~connectEvent("MOUSEWHEEL", "oodfc_wheel", .true)
   if \t~hasIndex("KEYS") then do       -- (v0.3) once for the dialog: the chart with the focus takes them
-    self~connectKeyPress("oodfc_key", "37, 38, 39, 40, 36, 93, 107, 109, 116, 121, 187, 189, 90, 8, 13")
+    self~connectKeyPress("oodfc_key", "37, 38, 39, 40, 36, 93, 107, 109, 116, 117, 121, 187, 189, 90, 8, 13")
     t["KEYS"] = .true
   end
   return chart

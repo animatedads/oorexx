@@ -7,7 +7,8 @@
    terms of the Common Public License v1.0 (file LICENSE), the licence of
    ooDialog itself. A copy is also at https://www.oorexx.org/license.html
 
-   Nothing in this file needs ooDialog.
+   Nothing in this file needs ooDialog.  OodFlowTracer (v0.5) watches a
+   running method in its flow: see the class.
 
    OodFlowRexx~classes(what) -- what: a package, or an array of class
    objects.  A CLASS node a class; a row an attribute (ATTR), a constant
@@ -218,15 +219,19 @@ none:
   return .OodFlowRexxFlow~new~build(source, title)
 
 ::method nodeForLine class           -- the node of a flow whose clause is on (or nearest before) a line
-  use strict arg graph, line
+  use strict arg graph, line, clause = ""
   best = .nil
   bestLine = 0
+  key = clause~space~left(16)~upper
   do n over graph~nodes
     d = n~data
     if \datatype(d, "W") then iterate
     if d <= line & d > bestLine then do
       best = n
       bestLine = d
+    end
+    else if d == bestLine & key \== "" then do        -- (v0.5) two nodes from one line: the one whose text holds the clause
+      if n~text~changeStr("0a"x, " ")~space~upper~pos(key) > 0 then best = n
     end
   end
   return best
@@ -545,5 +550,153 @@ none:
     end
   end
   return 0
+
+/* OodFlowTracer (v0.5): a running method watched in its flow chart.
+
+   tracer = .OodFlowTracer~new(chart)
+   tracer~watch(row)        -- row: a METHOD row of a class diagram (OodFlowRexx~classes)
+   ... objects of the class made from now on run a traced copy of the method:
+       each clause lights its node in the flow; the method waits at a
+       breakpoint, or at every node while the chart is stepping (F6, Step);
+       Continue (F5) lets it run on
+   tracer~unwatch           -- the method as it was
+
+   How: the method's source with TRACE R added (after its EXPOSE when it has
+   one, on the same line, so the line numbers stay those of the flow) is made
+   a method of its own (.Method~new, in the original's package) and put in
+   the class with define.  ooRexx writes the trace through .TRACEOUTPUT,
+   whose destination is set to the tracer: its lineout reads each "n *-*"
+   line, finds the node of line n (nodeForLine) and calls the chart's
+   reached, which waits at a breakpoint.  The traced method's thread waits
+   inside that lineout.  ">>>" lines are results: lastResult, and the
+   listener is told TRACE with the result as the detail.
+
+   Limits, of ooRexx itself:
+   - define reaches objects made after it, not those that already exist
+     (measured on ooRexx/WASM 0.2.5 and native 5.3.0).  Watch first, then
+     make the objects.
+   - A method waiting at a breakpoint holds its thread.  Run what is watched
+     on a thread of its own (start), not on the dialog's: the dialog must stay
+     free to take Continue.
+   - .TRACEOUTPUT is one for the program: while a method is watched, other
+     trace output also goes to the tracer, which passes over lines that are
+     not inside the watched method. */
+::class OodFlowTracer public
+::attribute chart get
+::attribute graph get                -- the flow being lit
+::attribute row get                  -- the method's row, or .nil
+::attribute lastResult get
+::attribute lastLine get
+::attribute clauses get              -- how many clauses were seen
+::method init
+  expose chart graph row original traced klass name lastResult lastLine depth clauses pushed
+  use strict arg chart
+  graph = .nil; row = .nil; original = .nil; traced = .nil; klass = .nil; name = ""
+  lastResult = ""; lastLine = 0; depth = 0; clauses = 0; pushed = .false
+
+::method watch                       -- start: the row's method traced, its flow the graph lit
+  expose chart graph row original traced klass name depth clauses pushed last
+  use strict arg aRow, aClass = .nil
+  if pushed then self~unwatch
+  m = aRow~data
+  if \m~isA(.Method) then raise syntax 93.900 array("OodFlowTracer: the row is not a method:" aRow~ref)
+  if aClass == .nil then aClass = m~scope
+  if aRow~body == .nil then aRow~body = .OodFlowRexx~bodyFor(aRow)
+  src = m~source
+  if src~items == 0 then raise syntax 93.900 array("OodFlowTracer: the method has no source:" aRow~ref)
+  at = self~class~traceAt(src)
+  copy = src~copy
+  if at == 0 then copy[1] = "trace r;" copy[1]
+  else copy[at] = copy[at] "; trace r"
+  t = .Method~new(aRow~name, copy, m~package)
+  if \m~isGuarded then t~setUnguarded
+  if m~isPrivate then t~setPrivate
+  if m~isProtected then t~setProtected
+  row = aRow
+  graph = aRow~body
+  original = m
+  traced = t
+  klass = aClass
+  name = aRow~name
+  depth = 0
+  clauses = 0
+  last = .nil
+  klass~define(name~upper, traced)
+  .traceOutput~destination(self)
+  pushed = .true
+  return graph
+
+::method unwatch                     -- the method as it was; trace output as it was
+  expose original klass name pushed
+  if \pushed then return .false
+  klass~define(name~upper, original)
+  .traceOutput~destination
+  pushed = .false
+  return .true
+
+::method watching
+  expose pushed
+  return pushed
+
+/* Where TRACE R goes: 0 for "before line 1"; when the method's first clause
+   is EXPOSE, the line that clause ends on (a line ending in a comma goes on). */
+::method traceAt class
+  use strict arg src
+  do i = 1 to src~items
+    t = src[i]~strip
+    if t == "" | t~left(2) == "--" | t~left(2) == "/*" then iterate
+    if t~word(1)~upper \== "EXPOSE" then return 0
+    do j = i to src~items
+      l = src[j]
+      c = l~pos("--")
+      if c > 0 then l = l~left(c - 1)
+      if l~strip("T")~right(1) \== "," then return j
+    end
+    return src~items
+  end
+  return 0
+
+/* The trace, a line at a time, on the thread of the traced method.
+   >I> and <I< mark entering and leaving a method: only the watched one's
+   clauses count (its name is in the >I> line). */
+::method lineout unguarded
+  expose chart graph name lastResult lastLine depth clauses last
+  use arg item
+  if item~isA(.String) then line = item
+  else line = item~makeString        -- (ooRexx 5.1 and later send a TraceObject: its TRACELINE, which makeString answers)
+  w2 = line~word(2)
+  if line~word(1) == ">I>" then do
+    if line~caselessPos('"'name'"') > 0 then depth = depth + 1
+    return 0
+  end
+  if line~word(1) == "<I<" then do
+    if line~caselessPos('"'name'"') > 0 then depth = max(0, depth - 1)
+    if depth == 0 then chart~tell("TRACE", .nil, "left" name)
+    return 0
+  end
+  if depth == 0 then return 0
+  if w2 == "*-*" & datatype(line~word(1), "W") then do
+    clause = line~subWord(3)
+    lastLine = line~word(1)
+    clauses = clauses + 1
+    if wordPos(clause~word(1)~upper, "END THEN ELSE OTHERWISE NOP") > 0 then return 0    -- (no node of their own)
+    n = .OodFlowRexx~nodeForLine(graph, lastLine, clause)
+    if n == last & clause~word(1)~upper \== "DO" & clause~word(1)~upper \== "LOOP" then return 0     -- (the same node again: an IF and its THEN)
+    last = n
+    if n \== .nil then do
+      if chart~graph == graph then chart~reached(n~id)
+      else n~setState("CURRENT")
+    end
+    return 0
+  end
+  if line~word(1) == ">>>" | line~word(1) == ">=>" then do
+    v = line~subWord(2)
+    if line~word(1) == ">=>" then v = line~subWord(2)
+    lastResult = v
+    chart~tell("TRACE", .nil, v)
+  end
+  return 0
+::method say unguarded               -- (should a monitor send SAY)
+  forward message "LINEOUT"
 
 ::requires "OodFlowModel.cls"

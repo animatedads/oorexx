@@ -49,6 +49,9 @@ call check "v0.4 map: a step lights its rows, others cleared; steps of a row", m
 call check "v0.4 JSON: rows, relations, row ends, bodies and touches kept", jsonRows(), "3 FK customer_id id 4 WRITES orders.status ER"
 call check "v0.4 layout: a foreign key puts the table it points at above", fkAbove(), "1"
 call check "v0.4 layout: an edge from a row leaves at the row's height", rowEnds(), "1 1"
+call check "v0.5 tracer: a watched method lights its nodes in order, results seen", tracerRun(), "n2 n3 n4 n5 n4 n5 n6 n4 n5 n6 n4 n7|12|17"
+call check "v0.5 tracer: objects made before watch, and after unwatch, run the method as it was", tracerLimits(), "0 0 1 12 12 12"
+call check "v0.5 tracer: TRACE R goes after a first EXPOSE, on the line it ends on", tracerAt(), "0 1 3 0"
 say checks - fails "of" checks "checks pass"
 return fails
 
@@ -473,6 +476,43 @@ rowEnds:
   b = abs(p[p~items] - (c~y - c~h / 2 + e~toRow~offset)) < 0.5
   return a b
 
+
+/* ---- v0.5 ---- */
+tracerRun:
+  cd = .OodFlowRexx~classes(.array~of(.TBasket))
+  row = cd~node("TBasket")~row("total")
+  chart = .StubChart~new
+  t = .OodFlowTracer~new(chart)
+  g = t~watch(row)
+  chart~graph = g
+  r = .TBasket~new~total(3)
+  t~unwatch
+  return chart~ids~makeString("L", " ") || "|" || r || "|" || t~clauses
+tracerLimits:
+  cd = .OodFlowRexx~classes(.array~of(.TBasket))
+  row = cd~node("TBasket")~row("total")
+  chart = .StubChart~new
+  t = .OodFlowTracer~new(chart)
+  before = .TBasket~new
+  g = t~watch(row)
+  chart~graph = g
+  a = before~total(3)
+  n1 = chart~ids~items                  -- the object made before: not traced
+  t~unwatch
+  b = .TBasket~new~total(3)
+  n2 = chart~ids~items                  -- after unwatch: not traced
+  t~watch(row)
+  c = .TBasket~new~total(3)
+  n3 = (chart~ids~items > 0)
+  t~unwatch
+  return n1 n2 n3 a b c
+tracerAt:
+  a = .OodFlowTracer~traceAt(.array~of("use arg x", "return x"))
+  b = .OodFlowTracer~traceAt(.array~of("  expose a b", "return a"))
+  c = .OodFlowTracer~traceAt(.array~of("-- a note", "expose a,", "  b", "return a"))
+  d = .OodFlowTracer~traceAt(.array~of())
+  return a b c d
+
 ::class Thing
 ::attribute name
 ::attribute next
@@ -539,6 +579,30 @@ rowEnds:
 ::class Nest
 ::method make
   return .Robin~new
+
+::class StubChart
+::attribute graph
+::attribute ids
+::method init
+  expose ids
+  ids = .array~new
+::method reached
+  expose ids
+  use arg id
+  ids~append(id)
+::method tell
+::class TBasket
+::method init
+  expose items
+  items = .array~of(2, 5, 7)
+::method total
+  expose items
+  use arg n
+  sum = 0
+  do i = 1 to min(n, items~items)
+    if items[i] > 4 then sum = sum + items[i]
+  end
+  return sum
 
 ::requires "OodFlowModel.cls"
 ::requires "OodFlowMermaid.cls"

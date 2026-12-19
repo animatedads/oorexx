@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.35"           # the sphere's version; raise it for a material change
+VERSION = "0.36"           # the sphere's version; raise it for a material change
 PORT = "0.39.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -357,7 +357,8 @@ ARTICLES.append(art("ops.oodialog-wasm.flowchart",
     "Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
     "operations", ["control", "flowchart", "slam", "drawing", "mouse"],
     facts=[
-        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.4.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex and dbdemo.rex.",
+        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.5.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex, dbdemo.rex and rexxwatch.rex.",
+        "v0.5.0: a running ooRexx method watched in its flow (OodFlowTracer; chart~watch(row), unwatch; menu Watch / Stop watching): the method's source with TRACE R (after its EXPOSE, same line) becomes a method put in the class with define; .TRACEOUTPUT's destination is the tracer (ooRexx 5.1+ sends a TraceObject, makeString is the line); each n *-* line lights its node (two from one line told apart by the clause's text); the chart's reached waits at a breakpoint or, stepping (stepOn, F6, menu Step), at every node; Continue F5. Limits of ooRexx, measured: define reaches only objects made after it (mixins do not override, setMethod and run are private); a waiting method holds its thread, so run watched code on its own thread; .TRACEOUTPUT is program-wide (the tracer passes over lines outside the watched method). Events WATCHING, UNWATCHED, TRACE.",
         "v0.4.0: nodes with rows (OodFlowRow: columns, attributes, methods; kinds TABLE, CLASS, TRIGGER); edges row to row with a relation (FK, ER, INHERITS, REALIZES, HAS, USES, CALLS, FIRES, READS, WRITES; FK, INHERITS and REALIZES put the node pointed at above); OodFlowSql reads CREATE TABLE, ALTER TABLE ADD and CREATE TRIGGER (a trigger's body a flow of its own, its steps' touches what they read and write); Mermaid erDiagram and classDiagram read and written; OodFlowRexx~classes draws live ooRexx classes, OodFlowRexx~flow draws Rexx source; a double click or Enter opens a row's or node's body, the band or Backspace goes back (OPENED, CLOSED); OodFlowMap lights the columns a flow step touches in another chart (map, mapView); ROW events; JSON keeps rows, relations, bodies, touches.",
         "v0.3.0: Mermaid subgraphs are groups drawn as boxes (nested; a node goes in the subgraph where it is first written; the layout keeps members together in each rank and moves others out of the box; JSON groups and node group); keys when the chart has the focus (arrows select, Home fits, + and - zoom, F5 continues, Shift+F10 menu, Ctrl+Z undo), connected once per dialog with connectKeyPress and given to the chart whose surface has the focus; undo for moves (50 kept; UNDONE).",
         "v0.2.0: dragging a node pins it (the layout keeps it; its edges run straight; MOVED); edges are clicked within 5 pixels (EDGE; inspectors' edgeMenuItems, performOnEdge, clickedEdge); JSON ood-flow/1 with json.cls keeps data, weights, tiers, places, breakpoints and marks; loadFile and saveFile choose by extension.",
@@ -370,7 +371,7 @@ ARTICLES.append(art("ops.oodialog-wasm.flowchart",
     ],
     procedure=[
         "Run it on the demo page: the samples Flow chart control (site/samples/OodFlow*.cls, flowdemo.rex and slamwatch.rex are links to ../oodialog-flowchart).",
-        "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02 to fc07). fc02 and fc03 also run on Qt6 (oodialog-qt6: rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ...). The model alone, from oodialog-flowchart: rexx tests/model.rex (43 checks).",
+        "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02 to fc08). fc02 and fc03 also run on Qt6 (oodialog-qt6: rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ...). The model alone, from oodialog-flowchart: rexx tests/model.rex (46 checks).",
         "A plug-in: subclass OodFlowInspector (clicked, menuItems, perform) and put it first in chart~inspectors with insert(x, .nil).",
     ],
     invariants=[
@@ -401,6 +402,7 @@ ARTICLES.append(art("ops.oodialog-wasm.games",
 EVIDENCE = [
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
     ("ops.oodialog-wasm.games", "../oodialog-games/README.md", "## How it draws", 9, "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed."),
+    ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.5.0", 40, "v0.5.0: a running method watched in its flow; ooRexx's limits measured."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.4.0", 40, "v0.4.0: tables, classes, triggers, bodies, the map."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.3.0", 22, "v0.3.0: groups (subgraphs), keys, undo for moves."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.2.0", 6, "v0.2.0: places set by hand, edges clicked, JSON."),
