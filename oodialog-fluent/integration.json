@@ -2,19 +2,39 @@
   "schema": "alchemy.autobuild.integration/0.3",
   "package": {
     "name": "oorexx_oodialog_fluent",
-    "version": "0.1"
+    "version": "0.2",
+    "kind": "oorexx-native"
   },
   "tests": [
     {
       "name": "native-independent-control-contract",
-      "argv": ["sh", "tests/run_tests.sh"],
-      "timeout": 60
+      "argv": [
+        "sh",
+        "tests/run_tests.sh"
+      ],
+      "timeout_seconds": 90
+    },
+    {
+      "name": "genuine-ooRexx-5.3-catalogue-job",
+      "argv": [
+        "sh",
+        "estate/tests/run_rexx.sh"
+      ],
+      "timeout_seconds": 90
+    },
+    {
+      "name": "estate-grid-emulator-UK-resident-failover",
+      "argv": [
+        "sh",
+        "estate/tests/run_emulator.sh"
+      ],
+      "timeout_seconds": 300
     }
   ],
   "publish": {
     "tree": {
       "source": ".",
-      "path": "packages/oorexx_oodialog_fluent_v0.1"
+      "path": "packages/oorexx_oodialog_fluent_v0.2"
     }
   }
 }
