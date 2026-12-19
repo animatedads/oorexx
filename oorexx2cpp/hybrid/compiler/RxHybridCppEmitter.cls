@@ -133,6 +133,16 @@
     /* a compiled program's main code (compile_program.sh): its launcher traps nothing (rx::raiseBecomesError) */
     if unit~className == 'RX2CPP_ROUTINE_IMPL' & method~hasMethod('SELECTOR') then if method~selector == 'RX2CPP_MAIN' then
       lines~append('      _rxActivation.programMain = true;')
+    /* TRACE: the entry and end of a method or routine (not the program's main code) whose body can trace them */
+    if method~hasMethod('TRACED') then if method~traced then if \(unit~className == 'RX2CPP_ROUTINE_IMPL' & method~selector == 'RX2CPP_MAIN') then do
+      if unit~className == 'RX2CPP_ROUTINE_IMPL' then scope = 'nullptr'
+      else do
+        scopeName = unit~className
+        if unit~hasMethod('DECLAREDNAME') then if unit~declaredName \== '' then scopeName = unit~declaredName
+        scope = .RxQuote~cpp(scopeName)
+      end
+      lines~append('      rx::InvocationTrace _rxInvocation(' || .RxQuote~cpp(method~selector) || ', ' || scope || '); (void)_rxInvocation;')
+    end
     /* The ARG()/PARSE ARG copy of the argument list costs a string copy per argument per call: build it only when the body reads it. */
     usesProgramArgs = .false
     do statement over method~instructions

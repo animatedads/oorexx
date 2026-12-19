@@ -9,7 +9,11 @@
   s = ctx~stream
   s~expect('TRACE')
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then arg = 'rx::Value::string("N")'
-  else if s~accept('VALUE') then arg = ctx~logicalExpr~parse(ctx)
+  else if s~accept('VALUE') then do
+    arg = ctx~logicalExpr~parse(ctx)
+    /* (TRACE R, RexxInstructionTrace: the setting as a keyword result, traced as the old setting says) */
+    if ctx~hasMethod('TRACED') then if ctx~traced then arg = 'rx::tracedKeyword("VALUE", ' || arg || ', ' || ctx~traceDepth || ')'
+  end
   else do
     t = s~next
     text = t~text

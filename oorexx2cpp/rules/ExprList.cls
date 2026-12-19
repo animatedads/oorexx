@@ -21,6 +21,9 @@
     if items[i] \== '' then
       code = code || 'rx::sendMessage(_rxList' || tag || ', "PUT", {' || items[i] || ', rx::Value::number("' || i || '")}); '
   end
+  /* (TRACE R: the array, RexxExpressionList::evaluate) */
+  if ctx~hasMethod('TRACED') then if ctx~traced then
+    code = code || 'rx::traceResult(_rxList' || tag || ', ' || ctx~traceDepth || '); '
   return code || 'return _rxList' || tag || '; }())'
 /* a keyword that ends this clause's expressions (DO ... OVER a, b FOR n) */
 ::method atClauseWord class private

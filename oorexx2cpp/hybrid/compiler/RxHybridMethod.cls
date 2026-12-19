@@ -47,6 +47,14 @@
   expose callOn
   if var('CALLON') then return callOn
   return .false
+/* The body can turn tracing on (RxStream~methodBodyTrace, ::OPTIONS TRACE): its clauses and results are traced. */
+::method setTraced
+  expose traced
+  use arg traced
+::method traced
+  expose traced
+  if var('TRACED') then return traced
+  return .false
 /* CALL ON ... NAME x where x is no label of the method: the handler is a routine (package or external), called with
    the condition object as the internal handlers are (RexxActivation trap handling: CALL x). Index k >= 0 is label
    value -2 - k in the trap table. */

@@ -16,6 +16,8 @@
   if ctx~hasMethod('CHECKFINALLYEXIT') then ctx~checkFinallyExit('REPLY')
   bare = s~peek~kind == 'SEP' | s~peek~kind == 'EOF'
   if \bare then value = ctx~logicalExpr~parse(ctx)
+  /* (TRACE R, RexxInstructionReply: the value) */
+  if \bare & ctx~traced then value = 'rx::tracedResult(' || value || ', ' || ctx~traceDepth || ')'
   s~separator
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then s~fail('REPLY needs the native library lane')
   /* a ::ROUTINE is no object method invocation (raised when the clause runs, as interpreted) */

@@ -78,6 +78,11 @@
   end
   /* The templates of the clause, separated by commas: PARSE ARG takes the next argument for each, any other source
      the null string (RexxTarget::next). */
+  /* TRACE R (RexxInstructionParse, RexxTarget): the source as a keyword result (PULL, LINEIN, SOURCE, VERSION, VAR,
+     VALUE; not ARG), then each string parsed, as the template gets it */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  if traced & mode \== 'ARG' then source = 'rx::tracedKeyword(' || .RxQuote~cpp(mode) || ', ' || source || ', ' || ctx~traceDepth || ')'
   transform = ''
   if uppercase then transform = 'rx::parseUpper'
   if lowercase then transform = 'rx::parseLower'
@@ -88,6 +93,7 @@
     else if index > 0 then source = 'rx::Value::string(std::string())'
     input = source
     if transform \== '' then input = transform || '(' || source || ')'
+    if traced then input = 'rx::tracedResult(rx::requestString(' || input || '), ' || ctx~traceDepth || ')'
     if index == 0 then ctx~line(depth + 1, 'rx::ParseCursor _pc(' || input || ', ' || word('false true', caseless + 1) || ');')
     else ctx~line(depth + 1, '_pc.reset(' || input || ');')
     .RxParseTemplateRules~emit(ctx, depth + 1, .RxParseTemplateRules~parse(ctx))
@@ -99,3 +105,4 @@
 ::requires 'rules/CompoundSymbols.cls'
 ::requires 'rules/ParseTemplateRules.cls'
 ::requires 'rules/ParseSourceModes.cls'
+::requires 'core/RxQuote.cls'

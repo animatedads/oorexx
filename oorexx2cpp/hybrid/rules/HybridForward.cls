@@ -75,6 +75,9 @@
     ctx~noteForward(forwardLine)
   end
   s~separator
+  /* TRACE R: FORWARD's keyword results (TO, MESSAGE, CLASS, ARGUMENTS, ARRAY, in that order) are not traced yet: refused
+     when it runs with results traced, rather than traced otherwise */
+  if ctx~traced then ctx~current~addInstruction('rx::traceNotYet("FORWARD");')
   /* from an internal routine: 98.947 when it runs (RexxInstructionForward::execute, inMethod) */
   if ctx~current~hasInternalCalls then
     ctx~current~addInstruction('if (_rxInternal) throw rx::SyntaxCondition("98.947", "FORWARD can only be issued in an object method invocation", false);')

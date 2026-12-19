@@ -27,6 +27,12 @@
     if values \= '' then values = values || ', '
     values = values || v
   end
+  /* (TRACE R: the line said, RexxInstructionSay) */
+  if ctx~hasMethod('TRACED') then if ctx~traced then do
+    ctx~line(depth, 'rx::sayTraced({' || values || '}, ' || ctx~traceDepth || ');')
+    s~separator
+    return
+  end
   ctx~line(depth, 'rx::say({' || values || '});')
   s~separator
 ::requires 'rules/OperatorRules.cls'

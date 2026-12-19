@@ -19,6 +19,8 @@
       s~expect('(')
       nameExpr = ctx~logicalExpr~parse(ctx)
       s~expect(')')
+      /* (TRACE R, RexxInstructionDynamicCall: the name, as a string, before the arguments) */
+      if ctx~hasMethod('TRACED') then if ctx~traced then nameExpr = 'rx::tracedResult(rx::requestString(' || nameExpr || '), 0)'
     end
     args = .array~new
     if s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF' then do forever

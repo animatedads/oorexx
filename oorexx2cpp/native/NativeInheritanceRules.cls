@@ -25,8 +25,10 @@
     if seenMixins~hasIndex(mixin) then self~reject('duplicate inherited mixin ' || mixin)
     seenMixins[mixin] = .true
     if mixin == className then self~reject('recursive INHERIT ' || mixin)
-    /* An interpreter mixin (COMPARABLE, ORDERABLE, ...) is inherited by the declared class; it has no native scope. */
-    if \names~hasIndex(mixin) & wordpos(mixin~upper, 'COMPARABLE ORDERABLE COLLECTION MAPCOLLECTION SETCOLLECTION ORDEREDCOLLECTION INDEXEDCOLLECTION') > 0 then iterate
+    /* An interpreter mixin (COMPARABLE, ORDERABLE, MESSAGENOTIFICATION, COMPARATOR, ...) is inherited by the declared
+       class; it has no native scope. Which classes those are is the interpreter's own answer: a class in
+       .ENVIRONMENT that is a MIXINCLASS (it was a fixed list of seven, which refused MESSAGENOTIFICATION). */
+    if \names~hasIndex(mixin) & self~interpreterMixin(mixin) then iterate
     if \names~hasIndex(mixin) then self~reject('unknown or forward mixin ' || mixin)
     if \definitions[mixin]~isMixin then self~reject('INHERIT target is not a MIXINCLASS: ' || mixin)
     /* (a mixin of an interpreter class is a native root of its own: any class may inherit it, its scope joins the
@@ -46,6 +48,12 @@
   ancestry~append(className)
   scopes[className] = ancestry
   return .true
+/* .ENVIRONMENT's class of that name, if it is a MIXINCLASS (Class~queryMixinClass) */
+::method interpreterMixin private
+  use arg name
+  c = .environment[name~upper]
+  if \c~isA(.class) then return .false
+  return c~queryMixinClass
 ::method reject private
   use arg message
   raise syntax 40.1 array('rx2cpp: native inheritance: ' || message)

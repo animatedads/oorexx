@@ -21,7 +21,7 @@
   expose forms kinds
   if var('FORMS') = 0 then do; forms = .directory~new; kinds = .directory~new; end
 ::method enabled class
-  return .local['RX2CPP.NATIVE'] == 1 & value('RX2CPP_NO_NATIVE', , 'ENVIRONMENT') \== '1'
+  return .local['RX2CPP.NATIVE'] == 1 & value('RX2CPP_NO_NATIVE', , 'ENVIRONMENT') \== '1' & .local['RX2CPP.TRACEDBODY'] \== 1
 ::method form class
   expose forms
   self~tables

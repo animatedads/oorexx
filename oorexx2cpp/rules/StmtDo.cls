@@ -21,6 +21,13 @@
   use arg ctx, depth
   s = ctx~stream
   catchState = .RxCatchClauses~open(ctx, depth)   /* CATCH clauses (RFE #31): .nil when the block has none */
+  /* TRACE A, R (RexxInstructionBaseLoop): the DO clause when the loop starts and before every later pass, the keyword
+     results of its setup (TO, BY, FOR, OVER; COUNTER 0), then those of each pass (UNTIL, the control variable's value
+     and new value, WHILE, COUNTER) one deeper: the block's indentation (DoBlock::getIndent) is kept in _rxTI, set back
+     at the END and before each later pass, and when the loop ends (one less after a second pass: endLoop) */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  doToken = s~peek
   s~expect('DO')
   isLoop = s~accept('<LOOP>')
   label = ''; counter = ''
@@ -51,16 +58,33 @@
   suffix = ctx~label
   iterLabel = '_rx_iter_' || suffix
   exitLabel = '_rx_exit_' || suffix
+  indentVar = ''
+  if traced then do
+    if catchState \== .nil then indentVar = catchState~indentVar
+    else if form \== 'BLOCK' | label \== '' then do
+      indentVar = '_rxTI' || suffix
+      ctx~line(depth, 'const int ' || indentVar || ' = rx::traceIndentNow();')
+    end
+  end
   if form == 'BLOCK' then do
+    /* (a simple DO indents and its END unindents; one with a LABEL or CATCH clauses has a block: its END sets the
+       block's indentation back, as LEAVE does) */
+    endCode = ''
+    if traced then do
+      ctx~line(depth, ctx~traceClauseCode('traceClause', doToken, s~previous, s~peek) 'rx::traceIndent();')
+      if indentVar == '' then endCode = 'rx::traceUnindent();'
+      else endCode = 'rx::traceIndentSet(' || indentVar || ');'
+    end
     s~separator
     ctx~line(depth, '{')
     ctx~line(depth + 1, 'if (false) { goto ' || exitLabel || '; }')
     ctx~line(depth + 1, '{')
     ctx~pushLoop(label, '', exitLabel, .false)
-    ctx~block(depth + 2, .true, label, catchState \== .nil)
+    ctx~block(depth + 2, .true, label, catchState \== .nil, endCode)
     ctx~popLoop
     ctx~line(depth + 1, '}')
     ctx~line(depth + 1, exitLabel || ':;')
+    if traced & indentVar \== '' then ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth, '}')
     if catchState \== .nil then .RxCatchClauses~close(ctx, depth, catchState, label, .false)
     return
@@ -84,6 +108,7 @@
         if (keyword == 'TO' & hasTo) | (keyword == 'BY' & hasBy) | (keyword == 'FOR' & hasFor) then
           s~fail('duplicate ' || keyword || ' in DO')
         expr = ctx~logicalExpr~parse(ctx)
+        if traced then expr = 'rx::tracedKeyword(' || .RxQuote~cpp(keyword) || ', ' || expr || ', 0)'
         select
           when keyword == 'TO' then do
             hasTo = .true
@@ -111,7 +136,10 @@
       if current~left(8) == 'RX_VGET(' then current = 'RX_VREF(' || current~substr(9)
       generic = .RxCompoundSymbols~store(control, 'rx::opAdd(' || current || ', _rxBy' || suffix || ', vars.numeric)') .RxNative~invalidate(control)
       pastTest = 'rx::loopPast(' || current || ', _rxDown' || suffix || ', _rxTo' || suffix || ', vars.numeric)'
-      if current~left(8) == 'RX_VREF(' then do
+      if traced then
+        generic = '{ rx::Value _rxCv = rx::tracedResult(' || current || ', 0); ' || -
+          .RxCompoundSymbols~store(control, 'rx::tracedResult(rx::opAdd(_rxCv, _rxBy' || suffix || ', vars.numeric), 0)') || ' }'
+      if current~left(8) == 'RX_VREF(' & \traced then do
         /* a simple control variable: the loop runs on a machine integer while its values are plain whole numbers
            (rx::loopInts / loopHolds / loopStep); otherwise, or once anything else happens, the message path above */
         n = '_rxN' || suffix
@@ -141,19 +169,24 @@
       s~expect('OVER')
       .local['RX2CPP.CLAUSEWORDS'] = 'FOR UNTIL WHILE'
       collection = .RxExprList~parse(ctx)
+      if traced then collection = 'rx::tracedKeyword("OVER", ' || collection || ', 0)'
       setup~append('const auto _rxItems' || suffix || ' = rx::arrayItems(' || collection || ');')
       setup~append('std::size_t _rxIndex' || suffix || ' = 0;')
       test~append('if (_rxIndex' || suffix || ' >= _rxItems' || suffix || '.size()) break;')
       test~append(.RxCompoundSymbols~store(control, '_rxItems' || suffix || '[_rxIndex' || suffix || '++]') .RxNative~invalidate(control))
       if s~accept('FOR') then do
         hasFor = .true
-        setup~append('const std::uint64_t _rxFor' || suffix || ' = rx::loopCount(' || ctx~logicalExpr~parse(ctx) || ', true, vars.numeric);')
+        forExpr = ctx~logicalExpr~parse(ctx)
+        if traced then forExpr = 'rx::tracedKeyword("FOR", ' || forExpr || ', 0)'
+        setup~append('const std::uint64_t _rxFor' || suffix || ' = rx::loopCount(' || forExpr || ', true, vars.numeric);')
       end
     end
     when form == 'COUNT' then do
       .local['RX2CPP.CLAUSEWORDS'] = 'UNTIL WHILE'
       hasFor = .true
-      setup~append('const std::uint64_t _rxFor' || suffix || ' = rx::loopCount(' || ctx~logicalExpr~parse(ctx) || ', false, vars.numeric);')
+      forExpr = ctx~logicalExpr~parse(ctx)
+      if traced then forExpr = 'rx::tracedKeyword("FOR", ' || forExpr || ', 0)'
+      setup~append('const std::uint64_t _rxFor' || suffix || ' = rx::loopCount(' || forExpr || ', false, vars.numeric);')
     end
     otherwise nop    /* FOREVER */
   end
@@ -163,11 +196,16 @@
   if s~accept('WHILE') then whileCond = .RxConditionList~parse(ctx, 'WHILE')
   else if s~accept('UNTIL') then untilCond = .RxConditionList~parse(ctx, 'UNTIL')
   if s~is('WHILE') | s~is('UNTIL') then s~fail('only one of WHILE and UNTIL is allowed')
+  doTrace = ''
+  if traced then doTrace = ctx~traceClauseCode('traceClause', doToken, s~previous, s~peek)
   s~separator
+  if traced then ctx~line(depth, doTrace)
   ctx~line(depth, '{')
+  if traced & counter \== '' then ctx~line(depth + 1, ctx~traceKeywordResultCode('COUNTER', 'rx::Value::number("0")'))
   do line over setup
     ctx~line(depth + 1, line)
   end
+  if traced then ctx~line(depth + 1, 'rx::traceIndent(); bool _rxAgain' || suffix || ' = false;')
   /* the pass count, only for a loop that reads it (DO n / FOR, COUNTER): set but never read it is a warning (g++ 16
      -Wunused-but-set-variable counts ++ as a set, and builds use -Werror) */
   needPass = hasFor | counter \== ''
@@ -176,6 +214,7 @@
   ctx~line(depth + 1, 'if (false) { goto ' || iterLabel || '; goto ' || exitLabel || '; }')
   ctx~line(depth + 1, 'while (true) {')
   if needPass then ctx~line(depth + 2, '++_rxPass' || suffix || ';')
+  if traced then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ') { _rxAgain' || suffix || ' = true; rx::traceIndentSet(' || indentVar || '); ' || doTrace || ' rx::traceIndent(); }')
   /* UNTIL is tested (on every pass but the first) before the increment; WHILE after the other tests */
   if untilCond \== '' then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ' && ' || untilCond || ') break;')
   if increment~items > 0 then do
@@ -190,16 +229,27 @@
     ctx~line(depth + 2, line)
   end
   if whileCond \== '' then ctx~line(depth + 2, 'if (!' || whileCond || ') break;')
-  if counter \== '' then
-    ctx~line(depth + 2, .RxCompoundSymbols~store(counter, 'rx::Value::number(std::to_string(_rxPass' || suffix || '))') .RxNative~invalidate(counter))
+  if counter \== '' then do
+    passValue = 'rx::Value::number(std::to_string(_rxPass' || suffix || '))'
+    if traced then passValue = 'rx::tracedKeyword("COUNTER", ' || passValue || ', 0)'
+    ctx~line(depth + 2, .RxCompoundSymbols~store(counter, passValue) .RxNative~invalidate(counter))
+  end
   ctx~line(depth + 2, '{')
   ctx~pushLoop(label, iterLabel, exitLabel, .true)
-  ctx~block(depth + 3, .true, label, catchState \== .nil)
+  endCode = ''
+  if traced then endCode = 'rx::traceIndentSet(' || indentVar || ');'
+  ctx~block(depth + 3, .true, label, catchState \== .nil, endCode)
   ctx~popLoop
   ctx~line(depth + 2, '}')
   ctx~line(depth + 2, iterLabel || ':;')
   ctx~line(depth + 1, '}')
+  /* (the loop's own test ended it: endLoop; LEAVE goes to the exit, which sets the block's indentation back) */
+  if traced then ctx~line(depth + 1, 'rx::traceLoopEnd(' || indentVar || ', _rxAgain' || suffix || '); goto _rx_done_' || suffix || ';')
   ctx~line(depth + 1, exitLabel || ':;')
+  if traced then do
+    ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');')
+    ctx~line(depth + 1, '_rx_done_' || suffix || ':;')
+  end
   ctx~line(depth, '}')
   if catchState \== .nil then .RxCatchClauses~close(ctx, depth, catchState, label, .true)
 ::requires 'core/RxQuote.cls'

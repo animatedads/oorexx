@@ -83,11 +83,14 @@
     if \extraAllowed then
       code = code || 'if (_rxArgc > ' || count || ') ' || self~error('MANY', count, inMethod, routine, internalName) || ' '
   end
+  /* TRACE R (UseVariable::handleArgument): each argument before it is assigned, or the default used */
+  traced = ctx~traced
   do i = 1 to count
     name = targets[i]
     if name == '' then iterate
     position = i - 1
     present = 'arguments[' || position || ']'
+    if traced & defaults[i] \== '' then defaults[i] = 'rx::tracedResult(' || defaults[i] || ', ' || ctx~traceDepth || ')'
     if messageTargets[i] \== '' then assign = messageTargets[i]~changeStr('RX2CPP_TARGET_VALUE', '*' || present)
     else if right(name, 1) == '.' & pos('.', name) == length(name) then assign = 'rx::assignStem(vars, ' || .RxQuote~cpp(name) || ', *' || present || ');'
     else assign = .RxCompoundSymbols~store(name, '*' || present)
@@ -96,6 +99,7 @@
     else if strict then absent = self~error('MISSING', i, inMethod, routine, internalName)
     else if messageTargets[i] \== '' then absent = ''     /* dropping a message term does nothing */
     else absent = 'rx::dropSymbol(vars, ' || .RxQuote~cpp(name) || ');'
+    if traced then assign = 'rx::traceResult(*' || present || ', ' || ctx~traceDepth || '); ' || assign
     code = code || 'if (_rxArgc > ' || position || ' && ' || present || ') { ' || assign || ' } else { ' || absent || ' } '
   end
   ctx~current~addInstruction(code || '}')

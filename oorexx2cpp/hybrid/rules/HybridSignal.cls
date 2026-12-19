@@ -36,6 +36,8 @@
     if ctx~hasMethod('CHECKFINALLYEXIT') then ctx~checkFinallyExit('SIGNAL')
     /* SIGNAL VALUE expr (or SIGNAL (expr)): the label is found when the instruction runs; none is Error 16.1 */
     expr = ctx~logicalExpr~parse(ctx)
+    /* (TRACE R, RexxInstructionSignal: the name as a keyword result) */
+    if ctx~traced then expr = 'rx::tracedKeyword("VALUE", ' || expr || ', ' || ctx~traceDepth || ')'
     code = '{ const rx::Value _rxTarget = ' || expr || '; const std::string _rxName = _rxTarget.isObject() ? std::string() : _rxTarget.bytes.str(); '
     do name over method~labels~allIndexes
       code = code || 'if (_rxName == ' || .RxQuote~cpp(name) || ') ' || self~jump(method~labels[name], line + ctx~lineOffset) || ' '
