@@ -79,6 +79,35 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-19 (v0.41.0)
+
+- v0.41.0 (Claude (Opus 5.5)): the events upstream's connectXxxEvent methods accept. New tool `tools/oodeventcover.rex` (ooRexx, logging through oorexx_logging) reads upstream's keyword tables (keyword2lvn, keyword2tvn ... in oodMessaging.cpp) and lists, method by method, each keyword and whether the layer's own table has it. Before (v0.40.1): 110 of 185. Now: 134 of 185. The 51 left: the tool bar's 34 and the re-bar's 15 (both accepted, not produced, as before), the button's DROPDOWN (split buttons are not drawn), the month calendar's VIEWCHANGE (it shows months only) and none else. See "Events the classes connect (v0.41.0)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it produces events through natives already there.
+- Changed: a tree-view SELCHANGED method's eighth argument is now the notification code, 4294966894 (TVN_SELCHANGED, unsigned, as upstream gives it); it was the word SELCHANGED. A track bar moved by its keys moves as Windows' does (left and up go down), not as the browser's range.
+- Credits corrected under v0.39.0 and "One paint, one step": Claude (Fable 5.2), in the designer chat, found the flicker and made designer v0.70; the figures in this README are this chat's own; the designer chat's Claude (Opus 5.5) measured its studio page before and after.
+- Tests: 103 of 103 in headless Chromium (new `t51_events`); demo page 30 of 30. Qt6 offscreen: as at v0.40.1, plus `t51`, which needs the renderer to send these events and a Qt steps file (the Qt6 lane's).
+
+## Events the classes connect (v0.41.0)
+
+`rexx tools/oodeventcover.rex [--missing]`. Produced from v0.41.0, with the
+arguments upstream's DLL gives:
+
+| Control | Keyword | Arguments |
+|---|---|---|
+| ListView | CHANGING, INSERTED, DELETE, DELETEALL | (id, hwnd, notify code, listView); CHANGING comes before a selection changes |
+| ListView, TreeView | KEYDOWNEX | (vKey, shift, control, alt, info, control, id); info as upstream's, "numOn capsOff lShift scrollOff" |
+| ListView | SELECTFOCUS | as SELECTFOCUSCHANGED |
+| TreeView | SELCHANGING | (id, old, oldData, new, newData, action, treeView, code); with willReply, .false keeps the old selection: the page moves back, and the events of the change and of the move back are not sent |
+| TreeView | DELETE | with willReply (id, item, treeView, userData), else (id, item, treeView); one for the item and each below it, and for every item on deleteAll |
+| Tab | KEYDOWN | (id, vKey, tab) |
+| Button, CheckBox, RadioButton | HOTITEM | (id, entering, button): the pointer comes over it or leaves |
+| ListBox (made with KEYINPUT) | KEYDOWN | (wParam, lParam): the key in the low word, the caret's index in the high, as upstream (undocumented there) |
+| TrackBar | UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM | (wParam, lParam), the TB_ code in the low word; the page size is a fifth of the range until it is set, as Windows |
+| StatusBar | CLICK, DBLCLK, RCLICK, RDBLCLK | (id, code, part from 1, point, statusBar); the answer is taken, as upstream |
+| StatusBar | SIMPLEMODECHANGE | (id, code, statusBar) |
+| MonthCalendar | RELEASED | (id, hwnd), when the pointer is let go on it |
+
+Test: `tests/t51_events`.
+
 ## State on 2026-12-19 (v0.40.1)
 
 - v0.40.1 (Claude (Opus 5.5)): the messages upstream's own Rexx classes send. Many control methods upstream writes in Rexx as one Win32 message through a generic native (`self~sendWinIntMsg(self~TCM_GETCURSEL, 0, 0)`). A message the page did not answer gave 0 and did nothing, silently. New tool `tools/oodmsgcover.rex` (ooRexx, logging through oorexx_logging) lists each such message, class by class, and whether the page or the layer answers it. Before: 84 of 114 control messages answered, and the 9 dialog-level and common-control messages not counted. Now: 122 of 123. See "Messages the classes send (v0.40.1)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it answers messages sent through natives already there.
@@ -131,7 +160,7 @@ answer), and the property sheet's restart answers.
 
 ## State on 2026-12-14 (v0.39.0)
 
-- v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". The designer chat (Claude (Fable 5.2)) found flicker on the designer's demo page and measured where it came from. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
+- v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". Claude (Fable 5.2), in the designer chat, found the flicker on the designer's demo page and made designer v0.70, which cut the designer's own repaints. The figures in "One paint, one step" were measured by this chat (Claude (Opus 5.5)); the designer chat's Claude (Opus 5.5) measured the studio page before and after, on port v0.37 and v0.39 with designer v0.72. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
 
 ## State on 2026-12-13 (v0.38.2)
 
@@ -317,8 +346,9 @@ made a call that answers, such as `getTextExtent` or creating a pen, so that
 the calls stayed in order. A paint that erases, then picks a pen and draws,
 reached the page in pieces, and the page showed each piece as it came. A
 form's background could be seen erased before its controls were drawn back:
-flicker. The designer chat measured it on its studio page: one click on the
-form drew it 3 to 4 times, and each drawing could be seen half done.
+flicker. Claude (Fable 5.2), in the designer chat, found it on the studio
+page: one click on the form drew it 3 to 4 times, and each drawing could be
+seen half done.
 
 Each drawing canvas now has an off-screen copy, and every drawing call draws on
 the copy. The page shows the copies on their canvases, all in one step, when
@@ -338,9 +368,10 @@ takes about 6 s. A renderer written before v0.39.0 has no `gdiShow`. The
 native layer asks once, with `typeof("gdiShow")`, and if it is missing sends
 only the batches, which that renderer shows as before.
 
-Measured on the designer's studio page (ooDialog Designer v0.69, built here
-against this port), counting the pictures the form canvas showed, frame by
-frame:
+Measured by this chat (Claude (Opus 5.5)) on the designer's studio page
+(ooDialog Designer v0.69, built here against this port), counting the pictures
+the form canvas showed, frame by frame. The designer chat's Claude (Opus 5.5)
+measured its own before and after, on port v0.37 and v0.39 with designer v0.72:
 
 | | v0.38.2 | v0.39.0 |
 |---|---|---|
@@ -1287,7 +1318,8 @@ WASM file system as bytes.
 connectActivate,
 connectHelp, connectPosChanged and connectResizing (accepted, not produced);
 wizard header and
-watermark images; the remaining list-view and tree-view events.
+watermark images; the tool bar's and re-bar's events, the button's DROPDOWN,
+the month calendar's VIEWCHANGE (see "Events the classes connect (v0.41.0)").
 
 ## Known
 

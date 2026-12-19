@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.40.1"
+  return "0.41.0"
 ::method module_lastChanged class
   return "2026-12-19"
 ::attribute key unguarded
@@ -511,7 +511,7 @@ noPath:
 /* Track bar events: DRAG while the thumb moves, ENDTRACK when it is let go. */
 ::method en_connectTrackBarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK")
+  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK UP TRACK DOWN TRACK PAGEUP TRACK PAGEDOWN TRACK TOP TRACK BOTTOM TRACK")
 
 /* Key presses: connectKeyPress(method, keys, filter), connectFKeyPress(method). */
 ::method keySet unguarded          -- "ALL", "FKEYS", "65-90", "13, 27" ... as a set of virtual key codes
@@ -3836,12 +3836,14 @@ noPackage:
 
 ::method en_connectButtonEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "HOTITEM" then return self~connectNotify(self_, a, "HOTITEM HOTITEM")   -- BCN_HOTITEMCHANGE, a WM_NOTIFY (v0.41.0)
   return self~connectByKeyword(self_, a, "CLICKED 0 PAINT 1 HILITE 2 UNHILITE 3 DISABLE 4 DBLCLK 5 GOTFOCUS 6 LOSTFOCUS 7", "BN")
 ::method en_connectEditEvent unguarded
   use arg self_, msg, a
   return self~connectByKeyword(self_, a, "GOTFOCUS 256 LOSTFOCUS 512 CHANGE 768 UPDATE 1024 ERRSPACE 1280 MAXTEXT 1281 HSCROLL 1537 VSCROLL 1538", "EN")
 ::method en_connectListBoxEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "KEYDOWN" then return self~connectNotify(self_, a, "KEYDOWN VKEYTOITEM")   -- WM_VKEYTOITEM, list boxes made with KEYINPUT (v0.41.0)
   return self~connectByKeyword(self_, a, "SELCHANGE 1 DBLCLK 2 SELCANCEL 3 GOTFOCUS 4 LOSTFOCUS 5 ERRSPACE -2", "LBN")
 ::method en_connectComboBoxEvent unguarded
   use arg self_, msg, a
@@ -3919,15 +3921,23 @@ noPackage:
   map = "CLICK CLICK DBLCLK DBLCLK COLUMNCLICK COLUMNCLICK ACTIVATE ACTIVATE KEYDOWN KEYDOWN" -
         "SELECTCHANGED SEL CHANGED SEL FOCUSCHANGED FOC SELECTFOCUSCHANGED SEL+FOC CHECKBOXCHANGED CHECK" -
         "BEGINSCROLL BEGINSCROLL ENDSCROLL ENDSCROLL BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG" -
-        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP"
+        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP" -
+        "CHANGING CHANGING INSERTED INSERTED DELETE DELETE DELETEALL DELETEALL"     -- (v0.41.0)
+  map = map "KEYDOWNEX KEYDOWNEX SELECTFOCUS SEL+FOC"
   return self~connectNotify(self_, a, map)
 ::method en_connectTreeViewEvent unguarded
   use arg self_, msg, a
   return self~connectNotify(self_, a, "SELCHANGED SELCHANGED EXPANDED EXPANDED EXPANDING EXPANDING GETINFOTIP GETINFOTIP" -
-    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT")
+    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT" -
+    "SELCHANGING SELCHANGING DELETE DELETE KEYDOWNEX KEYDOWNEX")     -- (v0.41.0)
 ::method en_connectTabEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING")
+  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING KEYDOWN KEYDOWN")
+
+::method keyExArgs unguarded       -- KEYDOWNEX: upstream's getKeyEventRexxArgs, and the id seventh
+  use arg parts, ctl, id
+  parse value parts[2] with shift control alt .
+  return .array~of(parts[1], (shift == 1), (control == 1), (alt == 1), parts[3], ctl, id)
 
 ::method notify unguarded          -- the arguments are those the DLL builds for each event
   use arg key, id, event, extra
@@ -3937,6 +3947,17 @@ noPackage:
   parts = extra~makeArray(self~sep)
   kind = d~kinds[id]
   hwnd = "0x"d2x(key * 65536 + id)~right(16, "0")
+  if kind == "TREEVIEW" then do      -- events of a vetoed selection change, hidden (SELCHANGING with willReply)
+    hide = d~store["TVHIDE" id]
+    if hide \== .nil then if parts~items >= 2 then do
+      at = hide~index(parts[1] parts[2] event)
+      if at \== .nil then do
+        hide~delete(at)
+        if hide~items == 0 then d~store~remove("TVHIDE" id)
+        return
+      end
+    end
+  end
   do entry over d~notifyTable
     if entry[1] \== id then iterate
     if entry[2] \== event then iterate
@@ -3995,16 +4016,37 @@ noPackage:
             if keep then self~ctlOp(d, id, "lv.setCell", parts[1], 0, text)
             iterate
           end
+          when event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)   -- (vKey, shift, control, alt, info, listView, id)
+          when "CHANGING INSERTED DELETE DELETEALL"~wordPos(event) > 0 then do    -- no tag upstream: (id, hwnd, notify code, listView)
+            codes = "CHANGING 4294967196 INSERTED 4294967194 DELETE 4294967193 DELETEALL 4294967192"
+            args = .array~of(id, hwnd, codes~word(codes~wordPos(event) + 1), ctl)
+          end
           otherwise args = .array~of(id, parts[1], parts[2], ctl)
         end
       end
       when kind == "TREEVIEW" then do
         ctl = dlg~newTreeView(id)
-        if event == "SELCHANGED" then do
+        if event == "SELCHANGED" | event == "SELCHANGING" then do   -- (id, old, oldData, new, newData, action, treeView, code)
           old = self~tvHandle(parts[1])
           new = self~tvHandle(parts[2])
-          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, event)
+          code = 4294966894                   -- TVN_SELCHANGED (v0.41.0: the code, as upstream; it was the event's name)
+          if event == "SELCHANGING" then code = 4294966895
+          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, code)
+          if event == "SELCHANGING" & entry[5] == .true then do      -- willReply: .false keeps the old selection
+            if self~invokeResult(dlg, entry[3], args) \== .true & parts[1] \== 0 then do
+              -- The page has already moved: its SELCHANGED for this change, and both events of the
+              -- move back, are not the program's (Windows sends none of them).
+              d~store["TVHIDE" id] = .array~of(parts[1] parts[2] "SELCHANGED", parts[2] parts[1] "SELCHANGING", parts[2] parts[1] "SELCHANGED")
+              self~ctlOp(d, id, "tv.select", parts[1])
+            end
+            iterate
+          end
         end
+        else if event == "DELETE" then do       -- (id, item, treeView, userData); without willReply upstream's old form, the item for its pointer
+          if entry[5] == .true then args = .array~of(id, self~tvHandle(extra), ctl, self~itemData(d, id, extra))
+          else args = .array~of(id, self~tvHandle(extra), ctl)
+        end
+        else if event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)     -- (vKey, shift, control, alt, info, treeView, id)
         else if event == "GETINFOTIP" then do    -- (id, item, text, maxLen, userData): the answer is the tip's text
           text = self~invokeResult(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), "", 1023, self~itemData(d, id, parts[1])))
           if text == .nil then text = ""
@@ -4047,10 +4089,31 @@ noPackage:
         end
         else args = .array~of(id, self~tvHandle(parts[1]), parts[2], "", ctl, event)
       end
-      when kind == "TAB" then args = .array~of(id, hwnd, dlg~newTab(id))
+      when kind == "TAB" then do
+        if event == "KEYDOWN" then args = .array~of(id, extra, dlg~newTab(id))    -- TCN_KEYDOWN: (id, virtual key, tab)
+        else args = .array~of(id, hwnd, dlg~newTab(id))
+      end
       when kind == "UPDOWN" then args = .array~of(parts[1], parts[2], id, hwnd, dlg~newUpDown(id))
+      when event == "HOTITEM" then do                 -- BCN_HOTITEMCHANGE: (id, entering, button)
+        select
+          when kind == "CHECK" then button = dlg~newCheckBox(id)
+          when kind == "RADIO" then button = dlg~newRadioButton(id)
+          otherwise button = dlg~newPushButton(id)
+        end
+        args = .array~of(id, (extra == 1), button)
+      end
+      when event == "VKEYTOITEM" then args = .array~of(parts[2] * 65536 + parts[1], hwnd)   -- WM_VKEYTOITEM: (wParam, lParam), as upstream
+      when event == "RELEASED" then args = .array~of(id, hwnd)                              -- NM_RELEASEDCAPTURE: (id, hwnd)
+      when event == "SIMPLEMODECHANGE" then args = .array~of(id, 4294966416, dlg~newStatusBar(id))   -- (id, SBN_SIMPLEMODECHANGE, statusBar)
+      when event~left(2) == "SB" & kind == "STATUSBAR" then do    -- NM_CLICK ...: (id, code, part, point, statusBar); .true answered: handled
+        codes = "SBCLICK 4294967294 SBDBLCLK 4294967293 SBRCLICK 4294967291 SBRDBLCLK 4294967290"
+        parse value parts[2] with x y
+        args = .array~of(id, codes~word(codes~wordPos(event) + 1), parts[1], self~classOf("Point")~new(x, y), dlg~newStatusBar(id))
+        self~invokeResult(dlg, entry[3], args)
+        iterate
+      end
       when kind == "TRACKBAR" then do              -- wParam: the code and the position; lParam: the track bar
-        codes = "DRAG 5 ENDTRACK 8 POSITION 4"
+        codes = "UP 0 DOWN 1 PAGEUP 2 PAGEDOWN 3 POSITION 4 DRAG 5 TOP 6 BOTTOM 7 ENDTRACK 8"
         if entry[4] \== parts[2] then iterate
         args = .array~of(parts[1] * 65536 + codes~word(codes~wordPos(parts[2]) + 1), hwnd)
       end
@@ -6730,16 +6793,16 @@ noPackage:
   return 0
 ::method en_connectMonthCalendarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT")
+  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED")
 ::method en_connectReBarEvent unguarded     -- (the RBN_ events are not produced)
   use arg self_, msg, a
   return self~notProduced("re-bar", a)
 ::method en_connectToolBarEvent unguarded   -- (a button's click is a command: connectButtonEvent. The TBN_ events are not produced)
   use arg self_, msg, a
   return self~notProduced("tool bar", a)
-::method en_connectStatusBarEvent unguarded
+::method en_connectStatusBarEvent unguarded   -- (v0.41.0)
   use arg self_, msg, a
-  return self~notProduced("status bar", a)
+  return self~connectNotify(self_, a, "CLICK SBCLICK DBLCLK SBDBLCLK RCLICK SBRCLICK RDBLCLK SBRDBLCLK SIMPLEMODECHANGE SIMPLEMODECHANGE")
 /* ScrollBar (oodControl.cpp, oodMessaging.cpp).  The position is the program's: it changes
    only by setPos.  An event's method gets (wParam, lParam): wParam is the code in its low
    word and the thumb's position in its high word, lParam is the scroll bar's handle.  The
