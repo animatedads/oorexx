@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.27.0)
+# ooDialog on Linux: Qt6 renderer (v0.28.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,16 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 19 Dec 2026 (v0.28.0): the messages behind bug #2258
+
+Coding: Claude (Opus 5.5).  ooRexx bug #2258 (filed by Tom Dyer from the ooDialog/WASM port's message tool, fixed by Josep Maria Blasco in trunk r14160, test in r14161): upstream's `Edit~canUndo` and `~undo` and `PropertySheetDialog~recalcPageSizes` tested `!= 0`, always false in ooRexx, and `MonthCalendar~setMonthDelta` sent `MCM_SETMAXTODAYWIDTH`, which no class defines. With the fix they ask the control, so the control has to answer. The renderer did not know these messages and answered 0.
+
+- **EM_CANUNDO, EM_UNDO, WM_UNDO, EM_EMPTYUNDOBUFFER** on single-line and multi-line edits, as a Windows edit keeps them: one level, undone by itself (EM_UNDO after EM_UNDO puts the text back, and EM_CANUNDO stays TRUE); WM_SETTEXT empties it; EM_UNDO is TRUE for a single-line edit, and for a multi-line one TRUE if something was undone. Qt's undo is a stack with a redo; the last undo is taken back by a redo.
+- **MCM_SETMONTHDELTA** (the old delta back; 0 is the default) and **MCM_GETMONTHDELTA** (the delta, or the one month shown); the calendar's arrows move by the delta.
+- **PSM_RECALCPAGESIZES** still answers 0, as Windows does in upstream's CI (10.0.26100) whatever its documentation says.
+- New test `tests/qt/t51_undo` sends the messages by number, so it does not depend on which classes are used. With `dist/ooDialog.cls` changed as r14160 describes (not yet on the GitHub mirror on 19 Dec), `canUndo`, `undo` and `setMonthDelta` give the same answers.
+- Checks: suite 106 of 106 offscreen and 106 of 106 on xcb (t51 is the new one).
 
 ## State on 19 Dec 2026 (v0.27.0): the native designer's canvas clicks again (ns01_shell)
 

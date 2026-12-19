@@ -2036,6 +2036,7 @@ struct Mc {
     int firstDay = 0;                               // 0 Sunday ... 6 Saturday, as the page counts
     bool noToday = false, dayState = false, quiet = false;
     QDate shownMonth;                               // the first of the month shown
+    int delta = 0;                                  // v0.28.0: MCM_SETMONTHDELTA, months a scroll moves; 0 is the default, the months shown (one)
 };
 const char *MONTHS[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 QString mcIso(const QDate &d) { return d.toString("yyyy-MM-dd") + "T00:00:00"; }
@@ -3200,7 +3201,15 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         QObject::connect(m->cal, &QCalendarWidget::activated, [d, id, mp](QDate day) { if (day != mp->sel) mcPick(d, id, *mp, day, true); });
         QObject::connect(m->cal, &QCalendarWidget::currentPageChanged, [d, id, mp](int y, int mo) {   // the user moved a month
             if (mp->quiet) return;
-            mcShow(d, id, *mp, QDate(y, mo, 1), true);
+            QDate to(y, mo, 1);
+            if (mp->delta > 1 && mp->shownMonth.isValid()) {   // v0.28.0: the arrows move by the delta (Qt's move one month)
+                const int moved = (to.year() - mp->shownMonth.year()) * 12 + to.month() - mp->shownMonth.month();
+                if (moved == 1 || moved == -1) {
+                    to = mp->shownMonth.addMonths(moved * mp->delta);
+                    mp->quiet = true; mp->cal->setCurrentPage(to.year(), to.month()); mp->quiet = false;
+                }
+            }
+            mcShow(d, id, *mp, to, true);
         });
         QObject::connect(m->foot, &QToolButton::clicked, [d, id, mp] { mcPick(d, id, *mp, mp->today, true); });
         c.mc = m;
@@ -4400,7 +4409,13 @@ QString call(const QString &name, const QString &payload) {
         if (c.mc) {
             switch (msg) {
             case 0x1015: return mcOp(d, c.id, *c.mc, "todayWidth", "", "");                       // MCM_GETMAXTODAYWIDTH
-            case 0x1003: case 0x1013: return "1";                                                  // MCM_GETMAXSELCOUNT, MCM_GETMONTHDELTA
+            case 0x1003: return "1";                                                               // MCM_GETMAXSELCOUNT
+            case 0x1013: return QString::number(c.mc->delta > 0 ? c.mc->delta : 1);              // MCM_GETMONTHDELTA (v0.28.0: the delta set, or the months shown)
+            case 0x1014: {                                                                         // MCM_SETMONTHDELTA (v0.28.0): the old delta back; 0 is the default
+                const int old = c.mc->delta > 0 ? c.mc->delta : 1;                                 // (upstream sent MCM_SETMAXTODAYWIDTH, undefined, until trunk r14160, bug #2258)
+                c.mc->delta = std::max(0, w);
+                return QString::number(old);
+            }
             }
             return "0";
         }
@@ -4496,6 +4511,24 @@ QString call(const QString &name, const QString &payload) {
             case 0xD2: return e->echoMode() == QLineEdit::Password ? "42" : "0";
             case 0xCF: editReadOnly(e, w != 0); return "1";
             case 0x303: e->del(); return "0";
+            /* v0.28.0: undo, as a Windows edit keeps it.  upstream's Edit~canUndo and ~undo tested "!= 0", always false, until
+               trunk r14160 (bug #2258, found by the ooDialog/WASM port's message tool); with the fix they ask the control.
+               WM_SETTEXT empties the undo, here as on Windows (QLineEdit::setText). */
+            /* A Windows edit's undo is one level, and is undone by itself: EM_UNDO after EM_UNDO puts the text back, and
+               EM_CANUNDO stays TRUE.  Qt's is a stack with a redo; the last undo done is taken back by a redo. */
+            case 0xC6: return e->isUndoAvailable() || e->isRedoAvailable() ? "1" : "0";            // EM_CANUNDO
+            case 0xC7: case 0x304:                                                                 // EM_UNDO, WM_UNDO: TRUE for a single-line edit
+                if (e->isUndoAvailable()) e->undo(); else if (e->isRedoAvailable()) e->redo();
+                return "1";
+            case 0xCD: {                                                                           // EM_EMPTYUNDOBUFFER: QLineEdit empties it only with setText
+                QSignalBlocker hush(e);
+                const int at = e->cursorPosition(), from = e->selectionStart(), n = e->selectedText().size();
+                const bool mod = e->isModified();
+                e->setText(e->text());
+                if (from >= 0) e->setSelection(from, n); else e->setCursorPosition(at);
+                e->setModified(mod);
+                return "0";
+            }
             }
         }
         if (auto *t = qobject_cast<QPlainTextEdit *>(c.main)) {
@@ -4511,6 +4544,14 @@ QString call(const QString &name, const QString &payload) {
                 return QString::number(65536 + sb->value() - before);
             }
             case 0xCF: editReadOnly(t, w != 0); return "1";
+            case 0xC6: return t->document()->isUndoAvailable() || t->document()->isRedoAvailable() ? "1" : "0";   // EM_CANUNDO (v0.28.0; one level, undone by itself, as above)
+            case 0xC7: case 0x304: {                                                               // EM_UNDO, WM_UNDO: TRUE if something was undone
+                QTextDocument *doc = t->document();
+                if (doc->isUndoAvailable()) { t->undo(); return "1"; }
+                if (doc->isRedoAvailable()) { t->redo(); return "1"; }
+                return "0";
+            }
+            case 0xCD: t->document()->clearUndoRedoStacks(); return "0";                          // EM_EMPTYUNDOBUFFER
             case 0xB1: {                                   // EM_SETSEL (v0.23.0): Windows' positions count each line break as two (CR LF),
                 const QString text = t->toPlainText();     // Qt's as one; -1 for the end ends at the last character, a start of -1 takes the selection away
                 auto toQt = [&text](int win) {
@@ -7245,7 +7286,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.27.0",
+    "0.28.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
