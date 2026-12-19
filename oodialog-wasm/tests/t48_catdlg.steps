@@ -1,0 +1,21 @@
+wait .ood-dlg >> text="Shout"
+expect [...document.querySelectorAll(".ood-child")].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden").length ==> 1
+click .ood-dlg >> text="Shout"
+sleep 500
+click .ood-dlg >> text="Address"
+sleep 300
+click .ood-dlg >> text=Forward
+sleep 300
+expect [...document.querySelectorAll(".ood-child")].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== "hidden").length ==> 1
+click .ood-dlg >> text="Fast"
+sleep 300
+click .ood-dlg >> text=Ok
+wait .ood-dlg >> text="Check one"
+fill .ood-dlg input[list] => Two
+press Tab
+sleep 400
+click .ood-dlg >> text=Ok
+wait .ood-dlg >> text="Second"
+click .ood-dlg >> text="Second"
+sleep 400
+click .ood-dlg button.ood-def

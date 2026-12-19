@@ -39,9 +39,8 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 - The generated classes call 1,182 natives (`dist/natives.txt`); a few more
   of upstream's are replaced by plain Rexx in `src/patches.txt`.
-- The layer provides **1,166 of the 1,182**. The 16 not provided are the
-  CategoryDialog natives and debugging hooks, left out on purpose
-  (README.md, "ResourceImage").
+- The layer provides **all 1,182** (since port v0.40.0, 19 Dec 2026; the last 16 were the
+  deprecated CategoryDialog's and the developers' debugging hooks).
 - Out of scope: `winsystm.cls` and OLE, which are Windows itself rather than
   ooDialog.
 - Upstream's sample sweep: on Qt6, 99 of upstream's 122 example programs show
@@ -52,8 +51,8 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 99 of 99, including printing (run 18 Dec 2026 on branch `oodialog-flowchart-v0.6`, port v0.39.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
-| Demo page | 30 of 30 samples show a dialog, stop and leave nothing (18 Dec 2026, Chromium; also at a phone's width) | (no page) |
+| Own tests, with expected output | 101 of 101, including printing (run 19 Dec 2026, port v0.40.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
 

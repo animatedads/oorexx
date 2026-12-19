@@ -1766,9 +1766,10 @@
   if var("RESULT") then return result
   return
 ::routine routineTest public
-  .oodn~routineTest_rtn(.nil, "ROUTINETEST", arg(1, "A"))
-  if var("RESULT") then return result
-  return
+  frames = .context~stackFrames
+  package = ""
+  if frames~items >= 2 then package = frames[2]~executable~package~name
+  return .oodn~routineTest_rtn(.nil, "ROUTINETEST", .array~of(package))
 
 
 /** The following routines are, mostly, duplicates of the public routines above.
