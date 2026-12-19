@@ -71,6 +71,8 @@ public:
     explicit Session(const Catalogue &catalogue, bool enableExperimental = false);
     std::uint64_t create(std::int64_t resourceId, const std::string &type);
     std::uint64_t createWithUid(std::int64_t resourceId, const std::string &type, std::uint64_t authoredUid);
+    // Read-only catalogue/occurrence preflight. Value syntax is provider-specific.
+    void validateSet(std::uint64_t uid, const std::string &property) const;
     void set(std::uint64_t uid, const std::string &property, const std::string &value);
     void bind(std::uint64_t uid, const std::string &event, const std::string &handler);
     bool raise(std::uint64_t uid, const std::string &event, const std::string &value);

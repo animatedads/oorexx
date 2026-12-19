@@ -122,11 +122,15 @@ const Control &Session::control(std::uint64_t uid) const {
     return it->second;
 }
 
-void Session::set(std::uint64_t uid, const std::string &property, const std::string &value) {
+void Session::validateSet(std::uint64_t uid, const std::string &property) const {
     const auto &current = control(uid);
     const auto &spec = catalogue_.type(current.type);
     if (!commonProperty(property) && !spec.properties.count(property))
         throw Error(ErrorCode::InvalidProperty, "property " + property + " unsupported by " + current.type);
+}
+
+void Session::set(std::uint64_t uid, const std::string &property, const std::string &value) {
+    validateSet(uid, property);
     auto &item = controls_.at(uid);
     auto existing = item.properties.find(property);
     if (existing != item.properties.end() && existing->second == value) return;

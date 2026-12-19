@@ -137,6 +137,11 @@ int main(int argc, char **argv) {
         CHECK(first.size() == 2);
         CHECK(first.control(a).type == "Button");
         CHECK(first.control(a).revision == 0);
+        first.validateSet(a, "text");
+        CHECK(first.control(a).revision == 0);
+        CHECK(first.control(a).properties.empty());
+        expects(ErrorCode::InvalidProperty, [&] { first.validateSet(a, "isOn"); });
+        CHECK(first.control(a).revision == 0);
         const auto authored = first.createWithUid(-1, "Button", 881005);
         CHECK(authored == 881005);
         CHECK(first.control(authored).resourceId == -1);
@@ -228,8 +233,13 @@ int main(int argc, char **argv) {
         uint64_t abiUid = 0;
         CHECK(oodf_create(abi, 49, "InfoBar", &abiUid) == OODF_OK);
         CHECK(abiUid != 0);
+        CHECK(oodf_can_set(abi, abiUid, "message") == OODF_OK);
+        CHECK(oodf_can_set(abi, abiUid, "isOn") == OODF_INVALID_PROPERTY);
+        CHECK(std::strlen(oodf_last_error()) > 0);
+        CHECK(oodf_can_set(abi, abiUid, nullptr) == OODF_INVALID_ARGUMENT);
         CHECK(oodf_set(abi, abiUid, "message", "Saved") == OODF_OK);
         CHECK(oodf_set(abi, abiUid, "isOn", "invalid") == OODF_INVALID_PROPERTY);
+        CHECK(oodf_can_set(abi, abiUid, "message") == OODF_OK);
         CHECK(std::strlen(oodf_last_error()) > 0);
         CHECK(oodf_bind(abi, abiUid, "closed", "onInfoBarClosed") == OODF_OK);
         int queued = -1;

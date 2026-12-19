@@ -578,6 +578,9 @@ HRESULT __stdcall oodf_win_set(OodfWinHost *host, uint64_t uid,
               (isProgress && (name == "value" || name == "maximum" || name == "isIndeterminate")) ||
               (isInfo && (name == "message" || name == "isOpen")) || (isNumber && name == "value")))
             winrt::throw_hresult(E_NOTIMPL);
+        // Fail unsupported/stale catalogue mutations before touching XAML;
+        // typed value conversion remains in the native control branch.
+        winrt::check_hresult(status(oodf_can_set(host->model, uid, name.c_str())));
         EventDeferScope deferred(host->model);
         if (isButton) control.as<controls::Button>().Content(winrt::box_value(winrt::hstring(value)));
         if (isDrop && name == "text")

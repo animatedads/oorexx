@@ -94,6 +94,15 @@ OodfStatus oodf_create_authored(OodfSession *session, int64_t resourceId, const 
     });
 }
 
+OodfStatus oodf_can_set(OodfSession *session, uint64_t uid, const char *property) {
+    return safe([&] {
+        if (bad(session) || bad(property)) return OODF_INVALID_ARGUMENT;
+        std::lock_guard<std::mutex> lock(session->mutex);
+        session->model->validateSet(uid, property);
+        return OODF_OK;
+    });
+}
+
 OodfStatus oodf_set(OodfSession *session, uint64_t uid, const char *property, const char *value) {
     return safe([&] {
         if (bad(session) || bad(property) || bad(value)) return OODF_INVALID_ARGUMENT;
