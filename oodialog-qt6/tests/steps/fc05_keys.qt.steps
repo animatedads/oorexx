@@ -1,0 +1,28 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of OodFlowChart's fc05_keys (oodialog-flowchart v0.6.0, 1d8f673).
+# The page reads the probes static and its canvas with JavaScript; here {probe ID K} reads the same static,
+# and layerPixels the drawing layer over the chart control (laid at its top left, as the page's canvas).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  CPL 1.0.
+# page steps: sha256 46ef4aeae2dc7b015d886a3128f57b20a547c08f30cf47682a7d758fc2b07406
+
+wait .ood-dlg >> text=/probes: S/
+# the group's box, and a node inside it
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe g 1},{probe g 3} {probe V 1},{probe V 3} ==> 242,245,252 255,244,200
+shot fc05_groups
+# a click gives the chart the focus; Down selects the node below
+mouse click .ood-dlg .ood-c >> nth=0 @ {probe S 1} {probe S 2}
+wait .ood-dlg >> text=CLICK S
+press ArrowDown
+wait .ood-dlg >> text=SELECT R key
+# a node dragged away goes back with Ctrl+Z
+mouse down .ood-dlg .ood-c >> nth=0 @ {probe P 1} {probe P 2}
+mouse move .ood-dlg .ood-c >> nth=0 @ {probe P 1 -120} {probe P 2}
+mouse up .ood-dlg .ood-c >> nth=0 @ {probe P 1 -120} {probe P 2}
+wait .ood-dlg >> text=MOVED P
+press Control+z
+wait .ood-dlg >> text=UNDONE P pinned 0
+sleep 500
+expect layerPixels .ood-dlg .ood-c >> nth=0 @ {probe P 1},{probe P 3} ==> 255,255,255
+click .ood-dlg >> text="Close"

@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t45_dropfiles.steps (v0.38.0's connectDropFiles).  The page's steps build
+# DataTransfer objects in JavaScript; here the player's dropfiles sends Qt's drag-enter, drag-move and drop with real
+# files from t45_dropfiles.qt.files.  Qt's files are on a real disk, so oodWeb takes each one's own name from
+# dropPath (the page copies the bytes to /drop/n/), hence t45_dropfiles.qt.expect.  The page's drop outside any
+# dialog and its fake dropPath have no Qt counterpart.  After disconnectDropFiles a file held over the edit is
+# refused (as Windows without DragAcceptFiles), and nothing arrives.  Qt (18 Dec 2026), Claude (Opus 5.5).
+wait .ood-dlg >> text=nothing yet
+dropfiles .ood-dlg textarea @ 5 6 hello.txt bytes.bin
+wait .ood-dlg >> text=dropped 2 on 100
+dropfiles .ood-dlg .ood-client @ 300 4 one.txt
+wait .ood-dlg >> text=dropped 1 on 0
+click .ood-dlg >> text=Stop drops
+sleep 300
+dropfiles .ood-dlg textarea @ 5 6 late.txt => refused
+sleep 500
+expect statics dropped ==> dropped 1 on 0
+expect editValues ==> 
+click .ood-dlg >> text=Close

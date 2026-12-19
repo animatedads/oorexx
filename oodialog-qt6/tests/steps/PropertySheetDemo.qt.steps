@@ -1,6 +1,7 @@
 # Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
 # Made available under the terms of the Common Public License v1.0
 # (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# page steps: sha256 9adcda3ac193de7470780127eb45ff8f90e503ba06e6f9c8922b07692be44891 (upstream ooDialog before r13953: oodialog-wasm to v0.38.0 and the oodialog-wasm branch)
 # Qt dialect of oodialog-wasm tests/up12/PropertySheetDemo.steps (v0.33.0).
 # tvRows: the tree's rows shown, a child's with two spaces before it; tvDrop: the drop target.
 wait .ood-dlg

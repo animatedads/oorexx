@@ -83,9 +83,35 @@
 
 /* run: answers a directory with code (the program's exit code), error (its first Rexx error line and
  * the message after it, or ""), shown (did a "wait .ood-dlg" step pass), stderr (all of it). */
+::method requiredBeside                    -- the files in the program's folder that its ::requires name, and that theirs name
+  use strict arg path
+  dir = filespec("location", path)
+  found = .array~new
+  seen = .set~of(path)
+  todo = .queue~of(path)
+  do while todo~items > 0
+    do line over self~readFile(todo~pull)~makeArray
+      parse var line word1 rest
+      if word1~caselessCompare("::requires") \= 0 then iterate
+      rest = rest~strip
+      q = rest~left(1)
+      if q \== '"' & q \== "'" then iterate
+      parse var rest (q) name (q) .
+      if name~pos("/") > 0 | name~pos("\") > 0 then iterate    -- (in a folder of its own: not beside it)
+      f = dir || name
+      if \sysFileExists(f) | seen~hasIndex(f) then iterate
+      seen~put(f)
+      found~append(f)
+      todo~queue(f)
+    end
+  end
+  return found
+
 ::method run
   expose kit log work
   use strict arg program, here = .false, platform = "", steps = "", seconds = 0
+  call on halt name halted              -- Ctrl+C (v0.23.0): the program stops; this goes on to tidy up and say so
+  stopped = .false
   path = qualify(program)
   if \sysFileExists(path) then raise syntax 93.900 array("oodrun: no such program:" program)
   name = filespec("name", path)
@@ -99,7 +125,24 @@
     work = tmp"/oodrun-"base"-"random(1, 99999)
     address system 'mkdir -p "'work'" && cp "'path'" "'work'/"'
     if bound then address system 'cp -r "'kit'/designer/data/ent" "'work'/ent"'
+    besides = self~requiredBeside(path)   -- the files beside it that it requires, and theirs (kit 0.9)
+    do f over besides
+      address system 'cp "'f'" "'work'/"'
+    end
+    if besides~items > 0 then log~log(.Log~INFO, "with" besides~items "file(s) it requires from beside it")
   end
+  dir = filespec("location", path)~strip("T", "/")
+  names = .WindowsNames~new(dir)~plan        -- Windows names, as the page adds them (v0.23.0): "support\View.rex" for Support/View.rex
+  added = .array~new
+  do alias over names~allIndexes~sort
+    if here then to = alias                  -- beside the real files, for this run only
+    else if filespec("location", alias)~strip("T", "/") == dir then to = work"/"filespec("name", alias)
+    else iterate                             -- (a name used only in a folder below: not in the copy)
+    if sysFileExists(to) then iterate
+    address system 'cp "'names[alias]'" "'to'"'
+    added~append(to)
+  end
+  if added~items > 0 then log~log(.Log~INFO, "with" added~items "Windows file name(s) added (as" filespec("name", added[1])")")
   log~log(.Log~INFO, "program" path)
   note = ""
   if bound then note = " (a bound design: with a fresh copy of the example database, ent/)"
@@ -111,6 +154,10 @@
   code = rc
   problems = self~readFile(err)
   call sysFileDelete err
+  if here then do f over added                -- the names added beside the user's files go again
+    call sysFileDelete f
+  end
+  if added~items > 0 & here then log~log(.Log~INFO, "the" added~items "Windows file name(s) added for the run removed")
   answer = .directory~new
   answer["CODE"] = code
   answer["STDERR"] = problems
@@ -126,7 +173,15 @@
     end
   end
   answer["ERROR"] = errorLine
+  answer["STOPPED"] = stopped
+  if stopped then do                         -- the program's own "Error 4 ... interrupted" lines say nothing more
+    answer["ERROR"] = ""
+    answer["STDERR"] = ""
+  end
   return answer
+halted:
+  stopped = .true
+  return
 
 ::method readFile
   use strict arg path
@@ -148,3 +203,4 @@
   return out
 
 ::requires "../packages/oorexx_logging_stream_target_v0.1/src/LogStreamTarget.cls"
+::requires "WindowsNames.cls"

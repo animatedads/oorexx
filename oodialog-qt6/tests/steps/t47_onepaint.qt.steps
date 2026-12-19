@@ -1,0 +1,20 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t47_onepaint.steps (v0.39.0: one paint, one step).  The page watches its canvas
+# at every animation frame; here watchpixel records the colour the drawing layer over the owner-drawn button shows
+# at 5 5 each time it is painted.  A paint that erases red and draws green within 150 ms must show only the green;
+# one that takes 700 ms shows the red after 250 ms, so a long paint is seen to progress.  Qt (18 Dec 2026),
+# Claude (Opus 5.5).
+wait .ood-dlg >> text=ready
+watchpixel .ood-dlg .ood-c >> nth=0 @ 5 5
+click .ood-dlg >> text="Paint"
+wait .ood-dlg >> text=painted
+sleep 300
+expect seenColors ==> 0,128,0
+clearseen
+click .ood-dlg >> text="Slow"
+wait .ood-dlg >> text=slow painted
+sleep 300
+expect seenColors ==> 0,128,0 255,0,0
+click .ood-dlg >> text="Close"
