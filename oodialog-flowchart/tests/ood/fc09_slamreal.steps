@@ -1,0 +1,12 @@
+wait .ood-dlg >> text=Right button on a node
+sleep 500
+shot fc09_real
+click .ood-dlg >> text="Pass best way"
+wait .ood-dlg >> text=/TESTED tests 1\/1/
+sleep 300
+shot fc09_tested
+click .ood-dlg >> text="Live: off"
+wait .ood-dlg >> text="Live: on"
+click .ood-dlg >> text="Live: on"
+wait .ood-dlg >> text="Live: off"
+click .ood-dlg >> text="Close"

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.38
+- New article ops.oodialog-wasm.upstream: the ooRexx RFE #897 (cross-platform ooDialog, Gil Barmwater), the fact brief UPSTREAM.md, and the comment posted on the ticket. Tests 99 of 99, demo 30 of 30 (18 Dec 2026).
+- Written by Claude (Opus 5.5).
+
+## 0.37
+- Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.6.0 (the real ooRexx_slam SlamStore watched and tested; text fits its box).
+- Written by Claude (Opus 5.5).
+
 ## 0.36
 - Article ops.oodialog-wasm.flowchart brought to OodFlowChart v0.5.0 (a running method watched in its flow; ooRexx's define limit measured).
 - Written by Claude (Opus 5.5).

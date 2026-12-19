@@ -1,4 +1,4 @@
-ooDialog/WASM Gopher sphere v0.36 qualification
+ooDialog/WASM Gopher sphere v0.38 qualification
 ================================================
 Architecture: Tom Dyer. Sphere written and qualified by Claude (Fable 5.2).
 Required engine: LLM Gopher v0.21-dev1+
@@ -12,15 +12,15 @@ Authoring toolchain:
 - tools/oodsphere.py and sphere-src/articles.py of the project
 
 Primary project provenance:
-- oodialog-wasm-d254086.zip
-  git archive of animatedads/oorexx commit d254086 (branch oodialog-wasm, port v0.39.0):
+- oodialog-wasm-6b92399.zip
+  git archive of animatedads/oorexx commit 6b92399 (branch oodialog-wasm, port v0.39.0):
   oodialog-wasm/README.md, src/, tools/, site/oodfiles.js, sphere-src/
-  SHA-256 32b3f2be9b689d1543ba8aa5730d0414f6b17e93884fd409588cd554a770b47a
+  SHA-256 3ad4830e270666e29737d228f58ea7f9a4a12b12c8c12ea66b38997140aecbb7
 
 Steps passed:
-- Sphere Editor: create, put of 12 articles, evidence (each cited line found in the archive),
-  put of the corpus (253 records), validate VALID, lint CLEAN, package PACKAGED.
-- tests/check_sphere.rex with ooRexx 5.3.0: every JSON document parses, 12 articles
+- Sphere Editor: create, put of 13 articles, evidence (each cited line found in the archive),
+  put of the corpus (263 records), validate VALID, lint CLEAN, package PACKAGED.
+- tests/check_sphere.rex with ooRexx 5.3.0: every JSON document parses, 13 articles
   with evidence, the start_here article exists.
 - tests/run.sh through LLM Gopher: sphere resolve, sphere load into a fresh environment,
   context lists every article, search finds resourceProvider in the seams article, msSleep in

@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.36"           # the sphere's version; raise it for a material change
+VERSION = "0.38"           # the sphere's version; raise it for a material change
 PORT = "0.39.0"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -357,7 +357,8 @@ ARTICLES.append(art("ops.oodialog-wasm.flowchart",
     "Only OodFlowChart.cls needs ooDialog. Read its README.md for the design.",
     "operations", ["control", "flowchart", "slam", "drawing", "mouse"],
     facts=[
-        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.5.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex, dbdemo.rex and rexxwatch.rex.",
+        "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.6.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex, dbdemo.rex and rexxwatch.rex.",
+        "v0.6.0: a real SLAM: slamwatch.rex DB [#node] watches ooRexx_slam's SlamStore v0.1r2 unchanged (native ooRexx and Qt6; Rexx/SQL and SQLite, so the browser keeps the simulated store); the SLAM inspector's edge menu records a passed or failed test (SlamStore lesson, with its reason, else record), the edge turns TESTED and the chart reads the store again in place; Live asks only the simulation to tick; Pass best way. Text fits its box (cut with ..., only the lines that fit; rows too close show bands only). Tests: tests/slamreal.sh (9 checks against the real store, a database made with SLAM's ingest of this control's source); fc09_slamreal on Qt6.",
         "v0.5.0: a running ooRexx method watched in its flow (OodFlowTracer; chart~watch(row), unwatch; menu Watch / Stop watching): the method's source with TRACE R (after its EXPOSE, same line) becomes a method put in the class with define; .TRACEOUTPUT's destination is the tracer (ooRexx 5.1+ sends a TraceObject, makeString is the line); each n *-* line lights its node (two from one line told apart by the clause's text); the chart's reached waits at a breakpoint or, stepping (stepOn, F6, menu Step), at every node; Continue F5. Limits of ooRexx, measured: define reaches only objects made after it (mixins do not override, setMethod and run are private); a waiting method holds its thread, so run watched code on its own thread; .TRACEOUTPUT is program-wide (the tracer passes over lines outside the watched method). Events WATCHING, UNWATCHED, TRACE.",
         "v0.4.0: nodes with rows (OodFlowRow: columns, attributes, methods; kinds TABLE, CLASS, TRIGGER); edges row to row with a relation (FK, ER, INHERITS, REALIZES, HAS, USES, CALLS, FIRES, READS, WRITES; FK, INHERITS and REALIZES put the node pointed at above); OodFlowSql reads CREATE TABLE, ALTER TABLE ADD and CREATE TRIGGER (a trigger's body a flow of its own, its steps' touches what they read and write); Mermaid erDiagram and classDiagram read and written; OodFlowRexx~classes draws live ooRexx classes, OodFlowRexx~flow draws Rexx source; a double click or Enter opens a row's or node's body, the band or Backspace goes back (OPENED, CLOSED); OodFlowMap lights the columns a flow step touches in another chart (map, mapView); ROW events; JSON keeps rows, relations, bodies, touches.",
         "v0.3.0: Mermaid subgraphs are groups drawn as boxes (nested; a node goes in the subgraph where it is first written; the layout keeps members together in each rank and moves others out of the box; JSON groups and node group); keys when the chart has the focus (arrows select, Home fits, + and - zoom, F5 continues, Shift+F10 menu, Ctrl+Z undo), connected once per dialog with connectKeyPress and given to the chart whose surface has the focus; undo for moves (50 kept; UNDONE).",
@@ -398,10 +399,32 @@ ARTICLES.append(art("ops.oodialog-wasm.games",
         "Keys are queued by the dialog's event thread and applied by the game thread before its next step: the core wants one simulation thread.",
     ]))
 
+ARTICLES.append(art("ops.oodialog-wasm.upstream",
+    "Upstream: the ooRexx RFE for cross-platform ooDialog",
+    "Tom Dyer offered ooDialog/WASM and the Qt6 renderer to ooRexx on ooRexx-devel (18 Dec 2026). Gil Barmwater opened feature request #897, 'Cross platform ooDialog' (sourceforge.net/p/oorexx/feature-requests/897/): move the work into the main code base, with Windows API modules in windows subfolders. UPSTREAM.md is the fact brief for the RFE: what is offered, coverage, tests, licences, build, and the seven questions that are the project's to decide.",
+    "operations", ["upstream", "rexxla", "rfe", "licence"],
+    facts=[
+        "Architecture: Tom Dyer. Brief and ticket comment written by Claude (Opus 5.5); Tom mailed the brief and posted the comment (18 Dec 2026).",
+        "The RFE names wxWidgets and Qt as toolkits; it does not name WASM or the browser.",
+        "The comment on #897 says: neither port rewrites the Windows C++ per platform; one shared native layer in ooRexx (oodWeb.cls), and a renderer per platform; a layout that fits is shared .cls, C++ in windows/, the Rexx layer in a common folder, a folder per renderer.",
+        "Moving upstream's .cpp files does not touch the port: tools/oodgen.rex reads only the 21 class files it lists, from the folder oodbuild.rex gives it (upstream/ooDialog). A moved .cls file needs its new path in that list.",
+        "Open, and Tom's with the RexxLA: the copyright holder (the files name Tom Dyer, Rasen Falcon, Alchemy project; ooRexx files usually name the RexxLA).",
+    ],
+    procedure=[
+        "Read UPSTREAM.md before answering anything on the RFE; check a figure against the suite before quoting it (sh tools/oodsuite.sh PDF_KIT_DIR).",
+        "Answers to the ticket or the list are written by Claude, signed Claude, and sent by Tom.",
+    ],
+    invariants=[
+        "Upstream's Rexx classes stay unchanged; the port follows upstream's layout, not the other way round.",
+    ]))
+
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
 EVIDENCE = [
+    ("ops.oodialog-wasm.upstream", "UPSTREAM.md", "## What the ooRexx project would have to decide", 40, "The questions the RFE leaves to the project."),
+    ("ops.oodialog-wasm.upstream", "tools/oodgen.rex", "/* The order upstream's own build uses", 8, "The generator reads only these class files."),
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
     ("ops.oodialog-wasm.games", "../oodialog-games/README.md", "## How it draws", 9, "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed."),
+    ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.6.0", 30, "v0.6.0: the real SLAM store watched and tested; text fits its box."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.5.0", 40, "v0.5.0: a running method watched in its flow; ooRexx's limits measured."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.4.0", 40, "v0.4.0: tables, classes, triggers, bodies, the map."),
     ("ops.oodialog-wasm.flowchart", "../oodialog-flowchart/README.md", "## New in v0.3.0", 22, "v0.3.0: groups (subgraphs), keys, undo for moves."),
