@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.39.0"
+  return "0.40.0"
 ::method module_lastChanged class
-  return "2026-12-12"
+  return "2026-12-19"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -67,10 +67,12 @@
 ::attribute contextMethod unguarded   -- the method of the context menu event
 ::attribute parentDlg unguarded
 ::attribute ownerDialog unguarded
+::attribute catPages unguarded          -- a CategoryDialog's pages: their OodDlg, by page number, else .nil
+::attribute catMain unguarded           -- a CategoryDialog page: the OodDlg of its dialog, else .nil
 ::method init
   expose key rexxSelf library resourceID dlgID autoDetect fontName fontSize sizeX sizeY factorX factorY -
          pixelCX pixelCY initCode live templateActive spec template dataTable cmdTable controls kinds -
-         parentDlg ownerDialog notifyTable store menu contextMethod deferred keyTable pageInfo sheet embed ctlInfo wmTable
+         parentDlg ownerDialog notifyTable store menu contextMethod deferred keyTable pageInfo sheet embed ctlInfo wmTable catPages catMain
   use arg key, rexxSelf, library, resourceID
   dlgID = -1
   autoDetect = .true
@@ -99,6 +101,8 @@
   contextMethod = ""
   parentDlg = .nil
   ownerDialog = .nil
+  catPages = .nil
+  catMain = .nil
 ::method hwnd unguarded
   expose key
   return "0x"d2x(key * 65536)~right(16, "0")
@@ -984,7 +988,7 @@ noPackage:
   return acc~c2d
 ::method dlgutil_version_cls unguarded
   use arg self_, msg, a
-  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r13513; native layer oodWeb.cls)"
+  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r13953; native layer oodWeb.cls)"
 ::method dlgutil_comctl32Version_cls unguarded
   return "6.10"
 ::method dlgutil_screenSize_cls unguarded
@@ -2358,9 +2362,14 @@ noPackage:
   use arg self_, msg, a
   if self~ctlOp(self_~oodPeer, self~resolveId(self_, a[1]), "setText", a[2]) == 1 then return 0
   return 1
-::method pbdlg_getControlHandle unguarded
+::method pbdlg_getControlHandle unguarded   -- getControlHandle(id, hDlg): hDlg, a dialog's handle, is optional
   use arg self_, msg, a
   d = self_~oodPeer
+  if a~hasIndex(2) then do
+    w = self~windowOfHandle(a[2])
+    if w == .nil then return 0
+    d = w[1]
+  end
   id = self~resolveId(self_, a[1])
   if self~ctlOp(d, id, "exists") \== 1 then return 0
   return "0x"d2x(d~key * 65536 + id)~right(16, "0")
@@ -2405,6 +2414,7 @@ noPackage:
   if \d~live then return .nil
   id = self~resolveId(self_, a[1])
   if id < 1 then return .nil
+  d = self~catOwnerOf(self_, d, id, a)                 -- a CategoryDialog: a control of a page
   if self~ctlOp(d, id, "exists") \== 1 then return .nil
   name = msg~substr(4)
   if name == "PUSHBUTTON" then name = "BUTTON"
@@ -2423,7 +2433,7 @@ noPackage:
   if \d~live then return .nil
   id = self~resolveId(self_, a[1])
   if id < 1 then return .nil
-  kind = d~kinds[id]
+  kind = self~catOwnerOf(self_, d, id, a)~kinds[id]
   if kind == .nil then return .nil
   kinds = "BUTTON CHECK RADIO GROUP STATIC FRAME IMAGE EDIT LIST COMBO PROGRESS LISTVIEW TREEVIEW TAB UPDOWN TRACKBAR DATETIMEPICKER MONTHCALENDAR"
   names = "PUSHBUTTON CHECKBOX RADIOBUTTON GROUPBOX STATIC STATIC STATIC EDIT LISTBOX COMBOBOX PROGRESSBAR LISTVIEW TREEVIEW TAB UPDOWN TRACKBAR DATETIMEPICKER MONTHCALENDAR"
@@ -2538,22 +2548,33 @@ noPackage:
 
 ::method pbdlg_putDlgDataInStem_pvt unguarded
   use arg self_, msg, a
-  d = self_~oodPeer
   stem = a[1]
-  do entry over d~dataTable
-    stem[entry[1]] = self~getData(d, entry[1], entry[2])
+  do d over self~dataPeers(self_)
+    do entry over d~dataTable
+      stem[entry[1]] = self~getData(d, entry[1], entry[2])
+    end
   end
   return 0
 ::method pbdlg_setDlgDataFromStem_pvt unguarded
   use arg self_, msg, a
-  d = self_~oodPeer
   stem = a[1]
-  do entry over d~dataTable
-    id = entry[1]
-    if \stem~hasIndex(id) then iterate
-    self~setData(d, id, entry[2], stem[id])
+  do d over self~dataPeers(self_)
+    do entry over d~dataTable
+      id = entry[1]
+      if \stem~hasIndex(id) then iterate
+      self~setData(d, id, entry[2], stem[id])
+    end
   end
   return 0
+::method dataPeers unguarded        -- the peers whose controls hold a dialog's data: it, and a CategoryDialog's pages
+  use arg self_
+  d = self_~oodPeer
+  if d~catMain \== .nil then d = d~catMain
+  peers = .array~of(d)
+  if d~catPages \== .nil then do p over d~catPages
+    peers~append(p)
+  end
+  return peers
 ::method pbdlg_getControlData unguarded
   use arg self_, msg, a
   d = self_~oodPeer
@@ -2926,8 +2947,10 @@ noPackage:
 ::method resdlg_getDataTableIDs_pvt unguarded
   use arg self_
   ids = .array~new
-  do entry over self_~oodPeer~dataTable
-    ids~append(entry[1])
+  do d over self~dataPeers(self_)
+    do entry over d~dataTable
+      ids~append(entry[1])
+    end
   end
   return ids
 
@@ -3153,11 +3176,161 @@ noPackage:
   return d~hwnd
 ::method dyndlg_startChildDialog unguarded
   use arg self_
+  if self_~oodPeer~catMain \== .nil then return self~catStartPage(self_)
   return self~startInOwner(self_)
 ::method resCtrlDlg_startDialog_pvt unguarded
   use arg self_, msg, a
   if \self~resTemplate(self_, a[1], a[2]) then return .false
   return self~startInOwner(self_) \== 0
+
+/*---- test(): upstream's debugging hooks --------------------------------------------------------
+   Each method named test (zTest for a list-view, routineTest) is a hook the ooDialog developers
+   change while they debug.  Here each prints what upstream's r13953 prints, where that means
+   something off Windows, and answers what upstream answers. */
+::method lv_zTest unguarded
+  say "zTest() no test at this time"
+  return .true
+::method dlgutil_test_cls unguarded
+  say "_WIN64 is NOT defined"
+  say "No test at this time."
+  return 0
+::method psdlg_test unguarded
+  say "No test set up at this time"
+  return 0
+::method mouse_test unguarded       -- upstream adds CS_DBLCLKS to the window's class: the page always sends double clicks
+  return .true
+::method menu_test unguarded
+  return 0
+::method bc_test unguarded          -- prints stem.3.text, read two ways
+  use arg self_, msg, a
+  stm = a[1]
+  if \stm~hasIndex(3) then do
+    say "stm.3 is null"
+    if \stm~hasIndex("3.TEXT") then say "Get stm ->3.text didn't work"
+    else say "Get stm ->3.text text="stm["3.TEXT"]
+  end
+  else do
+    s = stm[3]
+    found = .false
+    if s~isA(.Stem) then found = s~hasIndex("TEXT")
+    if found then say "Get stm.3.text text="s["TEXT"]
+    else say "Get stm.3 ->text didn't work"
+  end
+  return 0
+::method bc_test_cls unguarded
+  return 0
+::method userdlg_test unguarded
+  say "No test at this time"
+  return 0
+::method bff_test unguarded         -- upstream's hook asks the Windows shell for the Printers folder: no answer here
+  return
+::method pbdlg_test unguarded
+  say "BCN_DROPDOWN == 0xfffffb20, -1248"
+  return
+::method tv_test unguarded
+  say "No current test."
+  return .true
+::method routineTest_rtn unguarded  -- the caller's package name (the generated routine passes it)
+  use arg , , a
+  name = a[1]
+  say "Package name="name
+  return name
+
+/*---- CategoryDialog (deprecated upstream): pages that are dialogs of one Rexx object -------------
+   Upstream makes each page a child window of the dialog, from a template of its own, and the
+   page's messages go to the same Rexx object.  Here each page is an OodDlg of its own (its own
+   key, template and controls) whose rexxSelf is the category dialog.  The page shares the
+   dialog's WM_COMMAND and WM_NOTIFY tables, so an event of a page's control runs the method
+   connected on the dialog.  While a page is being defined (from createCategoryDialog until
+   startChildDialog) the dialog's oodPeer is the page's, so the createXxx and connectXxx calls of
+   the page's method go to the page; startChildDialog sets it back. */
+::method catdlg_createCategoryDialog unguarded  -- (x, y, cx, cy, fontName, fontSize, expected)
+  use arg self_, msg, a
+  d = self_~oodPeer
+  if d~catMain \== .nil then d = d~catMain           -- the last page was not started
+  if \d~live then return .false
+  catalog = self_~catalog
+  page = catalog["category"]
+  if d~catPages == .nil then d~catPages = .array~new
+  p = .OodDlg~new(self~newKey, self_, d~library, d~resourceID)
+  p~catMain = d
+  p~cmdTable = d~cmdTable
+  p~notifyTable = d~notifyTable
+  p~fontName = d~fontName
+  p~fontSize = d~fontSize
+  if a~hasIndex(5) then if a[5] \== "" then p~fontName = a[5]
+  if a~hasIndex(6) then if a[6]~datatype("W") then if a[6] > 0 then p~fontSize = a[6]
+  spec = .StringTable~new
+  spec["key"] = p~key
+  spec["x"] = a[1]; spec["y"] = a[2]; spec["cx"] = a[3]; spec["cy"] = a[4]
+  spec["title"] = ""
+  spec["opts"] = ""
+  p~spec = spec
+  p~sizeX = a[3]
+  p~sizeY = a[4]
+  p~templateActive = .true
+  p~embed = .array~of(d~key, (a[1] * d~factorX)~format(, 0), (a[2] * d~factorY)~format(, 0))
+  d~catPages[page] = p
+  catalog["base"][page] = p~hwnd
+  self_~oodPeer = p
+  return .true
+
+::method catStartPage unguarded     -- startChildDialog for a page: made hidden, shown by showWindow
+  use arg self_
+  p = self_~oodPeer
+  d = p~catMain
+  ok = self~dyndlg_startParentDialog(self_, "", .array~new)
+  self_~oodPeer = d
+  if \ok then return 0
+  return p~hwnd
+
+::method catPage unguarded          -- the OodDlg of a page: the page asked for, or the current one
+  use arg self_, a, at
+  d = self_~oodPeer
+  if \d~live then raise syntax 98.900 array("The underlying Windows dialog of" self_~objectName "does not exist")
+  if a~hasIndex(at) then page = a[at]
+  else page = self_~catalog["category"]
+  if \page~datatype("W") | page < 1 then raise syntax 93.900 array("Argument" at", the category page number, must be a positive whole number; found" page)
+  if d~catPages == .nil then p = .nil
+  else p = d~catPages[page]
+  if p == .nil then raise syntax 93.900 array("Argument" at", the category page number, is not a page of this dialog; found" page)
+  return p
+
+::method catdlg_getControlDataPage unguarded    -- getXxxDataPage(id, page)
+  use arg self_, msg, a
+  p = self~catPage(self_, a, 2)
+  id = self~resolveId(self_, a[1])
+  if id < 1 then return -1
+  kind = self~dataKind(msg~substr(4))
+  if kind == "" then kind = self~kindOf(p, id)
+  return self~getData(p, id, kind)
+::method catdlg_setControlDataPage unguarded    -- setXxxDataPage(id, data, page)
+  use arg self_, msg, a
+  p = self~catPage(self_, a, 3)
+  id = self~resolveId(self_, a[1])
+  if id < 1 then return -1
+  kind = self~dataKind(msg~substr(4))
+  if kind == "" then kind = self~kindOf(p, id)
+  return self~setData(p, id, kind, a[2])
+::method catdlg_sendMessageToCategoryControl unguarded  -- (id, msg, wParam, lParam, page)
+  use arg self_, msg, a
+  p = self~catPage(self_, a, 5)
+  id = self~resolveId(self_, a[1])
+  if id < 1 then return -1
+  if self~ctlOp(p, id, "exists") \== 1 then return -1
+  return self~winMsg(p, id, a[2], a[3], a[4])
+
+::method catOwnerOf unguarded       -- the peer a control of a category dialog is in: its page, else the dialog
+  use arg self_, d, id, a
+  if d~catPages == .nil then return d
+  if a~hasIndex(2) then if a[2]~datatype("W") then if a[2] == 0 | a[2] > 9000 then return d
+  if a~hasIndex(2) then page = a[2]
+  else page = self_~catalog["category"]
+  if \page~datatype("W") then return d
+  p = d~catPages[page]
+  if p == .nil then return d
+  if self~ctlOp(p, id, "exists") == 1 then return p
+  return d
 
 /* Windows destroys an owned window with its owner.  The owned dialog's own
    thread is waiting in waitForDialog: mark it finished and it runs its own stopIt. */
@@ -3171,12 +3344,13 @@ noPackage:
     owned~rexxSelf~finished = .true
   end
 
-::method finishChildren unguarded  -- the dialogs shown inside a dialog end with it
-  expose dialogs
+::method finishChildren unguarded  -- the dialogs shown inside a dialog end with it, each destroyed by name first
+  expose dialogs                     -- (v0.40.0: a renderer must not be left to find them; Qt6 crashed on the next dialog)
   use arg d
   do child over dialogs~allItems
     if child~embed == .nil then iterate
     if child~embed[1] \== d~key then iterate
+    if child~live then self~web~destroy(child~key)
     child~live = .false
     self~deregister(child)
     child~rexxSelf~finished = .true

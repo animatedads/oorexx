@@ -79,6 +79,14 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-19 (v0.40.0)
+
+- v0.40.0 (Claude (Opus 5.5)) ports the last 16 natives: every one of the 1,182 that upstream's classes call is now in the layer. See "CategoryDialog (v0.40.0)" and "Debugging hooks (v0.40.0)". Natives: 1,182 of 1,182 (1,166 at v0.39.0): the 4 of CategoryDialog and the 12 test hooks.
+- Fix found on the way, on Linux: a dialog's embedded dialogs (ControlDialogs, CategoryDialog pages) are now destroyed by name before the dialog itself. They were only marked ended, and Qt6 crashed (segmentation fault) on the next dialog of the program. In the browser removing the dialog removed them, so nothing showed there.
+- `getControlHandle(id, hDlg)` now takes its second argument, the handle of the dialog to look in, as upstream does; it was ignored.
+- `.DlgUtil~version` names upstream r13953 (it still said r13513).
+- Tests: 101 of 101 in headless Chromium (new `t48_catdlg`, `t49_testhooks`); demo page 30 of 30. On Qt6 (offscreen) `t49` passes and `t48`'s radio-button dialog runs to the same output; `t48` needs a Qt steps file for its combo box and tab steps, which is the Qt6 lane's.
+
 ## State on 2026-12-14 (v0.39.0)
 
 - v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". The designer chat (Claude (Fable 5.2)) found flicker on the designer's demo page and measured where it came from. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
@@ -96,7 +104,7 @@ Every sample of the demo page, in each browser engine that is installed:
 
 - v0.35.1 (Claude (Opus 5.5)) fixes three things that stopped upstream samples on Linux (oodialog-qt6), found by its sweep; see "v0.35.1".
 
-- Natives ported: 1,166 of 1,182 (98.6%; 1,166 at v0.37.0). v0.38.0 added none: its
+- Natives ported: 1,182 of 1,182 at v0.40.0 (1,166 of 1,182, 98.6%, from v0.31.0 to v0.39.0). v0.38.0 added none: its
   two methods are additions that upstream does not have, so they are not among the
   1,182. v0.37.0 added none: it
   changes how drawing reaches the page, not what ooDialog offers (see "Batched
@@ -367,6 +375,42 @@ The same two methods are proposed for upstream (the Designer's lane is writing t
 feature request and the Windows change); if the request settles on other names or
 arguments, the port follows it. Not tested here: a real drag from a desktop (the
 tests dispatch DragEvents with a DataTransfer in Chromium).
+
+## CategoryDialog (v0.40.0)
+
+The 4 natives of the deprecated CategoryDialog: `createCategoryDialog`,
+`getXxxDataPage`, `setXxxDataPage` and `sendMessageToCategoryControl`. The
+deprecated PropertySheet class, a CategoryDialog whose pages a tab control
+chooses, runs with them. Test: `tests/t48_catdlg` (radio buttons in the WIZARD
+style, the DROPDOWN style, and a PropertySheet).
+
+Upstream makes each page a child window from a template of its own, and the
+page's messages go to the dialog's Rexx object. Here each page is a dialog
+state (`OodDlg`) of its own, with its own key, template and controls, whose
+Rexx object is the category dialog. It shares the dialog's WM_COMMAND and
+WM_NOTIFY tables, so a page's button runs the method connected on the dialog.
+
+- While a page is defined, from `createCategoryDialog` to `startChildDialog`,
+  the dialog's `oodPeer` is the page's. The `createXxx` and `connectXxx` calls of
+  the page's method go to the page; `startChildDialog` sets it back.
+- `newXxx(id, page)`, and `newXxx(id)` for the current page, find a page's
+  control, then the dialog's, as upstream does. A page number of 0 or over 9000
+  means the dialog itself.
+- The dialog's data (`getData`, `setData`, the data stem) covers the data
+  attributes of every page.
+- Pages are made hidden; upstream's `initDialog` shows the first.
+- A page number that is not a page raises 93.900; a dialog not yet made, 98.900.
+
+## Debugging hooks (v0.40.0)
+
+The 12 `test` methods (and `zTest` of a list-view, the routine `routineTest`)
+are hooks the ooDialog developers change while they debug. Each now prints what
+upstream r13953 prints, where that means something off Windows, and answers
+what upstream answers. `routineTest` prints and answers the caller's package
+name. Two do Windows-only work upstream and here only answer: `mouse_test`
+(upstream adds double clicks to the window's class; the page always sends
+them) and `bff_test` (upstream asks the Windows shell for a folder's name).
+Test: `tests/t49_testhooks`.
 
 ## ResizingAdmin
 
@@ -714,8 +758,8 @@ test).
   builds on Windows (`res.mak`); those binaries are not in the examples tree,
   so the examples still stop there.
 
-Still missing (16), and why:
-- `catdlg_*` (4): CategoryDialog. Not planned (reasons under "v0.29.0").
+Still missing at v0.31.0 (16), and why; all 16 are ported in v0.40.0:
+- `catdlg_*` (4): CategoryDialog. Not planned then (reasons under "v0.29.0").
 - The `*_test` debugging hooks, `routineTest` and `lv_zTest` (12): they have
   no defined behaviour.
 
@@ -787,7 +831,7 @@ it. Now:
 
 Still missing at v0.29.0 (23; 16 since v0.31.0, which ported `ri_*`), and why:
 - `ri_*` (7): ResourceImage, needs the reader of binary resources.
-- `catdlg_*` (4): CategoryDialog. Not planned. One Rexx object owns several
+- `catdlg_*` (4): CategoryDialog. Not planned (ported after all in v0.40.0). One Rexx object owns several
   dialog templates there, which the native layer's one-template-per-dialog
   state does not hold; upstream has deprecated the class and no upstream
   example uses it.
@@ -1201,8 +1245,7 @@ WASM file system as bytes.
 connectActivate,
 connectHelp, connectPosChanged and connectResizing (accepted, not produced);
 wizard header and
-watermark images; the remaining list-view and tree-view events; the
-16 natives listed under "ResourceImage".
+watermark images; the remaining list-view and tree-view events.
 
 ## Known
 

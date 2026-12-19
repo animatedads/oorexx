@@ -1,0 +1,19 @@
+_WIN64 is NOT defined
+No test at this time.
+t49 dlgutil 0
+Package name=/home/rexx/t49_testhooks.rex
+t49 routine t49_testhooks.rex
+t49 button class 0
+No test at this time
+t49 dialog 0
+zTest() no test at this time
+t49 list 1
+No current test.
+t49 tree 1
+stm.3 is null
+Get stm ->3.text text=three
+t49 button 0
+Get stm.3.text text=deep
+t49 button 0
+t49 mouse 1
+t49 ended

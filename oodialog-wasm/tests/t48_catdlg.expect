@@ -1,0 +1,11 @@
+t48 init options, page 3
+t48 shout ADA page 1 page 2 edit Paisley
+t48 lines 1
+t48 page 1 -> 2
+t48 page 2 -> 3
+t48 rc 1 person ADA town Paisley fast 1
+t48 drop page 2 selected 1
+t48 drop page 1 -> 2 selected 2
+t48 drop rc 1 edit typed check 1
+t48 sheet page 1 -> 2 selected 2
+t48 sheet rc 1 colour red size large

@@ -1,0 +1,2 @@
+wait .ood-dlg >> text=Push
+click .ood-dlg >> text="Ok"

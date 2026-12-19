@@ -303,6 +303,14 @@ return gen~run
       out~lineout('  if frames~items >= 2 then program = frames[2]~executable~package~name')
       out~lineout('  return .oodn~locate(program)')
     end
+    when kind == "::routine" & fn == "routineTest_rtn" then do
+      -- the package of the program that calls routineTest(), as upstream asks the caller's context
+      out~lineout("::routine" name flags)
+      out~lineout('  frames = .context~stackFrames')
+      out~lineout('  package = ""')
+      out~lineout('  if frames~items >= 2 then package = frames[2]~executable~package~name')
+      out~lineout('  return .oodn~routineTest_rtn(.nil, "'msg'", .array~of(package))')
+    end
     when kind == "::routine" then do
       out~lineout("::routine" name flags)
       out~lineout('  .oodn~'fn'(.nil, "'msg'", arg(1, "A"))')
