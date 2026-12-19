@@ -1,0 +1,13 @@
+event CLICK O 
+event CLICK C 
+event CLICK line 
+event ROW line qty by L
+event CLICK line_added 
+event CLICK line_added 
+event OPENED  line_added
+event CLOSED  line_added
+event CLICK Duck 
+event ROW Duck quack by 
+event OPENED  Duck.quack
+event CLOSED  Duck.quack
+fc06 ended

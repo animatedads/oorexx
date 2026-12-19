@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.38.1"
+  return "0.38.2"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute key unguarded
@@ -106,7 +106,7 @@
 /* State of a menu object: a menu bar, a popup menu, or a popup of a template. */
 ::class OodMenu
 ::method module_version class
-  return "0.38.1"
+  return "0.38.2"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute rexxSelf unguarded
@@ -135,7 +135,7 @@
 /* State of a control object. */
 ::class OodCtl
 ::method module_version class
-  return "0.38.1"
+  return "0.38.2"
 ::method module_lastChanged class
   return "2026-12-12"
 ::attribute dlg unguarded             -- its dialog's OodDlg
@@ -153,7 +153,7 @@
 /*============================================================================*/
 ::class OodNative public
 ::method module_version class
-  return "0.38.1"
+  return "0.38.2"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version unguarded
@@ -6362,23 +6362,37 @@ noPackage:
 ::method wb_screenClient unguarded -- screen2client, client2screen: a Point or Rect converted in place
   use arg self_, msg, a
   t = self~target(self_)
-  parse value self~ctlOp(t[1], 0, "origin") with left top
+  parse value self~ctlOp(t[1], 0, "origin") with left top k .
   if left == "" then return .false
+  if \datatype(k, "N") then k = 1
+  if k <= 0 then k = 1
   if t[2] \== 0 then do
     parse value self~op(self_, "rect") with left top .
   end
-  sign = 1
-  if msg == "SCREEN2CLIENT" then sign = -1
   obj = a[1]
+  -- a dialog scaled down to fit the window (k < 1): its own pixels are k screen pixels (v0.38.2)
+  if msg == "SCREEN2CLIENT" then do
+    if obj~hasMethod("RIGHT") then do
+      obj~left = ((obj~left - left) / k)~format(, 0)
+      obj~right = ((obj~right - left) / k)~format(, 0)
+      obj~top = ((obj~top - top) / k)~format(, 0)
+      obj~bottom = ((obj~bottom - top) / k)~format(, 0)
+    end
+    else do
+      obj~x = ((obj~x - left) / k)~format(, 0)
+      obj~y = ((obj~y - top) / k)~format(, 0)
+    end
+    return .true
+  end
   if obj~hasMethod("RIGHT") then do
-    obj~left = obj~left + sign * left
-    obj~right = obj~right + sign * left
-    obj~top = obj~top + sign * top
-    obj~bottom = obj~bottom + sign * top
+    obj~left = (left + obj~left * k)~format(, 0)
+    obj~right = (left + obj~right * k)~format(, 0)
+    obj~top = (top + obj~top * k)~format(, 0)
+    obj~bottom = (top + obj~bottom * k)~format(, 0)
   end
   else do
-    obj~x = obj~x + sign * left
-    obj~y = obj~y + sign * top
+    obj~x = (left + obj~x * k)~format(, 0)
+    obj~y = (top + obj~y * k)~format(, 0)
   end
   return .true
 ::method pbdlg_backgroundBitmap unguarded    -- backgroundBitmap(file, opts): the dialog's background picture
@@ -12509,8 +12523,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         return '1'; }
       case 'rect': { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); }
       case 'gdi': return gdi(dlg, c, el, a, String(b).split(SEP), String(c2).split(SEP));
-      case 'clientRect': { const r = (c ? el : dlg.client).getBoundingClientRect(); return '0 0 ' + Math.round(r.width) + ' ' + Math.round(r.height); }
-      case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top); }
+      case 'clientRect': { const e = c ? el : dlg.client, r = e.getBoundingClientRect(), k = shrink(e); return '0 0 ' + Math.round(r.width / k) + ' ' + Math.round(r.height / k); }   // the control's own pixels, also when fit() scaled its dialog
+      case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top) + ' ' + shrink(dlg.client).toFixed(6); }   // and the scale, for screen2client
       case 'move': {
         let x = Number(a), y = Number(b);
         if (c && c.parentCtl) { x += c.parentCtl.el.offsetLeft + c.parentCtl.el.clientLeft; y += c.parentCtl.el.offsetTop + c.parentCtl.el.clientTop; }   // a child of another control: in that one's client area

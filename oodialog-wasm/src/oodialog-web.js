@@ -2081,8 +2081,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         return '1'; }
       case 'rect': { const r = el.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(' '); }
       case 'gdi': return gdi(dlg, c, el, a, String(b).split(SEP), String(c2).split(SEP));
-      case 'clientRect': { const r = (c ? el : dlg.client).getBoundingClientRect(); return '0 0 ' + Math.round(r.width) + ' ' + Math.round(r.height); }
-      case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top); }
+      case 'clientRect': { const e = c ? el : dlg.client, r = e.getBoundingClientRect(), k = shrink(e); return '0 0 ' + Math.round(r.width / k) + ' ' + Math.round(r.height / k); }   // the control's own pixels, also when fit() scaled its dialog
+      case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top) + ' ' + shrink(dlg.client).toFixed(6); }   // and the scale, for screen2client
       case 'move': {
         let x = Number(a), y = Number(b);
         if (c && c.parentCtl) { x += c.parentCtl.el.offsetLeft + c.parentCtl.el.clientLeft; y += c.parentCtl.el.offsetTop + c.parentCtl.el.clientTop; }   // a child of another control: in that one's client area

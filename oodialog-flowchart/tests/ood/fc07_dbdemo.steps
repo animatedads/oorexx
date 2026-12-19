@@ -1,0 +1,15 @@
+wait .ood-dlg >> text=4 tables, 3 keys, 1 triggers.
+sleep 600
+shot fc07_drawn
+click .ood-dlg >> text="Run"
+wait .ood-dlg >> text=Ran 9 steps.
+shot fc07_ran
+click .ood-dlg >> text="Classes"
+wait .ood-dlg >> text=/[0-9]+ classes\./
+sleep 600
+shot fc07_classes
+click .ood-dlg >> text="As JSON"
+wait .ood-dlg >> text=The right-hand chart as JSON
+click .ood-dlg >> text="Draw"
+wait .ood-dlg >> text=/[0-9]+ classes\./
+click .ood-dlg >> text="Close"

@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.33",
+  "version": "0.34",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -823,25 +823,25 @@
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
-      "rule": "State at v0.38.1 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
+      "rule": "State at v0.38.2 and where the current state is recorded. This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.38.1, 12 December 2026."
+      "rule": "Version 0.38.2, 13 December 2026."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.38.0; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,166 of 1,182 (1,166 at v0.38.1; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 87 of 87 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 88 of 88 pass in headless Chromium. 35 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -980,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.38.2 (coded by Claude (Opus 5.5)): a dialog wider than the window is scaled down to fit it; clientRect now answers the control's own pixels (it answered screen pixels, while the control's canvas is in its own, so an owner-drawn control filled only part of itself), and screen2client and client2screen allow for the scale (origin answers the scale as a third word). Found by the flow chart control's database demo. Test t46_scaledrect."
     },
     {
       "topic": "state",
@@ -1348,13 +1354,19 @@
     {
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
-      "rule": "OodFlowChart: a flow chart control made of plain ooDialog calls. oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design."
+      "rule": "OodFlowChart: a flow chart control made of plain ooDialog calls. oodialog-flowchart, beside this port in the repository, is a flow chart control. It shows charts read from Mermaid's flowchart text or built from objects, colours steps and decisions by kind and by state, asks plug-ins (inspectors) what a click and the right button's menu do (breakpoints, marks, Continue), and watches a running program: reached(id) marks the node and waits at a breakpoint. OodFlowSlamSource shows a SLAM store's neighbourhood of a node, live. From v0.4.0 it also draws tables (from SQL DDL or erDiagram) with foreign keys and triggers, classes (from classDiagram or live ooRexx classes), a method's or a trigger's flow (double click to open it), and lights the columns a flow step reads and writes. Only OodFlowChart.cls needs ooDialog. Read its README.md for the design."
     },
     {
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.3.0. Files: OodFlowModel, OodFlowMermaid, OodFlowJson, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex and slamwatch.rex."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.4.0. Files: OodFlowModel, OodFlowMermaid, OodFlowDiagrams, OodFlowJson, OodFlowSql, OodFlowRexx, OodFlowLayout, OodFlowView, OodFlowSources, OodFlowChart (.cls); demos flowdemo.rex, slamwatch.rex and dbdemo.rex."
+    },
+    {
+      "topic": "flowchart",
+      "article": "ops.oodialog-wasm.flowchart",
+      "field": "facts",
+      "rule": "v0.4.0: nodes with rows (OodFlowRow: columns, attributes, methods; kinds TABLE, CLASS, TRIGGER); edges row to row with a relation (FK, ER, INHERITS, REALIZES, HAS, USES, CALLS, FIRES, READS, WRITES; FK, INHERITS and REALIZES put the node pointed at above); OodFlowSql reads CREATE TABLE, ALTER TABLE ADD and CREATE TRIGGER (a trigger's body a flow of its own, its steps' touches what they read and write); Mermaid erDiagram and classDiagram read and written; OodFlowRexx~classes draws live ooRexx classes, OodFlowRexx~flow draws Rexx source; a double click or Enter opens a row's or node's body, the band or Backspace goes back (OPENED, CLOSED); OodFlowMap lights the columns a flow step touches in another chart (map, mapView); ROW events; JSON keeps rows, relations, bodies, touches."
     },
     {
       "topic": "flowchart",
@@ -1414,7 +1426,7 @@
       "topic": "flowchart",
       "article": "ops.oodialog-wasm.flowchart",
       "field": "procedure",
-      "rule": "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02 to fc05). fc02 and fc03 also run on Qt6 (oodialog-qt6: rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ...). The model alone, from oodialog-flowchart: rexx tests/model.rex (30 checks)."
+      "rule": "Test it, from oodialog-wasm: python3 tools/oodtest.py --tree ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex (and fc02 to fc07). fc02 and fc03 also run on Qt6 (oodialog-qt6: rexx tools/oodqt_test.rex --tree ../oodialog-flowchart ...). The model alone, from oodialog-flowchart: rexx tests/model.rex (43 checks)."
     },
     {
       "topic": "flowchart",

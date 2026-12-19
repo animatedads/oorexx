@@ -43,6 +43,7 @@
     when node~kind == "IO" then return self~rgb(220, 232, 252)
     when node~kind == "SUB" then return self~rgb(236, 226, 250)
     when node~kind == "NOTE" then return self~rgb(255, 255, 222)
+    when node~kind == "TRIGGER" then return self~rgb(255, 228, 200)
     otherwise return self~rgb(255, 255, 255)
   end
 ::method borderOf                    -- "width colour"
@@ -54,9 +55,34 @@
 ::method textColour
   use strict arg node
   return self~rgb(25, 25, 25)
+::method headerFill                  -- (v0.4) the title band of a table or a class
+  use strict arg node
+  if node~kind == "CLASS" then return self~rgb(226, 232, 250)
+  return self~rgb(220, 238, 226)
+::method rowFill                     -- (v0.4) a row's band by its state, or .nil
+  use strict arg row
+  select
+    when row~state == "WRITTEN" then return self~rgb(250, 196, 170)
+    when row~state == "READ" then return self~rgb(196, 230, 250)
+    when row~state == "CURRENT" then return self~rgb(255, 210, 80)
+    when row~state == "VISITED" then return self~rgb(205, 235, 205)
+    otherwise return .nil
+  end
+::method markColour                  -- (v0.4) the marks column: keys and visibility
+  return self~rgb(150, 90, 20)
+::method typeColour
+  return self~rgb(90, 90, 110)
 ::method edgeOf                      -- "width colour" of an edge
   use strict arg edge
   colour = self~rgb(70, 70, 70)
+  select
+    when edge~relation == "READS" then colour = self~rgb(40, 130, 200)
+    when edge~relation == "WRITES" then colour = self~rgb(205, 80, 40)
+    when edge~relation == "FIRES" then colour = self~rgb(215, 120, 20)
+    when edge~relation == "FK" | edge~relation == "ER" then colour = self~rgb(60, 110, 80)
+    when edge~relation == "CALLS" | edge~relation == "USES" then colour = self~rgb(120, 120, 150)
+    otherwise nop
+  end
   if edge~tier == "TESTED" then colour = self~rgb(30, 30, 30)
   if edge~tier == "PRIOR" then colour = self~rgb(140, 140, 140)
   if edge~tier == "NONE" then colour = self~rgb(195, 195, 195)
@@ -183,6 +209,8 @@
 ::attribute oy get
 ::attribute selected                 -- a node, or .nil
 ::attribute selectedEdge             -- an edge, or .nil
+::attribute selectedRow              -- (v0.4) a row of the selected node, or .nil
+::attribute crumb                    -- (v0.4) the way down to an opened body ("" at the top): drawn in a band at the top
 ::attribute laidOut                  -- the graph's version when it was laid out
 ::method init
   expose graph style layout scale ox oy selected selectedEdge laidOut fonts
@@ -193,6 +221,8 @@
   oy = 0
   selected = .nil
   selectedEdge = .nil
+  self~selectedRow = .nil
+  self~crumb = ""
   laidOut = -1
   fonts = .directory~new
 
@@ -235,6 +265,10 @@
   end
 ::method reroute                     -- an edge straight between its nodes' nearest sides
   use strict arg e
+  if e~fromRow \== .nil | e~toRow \== .nil then do      -- (v0.4) side to side at its rows
+    .OodFlowLayout~rowRoute(e, 0, self~graph)
+    return
+  end
   s = e~from
   t = e~to
   if s == t then do
@@ -300,6 +334,9 @@
   scale = max(0.2, min(4, scale * factor))
   ox = px - cx * scale
   oy = py - cy * scale
+::method restore                     -- (v0.4) a scale and offset kept from before
+  expose scale ox oy
+  use strict arg scale, ox, oy
 ::method pan
   expose ox oy
   use strict arg dx, dy
@@ -309,6 +346,24 @@
   expose scale ox oy
   use strict arg px, py
   return (px - ox) / scale (py - oy) / scale
+::method rowAt                       -- (v0.4) the row under a point in pixels, or .nil
+  use strict arg px, py
+  n = self~nodeAt(px, py)
+  if n == .nil then return .nil
+  parse value self~toChart(px, py) with cx cy
+  top = n~y - n~h / 2
+  best = .nil
+  bestD = 1e9
+  do r over n~rows
+    d = abs(cy - (top + r~offset))
+    if d < bestD then do
+      bestD = d
+      best = r
+    end
+  end
+  if best == .nil then return .nil
+  if cy < top + n~titleH then return .nil     -- the title band
+  return best
 ::method nodeAt                      -- the node under a point in pixels, or .nil
   expose graph
   use strict arg px, py
@@ -337,6 +392,14 @@
   end
   do n over graph~nodes
     self~paintNode(win, dc, pen, n, n == selected)
+  end
+  if self~crumb \== "" then do          -- (v0.4) the band: back, and the way down
+    pen~fill(0, 0, w, 20, style~rgb(232, 236, 246))
+    pen~pen(1, style~groupBorder)
+    win~drawLine(dc, 0, 20, w, 20)
+    win~fontToDC(dc, self~fontFor(win, 1))   -- (the band's text does not zoom)
+    win~fontColor(style~rgb(40, 60, 140), dc)
+    win~writeDirect(dc, 6, 3, "< Back    " || self~crumb)
   end
   win~fontToDC(dc, oldFont)
   pen~release
@@ -386,6 +449,27 @@
   x1 = p[p~items - 3]; y1 = p[p~items - 2]; x2 = p[p~items - 1]; y2 = p[p~items]
   dx = x2 - x1; dy = y2 - y1
   len = .OodFlowMaths~sqrt(dx * dx + dy * dy)
+  if e~relation == "FK" | e~relation == "ER" then do       -- (v0.4) crow's feet, not an arrow
+    self~erEnds(win, dc, pen, e, width, colour)
+    len = 0
+  end
+  if (e~relation == "INHERITS" | e~relation == "REALIZES") & len > 0 then do   -- a hollow triangle
+    ux = dx / len; uy = dy / len
+    size = 11
+    ax = x2 - ux * size; ay = y2 - uy * size
+    nx = -uy * size * 0.55; ny = ux * size * 0.55
+    self~polygon(win, dc, pen, .array~of(x2, y2, ax + nx, ay + ny, ax - nx, ay - ny), style~rgb(255, 255, 255), 1, colour)
+    len = 0
+  end
+  if (e~relation == "HAS") & len > 0 then do                 -- a diamond at the start
+    fx = p[3] - p[1]; fy = p[4] - p[2]
+    fl = .OodFlowMaths~sqrt(fx * fx + fy * fy)
+    if fl > 0 then do
+      ux = fx / fl; uy = fy / fl
+      k = 7
+      self~polygon(win, dc, pen, .array~of(p[1], p[2], p[1] + ux * k + -uy * k * 0.5, p[2] + uy * k + ux * k * 0.5, p[1] + ux * 2 * k, p[2] + uy * 2 * k, p[1] + ux * k - -uy * k * 0.5, p[2] + uy * k - ux * k * 0.5), colour, 1, colour)
+    end
+  end
   if len > 0 then do
     ux = dx / len; uy = dy / len
     size = 8
@@ -403,14 +487,140 @@
     win~writeDirect(dc, self~px(lx), self~py(ly), e~label)
   end
 
+/* (v0.4) An erDiagram or foreign key edge's ends: a bar for "one", a ring
+   for "zero", a crow's foot for "many".  A foreign key: many at its from,
+   one at its to.  An ER edge: as its ends are written, ||--o{ */
+::method erEnds private
+  use strict arg win, dc, pen, e, width, colour
+  p = e~points
+  if e~relation == "FK" then do
+    leftEnd = "}o"; rightEnd = "||"
+    if e~fromRow \== .nil then if e~fromRow~has("UK") | e~fromRow~has("PK") then leftEnd = "|o"
+  end
+  else do
+    parse value e~ends with leftEnd "--" rightEnd
+    if rightEnd == "" then parse value e~ends with leftEnd ".." rightEnd
+  end
+  n = p~items
+  self~erMark(win, dc, pen, p[1], p[2], p[3], p[4], leftEnd~reverse, colour)
+  self~erMark(win, dc, pen, p[n - 1], p[n], p[n - 3], p[n - 2], rightEnd, colour)
+::method erMark private              -- at x y, the line going towards nx ny; mark: two of | o { }
+  use strict arg win, dc, pen, x, y, nx, ny, mark, colour
+  dx = nx - x; dy = ny - y
+  len = .OodFlowMaths~sqrt(dx * dx + dy * dy)
+  if len == 0 then return
+  ux = dx / len; uy = dy / len
+  vx = -uy; vy = ux
+  pen~pen(1, colour)
+  outer = mark~right(1)               -- the mark at the node
+  inner = mark~left(1)
+  if outer == "{" | outer == "}" then do              -- many: three lines out of a point 10 along
+    fx = x + ux * 10; fy = y + uy * 10
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x + vx * 6), self~py(y + vy * 6))
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x), self~py(y))
+    win~drawLine(dc, self~px(fx), self~py(fy), self~px(x - vx * 6), self~py(y - vy * 6))
+  end
+  else if outer == "|" then do
+    bx = x + ux * 6; by = y + uy * 6
+    win~drawLine(dc, self~px(bx + vx * 5), self~py(by + vy * 5), self~px(bx - vx * 5), self~py(by - vy * 5))
+  end
+  if inner == "|" then do
+    bx = x + ux * 14; by = y + uy * 14
+    win~drawLine(dc, self~px(bx + vx * 5), self~py(by + vy * 5), self~px(bx - vx * 5), self~py(by - vy * 5))
+  end
+  else if inner == "o" then do
+    cx = self~px(x + ux * 15); cy = self~py(y + uy * 15)
+    r = max(2, (3 * self~scale)~format(, 0))
+    pen~brush(self~style~background)
+    win~drawPie(dc, cx - r, cy - r, cx + r, cy + r, cx - r, cy - r, cx - r, cy - r)
+  end
+
+/* (v0.4) A table or a class: the title band, then a row a line in three
+   columns; a line between a class's attributes and its methods; a row's
+   band coloured by its state; a small triangle at the right of a row with
+   a body (a double click opens it). */
+::method paintBoxed private
+  expose style scale
+  use strict arg win, dc, pen, n, isSelected
+  x1 = n~x - n~w / 2; y1 = n~y - n~h / 2; x2 = n~x + n~w / 2; y2 = n~y + n~h / 2
+  parse value style~borderOf(n, isSelected) with bw bc
+  bw = max(1, (bw * min(scale, 1.5))~format(, 0))
+  pen~brush(style~fillOf(n))
+  pen~pen(bw, bc)
+  win~rectangle(dc, self~px(x1), self~py(y1), self~px(x2), self~py(y2), "FILL")
+  head = style~headerFill(n)
+  if n~state \== "" then head = style~fillOf(n)
+  pen~fill(self~px(x1) + bw, self~py(y1) + bw, self~px(x2) - bw + 1, self~py(y1 + n~titleH), head)
+  pen~pen(1, bc)
+  win~drawLine(dc, self~px(x1), self~py(y1 + n~titleH), self~px(x2), self~py(y1 + n~titleH))
+  win~fontColor(style~textColour(n), dc)
+  lines = n~text~makeArray("0a"x)
+  ty = self~py(y1) + 5 * scale
+  do l over lines
+    sz = win~getTextExtent(dc, l)
+    win~writeDirect(dc, (self~px(n~x) - sz~width / 2)~format(, 0), ty~format(, 0), l)
+    ty = ty + sz~height
+  end
+  parse value n~cols with mw nw yw .
+  xm = x1 + 10
+  xn = xm
+  if mw > 0 then xn = xm + mw + 8
+  xt = xn + nw + 14
+  last = ""
+  do r over n~rows
+    ry = y1 + r~offset
+    if last \== "" & last \== r~kind then do         -- attributes, then methods
+      pen~pen(1, bc)
+      sy = ry - 9
+      win~drawLine(dc, self~px(x1), self~py(sy), self~px(x2), self~py(sy))
+    end
+    last = r~kind
+    band = style~rowFill(r)
+    if r == self~selectedRow then band = style~rgb(200, 215, 250)
+    c = r~columns
+    sz = win~getTextExtent(dc, c[2])
+    hh = sz~height
+    if band \== .nil then pen~fill(self~px(x1) + bw, (self~py(ry) - hh / 2 - 1)~format(, 0), self~px(x2) - bw + 1, (self~py(ry) + hh / 2 + 1)~format(, 0), band)
+    top = (self~py(ry) - hh / 2)~format(, 0)
+    if c[1] \== "" then do
+      win~fontColor(style~markColour, dc)
+      win~writeDirect(dc, self~px(xm), top, c[1])
+    end
+    win~fontColor(style~textColour(n), dc)
+    win~writeDirect(dc, self~px(xn), top, c[2])
+    if c[3] \== "" then do
+      win~fontColor(style~typeColour, dc)
+      win~writeDirect(dc, self~px(xt), top, c[3])
+    end
+    if r~hasBody then do
+      k = 3.5
+      self~polygon(win, dc, pen, .array~of(x2 - 9, ry - k, x2 - 4, ry, x2 - 9, ry + k), style~rgb(80, 80, 160), 1, style~rgb(80, 80, 160))
+    end
+  end
+  if n~breakpoint then do
+    r = max(4, (5 * scale)~format(, 0))
+    cx = self~px(x1); cy = self~py(y1)
+    pen~brush(style~breakpointColour)
+    pen~pen(1, style~rgb(120, 0, 0))
+    win~drawPie(dc, cx - r, cy - r, cx + r, cy + r, cx - r, cy - r, cx - r, cy - r)
+  end
+
 ::method paintNode private
   expose style scale
   use strict arg win, dc, pen, n, isSelected
+  if n~boxed then do
+    self~paintBoxed(win, dc, pen, n, isSelected)
+    return
+  end
   x1 = n~x - n~w / 2; y1 = n~y - n~h / 2; x2 = n~x + n~w / 2; y2 = n~y + n~h / 2
   fill = style~fillOf(n)
   parse value style~borderOf(n, isSelected) with bw bc
   bw = max(1, (bw * min(scale, 1.5))~format(, 0))
   select
+    when n~kind == "TRIGGER" then do                        -- (v0.4) a hexagon
+      k = min(14, n~w / 5)
+      self~polygon(win, dc, pen, .array~of(x1 + k, y1, x2 - k, y1, x2, n~y, x2 - k, y2, x1 + k, y2, x1, n~y), fill, bw, bc)
+    end
     when n~kind == "DECISION" then self~polygon(win, dc, pen, .array~of(n~x, y1, x2, n~y, n~x, y2, x1, n~y), fill, bw, bc)
     when n~kind == "IO" then do
       k = min(12, n~w / 6)
@@ -449,6 +659,10 @@
   do i = 1 to lines~items
     win~writeDirect(dc, (self~px(n~x) - sizes[i]~width / 2)~format(, 0), ty~format(, 0), lines[i])
     ty = ty + sizes[i]~height
+  end
+  if n~body \== .nil then do               -- (v0.4) a body: a small triangle at the right
+    k = 3.5
+    self~polygon(win, dc, pen, .array~of(x2 - 14, n~y - k, x2 - 9, n~y, x2 - 14, n~y + k), style~rgb(80, 80, 160), 1, style~rgb(80, 80, 160))
   end
   if n~breakpoint then do                 -- a red spot at the top left
     r = max(4, (5 * scale)~format(, 0))

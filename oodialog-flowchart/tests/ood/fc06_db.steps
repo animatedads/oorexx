@@ -1,0 +1,36 @@
+wait .ood-dlg >> text=/probes: C/
+eval window.__fp = (ctl, id) => { const t = [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('probes:')); return t.slice(7).split(';').map(s => s.trim().split(' ')).find(r => r[0] === id).slice(1).map(Number); }; window.__fc = (ctl, id, what) => { const el = document.querySelectorAll('.ood-dlg .ood-c')[ctl]; const er = el.getBoundingClientRect(); const c = [...document.querySelectorAll('.ood-dlg canvas.ood-gdi')].find(c => { const r = c.getBoundingClientRect(); return Math.abs(r.left - er.left) < 2 && Math.abs(r.top - er.top) < 2; }); const cr = c.getBoundingClientRect(); const [cx, cy, fy] = window.__fp(ctl, id); if (what === 'at') return (cr.left - er.left + cx) + ' ' + (cr.top - er.top + cy); const r = c.width / cr.width; const g = c.getContext('2d'); const px = (x, y) => [...g.getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(','); if (what === 'band') return px(cr.width - 8, 4); return px(cx, fy); }; 'ready'
+shot fc06_db
+# a step clicked: the columns it writes go red, those another step reads stay plain
+mouse click .ood-dlg .ood-c >> nth=0 @ =window.__fc(0, 'O', 'at')
+wait .ood-dlg >> text=CLICK O
+sleep 300
+expect window.__fc(1, 'orders.status', 'fill') + ' ' + window.__fc(1, 'customer.name', 'fill') ==> 250,196,170 255,255,255
+shot fc06_lit
+mouse click .ood-dlg .ood-c >> nth=0 @ =window.__fc(0, 'C', 'at')
+wait .ood-dlg >> text=CLICK C
+sleep 300
+expect window.__fc(1, 'orders.status', 'fill') + ' ' + window.__fc(1, 'customer.name', 'fill') ==> 255,255,255 196,230,250
+# a row clicked: which steps use it
+mouse click .ood-dlg .ood-c >> nth=1 @ =window.__fc(1, 'line.qty', 'at')
+wait .ood-dlg >> text=ROW line qty by L
+# the trigger's body opened, and closed by the band
+mouse dblclick .ood-dlg .ood-c >> nth=1 @ =window.__fc(1, 'line_added', 'at')
+wait .ood-dlg >> text=OPENED line_added
+sleep 300
+expect window.__fc(1, 'line_added', 'band') ==> 232,236,246
+shot fc06_trigger
+mouse click .ood-dlg .ood-c >> nth=1 @ 40 8
+wait .ood-dlg >> text=CLOSED line_added
+# live classes: a method row clicked, Enter opens its flow, Backspace closes it
+click .ood-dlg >> text="Classes"
+wait .ood-dlg >> text=/probes: .*Duck.quack/
+mouse click .ood-dlg .ood-c >> nth=1 @ =window.__fc(1, 'Duck.quack', 'at')
+wait .ood-dlg >> text=ROW Duck quack
+press Enter
+wait .ood-dlg >> text=OPENED Duck.quack
+sleep 300
+shot fc06_method
+press Backspace
+wait .ood-dlg >> text=CLOSED Duck.quack
+click .ood-dlg >> text="Close"
