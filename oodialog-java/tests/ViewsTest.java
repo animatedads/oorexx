@@ -90,17 +90,17 @@ public final class ViewsTest {
         // Exercise genuine widget listeners, rather than just renderer calls.
         SwingUtilities.invokeAndWait(()->{
             List<String> events=new ArrayList<>();
-            Views.ListView lv=new Views.ListView("REPORT",(code,extra)->events.add(code+":"+extra));
+            Views.ListView lv=new Views.ListView("REPORT",(code,extra)->events.add(code+":"+extra),k->null);
             lv.op("insRow","-1","One","");lv.op("insRow","-1","Two","");
             ((JTable)lv.main()).setRowSelectionInterval(1,1);
             check(lv.op("itemState","1","",""),"SELECTED FOCUSED");
             check(String.join(",",events),"SEL:1"+FS+"SELECTED,FOC:1"+FS+"FOCUSED");
-            Views.TreeView tv=new Views.TreeView("",(code,extra)->events.add(code+":"+extra));
+            Views.TreeView tv=new Views.TreeView("",(code,extra)->events.add(code+":"+extra),k->null);
             tv.op("ins","0","LAST","Root"+FS);events.clear();
             ((JTree)tv.main()).setSelectionRow(0);
             check(tv.op("special","SELECTED","",""),"1");
             check(String.join(",",events),"SELCHANGING:0"+FS+"1"+FS+"UNKNOWN,SELCHANGED:0"+FS+"1"+FS+"UNKNOWN");
-            Views.Tabs tabs=new Views.Tabs("",(code,extra)->events.add(code));
+            Views.Tabs tabs=new Views.Tabs("",(code,extra)->events.add(code),k->null);
             tabs.op("ins","-1","A","");tabs.op("ins","-1","B","");events.clear();
             ((JTabbedPane)tabs.main()).setSelectedIndex(1);
             check(String.join(",",events),"SELCHANGING,SELCHANGE");
@@ -113,7 +113,7 @@ public final class ViewsTest {
             bar.getMenu(0).getItem(1).doClick(0);bar.getMenu(0).getItem(0).doClick(0);
             check(String.join(",",events),"101");
             // Incremental row/model updates preserve both selection and ordering.
-            Views.ListView many=new Views.ListView("REPORT",(code,extra)->{});
+            Views.ListView many=new Views.ListView("REPORT",(code,extra)->{},k->null);
             many.op("insRow","-1","First","");
             many.op("state","0","SELECT","");
             for(int k=0;k<1500;k++)many.op("insRow","-1","Row "+k,"");
@@ -122,7 +122,7 @@ public final class ViewsTest {
             check(many.op("itemState","1","",""),"SELECTED");
             many.op("del","0","","");check(many.op("itemState","0","",""),"SELECTED");
             check(""+((JTable)many.main()).isRowSelected(0),"true");
-            Views.TreeView manyNodes=new Views.TreeView("",(code,extra)->{});
+            Views.TreeView manyNodes=new Views.TreeView("",(code,extra)->{},k->null);
             manyNodes.op("ins","0","LAST","Root"+FS+"EXPANDED");
             for(int k=0;k<1000;k++)manyNodes.op("ins","1","LAST","Node "+k+FS);
             check(manyNodes.msg(0x1105,0,0),"1001");

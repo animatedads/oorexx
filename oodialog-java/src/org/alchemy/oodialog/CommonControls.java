@@ -42,17 +42,12 @@ final class CommonControls {
         }
         final List<Button> buttons=new ArrayList<>();
         final IntConsumer click;final Function<String,BufferedImage> images;
-        final Map<String,List<?>> icons=new HashMap<>();
-        Toolbar(IntConsumer click,Function<String,BufferedImage> images){super(new FlowLayout(FlowLayout.LEFT,2,2));this.click=click;this.images=images;setBorder(BorderFactory.createEtchedBorder());}
+        final RasterIcons icons;
+        Toolbar(IntConsumer click,Function<String,BufferedImage> images){super(new FlowLayout(FlowLayout.LEFT,2,2));this.click=click;this.images=images;this.icons=new RasterIcons(images);setBorder(BorderFactory.createEtchedBorder());}
         static Set<String> words(String x){Set<String> r=new LinkedHashSet<>();for(String w:x.toUpperCase(Locale.ROOT).split(" +"))if(!w.isEmpty())r.add(w);return r;}
         Button by(int cmd){for(Button b:buttons)if(b.cmd==cmd&&!b.style.contains("SEP"))return b;return null;}
         Icon icon(int index,String type){
-            List<?> list=icons.getOrDefault(type,icons.getOrDefault("SMALL",icons.get("NORMAL")));
-            if(list==null||index<0||index>=list.size())return null;
-            List<?> q=(List<?>)list.get(index);BufferedImage src=images.apply(q.get(0).toString());if(src==null)return null;
-            int x=(Integer)q.get(1),y=(Integer)q.get(2),w=(Integer)q.get(3),h=(Integer)q.get(4);
-            if(x<0||y<0||w<=0||h<=0||x+(long)w>src.getWidth()||y+(long)h>src.getHeight())return null;
-            return new ImageIcon(src.getSubimage(x,y,w,h));
+            return type.equals("NORMAL")?icons.get(index,type):icons.exact(index,type);
         }
         void render(){
             removeAll();
@@ -86,7 +81,7 @@ final class CommonControls {
                 case "setState":if(x==null)return "0";if(z.equals("1"))x.state.add(b);else x.state.remove(b);break;
                 case "has":return yes(x!=null&&x.state.contains(b));
                 case "height":return s(getHeight());
-                case "icons":if(a.isEmpty())icons.remove(b.isEmpty()?"NORMAL":b);else icons.put(b.isEmpty()?"NORMAL":b,(List<?>)ResizeRules.Json.read(a));break;
+                case "icons":icons.set(a,b);break;
                 default:throw Views.missing("tb."+name);
             }
             render();return "1";

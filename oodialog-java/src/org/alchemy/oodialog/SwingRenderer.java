@@ -84,6 +84,7 @@ public final class SwingRenderer implements AutoCloseable {
         final String id, kind, opts;
         JComponent main, view;
         Views.View advanced;
+        RasterIcons buttonIcons;String ilAlign="LEFT";Insets ilMargin=new Insets(0,0,0,0);
         String text, cue = "";
         boolean modified, mute, ownerDraw;
         int state, step = 10, line=1, page=20, selStart, selEnd;
@@ -208,7 +209,24 @@ public final class SwingRenderer implements AutoCloseable {
         static final java.awt.Dialog.ModalityType MODAL=java.awt.Dialog.ModalityType.APPLICATION_MODAL;
     }
     private static JRootPane root(Dialog d){return d.window==null?d.root:d.window.getRootPane();}
-    private static void defaultButton(Dialog d){Control c=d.controls.get(d.def);root(d).setDefaultButton(c!=null&&c.main instanceof JButton b?b:null);}
+    private static void defaultButton(Dialog d){Control c=d.controls.get(d.def);root(d).setDefaultButton(c!=null&&c.main instanceof JButton b?b:null);for(Control ctl:d.controls.values())if(ctl.buttonIcons!=null)buttonImages(ctl);}
+    private static Icon padded(Icon icon,Insets margin){
+        if(icon==null)return null;
+        return new Icon(){
+            public int getIconWidth(){return Math.max(0,icon.getIconWidth()+margin.left+margin.right);}
+            public int getIconHeight(){return Math.max(0,icon.getIconHeight()+margin.top+margin.bottom);}
+            public void paintIcon(Component c,Graphics g,int x,int y){icon.paintIcon(c,g,x+margin.left,y+margin.top);}
+        };
+    }
+    private static void buttonImages(Control c){
+        JButton b=(JButton)c.main;
+        Icon normal=c.buttonIcons.exact(0,"NORMAL");
+        java.util.function.IntFunction<Icon> state=i->{Icon icon=c.buttonIcons.exact(i,"NORMAL");return padded(icon==null?normal:icon,c.ilMargin);};
+        b.setIcon(state.apply(b.isDefaultButton()||b.isFocusOwner()?4:0));b.setRolloverIcon(state.apply(1));b.setPressedIcon(state.apply(2));b.setDisabledIcon(state.apply(3));b.setRolloverEnabled(true);
+        b.setHorizontalTextPosition(c.ilAlign.equals("RIGHT")?SwingConstants.LEFT:c.ilAlign.equals("LEFT")?SwingConstants.RIGHT:SwingConstants.CENTER);
+        b.setVerticalTextPosition(c.ilAlign.equals("BOTTOM")?SwingConstants.TOP:c.ilAlign.equals("TOP")||c.ilAlign.equals("CENTER")?SwingConstants.BOTTOM:SwingConstants.CENTER);
+        b.setIconTextGap(0);
+    }
     private static String label(String v){return v.replace("&&","\u0000").replace("&","").replace("\u0000","&");}
     private void add(Dialog d,Map<String,String> r) {
         Control c=new Control(get(r,"id"),get(r,"kind").toUpperCase(Locale.ROOT),get(r,"opts"),get(r,"text"));
@@ -226,7 +244,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "LIST" -> {JList<String> l=new JList<>(new DefaultListModel<>());l.setSelectionMode(has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);c.main=l;c.view=new JScrollPane(l);l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});}
             case "COMBO" -> {JComboBox<String> b=new JComboBox<>();b.setEditable(!has(c.opts,"DROPDOWNLIST"));c.main=b;b.addActionListener(e->cmd(d,c,1,false));}
             case "LISTVIEW","TREEVIEW","TAB" -> {
-                c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);});
+                c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);},this::decodeImage);
                 c.main=c.advanced.main();c.view=c.advanced.component();
             }
             case "TOOLBAR","STATUSBAR","UPDOWN","MONTHCALENDAR","DATETIMEPICKER","REBAR" -> {
@@ -502,6 +520,7 @@ public final class SwingRenderer implements AutoCloseable {
             if(e.getComponent() instanceof AbstractButton nested){if(nested.isEnabled())nested.doClick(0);return true;}
             if(t.control.advanced instanceof CommonControls.DateTime&&e.getComponent() instanceof JFormattedTextField)return false;
         }
+        if(vk==13&&t.control!=null&&t.control.advanced instanceof Views.ListView)return false;
         if(vk==13&&!e.isAltDown()&&!e.isControlDown()&&!(e.getComponent() instanceof JTextArea)){
             Dialog owner=d;while(owner.parent!=null&&!owner.controls.containsKey(owner.def))owner=owner.parent;
             Control button=t.control!=null&&t.control.main instanceof JButton?t.control:owner.controls.get(owner.def);
@@ -543,7 +562,8 @@ public final class SwingRenderer implements AutoCloseable {
         if(t!=null&&(event==MouseEvent.MOUSE_MOVED||event==MouseEvent.MOUSE_DRAGGED||event==MouseEvent.MOUSE_ENTERED)){
             Point base=screenOrigin(t.host());String item=null;
             if(t.control!=null&&t.dialog.subs.contains(t.id()+".GETINFOTIP")){
-                if(t.control.main instanceof JTable table){Point p=screenOrigin(table);int row=table.rowAtPoint(new Point(pointer.x-p.x,pointer.y-p.y));if(row>=0)item=s(table.convertRowIndexToModel(row));}
+                if(t.control.advanced instanceof Views.ListView lv&&t.control.main instanceof JList<?> list){Point p=screenOrigin(list);int row=lv.hitList(new Point(pointer.x-p.x,pointer.y-p.y));if(row>=0)item=s(row);}
+                else if(t.control.main instanceof JTable table){Point p=screenOrigin(table);int row=table.rowAtPoint(new Point(pointer.x-p.x,pointer.y-p.y));if(row>=0)item=s(table.convertRowIndexToModel(row));}
                 else if(t.control.main instanceof JTree tree){Point p=screenOrigin(tree);javax.swing.tree.TreePath path=tree.getPathForLocation(pointer.x-p.x,pointer.y-p.y);if(path!=null&&path.getLastPathComponent() instanceof Views.Node node)item=s(node.id);}
             }
             toolTips.move(t.dialog.key,t.id(),t.host(),new Point(pointer.x-base.x,pointer.y-base.y),pointer,item);
@@ -716,8 +736,14 @@ public final class SwingRenderer implements AutoCloseable {
         if(c!=null&&m instanceof JScrollBar bar&&name.startsWith("sb."))return scrollOp(c,bar,name,a,b);
         if(c!=null&&c.advanced!=null){
             String prefix=switch(c.kind){case "LISTVIEW"->"lv.";case "TREEVIEW"->"tv.";case "REBAR"->"rb.";case "TOOLBAR"->"tb.";case "STATUSBAR"->"sb.";case "UPDOWN"->"ud.";case "MONTHCALENDAR"->"mc.";case "DATETIMEPICKER"->"dtp.";default->"tab.";};
-            if(name.startsWith(prefix)){String result=c.advanced.op(name.substring(prefix.length()),a,b,z);if(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof CommonControls.Status||c.advanced instanceof Rebar)dock(d);return result;}
-            if(name.equals("icons")&&c.advanced instanceof CommonControls.Toolbar){String result=c.advanced.op(name,a,b,z);dock(d);return result;}
+            if(name.startsWith(prefix)){String result=c.advanced.op(name.substring(prefix.length()),a,b,z);c.main=c.advanced.main();if(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof CommonControls.Status||c.advanced instanceof Rebar)dock(d);return result;}
+            if(name.equals("icons")&&(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof Views.ListView||c.advanced instanceof Views.TreeView||c.advanced instanceof Views.Tabs)){String result=c.advanced.op(name,a,b,z);if(c.advanced instanceof CommonControls.Toolbar)dock(d);return result;}
+        }
+        if(c!=null&&c.kind.equals("BUTTON")&&(name.equals("icons")||name.equals("ilAlign"))){
+            if(c.buttonIcons==null){c.buttonIcons=new RasterIcons(this::decodeImage);c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){buttonImages(c);}public void focusLost(FocusEvent e){buttonImages(c);}});}
+            if(name.equals("icons"))c.buttonIcons.set(a,b);
+            else{c.ilAlign=a;String[] q=b.split(" +");c.ilMargin=b.isEmpty()?new Insets(0,0,0,0):new Insets(num(q[1]),num(q[0]),num(q[3]),num(q[2]));}
+            buttonImages(c);return "1";
         }
         switch(name){
             case "exists":return "1";

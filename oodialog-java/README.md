@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev6
+# ooDialog for ooRexx/java — v0.1-dev7
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,7 +81,14 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **520 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip).
+dev7 adds a shared raster image-list decoder for list views, tree views, tabs,
+toolbars and push buttons. The new witness checks crop pixels, exact RGB-mask
+transparency, missing/invalid slots, list layout transitions, persistent row
+IDs and selection, tree state and selected-node icons, tab insertion and
+button states/margins. For graphical qualification use the unchanged upstream
+`t35_imagelists.rex` and its original resources with the staged kit.
+
+Local execution: OpenJDK 21.0.13.1, headless Swing; **593 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -214,11 +221,17 @@ qualification.
   interactive drag/reorder and exact sizing parity are not implemented.
   Property-sheet page activation/apply/veto are already in the Rexx layer;
   live end-to-end sheet and editor semantics remain unqualified.
+* dev7: four real Swing list layouts (REPORT, ICON, SMALLICON, LIST) share
+  stable row models. Raster image strips support named lists, cropping,
+  RGB masking, per-item normal/state images, tree selected images, tab
+  images and push-button normal/hot/pressed/disabled/focus/default states.
+  Layout/hit-test and button sizing are Swing approximations, not exact
+  Win32 or browser pixel equivalence.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
-  Views are partial: report view is supported; icon/list layouts, item image
-  lists, label editing, custom draw, full drag/scroll notifications,
+  Views are partial: all four list modes and raster item image lists are
+  implemented; label editing, custom draw, full drag/scroll notifications,
   exact hit-test/size parity and tab-owner layout are outstanding.
   Physical mouse/keyboard interaction, menu accelerator and popup behaviour
   need graphical qualification.
