@@ -196,8 +196,9 @@ These are the project's calls, not the offer's:
 
 - **Code:** github.com/animatedads/oorexx. The ooDialog/WASM work is in
   `oodialog-wasm/`, the Qt6 renderer in `oodialog-qt6/`.
-- **Pull requests:** #7 to #24, not yet merged. They merge onto `main`
-  without conflicts as of 17 December 2026.
+- **Pull requests:** #7 to #17 (up to port v0.40.0) were merged into main on
+  19 December 2026. #18, #20, #23 and #24 (port v0.40.1 to v0.42.0) are open;
+  #24 is stacked on the other three.
 - **Documentation:** this folder's README.md (every release, every
   difference from Windows, every known fault) and `oodialog-qt6/README.md`;
   spheres `oodialog_wasm_gopher_sphere` and
