@@ -1,0 +1,110 @@
+# ooDialog for ooRexx/java — v0.1-dev1
+
+Architecture: Tom Dyer, Alchemy project. This is a first Java renderer
+implementation, written against the existing ooDialog/WASM v0.40.0
+renderer seam. It is not a second implementation of the upstream 1,182
+native methods.
+
+## Design
+
+```
+existing Rexx dialog application  (::requires "ooDialog.cls")
+                 |
+oodialog-wasm/dist/ooDialog.cls   (unchanged)
+                 |
+oodialog-wasm/dist/oodWeb.cls     (unchanged native layer)
+                 |
+oodialog-java/rexx/js.cls         (the four js.cls host services)
+                 | BSF4ooRexx already built into ooRexxjava
+org.alchemy.oodialog.SwingRenderer
+                 | Swing / AWT (Java Desktop)
+                 |
+            OS desktop
+```
+
+Source base: animatedads/oorexx main cb8fbe36789330b3e8f589fca5b52ddd40e3f486,
+WASM v0.40.0 (19 December 2026). Java runtime target:
+[JosepMariaBlasco/ooRexxjava](https://github.com/JosepMariaBlasco/ooRexxjava),
+whose `tests/bsf/basics.rex` demonstrates `.bsf~new()` on the host JVM.
+No new native extension, browser or JavaScript engine is required.
+Swing uses the JDK's normal OS desktop libraries.
+
+All widget mutations and reads run on the Swing event-dispatch thread.
+Swing listeners enqueue the existing five-field ooDialog event records.
+The Rexx interpreter pumps and dispatches those records on its own thread,
+including nested dialog loops; no Swing listener calls back into Rexx.
+Modal windows are displayed asynchronously on the EDT, so the Rexx pump
+can continue. Each bridge instance owns its own renderer, dialogs and queue.
+Control records and arguments cross BSF as UTF-8 hex tokens, preserving
+empty values and embedded 1D/1E/1F control separators.
+
+## Build/test and run
+
+From this directory, with Java 21:
+
+```sh
+sh build.sh
+sh stage.sh
+```
+
+The first command compiles production Java and the headless contract suite.
+The second stages the existing Rexx artifacts unchanged beside the host
+`js.cls` from this directory. No generation of upstream classes is needed.
+
+On a desktop, install an ooRexxjava distribution with BSF4ooRexx as described
+by its upstream README; use its `rexxj` launcher, not a native interpreter.
+Set the renderer's classes directory on its Java classpath and the staged
+kit on its Rexx search path. Example for a POSIX shell:
+
+```sh
+export CLASSPATH="$PWD/build/classes${CLASSPATH:+:$CLASSPATH}"
+export REXX_PATH="$PWD/build/kit${REXX_PATH:+:$REXX_PATH}"
+# Copy witnesses beside js.cls/ooDialog.cls to avoid package path ambiguity.
+cp tests/bridge.rex build/kit/
+cp ../oodialog-wasm/tests/t01_simple.rex build/kit/
+(cd build/kit && rexxj bridge.rex)
+(cd build/kit && rexxj t01_simple.rex)
+```
+
+The bridge witness checks BSF class creation, setting/getting text (including
+embedded separators), BM_CLICK, nextEvent and Rexx dispatch. The existing
+t01_simple.rex is the first unchanged ooDialog application witness: enter a
+name, click Greet, then OK, and compare output against its upstream .expect
+and .steps files. A graphical desktop is necessary for both witnesses.
+
+## Qualification
+
+Local execution: OpenJDK 21.0.13.1, headless Swing; **51 assertions passed**.
+The test uses actual Swing components on the EDT, not a mock renderer:
+geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
+selection, check state, lists, combo boxes, progress bar messages, synchronous
+and queued operations, unsupported operation exceptions, and event cleanup.
+
+The ooRexxjava runtime and a display were not present in the qualification
+environment. The BSF adapter, real rendering, native-layer integration,
+modality, keyboard interaction and unchanged ooDialog program are therefore
+**not yet qualified**. The two witnesses above are provided for the next gate.
+
+## Implementation scope and gaps
+
+* Implemented first slice: dialogs, basic push buttons, two-state check/radio,
+  static labels, frames, edit fields, list and combo boxes, progress bars,
+  basic text/geometry/visibility/enable operations, message box answer routing,
+  raster image loading, dialog destruction and command event delivery.
+* Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
+  editable combo, trackbar and scrollbar (widgets only), image rendering
+  (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
+* Outstanding: complete Win32 message subset, list-view, tree-view, tab,
+  menu/popup, toolbar/status/rebar, calendar/date/up-down, resizing rules,
+  RichEdit, GDI with batching, key and mouse routing, resource provider,
+  property sheets, file and drop APIs, print/delivery, accessibility parity
+  and the full upstream sweep. This release must not be called a complete port.
+
+Unsupported controls and operations fail explicitly with an exception
+identifying the missing operation rather than silently reporting success.
+The next gate is real BSF and t01 execution, then renderer contract expansion
+against the existing Wasm tests (101 groups reported by the upstream port),
+with test counts tracked separately from the upstream native method count.
+
+Licence: CPL v1.0, as with ooDialog/WASM. See LICENSE. The pre-existing Wasm
+and Qt6 sources retain their own notices and are not modified.
