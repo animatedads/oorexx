@@ -31,6 +31,7 @@ public final class SwingRenderer implements AutoCloseable {
     private final boolean headless;
     private String editClipboard="";
     private final FileDrops drops;
+    private final Delivery delivery;
     private boolean closed;
     private JPopupMenu activePopup;
     private final ToolTips toolTips=new ToolTips(this::fire);
@@ -53,6 +54,7 @@ public final class SwingRenderer implements AutoCloseable {
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
+        delivery=new Delivery(headless);
         drops=new FileDrops(headless,new FileDrops.Receiver(){
             public boolean accepts(Component host,Point point){return dropTarget(host,point)!=null;}
             public boolean receive(Component host,Point point,Transferable data){return receiveDrop(host,point,data);}
@@ -358,6 +360,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "hasImage":return yes(images.containsKey(key));
             case "topDialog": {if(active!=null&&active.visible)return active.key;String last="";for(Dialog d:dialogs.values())if(d.visible&&d.parent==null)last=d.key;return last;}
             case "msgBox":return box(a);
+            case "deliver":return delivery.deliver(key,id,at(a,2),at(a,3));
             case "popupMenu":return popup(a);
         }
         Dialog d=dialogs.get(key);
@@ -707,6 +710,7 @@ public final class SwingRenderer implements AutoCloseable {
         }
         return "";
     }
+    Delivery.Document deliveryForTest(){return delivery.current();}
     // Package-private test witness access to real Swing components; no new Rexx API.
     JComponent componentForTest(String key,String id){Dialog d=dialogs.get(key);return id.equals("0")?d.panel:d.controls.get(id).main;}
     private BufferedImage decodeImage(String key){
@@ -1004,5 +1008,5 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
+    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();delivery.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

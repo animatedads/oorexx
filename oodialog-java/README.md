@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev12
+# ooDialog for ooRexx/java — v0.1-dev13
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.41.1
@@ -81,6 +81,31 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev13 adds the standby-printer delivery operation already used by
+`oodPrint.cls` and ooPaint. The JVM accepts the original four parameters
+(name, MIME, hex bytes, title), returns the exact byte count, and presents
+a modeless Swing panel with Print, Open, Save and Close. A replacement
+delivery closes the previous panel. The original bytes are kept intact;
+only the user's action writes a selected file, opens a temporary file or
+prints. Malformed hex and payloads above 64 MiB return -1. Text preview is
+literal, with a 2 MiB display limit; raster decoding has a 16 megapixel
+preview limit. Save retains all the accepted bytes. PDF printing requires
+a PDF-capable Java print service, otherwise the user can print from their
+chosen viewer. PDF/SVG embedded preview is not implemented. No external
+PDF or SVG reader is bundled and no file is automatically opened or printed.
+
+`stage.sh` includes the unmodified upstream `oodPrint.cls`. To qualify its
+real Rexx PDF path, collect the external estate PDF/font classes using
+`../oodialog-wasm/tools/oodpdfkit.rex ALCHEMY_CLONE build/kit` with native
+ooRexx, then copy and run `tests/print/t19_print.rex` from the WASM tree
+using rexxj and the staged kit. The upstream .expect and .steps files are
+the acceptance guide: list, text and report return their expected sizes;
+missing returns -1; compare the saved PDF contents. Real print service,
+desktop Open/Save and the t19 application have not been run here.
+The 37 local document-delivery checks use the real dispatch, byte decoder,
+file writes, Swing text/image previews and cleanup in headless mode.
+
 
 dev12 imports the unchanged WASM v0.41.1 source tree. Rasen Falcon
 REQ-00013699 specifies the delta from v0.40: reposition, new callers
@@ -180,7 +205,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **1,088 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **1,125 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -343,7 +368,7 @@ qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
   rebar and common-control refinements listed above, advanced resizing and tab-owner refinements,
   OodRichEdit runtime qualification, remaining GDI/bitmap and input refinements, resource provider,
-  property sheets, full file/shell and physical drop qualification, print/delivery, accessibility parity
+  property sheets, full file/shell and physical drop qualification, PDF/SVG preview and real printer/delivery qualification, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 
 Unsupported controls and operations fail explicitly with an exception
