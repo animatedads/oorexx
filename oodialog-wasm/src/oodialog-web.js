@@ -85,6 +85,9 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-mc-grid{display:grid;grid-template-columns:repeat(7,minmax(22px,1fr));text-align:center}
 .ood-mc-wd{color:#555;border-bottom:1px solid #d0d0d0;padding:1px 0;margin-bottom:2px}
 .ood-mc-day{padding:1px 2px;border:1px solid transparent}
+.ood-mc-cells{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:2px}
+.ood-mc-cell{padding:6px 2px;border:1px solid transparent;cursor:default}.ood-mc-cell:hover{background:#e5f1fb}
+.ood-mc-title.ood-mc-up:hover{color:#0066cc;cursor:pointer}
 .ood-mc-day:hover{background:#e5f1fb}
 .ood-mc-other{color:#9a9a9a}
 .ood-mc-off{color:#c8c8c8;text-decoration:line-through}
@@ -467,6 +470,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.style.width = Math.round(c.cx * dlg.fx) + 'px'; el.style.height = Math.round(c.cy * dlg.fy) + 'px';
   }
 
+  /* Where Windows puts a tool bar or a rebar (v0.42.0): at the top of the dialog; at the bottom with
+     CCS_BOTTOM; in its own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE. */
+  function barDock(o) {
+    if (has(o, 'CCS_NOPARENTALIGN') || has(o, 'CCS_NORESIZE')) return false;
+    return has(o, 'CCS_BOTTOM') ? 'bottom' : 'top';
+  }
   function addControl(dlg, spec) {
     const o = String(spec.opts || '').toUpperCase();
     const c = { id: Number(spec.id), kind: spec.kind, opts: o, x: +spec.x, y: +spec.y, cx: +spec.cx, cy: +spec.cy, focusable: true };
@@ -685,12 +694,46 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         }
         break; }
       case 'REBAR':                                         // bands along the top of the dialog; each holds another control
-        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = barDock(o);
         c.bands = [];
+        { /* v0.42.0: NM_NCHITTEST at most every 50 ms while the pointer moves over the rebar: the band index + 1
+             (0 off the bands) and the point in the rebar (client coordinates: what Wine's rebar.c notes native
+             comctl32 sends).  NM_RELEASEDCAPTURE when a band's gripper, pressed, is let go. */
+          let last = 0;
+          el.addEventListener('pointermove', (e) => {
+            if (!dlg.subs.has(c.id + '.NCHITTEST') || e.timeStamp - last < 50) return; last = e.timeStamp;
+            const r = el.getBoundingClientRect(), b = e.target.closest && e.target.closest('.ood-rbband');
+            note(dlg, c, 'NCHITTEST', (b && el.contains(b) ? Number(b.dataset.band) + 1 : 0) + SEP + Math.round(e.clientX - r.left) + ' ' + Math.round(e.clientY - r.top));
+          });
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-rbgrip'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+        }
         break;
       case 'TOOLBAR':                                       // a row of buttons along the top of the dialog
-        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = barDock(o);
         c.btns = [];
+        /* v0.42.0: the tool bar's mouse notices, in the order Wine's comctl32 sends them (toolbar.c): on the left
+           button's release over a pressed button, NM_RELEASEDCAPTURE, then the button's command, then NM_CLICK;
+           NM_CLICK also off the buttons.  The right button: NM_RDBLCLK on its second press, NM_RCLICK on each
+           release.  No NM_DBLCLK: the second click of a double click is a click.  The item is the button's
+           command id (-1 off the buttons); the point is on the "screen" (the page), as Wine's.  A double click
+           off the buttons of a CCS_ADJUSTABLE tool bar opens the Customize Toolbar dialog. */
+        {
+          const at = (e) => { const b = e.target.closest && e.target.closest('.ood-tbbtn'); return (b && el.contains(b) ? b.dataset.cmd : -1) + SEP + Math.round(e.clientX) + ' ' + Math.round(e.clientY); };
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-tbbtn'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+          el.addEventListener('click', (e) => note(dlg, c, 'TBCLICK', at(e)));
+          el.addEventListener('mousedown', (e) => { if (e.button === 2 && e.detail === 2) note(dlg, c, 'TBRDBLCLK', at(e)); });
+          el.addEventListener('mouseup', (e) => { if (e.button === 2) note(dlg, c, 'TBRCLICK', at(e)); });
+          el.addEventListener('dblclick', (e) => {
+            if (has(c.opts, 'CCS_ADJUSTABLE') && !(e.target.closest && e.target.closest('.ood-tbbtn'))) fire(dlg.key, 'NOTIFY', c.id, 'TBCUSTOMIZE', '');
+          });
+        }
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
         break;
       case 'STATUSBAR':                                     // a bar along the bottom of the dialog, in parts
         el = main = D.createElement('div'); el.className = 'ood-stb'; c.focusable = false; c.docked = true;
@@ -722,6 +765,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') note(dlg, c, 'NM_RETURN', ''); });
     place(dlg, el, c);
     if (c.docked === 'top') { el.style.left = '0'; el.style.right = '0'; el.style.top = '0'; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // Windows puts a tool bar at the top
+    else if (c.docked === 'bottom') { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // CCS_BOTTOM
     else if (c.docked) { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; if (!c.h) el.style.height = '22px'; }   // Windows puts a status bar at the bottom, whatever rectangle is given
     if (c.kind === 'COMBO' && c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';   // cy is the dropped height
     if (c.kind === 'COMBO' && !c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';
@@ -1169,12 +1213,50 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   const mcIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T00:00:00';
   const mcFirstShown = (c) => { const f = new Date(c.mc.view); f.setDate(1 - ((f.getDay() - c.mc.firstDay + 7) % 7)); return f; };
   function mcInRange(c, d) { return (!c.mc.min || d >= c.mc.min) && (!c.mc.max || d <= c.mc.max); }
+  /* Views (v0.42.0), as Windows' calendar from Vista: the month; the year (its months); the decade
+     (its years, with one either side); the century (its decades, with one either side).  The title
+     goes up a view, a cell down one; MCN_VIEWCHANGE goes to Rexx at each change. */
+  const MC_VIEWS = ['month', 'year', 'decade', 'century'];
+  function mcSetView(dlg, c, view) {
+    const m = c.mc, old = m.mode || 'month';
+    if (view === old || !MC_VIEWS.includes(view)) return;
+    m.mode = view; mcRender(dlg, c);
+    note(dlg, c, 'VIEWCHANGE', view + SEP + old);
+  }
+  function mcRenderCells(dlg, c, head, title) {
+    const m = c.mc, el = c.el, y = m.view.getFullYear(), mode = m.mode;
+    const step = { year: 12, decade: 120, century: 1200 }[mode];
+    const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
+      b.addEventListener('click', (e) => { e.stopPropagation(); m.view = new Date(m.view.getFullYear(), m.view.getMonth() + by * step, 1); mcRender(dlg, c); }); return b; };
+    const grid = D.createElement('div'); grid.className = 'ood-mc-cells';
+    const cell = (text, other, down) => { const s = D.createElement('span'); s.className = 'ood-mc-cell'; s.textContent = text; if (other) s.classList.add('ood-mc-other');
+      s.addEventListener('click', (e) => { e.stopPropagation(); down(); }); grid.appendChild(s); return s; };
+    if (mode === 'year') {
+      title.textContent = String(y);
+      for (let k = 0; k < 12; k++) { const s = cell(new Date(y, k, 1).toLocaleString('en-US', { month: 'short' }), false, () => { m.view = new Date(y, k, 1); mcSetView(dlg, c, 'month'); });
+        if (k === m.sel.getMonth() && y === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else if (mode === 'decade') {
+      const d0 = Math.floor(y / 10) * 10; title.textContent = d0 + '-' + (d0 + 9);
+      for (let k = -1; k < 11; k++) { const yy = d0 + k; const s = cell(String(yy), k < 0 || k > 9, () => { m.view = new Date(yy, m.view.getMonth(), 1); mcSetView(dlg, c, 'year'); });
+        if (yy === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else {
+      const c0 = Math.floor(y / 100) * 100; title.textContent = c0 + '-' + (c0 + 99);
+      for (let k = -1; k < 11; k++) { const dd = c0 + k * 10; cell(dd + '-' + (dd + 9), k < 0 || k > 9, () => { m.view = new Date(dd + (y % 10), m.view.getMonth(), 1); mcSetView(dlg, c, 'decade'); }); }
+    }
+    head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
+    el.append(head, grid);
+  }
   function mcRender(dlg, c) {
     const m = c.mc, el = c.el; el.textContent = '';
     const head = D.createElement('div'); head.className = 'ood-mc-head';
+    const title = D.createElement('span'); title.className = 'ood-mc-title';
+    if ((m.mode || 'month') !== 'century') {
+      title.classList.add('ood-mc-up');
+      title.addEventListener('click', (e) => { e.stopPropagation(); mcSetView(dlg, c, MC_VIEWS[MC_VIEWS.indexOf(m.mode || 'month') + 1]); });
+    }
+    if (m.mode && m.mode !== 'month') { mcRenderCells(dlg, c, head, title); return; }
     const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
       b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by * (c.mc.delta || 1)); }); return b; };   // MCM_SETMONTHDELTA's rate
-    const title = D.createElement('span'); title.className = 'ood-mc-title';
     title.textContent = m.view.toLocaleString('en-US', { month: 'long' }) + ' ' + m.view.getFullYear();
     head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
     const grid = D.createElement('div'); grid.className = 'ood-mc-grid';
@@ -1216,6 +1298,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     switch (name) {
       case 'get': return mcIso(m.sel);
       case 'set': { const d = date(a); if (!d || isNaN(d)) return '0'; m.sel = d; mcShow(dlg, c, d, false); return '1'; }
+      case 'view': if (a !== '' && a !== undefined) { if (!MC_VIEWS.includes(String(a))) return '0'; mcSetView(dlg, c, String(a)); return '1'; }   // MCM_SETCURRENTVIEW
+        return m.mode || 'month';                                                                        // MCM_GETCURRENTVIEW
       case 'today': { if (a !== '' && a !== undefined) { m.today = date(a); mcRender(dlg, c); } return mcIso(m.today); }
       case 'range': m.min = date(a); m.max = date(b);
         if (m.min && m.sel < m.min) m.sel = m.min; if (m.max && m.sel > m.max) m.sel = m.max;
@@ -2501,6 +2585,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const btn = { cmd: Number(parts[0]), text: parts[1] || '', style: words(parts[2] || 'BUTTON'), state: words(parts[3] || ''), image: Number(parts[4] || -1) };
         if (at < 0 || at >= c.btns.length) c.btns.push(btn); else c.btns.splice(at, 0, btn);
         tbRender(dlg, c); return '1'; }
+      case 'delete': { const i = Number(a); if (!(i >= 0 && i < c.btns.length)) return '0'; c.btns.splice(i, 1); tbRender(dlg, c); return '1'; }   // TB_DELETEBUTTON
       case 'count': return String(c.btns.length);
       case 'indexOf': return String(c.btns.findIndex((x) => x.cmd === Number(a) && !x.style.has('SEP')));
       case 'get': return c.btns[Number(a)] ? show(c.btns[Number(a)]) : '';

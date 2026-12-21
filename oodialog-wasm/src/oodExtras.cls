@@ -535,3 +535,152 @@
   end
   self~chosen = path
   return .true
+
+/* OodTbCustomize (v0.42.0): ToolBar~customize, and a double click on a CCS_ADJUSTABLE tool bar.
+ * Windows shows comctl32's Customize Toolbar dialog; here it is an ooDialog dialog with that
+ * dialog's controls and layout (as in Wine's comctl32.rc).  The layer asks the program
+ * (QUERYINSERT, QUERYDELETE, DELETINGBUTTON) and changes the tool bar; this class keeps the two
+ * lists and tells TOOLBARCHANGE after each change.  The button lists show the buttons' text. */
+::class 'OodTbCustomize' subclass UserDialog public
+::method init
+  expose layer tb current removable available help
+  use arg layer, tb, current, removable, available, help
+  self~init:super
+  self~create(10, 20, 357, 125, "Customize Toolbar", "CENTER")
+
+::method defineDialog
+  expose help
+  self~createPushButton(IDCANCEL, 308, 6, 44, 14, "DEFAULT", "&Close")
+  self~createPushButton(31, 308, 23, 44, 14, , "R&eset")
+  if help then self~createPushButton(32, 308, 40, 44, 14, , "&Help")
+  self~createPushButton(34, 308, 74, 44, 14, , "Move &Up")
+  self~createPushButton(35, 308, 91, 44, 14, , "Move &Down")
+  self~createStaticText(-1, 4, 5, 84, 10, , "A&vailable buttons:")
+  self~createListBox(20, 4, 17, 120, 100, "VSCROLL NOTIFY")
+  self~createPushButton(IDOK, 131, 42, 44, 14, , "&Add ->")
+  self~createPushButton(33, 131, 62, 44, 14, , "<- &Remove")
+  self~createStaticText(-1, 182, 5, 78, 10, , "&Toolbar buttons:")
+  self~createListBox(21, 182, 17, 120, 100, "VSCROLL NOTIFY")
+  self~connectButtonEvent(31, "CLICKED", onReset)
+  if help then self~connectButtonEvent(32, "CLICKED", onHelp)
+  self~connectButtonEvent(33, "CLICKED", onRemove)
+  self~connectButtonEvent(34, "CLICKED", onUp)
+  self~connectButtonEvent(35, "CLICKED", onDown)
+  self~connectListBoxEvent(20, "DBLCLK", ok)
+  self~connectListBoxEvent(21, "DBLCLK", onRemove)
+  self~connectListBoxEvent(21, "SELCHANGE", onToolbarSel)
+
+::method initDialog
+  self~fill(1, 0)
+  self~newPushButton(33)~disable
+  self~newPushButton(34)~disable
+  self~newPushButton(35)~disable
+  self~newListBox(21)~assignFocus
+
+::method label private               -- what a list shows for a button
+  use arg button
+  if button~style~wordPos("SEP") > 0 then return "Separator"
+  if button~text \== "" then return button~text
+  return "Button" button~cmdID
+::method fill private                -- both lists again; selected: available index, tool bar index (0: the last line)
+  expose current available
+  use arg availAt, toolAt
+  lb = self~newListBox(20)
+  lb~deleteAll
+  lb~add("Separator")
+  do button over available
+    lb~add(self~label(button))
+  end
+  lb~selectIndex(max(1, min(availAt, available~items + 1)))
+  lb = self~newListBox(21)
+  lb~deleteAll
+  do button over current
+    lb~add(self~label(button))
+  end
+  lb~add("Separator")                -- (the place after the last button)
+  if toolAt == 0 then toolAt = current~items + 1
+  lb~selectIndex(toolAt)
+  self~onToolbarSel
+
+::method onToolbarSel unguarded      -- which of Move Up, Move Down, Remove may be pressed
+  expose layer tb current removable
+  at = self~newListBox(21)~selectedIndex
+  if at < 1 then return 0
+  last = current~items + 1
+  up = (at > 1 & at < last)
+  down = (at < last - 1)
+  remove = .false
+  if at < last then remove = removable[at]
+  if up then self~newPushButton(34)~enable; else self~newPushButton(34)~disable
+  if down then self~newPushButton(35)~enable; else self~newPushButton(35)~disable
+  if remove then self~newPushButton(33)~enable; else self~newPushButton(33)~disable
+  return 0
+
+::method ok unguarded                -- Add: the available button goes before the selected tool bar button
+  expose layer tb current removable available
+  from = self~newListBox(20)~selectedIndex
+  to = self~newListBox(21)~selectedIndex
+  if from < 1 | to < 1 then return 0
+  if from == 1 then button = .TbButton~new(0, "", "SEP", "ENABLED")
+  else button = available[from - 1]
+  if \layer~tbCustInsert(tb, button, to - 1) then return 0
+  current~insert(button, self~after(to))
+  removable~insert(.true, self~after(to))
+  if from > 1 then available~delete(from - 1)
+  self~fill(from, to + 1)
+  layer~tbnTell(tb, "TOOLBARCHANGE")
+  return 0
+::method after private               -- Array~insert's position for "before item n"
+  use arg n
+  if n == 1 then return .nil
+  return n - 1
+
+::method onRemove unguarded
+  expose layer tb current removable available
+  at = self~newListBox(21)~selectedIndex
+  if at < 1 | at > current~items then return 0
+  if \layer~tbCustRemovable(tb, at - 1) then return 0
+  button = layer~tbCustDelete(tb, at - 1)
+  if button == .nil then return 0
+  current~delete(at)
+  removable~delete(at)
+  if button~style~wordPos("SEP") == 0 then do       -- back among the available ones, in command id order
+    k = 1
+    do while k <= available~items
+      if available[k]~cmdID > button~cmdID then leave
+      k = k + 1
+    end
+    available~insert(button, self~after(k))
+  end
+  self~fill(self~newListBox(20)~selectedIndex, at)
+  layer~tbnTell(tb, "TOOLBARCHANGE")
+  return 0
+
+::method onUp unguarded
+  use arg
+  return self~move(-1)
+::method onDown unguarded
+  return self~move(1)
+::method move private
+  expose layer tb current removable
+  use arg by
+  at = self~newListBox(21)~selectedIndex
+  to = at + by
+  if at < 1 | at > current~items | to < 1 | to > current~items then return 0
+  if \layer~tbCustMove(tb, at - 1, to - 1) then return 0
+  button = current[at]
+  canGo = removable[at]
+  current~delete(at)
+  removable~delete(at)
+  current~insert(button, self~after(to))
+  removable~insert(canGo, self~after(to))
+  self~fill(self~newListBox(20)~selectedIndex, to)
+  layer~tbnTell(tb, "TOOLBARCHANGE")
+  return 0
+
+::method onHelp unguarded
+  expose layer tb
+  layer~tbnTell(tb, "CUSTHELP")
+  return 0
+::method onReset unguarded           -- TBN_RESET: upstream's processTBN passes it to no method
+  return 0

@@ -38,6 +38,7 @@ group "tool tips" $E/controls/ToolTip tests/up8/*.rex
 group "custom draw, list-view" $E/controls/ListView tests/up10/customDrawListview.rex
 group "custom draw, tree-view" $E/controls/TreeView tests/up10/treeViewCustomDraw.rex
 group "dialog resizing" $E/resizableDialogs/DialogAreaU tests/up14/*.rex
+group "tool bar customizing" $E/controls/ToolBar tests/up17/*.rex
 group "date and time pickers" $E/controls tests/up13/*.rex
 group "upstream samples fixed in r13953" $E tests/up16/*.rex
 group "empty menu bars" $E/menus tests/up15/BinaryMenuBar.rex

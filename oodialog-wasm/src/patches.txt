@@ -194,3 +194,10 @@
 -- dropped files no more (upstream has none).  It answers .true.
 ::method disconnectDropFiles
   forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "DISCONNECTDROPFILES", arg(1, "A")))
+
+--@add DynamicDialog getCcStyle
+-- (v0.42.0) Upstream's RC reader (getNamedCtrlStyle) asks getCcStyle for a rebar, a status bar
+-- and a tool bar; the method is named getCcCtrlStyle, so an .rc file with one of those stops
+-- RcDialog with "GETCCSTYLE is not a method".  Reported upstream; this is that method's name.
+::method getCcStyle private
+  forward message "getCcCtrlStyle"

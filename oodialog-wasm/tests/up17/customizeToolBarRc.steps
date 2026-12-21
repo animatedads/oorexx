@@ -1,0 +1,13 @@
+wait .ood-dlg >> text="Event Notifications:"
+sleep 500
+click .ood-tbbtn >> nth=1
+sleep 300
+mouse dblclick .ood-tb @ -6 6
+wait .ood-dlg >> nth=1 >> text=/Available/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=0 => Search, for something
+click .ood-dlg >> nth=1 >> text=/Add/
+sleep 300
+click .ood-dlg >> nth=1 >> text=/Close/
+sleep 600
+click .ood-dlg >> text="OK"
