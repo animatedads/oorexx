@@ -1,0 +1,86 @@
+/*
+ * ooDialog Java ReBar. Architecture: Tom Dyer, Alchemy project.
+ * Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
+ * Common Public License v1.0 (LICENSE).
+ */
+package org.alchemy.oodialog;
+import javax.swing.*;
+import java.awt.*;
+import java.util.*;
+import java.util.List;
+import java.util.function.Function;
+
+final class Rebar extends CommonControls.Control {
+    final JPanel owner;final Function<String,JComponent> find;
+    final List<Band> bands=new ArrayList<>();
+    final Map<JComponent,Rectangle> originals=new IdentityHashMap<>();
+    final Set<JComponent> attached=Collections.newSetFromMap(new IdentityHashMap<>());
+    static final class Band{
+        int id,child,cx;String text="",fg="",bg="";Set<String> style=new LinkedHashSet<>();
+        JPanel box;JLabel grip,title;JComponent control;
+        Band patch(Map<?,?> j){
+            Band out=new Band();out.id=j.containsKey("id")?(Integer)j.get("id"):id;out.child=j.containsKey("child")?(Integer)j.get("child"):child;out.cx=j.containsKey("cx")?(Integer)j.get("cx"):cx;
+            out.text=j.containsKey("text")?Objects.toString(j.get("text"),""):text;out.fg=j.containsKey("fg")?Objects.toString(j.get("fg"),""):fg;out.bg=j.containsKey("bg")?Objects.toString(j.get("bg"),""):bg;
+            out.style=j.containsKey("style")?CommonControls.Toolbar.words(Objects.toString(j.get("style"),"")):new LinkedHashSet<>(style);return out;
+        }
+        String wire(){return "{\"id\":"+id+",\"text\":"+quote(text)+",\"style\":"+quote(String.join(" ",style))+",\"child\":"+child+",\"cx\":"+cx+",\"fg\":"+quote(fg)+",\"bg\":"+quote(bg)+"}";}
+    }
+    static String quote(String text){StringBuilder o=new StringBuilder("\"");for(char c:text.toCharArray()){switch(c){case '\\'->o.append("\\\\");case '"'->o.append("\\\"");case '\n'->o.append("\\n");case '\r'->o.append("\\r");case '\t'->o.append("\\t");default->{if(c<32)o.append(String.format("\\u%04x",(int)c));else o.append(c);}}}return o.append('"').toString();}
+    Rebar(JPanel owner,Function<String,JComponent> find){super(null);this.owner=owner;this.find=find;}
+    boolean validChild(Band band,Band replacing){
+        if(band.child==0)return true;JComponent c=find.apply(""+band.child);
+        if(c==null||c==this||SwingUtilities.isDescendingFrom(this,c)||c instanceof Rebar)return false;
+        if(c.getParent()!=owner&&!attached.contains(c))return false;
+        return bands.stream().noneMatch(b->b!=replacing&&b.child==band.child);
+    }
+    void release(JComponent c){Rectangle r=originals.remove(c);owner.add(c);if(r!=null)c.setBounds(r);c.setVisible(false);attached.remove(c);}
+    void render(){
+        Set<JComponent> desired=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(Band b:bands)if(b.child!=0){JComponent c=find.apply(""+b.child);if(c!=null)desired.add(c);}
+        for(JComponent c:new ArrayList<>(attached))if(!desired.contains(c))release(c);
+        removeAll();
+        for(Band b:bands){
+            b.box=new JPanel(new BorderLayout(3,0));b.box.setBorder(BorderFactory.createEtchedBorder());b.grip=null;b.title=null;
+            if(!b.bg.isEmpty())b.box.setBackground(Gdi.color(b.bg,getBackground()));
+            JPanel labels=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));labels.setOpaque(false);
+            if(!b.style.contains("NOGRIPPER")){b.grip=new JLabel("⋮");labels.add(b.grip);}
+            if(!b.text.isEmpty()&&!b.style.contains("HIDETITLE")){b.title=new JLabel(b.text);if(!b.fg.isEmpty())b.title.setForeground(Gdi.color(b.fg,getForeground()));labels.add(b.title);}
+            b.box.add(labels,BorderLayout.WEST);
+            b.control=b.child==0?null:find.apply(""+b.child);
+            if(b.control!=null){if(attached.add(b.control))originals.put(b.control,b.control.getBounds());b.box.add(b.control);b.control.setVisible(!b.style.contains("HIDDEN"));}
+            b.box.setVisible(!b.style.contains("HIDDEN"));add(b.box);
+        }doLayout();revalidate();repaint();
+    }
+    List<List<Band>> rows(){
+        List<List<Band>> rows=new ArrayList<>();List<Band> row=new ArrayList<>();
+        for(Band b:bands){if(b.style.contains("HIDDEN"))continue;if(b.style.contains("BREAK")&&!row.isEmpty()){rows.add(row);row=new ArrayList<>();}row.add(b);}
+        if(!row.isEmpty())rows.add(row);return rows;
+    }
+    int rowHeight(List<Band> row){int h=24;for(Band b:row){if(b.control!=null)h=Math.max(h,b.control.getPreferredSize().height+4);}return h;}
+    @Override public Dimension getPreferredSize(){return new Dimension(Math.max(1,owner.getWidth()),Math.max(24,rows().stream().mapToInt(this::rowHeight).sum()));}
+    @Override public void doLayout(){
+        int y=0;for(List<Band> row:rows()){
+            int fixed=0,flex=0;for(Band b:row)if(b.cx>0)fixed+=b.cx;else flex++;
+            int free=Math.max(0,getWidth()-fixed),h=rowHeight(row),x=0;
+            for(Band b:row){int w=b.cx>0?b.cx:flex==0?0:free/flex;if(b.cx<=0){free-=w;flex--;}b.box.setBounds(x,y,w,h);b.box.doLayout();for(Component c:b.box.getComponents())if(c instanceof Container p)p.doLayout();x+=w;}y+=h;
+        }
+    }
+    public String op(String name,String a,String b,String z){
+        int i=Set.of("colors","height","rows","count").contains(name)?0:Views.n(a);Band band=i>=0&&i<bands.size()?bands.get(i):null;
+        switch(name){
+            case "insert":{Band v=new Band().patch((Map<?,?>)ResizeRules.Json.read(b));if(!validChild(v,null))return "0";bands.add(i<0||i>=bands.size()?bands.size():i,v);break;}
+            case "del":if(band==null)return "0";bands.remove(i);break;
+            case "set":{if(band==null)return "0";Band v=band.patch((Map<?,?>)ResizeRules.Json.read(b));if(!validChild(v,band))return "0";bands.set(i,v);break;}
+            case "get":return band==null?"":band.wire();
+            case "count":return ""+bands.size();case "indexOf":for(int k=0;k<bands.size();k++)if(bands.get(k).id==i)return ""+k;return "-1";
+            case "move":int to=Views.n(b);if(band==null||to<0||to>=bands.size())return "0";bands.remove(i);bands.add(to,band);break;
+            case "show":if(band==null)return "0";if(b.equals("1"))band.style.remove("HIDDEN");else band.style.add("HIDDEN");break;
+            case "height":return ""+getHeight();case "rows":return ""+rows().size();
+            case "rect":return band==null||!band.box.isVisible()?"":CommonControls.rect(band.box.getBounds());
+            case "hit":{Point p=new Point(i,Views.n(b));for(int k=0;k<bands.size();k++){Band v=bands.get(k);if(!v.box.isVisible()||!v.box.getBounds().contains(p))continue;
+                for(JLabel label:new JLabel[]{v.grip,v.title})if(label!=null&&SwingUtilities.convertRectangle(label.getParent(),label.getBounds(),this).contains(p))return k+" "+(label==v.grip?"GRABBER":"CAPTION");return k+" CLIENT";}return "-1 NOWHERE";}
+            case "colors":if(!a.isEmpty())setBackground(Gdi.color(a,getBackground()));if(!b.isEmpty())setForeground(Gdi.color(b,getForeground()));return "1";
+            default:throw Views.missing("rb."+name);
+        }render();return "1";
+    }
+}

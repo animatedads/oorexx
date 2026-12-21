@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev5
+# ooDialog for ooRexx/java — v0.1-dev6
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,7 +81,7 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **440 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **520 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -127,6 +127,27 @@ The ooRexxjava runtime and a display were not present in the qualification
 environment. The BSF adapter, physical screen presentation, native-layer integration,
 modality, keyboard interaction and unchanged ooDialog program are therefore
 **not yet qualified**. The witnesses above are provided for the next gate.
+
+dev6 adds the existing designer editor to the staging kit. The editor is
+**OodRichEdit**, authored in Rexx in ../oodialog-designer/src, not a native
+RichEdit or a replacement Java editor. stage.sh copies the existing
+OodEdit*.cls and OodRichEdit*.cls byte-for-byte, plus the real
+re01_editor.rex witness. The runtime must supply rxregexp.cls and its
+implementation (OodEditSearch requires it). The editor model, guards,
+provenance, assist, undo, language plug-ins and painting are not translated.
+
+The Java witness checks the real text component used as the input proxy,
+select-all and replacement, WANTRETURN delivery, NOTAB and owner-drawn
+pixels, fixed-width font fallback for Courier New, program-owned scrollbar
+range/position and drag/release events, ReBar band order/rows/child
+reparenting/visibility, property-page embedding and parent default command,
+tooltip fixed and callback text, title, measurement, show/pop/needtext and
+list-row GETINFOTIP. These are renderer witnesses, **not** the Rexx editor's
+end-to-end tests. With a desktop and ooRexxjava, execute the staged
+re01_editor.rex and follow ../oodialog-designer/tests/ood/re01_editor.steps
+and .expect; also run the unchanged t10_propsheet.rex, t12_tips.rex and
+t25_rebar.rex. No native interpreter or mock editor is a substitute for this
+qualification.
 
 ## Implementation scope and gaps
 
@@ -179,6 +200,20 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   Unsupported callback-field formats fail explicitly rather than fabricate
   values. Calendar/date-time style, focus and OS-specific rendering may
   differ; no complete Win32 or upstream ooDialog suite claim.
+* dev6: OodRichEdit integration prerequisites, including program-controlled
+  Swing scrollbar events (SB codes 0–8), owner-draw stacking and an accessible
+  original caption, Courier-family monospace fallback, embedded child
+  z-order and ancestor default/cancel handling. ReBar bands support layout,
+  size, row breaks, movement, style, child ownership and release; ToolTip
+  supports delayed fixed/NEEDTEXT, show/pop/relay and tree/list GETINFOTIP
+  dispatch plus sizing and styling. The Java tooltip uses Swing popups only
+  on a real display; headless tests cover logical visibility and events.
+  ToolTip LINKCLICK, multi-tooltip overlap precedence, exact tooltip
+  placement and live popup presentation remain unqualified/unsupported.
+  ReBar drag handles are visual only; programmatic move works, native
+  interactive drag/reorder and exact sizing parity are not implemented.
+  Property-sheet page activation/apply/veto are already in the Rexx layer;
+  live end-to-end sheet and editor semantics remain unqualified.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
@@ -188,8 +223,8 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   Physical mouse/keyboard interaction, menu accelerator and popup behaviour
   need graphical qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
-  rebar, common-control refinements listed above, advanced resizing and tab-owner refinements,
-  RichEdit, remaining GDI/bitmap and input refinements, resource provider,
+  rebar and common-control refinements listed above, advanced resizing and tab-owner refinements,
+  OodRichEdit runtime qualification, remaining GDI/bitmap and input refinements, resource provider,
   property sheets, file and drop APIs, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 

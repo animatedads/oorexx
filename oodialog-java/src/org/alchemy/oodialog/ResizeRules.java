@@ -72,7 +72,7 @@ final class ResizeRules {
                 };
                 it.cur=new Box(q[0],q[1],q[2],q[3]);
             }
-            it.control.setBounds(q[0],q[1],Math.max(0,q[2]-q[0]),Math.max(0,q[3]-q[1]));
+            if(it.control.getParent()==panel)it.control.setBounds(q[0],q[1],Math.max(0,q[2]-q[0]),Math.max(0,q[3]-q[1]));
         }
         panel.revalidate();panel.repaint();
     }
@@ -95,6 +95,20 @@ final class ResizeRules {
             int start=i;if(s.charAt(i)=='-')i++;while(i<s.length()&&s.charAt(i)>='0'&&s.charAt(i)<='9')i++;
             if(i==start)throw bad();return Integer.valueOf(s.substring(start,i));
         }
-        String string(){need('"');int start=i;while(i<s.length()&&s.charAt(i)!='"'){if(s.charAt(i)=='\\'||s.charAt(i)<32)throw bad();i++;}if(i==s.length())throw bad();String r=s.substring(start,i);i++;return r;}
+        String string(){
+            need('"');StringBuilder out=new StringBuilder();
+            while(i<s.length()){
+                char c=s.charAt(i++);if(c=='"')return out.toString();if(c<32)throw bad();
+                if(c!='\\'){out.append(c);continue;}
+                if(i==s.length())throw bad();
+                switch(s.charAt(i++)){
+                    case '"':out.append('"');break;case '\\':out.append('\\');break;case '/':out.append('/');break;
+                    case 'b':out.append('\b');break;case 'f':out.append('\f');break;case 'n':out.append('\n');break;case 'r':out.append('\r');break;case 't':out.append('\t');break;
+                    case 'u':if(i+4>s.length())throw bad();try{out.append((char)Integer.parseInt(s.substring(i,i+4),16));}catch(NumberFormatException e){throw bad();}i+=4;break;
+                    default:throw bad();
+                }
+            }
+            throw bad();
+        }
     }
 }

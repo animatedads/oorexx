@@ -363,7 +363,7 @@ final class Views {
                 case "selectText":for(int k=0;k<labels.size();k++)if(labels.get(k).equalsIgnoreCase(a)||plain(labels.get(k)).equalsIgnoreCase(a)){choose(k,false);return s(k);}return "-1";
                 case "outer":return rect(tabs.getBounds());
                 case "itemRect":if(!valid(i,labels.size()))return "";tabs.doLayout();return rect(tabs.getBoundsAt(i));
-                case "rect":tabs.doLayout();Component p=tabs.getSelectedComponent();if(p==null)return "";Rectangle r=p.getBounds();r.translate(tabs.getX()+2,tabs.getY()+2);r.width=Math.max(0,r.width-4);r.height=Math.max(0,r.height-4);return rect(r);
+                case "rect":tabs.doLayout();Component p=tabs.getSelectedComponent();if(p==null){Insets in=tabs.getInsets();return rect(new Rectangle(tabs.getX()+in.left+2,tabs.getY()+in.top+2,Math.max(0,tabs.getWidth()-in.left-in.right-4),Math.max(0,tabs.getHeight()-in.top-in.bottom-4)));}Rectangle r=p.getBounds();r.translate(tabs.getX()+2,tabs.getY()+2);r.width=Math.max(0,r.width-4);r.height=Math.max(0,r.height-4);return rect(r);
                 default:throw missing("tab."+name);
             }
         }

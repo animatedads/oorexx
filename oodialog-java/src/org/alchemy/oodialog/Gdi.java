@@ -195,7 +195,9 @@ final class Gdi {
         if(!m.matches())throw new IllegalArgumentException("unsupported GDI font "+css);
         String flags=m.group(1).toLowerCase(Locale.ROOT);
         int style=(flags.contains("bold")?Font.BOLD:0)|(flags.contains("italic")?Font.ITALIC:0);
-        return new Font(m.group(3),style,1).deriveFont(Math.max(1f,(float)d(m.group(2))*96/72));
+        String name=m.group(3);Font chosen=new Font(name,style,1);
+        if(chosen.getFamily().equalsIgnoreCase(Font.DIALOG)&&name.matches("(?i)Courier( New)?|Consolas|Lucida Console|Monaco|Menlo|monospace"))chosen=new Font(Font.MONOSPACED,style,1);
+        return chosen.deriveFont(Math.max(1f,(float)d(m.group(2))*96/72));
     }
     static void pen(Graphics2D g,String stroke,float lw,String dash){
         float[] pattern=switch(dash){case "DASH"->new float[]{6*lw,3*lw};case "DOT"->new float[]{lw,2*lw};case "DASHDOT"->new float[]{6*lw,3*lw,lw,3*lw};case "DASHDOTDOT"->new float[]{6*lw,3*lw,lw,3*lw,lw,3*lw};default->null;};
