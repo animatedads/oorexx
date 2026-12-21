@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev2
+# ooDialog for ooRexx/java — v0.1-dev3
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,7 +81,7 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **166 assertions passed** (51 original + 115 new).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **237 assertions passed** (51 original + 115 view/menu + 71 GDI).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -92,8 +92,17 @@ deletion, tab selection and menu parsing/command listeners. It directly
 exercises JTable/JTree/JTabbedPane listeners on the EDT, including incremental
 model insertion of 1,501 rows and 1,001 tree nodes.
 
+dev3 tests real Java2D pixels and Swing component-tree composition: BGR
+readback, transparent pixels, batch ordering, invisible back buffers,
+publication counts, two independent DC surfaces, raster blit and clipping,
+hatch brushes, text, flood fill, clipped scroll, tiled backdrop, resize reset,
+destroyed-dialog skipping, and the 250 ms automatic publication timer.
+No graphical desktop is required for these checks. To qualify the end-to-end
+Rexx drawing path, run the existing t44_gdibatch.rex and t47_onepaint.rex
+with their upstream witnesses on ooRexxjava, alongside the prior tests.
+
 The ooRexxjava runtime and a display were not present in the qualification
-environment. The BSF adapter, real rendering, native-layer integration,
+environment. The BSF adapter, physical screen presentation, native-layer integration,
 modality, keyboard interaction and unchanged ooDialog program are therefore
 **not yet qualified**. The witnesses above are provided for the next gate.
 
@@ -107,6 +116,18 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   JMenuBar and JPopupMenu, basic column/row/tree operations and event
   routing. The popup result is single-shot (selection or cancellation).
   The tree/list model handles and ordering live in Java, not a stand-in.
+* dev3: Java2D GDI surfaces per dialog/control, lines, rectangles, arcs,
+  pies, AngleArc, pixels, extent, multiline text, solid and hatch brushes,
+  flood, raster BitBlt, clipped scroll, clear and owner-draw text suppression.
+  gdiBatch preserves order and separators; gdiShow publishes all pending
+  surfaces on the EDT, with the same 250 ms fallback as Wasm.
+  It includes raster static images, dialog backdrops and bitmap buttons
+  (normal/focused/pressed/disabled, frame, position, stretch).
+  The surface limit is 16,777,216 pixels per target (two ARGB buffers);
+  this is a Java-side memory guard, not a Win32/API limit. Java2D font
+  selection and antialiasing may differ from Canvas/Win32; exact pixel
+  equivalence and live focus/pressed bitmap-state presentation are unqualified.
+  Control backdrops and SVG/ICO decoding remain unsupported.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, trackbar and scrollbar (widgets only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
@@ -117,7 +138,7 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   need graphical qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
   toolbar/status/rebar, calendar/date/up-down, resizing rules,
-  RichEdit, GDI with batching, key and mouse routing, resource provider,
+  RichEdit, remaining GDI/bitmap refinements, key and mouse routing, resource provider,
   property sheets, file and drop APIs, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 

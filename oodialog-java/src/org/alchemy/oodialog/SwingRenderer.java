@@ -23,6 +23,8 @@ public final class SwingRenderer implements AutoCloseable {
     private static final String FS = "\u001f", RS = "\u001e";
     private final Map<String, Dialog> dialogs = new LinkedHashMap<>();
     private final Map<String, String> images = new HashMap<>();
+    private final Map<String, BufferedImage> decodedImages = new HashMap<>();
+    private final javax.swing.Timer gdiTimer = new javax.swing.Timer(250,e->publishGdi());
     private final BlockingQueue<String> events = new LinkedBlockingQueue<>();
     private final boolean headless;
     private boolean closed;
@@ -31,12 +33,13 @@ public final class SwingRenderer implements AutoCloseable {
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
+        gdiTimer.setRepeats(false);
         if (!headless && GraphicsEnvironment.isHeadless())
             throw new IllegalStateException("ooDialog Java requires a display");
     }
     private static final class Dialog {
         final String key;
-        final JPanel panel = new JPanel(null);
+        final Gdi.Panel panel = new Gdi.Panel();
         final JRootPane root = new JRootPane();
         final Map<String, Control> controls = new LinkedHashMap<>();
         final List<Control> all = new ArrayList<>();
@@ -55,7 +58,7 @@ public final class SwingRenderer implements AutoCloseable {
         JComponent main, view;
         Views.View advanced;
         String text, cue = "";
-        boolean modified, mute;
+        boolean modified, mute, ownerDraw;
         int state, step = 10;
         Control(String id, String kind, String opts, String text) {
             this.id=id; this.kind=kind; this.opts=opts; this.text=text;
@@ -178,7 +181,7 @@ public final class SwingRenderer implements AutoCloseable {
         Control c=new Control(get(r,"id"),get(r,"kind").toUpperCase(Locale.ROOT),get(r,"opts"),get(r,"text"));
         if(has(c.opts,"GROUP"))d.group=new ButtonGroup();
         switch(c.kind) {
-            case "BUTTON" -> c.main=new JButton(label(c.text));
+            case "BUTTON" -> c.main=new Gdi.BitmapButton(label(c.text));
             case "CHECK" -> c.main=new JCheckBox(label(c.text));
             case "RADIO" -> {JRadioButton b=new JRadioButton(label(c.text)); d.group.add(b);c.main=b;}
             case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;}
@@ -223,7 +226,9 @@ public final class SwingRenderer implements AutoCloseable {
             case "create":return create(a);
             case "measure": {FontMetrics f=metrics(font(id,at(a,2)));int w=f.stringWidth(key),h=f.getHeight();return (int)Math.ceil(w/fx(f))+" "+(int)Math.ceil(h/fy(f))+" "+w+" "+h+" "+fx(f)+" "+fy(f);}
             case "screen": {Dimension z=headless?new Dimension(1024,768):Toolkit.getDefaultToolkit().getScreenSize();return z.width+" "+z.height;}
-            case "image":images.put(key,id);return "1";
+            case "image":images.put(key,id);decodedImages.remove(key);return "1";
+            case "gdiShow":return s(publishGdi());
+            case "gdiBatch":return batch(key);
             case "hasImage":return yes(images.containsKey(key));
             case "topDialog": {String last="";for(Dialog d:dialogs.values())if(d.visible&&d.parent==null)last=d.key;return last;}
             case "msgBox":return box(a);
@@ -247,6 +252,54 @@ public final class SwingRenderer implements AutoCloseable {
             case "msg" -> c==null?"0":msg(d,c,num(at(a,2)),num(at(a,3)),num(at(a,4)));
             default -> throw unsupported("call "+name);
         };
+    }
+    private BufferedImage decodeImage(String key){
+        if(!images.containsKey(key))return null;
+        return decodedImages.computeIfAbsent(key,k->{
+            String data=images.get(k);int split=data.indexOf(',');
+            if(split<0||!data.substring(0,split).contains(";base64"))throw unsupported("image encoding");
+            try{
+                BufferedImage img=ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(data.substring(split+1))));
+                if(img==null)throw unsupported("image format");return img;
+            }catch(IOException e){throw new IllegalArgumentException("invalid image",e);}
+        });
+    }
+    private String gdi(Dialog d,Control c,String verb,String values,String style){
+        Gdi.Surface surface=d.panel.surface(c==null?d.panel:c.view);
+        if(verb.equals("ownerDraw")&&c!=null){
+            c.ownerDraw=true;
+            if(c.main instanceof AbstractButton b)b.setText("");
+            else if(c.main instanceof JLabel l)l.setText("");
+            else c.main.setForeground(new Color(0,0,0,0));
+        }
+        String result=surface.draw(verb,values,style,d.font,this::decodeImage);
+        if(surface.dirty&&!gdiTimer.isRunning())gdiTimer.start();
+        return result;
+    }
+    private String batch(String batch){
+        int count=0;
+        for(String call:batch.split(RS,-1)){
+            String[] f=call.split("\u001d",-1);
+            if(f.length<5)continue;
+            Dialog d=dialogs.get(f[0]);if(d==null)continue;
+            Control c=d.controls.get(f[1]);
+            if(c!=null||f[1].equals("0"))gdi(d,c,f[2],f[3],f[4]);
+            count++;
+        }
+        return s(count);
+    }
+    private int publishGdi(){
+        gdiTimer.stop();int count=0;
+        for(Dialog d:dialogs.values())count+=d.panel.publish();
+        return count;
+    }
+    // Render the actual Swing component tree, including published GDI fronts.
+    BufferedImage snapshotForTest(String key){
+        return edt(()->{
+            Gdi.Panel p=dialogs.get(key).panel;
+            BufferedImage img=new BufferedImage(p.getWidth(),p.getHeight(),BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g=img.createGraphics();try{p.paint(g);}finally{g.dispose();}return img;
+        });
     }
     private String popup(String[] a){
         if(headless)throw unsupported("popup menu without display");
@@ -287,8 +340,8 @@ public final class SwingRenderer implements AutoCloseable {
     private void setText(Dialog d,Control c,String a){
         c.text=a;
         if(c.main instanceof JTextComponent t){c.mute=true;try{t.setText(a);t.setCaretPosition(0);}finally{c.mute=false;}cmd(d,c,0x400,false);cmd(d,c,0x300,false);}
-        else if(c.main instanceof AbstractButton b)b.setText(label(a));
-        else if(c.main instanceof JLabel l)l.setText(label(a));
+        else if(c.main instanceof AbstractButton b)b.setText(c.ownerDraw?"":label(a));
+        else if(c.main instanceof JLabel l)l.setText(c.ownerDraw?"":label(a));
         else if(c.main instanceof JComboBox<?> b)b.setSelectedItem(a);
         else if(c.kind.equals("GROUP"))c.main.setBorder(BorderFactory.createTitledBorder(label(a)));
         else throw unsupported("setText "+c.kind);
@@ -341,7 +394,23 @@ public final class SwingRenderer implements AutoCloseable {
             case "selectText":int i=find(c,a,-1,false);select(c,i);return s(i);
             case "selItems":if(m instanceof JList<?> l)return String.join(" ",Arrays.stream(l.getSelectedIndices()).mapToObj(n->s(n+1)).toList());break;
             case "isDropList":if(m instanceof JComboBox<?> cb)return yes(!cb.isEditable());break;
-            case "image":if(m instanceof JLabel l){String source=images.get(a);if(source==null)return "0";try{BufferedImage img=ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(source.substring(source.indexOf(',')+1))));if(img==null)throw unsupported("image format");l.setIcon(new ImageIcon(img));return "1";}catch(IOException e){throw new IllegalArgumentException(e);}}break;
+            case "gdi": return gdi(d,c,a,b,z);
+            case "backdrop": {
+                BufferedImage image=decodeImage(a);if(image==null)return "0";
+                if(c!=null)throw unsupported("control backdrop");
+                d.panel.backdrop=image;d.panel.stretch=has(b,"STRETCH");d.panel.tile=has(b,"TILE")||b.isEmpty();
+                d.panel.repaint();return "1";
+            }
+            case "image":if(m instanceof JLabel l){
+                BufferedImage image=decodeImage(a);if(image==null){l.setIcon(null);return "0";}
+                l.setIcon(has(b,"STRETCH")?new Gdi.StretchIcon(image,l):new ImageIcon(image));return "1";
+            }break;
+            case "bitmap":if(m instanceof Gdi.BitmapButton button){
+                String[] keys=b.split(FS,-1);
+                button.setBitmaps(decodeImage(a),decodeImage(at(keys,0)),decodeImage(at(keys,1)),decodeImage(at(keys,2)),has(z,"STRETCH"),has(z,"FRAME"));
+                c.ownerDraw=true;return "1";
+            }break;
+            case "bitmapPos":if(m instanceof Gdi.BitmapButton button){button.position=new Point(num(a),num(b));button.repaint();return "1";}break;
         }
         throw unsupported("op "+name+" on "+(c==null?"dialog":c.kind));
     }
@@ -397,5 +466,5 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;events.clear();images.clear();closed=true;return null;});}
+    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

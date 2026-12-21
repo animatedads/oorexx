@@ -7,3 +7,4 @@ java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -d build/classes s
 java -m jdk.compiler/com.sun.tools.javac.Main -encoding UTF-8 -cp build/classes -d build/tests tests/*.java
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.RendererTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ViewsTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.GdiTest

@@ -90,8 +90,11 @@
 ::method windowAt;   return self~send("windowAt", arg(1, "A"))
 ::method keyDown;    return self~send("keyDown", arg(1, "A"))
 ::method deliver;    return self~send("deliver", arg(1, "A"))
+::method gdiBatch;   return self~send("gdiBatch", arg(1, "A"))
+::method gdiShow;    return self~send("gdiShow", .array~new)
 ::method typeof
   use strict arg name
+  if name == "gdiBatch" | name == "gdiShow" then return "function"
   return "undefined"
 
 ::method send private
