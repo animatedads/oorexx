@@ -227,6 +227,18 @@ public final class SwingRenderer implements AutoCloseable {
                 c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);});
                 c.main=c.advanced.main();c.view=c.advanced.component();
             }
+            case "TOOLBAR","STATUSBAR","UPDOWN","MONTHCALENDAR","DATETIMEPICKER" -> {
+                Views.Notice notice=(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);};
+                int auto=has(c.opts,"AUTOBUDDY")&&!d.all.isEmpty()?num(d.all.get(d.all.size()-1).id):0;
+                c.advanced=switch(c.kind){
+                    case "TOOLBAR"->new CommonControls.Toolbar(command->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",s(command),"0","");},this::decodeImage);
+                    case "STATUSBAR"->new CommonControls.Status(this::decodeImage);
+                    case "UPDOWN"->new CommonControls.UpDown(c.opts,auto,notice,(id,value)->{Control buddy=d.controls.get(s(id));if(buddy!=null&&buddy.kind.equals("EDIT"))setText(d,buddy,s(value));});
+                    case "MONTHCALENDAR"->new CommonControls.Month(c.opts,notice);
+                    default->new CommonControls.DateTime(c.opts,notice);
+                };
+                c.main=c.advanced.main();c.view=c.advanced.component();
+            }
             case "PROGRESS" -> c.main=new JProgressBar(0,100);
             case "TRACKBAR" -> {
                 JSlider slider=new JSlider(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,100,0);
@@ -247,10 +259,17 @@ public final class SwingRenderer implements AutoCloseable {
         c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x200,false);}});
         c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round(num(get(r,"cy"))*d.fy)));
         d.panel.add(c.view);d.all.add(c);if(!c.id.equals("-1"))d.controls.put(c.id,c);
-        defaultButton(d);d.panel.revalidate();d.panel.repaint();
+        if(c.advanced instanceof CommonControls.UpDown ud&&ud.buddy!=0&&(has(c.opts,"LEFT")||has(c.opts,"RIGHT"))){
+            Control buddy=d.controls.get(s(ud.buddy));if(buddy!=null){
+                Rectangle b=buddy.view.getBounds();int w=Math.max(1,round(9*d.fx));
+                c.view.setBounds(has(c.opts,"RIGHT")?b.x+b.width-w-1:b.x+1,b.y+1,w,Math.max(1,b.height-2));d.panel.setComponentZOrder(c.view,0);
+            }
+        }
+        dock(d);defaultButton(d);d.panel.revalidate();d.panel.repaint();
     }
     private void destroy(Dialog d){
         for(Dialog child:new ArrayList<>(dialogs.values()))if(child.parent==d)destroy(child);
+        for(Control c:d.all)if(c.advanced instanceof CommonControls.Control cc)cc.dispose();
         if(d.endTimer!=null)d.endTimer.stop();
         if(capture!=null&&capture.dialog==d)capture=null;
         if(active==d){active=null;keysDown.clear();}
@@ -347,12 +366,22 @@ public final class SwingRenderer implements AutoCloseable {
                 }
             }
             if(d.resizeRules!=null)d.resizeRules.layout(d.panel);
-            layoutPages(d);
+            dock(d);layoutPages(d);
             wm(d,"RESIZE",size.width+FS+size.height);
         }
         if(moved)wm(d,"MOVE",pos.x+FS+pos.y);
         wm(d,"POSCHANGED","");
         d.endTimer.restart();
+    }
+    private void dock(Dialog d){
+        for(Control c:d.all){
+            if(c.advanced instanceof CommonControls.Toolbar){
+                int h=Math.max(24,c.view.getPreferredSize().height);c.view.setBounds(0,0,d.panel.getWidth(),h);
+            }else if(c.advanced instanceof CommonControls.Status st){
+                int h=st.getPreferredSize().height;c.view.setBounds(0,Math.max(0,d.panel.getHeight()-h),d.panel.getWidth(),h);
+            }else continue;
+            d.panel.setComponentZOrder(c.view,0);c.view.doLayout();
+        }
     }
     private void applyLimits(Dialog d){
         if(d.window!=null){
@@ -432,6 +461,10 @@ public final class SwingRenderer implements AutoCloseable {
         if(d.subs.contains("0.KEY"))fire(d.key,"KEY",s(vk),(e.isShiftDown()?"S":"")+(e.isControlDown()?"C":"")+(e.isAltDown()?"A":""),t.id());
         if(vk==27){if(d.closeBox)fire(d.key,"CMD","2","0","");return true;}
         if(vk==112){if(d.subs.contains("0.HELP"))wm(d,"HELP",t.id()+FS+pointer.x+FS+pointer.y);else fire(d.key,"CMD","9","0","");return true;}
+        if(vk==13&&t.control!=null&&t.control.advanced instanceof CommonControls.Control){
+            if(e.getComponent() instanceof AbstractButton nested){if(nested.isEnabled())nested.doClick(0);return true;}
+            if(t.control.advanced instanceof CommonControls.DateTime&&e.getComponent() instanceof JFormattedTextField)return false;
+        }
         if(vk==13&&!e.isAltDown()&&!e.isControlDown()&&!(e.getComponent() instanceof JTextArea)){
             Control button=t.control!=null&&t.control.main instanceof JButton?t.control:d.controls.get(d.def);
             if(button!=null&&button.main instanceof JButton b){if(b.isEnabled())b.doClick(0);}
@@ -614,6 +647,7 @@ public final class SwingRenderer implements AutoCloseable {
         return "1";
     }
     private static String text(Control c){
+        if(c.advanced instanceof CommonControls.Status st)return st.op("text","0","","");
         if(c.main instanceof JTextComponent t)return t.getText();
         if(c.main instanceof JList<?> l)return Objects.toString(l.getSelectedValue(),"");
         if(c.main instanceof JComboBox<?> b)return Objects.toString(b.isEditable()?b.getEditor().getItem():b.getSelectedItem(),"");
@@ -621,6 +655,7 @@ public final class SwingRenderer implements AutoCloseable {
     }
     private void setText(Dialog d,Control c,String a){
         c.text=a;
+        if(c.advanced instanceof CommonControls.Status st){st.op("setText","0",a,"");return;}
         if(c.main instanceof JTextComponent t){c.mute=true;try{t.setText(a);t.setCaretPosition(0);}finally{c.mute=false;}cmd(d,c,0x400,false);cmd(d,c,0x300,false);}
         else if(c.main instanceof AbstractButton b)b.setText(c.ownerDraw?"":label(a));
         else if(c.main instanceof JLabel l)l.setText(c.ownerDraw?"":label(a));
@@ -632,8 +667,9 @@ public final class SwingRenderer implements AutoCloseable {
     private String op(Dialog d,Control c,String name,String a,String b,String z){
         JComponent m=c==null?d.panel:c.main,v=c==null?d.panel:c.view;
         if(c!=null&&c.advanced!=null){
-            String prefix=switch(c.kind){case "LISTVIEW"->"lv.";case "TREEVIEW"->"tv.";default->"tab.";};
-            if(name.startsWith(prefix))return c.advanced.op(name.substring(prefix.length()),a,b,z);
+            String prefix=switch(c.kind){case "LISTVIEW"->"lv.";case "TREEVIEW"->"tv.";case "TOOLBAR"->"tb.";case "STATUSBAR"->"sb.";case "UPDOWN"->"ud.";case "MONTHCALENDAR"->"mc.";case "DATETIMEPICKER"->"dtp.";default->"tab.";};
+            if(name.startsWith(prefix)){String result=c.advanced.op(name.substring(prefix.length()),a,b,z);if(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof CommonControls.Status)dock(d);return result;}
+            if(name.equals("icons")&&c.advanced instanceof CommonControls.Toolbar){String result=c.advanced.op(name,a,b,z);dock(d);return result;}
         }
         switch(name){
             case "exists":return "1";

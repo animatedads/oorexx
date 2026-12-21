@@ -9,3 +9,4 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ViewsTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.GdiTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.InputResizeTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.CommonControlsTest

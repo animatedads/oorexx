@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev4
+# ooDialog for ooRexx/java — v0.1-dev5
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,7 +81,7 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **326 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **440 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -111,6 +111,17 @@ tab-page client rectangles and the debounced size-move-ended events.
 The hardware input path and window manager interactions still require a
 display and the ooRexxjava runtime. Run the unchanged t08_keys.rex and
 t13_resize.rex with their .steps and .expect in addition to prior witnesses.
+
+dev5 checks five new control families using Swing controls and listeners:
+toolbar insert/order/command IDs, enable/hide/check/check-group state,
+raster image-list crop pixels, status parts and simple mode, docking and
+resize, up-down buddy/range/wrap and accelerated repeat on a real Swing
+timer (including release stopping repeats), calendar leap dates, day-state
+mask, range, grid/hit-test geometry and notifications, and date/time
+formatting, range clamping, none state and user notification records.
+End-to-end desktop witnesses include t22_statusbar.rex, t23_toolbar.rex,
+t38_dtpevents.rex and t41_udaccel.rex; the latter two have remaining
+contract/presentation gaps listed below. They have not been executed here.
 
 The ooRexxjava runtime and a display were not present in the qualification
 environment. The BSF adapter, physical screen presentation, native-layer integration,
@@ -153,6 +164,21 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   selection painting for trackbars and physical interaction remain partial
   or unsupported. Real native geometry and overlapping-window ordering
   have not been qualified.
+* dev5: toolbar buttons/separators, command routing and checks, raster
+  image-list cells (normal/disabled/hot/pressed), docked status parts,
+  text/tooltips/icons, simple mode, background and height, up-down
+  position/range/base, buddy edit and acceleration, one-month calendar
+  with first day, range, day-state masks, date selection and grid/hit
+  queries, and date/time picker using JSpinner with basic Windows date
+  format translation, standard date/time styles, range and SHOWNONE.
+  The dropdown uses the same Month control; its live popup has not been
+  qualified. Remaining limitations: toolbar image masks and indeterminate
+  presentation, rebar, week numbers/multiple-month layouts, up-down
+  buddy arrow keys, exact Windows date-field editing/wrapping, single-letter
+  AM/PM rendering, DTP callback fields and CANPARSE USERSTRING handling.
+  Unsupported callback-field formats fail explicitly rather than fabricate
+  values. Calendar/date-time style, focus and OS-specific rendering may
+  differ; no complete Win32 or upstream ooDialog suite claim.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
@@ -162,7 +188,7 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   Physical mouse/keyboard interaction, menu accelerator and popup behaviour
   need graphical qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
-  toolbar/status/rebar, calendar/date/up-down, advanced resizing and tab-owner refinements,
+  rebar, common-control refinements listed above, advanced resizing and tab-owner refinements,
   RichEdit, remaining GDI/bitmap and input refinements, resource provider,
   property sheets, file and drop APIs, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
