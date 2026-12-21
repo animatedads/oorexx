@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev9
+# ooDialog for ooRexx/java — v0.1-dev10
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,6 +81,26 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev10 adds standard-control renderer operations: font, group caption alignment,
+grandchild key/focus dispatch, parent-relative overlay placement, padding,
+tab stops, stable list/combo item identities and hit testing, and edit line
+queries/tab size. Win32-compatible edit limits, password characters, scroll
+messages, combo selection, list horizontal extent and progress colours now
+have handlers. The four list-view, three trackbar and one edit message that
+are inert in the WASM implementation retain that behaviour.
+
+Structural audit against WASM v0.40.0: 22/22 control kinds, 239/241 named
+operations and 102/102 numeric message-family entries have handlers
+(341/343, 99.4% for the latter two measures combined). This is not
+behavioural or source-line coverage. Remaining named operations are
+`dtp.cb` and `dtp.cbSize`. Combo popup item hit testing, tab-stop typography,
+native focus behaviour, control overlay geometry, and desktop scrolling
+need graphical qualification. Password masking uses the Java echo character
+rather than WASM's fixed 42 response. SVG/ICO and full ooRexxjava launch
+qualification remain outstanding. The original Rexx OO layer and custom
+rich editor have not been replaced.
+
+
 dev9 extends the renderer with AWT file-drop targets and the existing
 `DROP` event / `dropPath`, `dropName`, `dropSize`, `dropFile`, `dropFree`
 protocol. The normal route returns absolute local file paths; the optional
@@ -111,7 +131,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **776 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **862 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous

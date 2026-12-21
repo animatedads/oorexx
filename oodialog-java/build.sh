@@ -14,3 +14,4 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ImageListTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ViewInteractionTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.FileDropTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.StandardControlsTest

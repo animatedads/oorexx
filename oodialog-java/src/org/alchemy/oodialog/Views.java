@@ -360,6 +360,7 @@ final class Views {
         }
         public String msg(int n,int w,int l){return switch(n){
             case 0x1017,0x1076->{if(w==-1){editor.end(true,false);yield "0";}yield yes(valid(w,rows.size())&&begin(rows.get(w)));}
+            case 0x102F,0x1027,0x102A,0x1015->"0"; // same inert messages as Wasm
             case 0x1004->s(rows.size());
             case 0x1032->s(rows.stream().filter(r->r.selected).count());
             case 0x101D->valid(w,cols.size())?s(width(w)):"0";
