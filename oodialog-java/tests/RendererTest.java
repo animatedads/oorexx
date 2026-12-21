@@ -48,7 +48,7 @@ public final class RendererTest {
             eq(op(r,"1","999","exists"),"0");
             eq(r.pollEvent("5"),"");
             boolean threw=false;try{op(r,"1","0","unsupported");}catch(UnsupportedOperationException e){threw=true;}eq(""+threw,"true");
-            threw=false;try{act(r,"create",spec("2"),ctl("TREEVIEW","2","",""));}catch(UnsupportedOperationException e){threw=true;}eq(""+threw,"true");
+            threw=false;try{act(r,"create",spec("2"),ctl("NOT_A_CONTROL","2","",""));}catch(UnsupportedOperationException e){threw=true;}eq(""+threw,"true");
             eq(act(r,"destroy","2"),"0");
             eq(msg(r,"103",0xF5,0,0),"0");eq(act(r,"destroy","1"),"1");eq(r.pollEvent("0"),"");eq(act(r,"destroy","1"),"0");
             eq(""+act(r,"create",spec("1"),ctl("BUTTON","1","OK","")).split(" ").length,"4");

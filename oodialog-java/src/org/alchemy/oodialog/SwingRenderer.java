@@ -26,7 +26,8 @@ public final class SwingRenderer implements AutoCloseable {
     private final BlockingQueue<String> events = new LinkedBlockingQueue<>();
     private final boolean headless;
     private boolean closed;
-    public SwingRenderer() { this(false); }
+    private JPopupMenu activePopup;
+    public SwingRenderer() { this(Boolean.getBoolean("oodialog.java.headlessTest")); }
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
@@ -52,6 +53,7 @@ public final class SwingRenderer implements AutoCloseable {
     private static final class Control {
         final String id, kind, opts;
         JComponent main, view;
+        Views.View advanced;
         String text, cue = "";
         boolean modified, mute;
         int state, step = 10;
@@ -104,6 +106,7 @@ public final class SwingRenderer implements AutoCloseable {
         } catch(InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
     }
     private void fire(String key,String kind,String id,String code,String extra) {
+        if(closed)return;
         events.add(String.join(FS,key,kind,id,code,extra));
     }
     private void cmd(Dialog d,Control c,int code,boolean always) {
@@ -186,6 +189,10 @@ public final class SwingRenderer implements AutoCloseable {
                 t.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){change();}public void removeUpdate(DocumentEvent e){change();}public void changedUpdate(DocumentEvent e){change();}private void change(){if(!c.mute){c.modified=true;cmd(d,c,0x400,false);cmd(d,c,0x300,false);}}});}
             case "LIST" -> {JList<String> l=new JList<>(new DefaultListModel<>());l.setSelectionMode(has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);c.main=l;c.view=new JScrollPane(l);l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});}
             case "COMBO" -> {JComboBox<String> b=new JComboBox<>();b.setEditable(!has(c.opts,"DROPDOWNLIST"));c.main=b;b.addActionListener(e->cmd(d,c,1,false));}
+            case "LISTVIEW","TREEVIEW","TAB" -> {
+                c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);});
+                c.main=c.advanced.main();c.view=c.advanced.component();
+            }
             case "PROGRESS" -> c.main=new JProgressBar(0,100);
             case "TRACKBAR" -> c.main=new JSlider(0,100,0);
             case "SCROLLBAR" -> c.main=new JScrollBar(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,0,0,100);
@@ -220,6 +227,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "hasImage":return yes(images.containsKey(key));
             case "topDialog": {String last="";for(Dialog d:dialogs.values())if(d.visible&&d.parent==null)last=d.key;return last;}
             case "msgBox":return box(a);
+            case "popupMenu":return popup(a);
         }
         Dialog d=dialogs.get(key);
         if(d==null)return name.equals("op")?"":"0";
@@ -229,10 +237,29 @@ public final class SwingRenderer implements AutoCloseable {
             case "show" -> show(d,id);
             case "destroy" -> {destroy(d);yield "1";}
             case "sub" -> {d.subs.add(id+"."+at(a,2));yield "1";}
+            case "setMenu" -> {
+                JMenuBar bar=Menus.bar(id,selected->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",selected,"0","");});
+                root(d).setJMenuBar(bar.getMenuCount()==0&&bar.getComponentCount()==0?null:bar);
+                if(d.window!=null)d.window.pack();
+                yield "1";
+            }
             case "op" -> id.equals("0")||c!=null?op(d,c,at(a,2),at(a,3),at(a,4),at(a,5)):at(a,2).equals("exists")?"0":"";
             case "msg" -> c==null?"0":msg(d,c,num(at(a,2)),num(at(a,3)),num(at(a,4)));
             default -> throw unsupported("call "+name);
         };
+    }
+    private String popup(String[] a){
+        if(headless)throw unsupported("popup menu without display");
+        if(activePopup!=null)activePopup.setVisible(false);
+        String token=at(a,0);
+        Window win=KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        if(win==null||!win.isShowing())throw new IllegalStateException("popup menu needs an active dialog");
+        JPopupMenu pop=Menus.popup(at(a,3),chosen->fire("-"+token,"MSGBOX",token,chosen,""));
+        activePopup=pop;
+        Point point=new Point(num(at(a,1)),num(at(a,2)));
+        SwingUtilities.convertPointFromScreen(point,win);
+        pop.show(win,point.x,point.y);
+        return "1";
     }
     private String box(String[] a){
         if(headless)throw unsupported("message box without display");
@@ -269,6 +296,10 @@ public final class SwingRenderer implements AutoCloseable {
     private static String rect(Component c,boolean client){Rectangle r=c.getBounds();if(client)return "0 0 "+r.width+" "+r.height;Point p=c.isShowing()?c.getLocationOnScreen():r.getLocation();return p.x+" "+p.y+" "+(p.x+r.width)+" "+(p.y+r.height);}
     private String op(Dialog d,Control c,String name,String a,String b,String z){
         JComponent m=c==null?d.panel:c.main,v=c==null?d.panel:c.view;
+        if(c!=null&&c.advanced!=null){
+            String prefix=switch(c.kind){case "LISTVIEW"->"lv.";case "TREEVIEW"->"tv.";default->"tab.";};
+            if(name.startsWith(prefix))return c.advanced.op(name.substring(prefix.length()),a,b,z);
+        }
         switch(name){
             case "exists":return "1";
             case "kind":return c==null?"":c.kind;
@@ -293,6 +324,8 @@ public final class SwingRenderer implements AutoCloseable {
             case "tab":if(a.equals("1"))KeyboardFocusManager.getCurrentKeyboardFocusManager().focusNextComponent();else KeyboardFocusManager.getCurrentKeyboardFocusManager().focusPreviousComponent();return "1";
             case "textSize":FontMetrics f=m.getFontMetrics(m.getFont());return f.stringWidth(a)+" "+f.getHeight();
             case "idealSize":Dimension sz=m.getPreferredSize();return sz.width+" "+sz.height;
+            case "rowHeight":if(m instanceof JTable t)return s(t.getRowHeight());if(m instanceof JTree t)return s(t.getRowHeight()>0?t.getRowHeight():t.getFontMetrics(t.getFont()).getHeight());if(m instanceof JList<?> l)return s(l.getFixedCellHeight()>0?l.getFixedCellHeight():l.getFontMetrics(l.getFont()).getHeight());break;
+            case "scrollPos":if(v instanceof JScrollPane pane){JScrollBar bar=a.equals("H")?pane.getHorizontalScrollBar():pane.getVerticalScrollBar();int old=bar.getValue();if(!b.isEmpty())bar.setValue(num(b));return s(old);}break;
             case "color":if(!a.isEmpty()){m.setBackground(Color.decode(a));m.setOpaque(true);}if(!b.isEmpty())m.setForeground(Color.decode(b));return "1";
             case "pointFont":m.setFont(font(a,b).deriveFont((z.contains("B")?Font.BOLD:0)|(z.contains("I")?Font.ITALIC:0)));return "1";
             case "childAt":for(int i=d.all.size()-1;i>=0;i--){Control k=d.all.get(i);if(!k.id.equals("-1")&&k.view.isVisible()&&k.view.getBounds().contains(num(a),num(b)))return k.id;}return "0";
@@ -321,6 +354,7 @@ public final class SwingRenderer implements AutoCloseable {
     private static int selected(Control c){return c.main instanceof JList<?> l?l.getSelectedIndex():combo(c).getSelectedIndex();}
     private static int select(Control c,int i){i=valid(i,items(c).size())?i:-1;c.mute=true;try{if(c.main instanceof JList<?> l)l.setSelectedIndex(i);else combo(c).setSelectedIndex(i);}finally{c.mute=false;}return i;}
     private String msg(Dialog d,Control c,int n,int w,int l){
+        if(c.advanced!=null)return c.advanced.msg(n,w,l);
         if(c.main instanceof AbstractButton b)return switch(n){
             case 0xF5->{b.doClick(0);yield "0";}
             case 0xF0->s(has(c.opts,"3STATE")?c.state:b.isSelected()?1:0);
@@ -363,5 +397,5 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);events.clear();images.clear();closed=true;return null;});}
+    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;events.clear();images.clear();closed=true;return null;});}
 }

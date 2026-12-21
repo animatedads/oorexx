@@ -1,6 +1,6 @@
-# ooDialog for ooRexx/java — v0.1-dev1
+# ooDialog for ooRexx/java — v0.1-dev2
 
-Architecture: Tom Dyer, Alchemy project. This is a first Java renderer
+Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
@@ -60,9 +60,10 @@ kit on its Rexx search path. Example for a POSIX shell:
 export CLASSPATH="$PWD/build/classes${CLASSPATH:+:$CLASSPATH}"
 export REXX_PATH="$PWD/build/kit${REXX_PATH:+:$REXX_PATH}"
 # Copy witnesses beside js.cls/ooDialog.cls to avoid package path ambiguity.
-cp tests/bridge.rex build/kit/
+cp tests/bridge.rex tests/ooDialogWitness.rex build/kit/
 cp ../oodialog-wasm/tests/t01_simple.rex build/kit/
 (cd build/kit && rexxj bridge.rex)
+(cd build/kit && rexxj ooDialogWitness.rex)
 (cd build/kit && rexxj t01_simple.rex)
 ```
 
@@ -70,20 +71,31 @@ The bridge witness checks BSF class creation, setting/getting text (including
 embedded separators), BM_CLICK, nextEvent and Rexx dispatch. The existing
 t01_simple.rex is the first unchanged ooDialog application witness: enter a
 name, click Greet, then OK, and compare output against its upstream .expect
-and .steps files. A graphical desktop is necessary for both witnesses.
+and .steps files. For graphical verification, copy and run the unchanged t03_views.rex and
+t04_menu.rex as well, using their .steps and .expect files. The new
+ooDialogWitness.rex is an automated end-to-end native-layer witness.
+For just the two automated bridge/ooDialog witnesses, a launcher can set
+`JAVA_TOOL_OPTIONS="-Doodialog.java.headlessTest=true -Djava.awt.headless=true"`.
+Headless mode is opt-in and never silently substituted for a graphical run.
+It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **51 assertions passed**.
+Local execution: OpenJDK 21.0.13.1, headless Swing; **166 assertions passed** (51 original + 115 new).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
 and queued operations, unsupported operation exceptions, and event cleanup.
+The new suite covers report-view columns and rows, stable row IDs, selection,
+checks, focus, find/wrap, ordering, tree handles and hierarchy, expansion,
+deletion, tab selection and menu parsing/command listeners. It directly
+exercises JTable/JTree/JTabbedPane listeners on the EDT, including incremental
+model insertion of 1,501 rows and 1,001 tree nodes.
 
 The ooRexxjava runtime and a display were not present in the qualification
 environment. The BSF adapter, real rendering, native-layer integration,
 modality, keyboard interaction and unchanged ooDialog program are therefore
-**not yet qualified**. The two witnesses above are provided for the next gate.
+**not yet qualified**. The witnesses above are provided for the next gate.
 
 ## Implementation scope and gaps
 
@@ -91,11 +103,20 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   static labels, frames, edit fields, list and combo boxes, progress bars,
   basic text/geometry/visibility/enable operations, message box answer routing,
   raster image loading, dialog destruction and command event delivery.
+* dev2: report-mode JTable list-view, JTree tree-view, JTabbedPane tabs,
+  JMenuBar and JPopupMenu, basic column/row/tree operations and event
+  routing. The popup result is single-shot (selection or cancellation).
+  The tree/list model handles and ordering live in Java, not a stand-in.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, trackbar and scrollbar (widgets only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
-* Outstanding: complete Win32 message subset, list-view, tree-view, tab,
-  menu/popup, toolbar/status/rebar, calendar/date/up-down, resizing rules,
+  Views are partial: report view is supported; icon/list layouts, item image
+  lists, label editing, custom draw, full drag/scroll notifications,
+  exact hit-test/size parity and tab-owner layout are outstanding.
+  Physical mouse/keyboard interaction, menu accelerator and popup behaviour
+  need graphical qualification.
+* Outstanding: complete Win32 message subset, view refinements listed above,
+  toolbar/status/rebar, calendar/date/up-down, resizing rules,
   RichEdit, GDI with batching, key and mouse routing, resource provider,
   property sheets, file and drop APIs, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
