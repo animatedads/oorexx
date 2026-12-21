@@ -29,6 +29,21 @@ public final class SwingRenderer implements AutoCloseable {
     private final boolean headless;
     private boolean closed;
     private JPopupMenu activePopup;
+    private final Set<Integer> keysDown=new HashSet<>();
+    private final KeyEventDispatcher keyDispatcher=this::routeKey;
+    private final AWTEventListener mouseListener=e->{if(e instanceof MouseEvent m)routeMouse(m);};
+    private final Map<String,Long> lastMove=new HashMap<>();
+    private final Map<String,javax.swing.Timer> hoverTimers=new HashMap<>();
+    private Target capture;
+    private Point pointer=new Point();
+    private int mouseButtons;
+    private String cursorName="";
+    private Dialog active;
+    private record Target(Dialog dialog,Control control){
+        String id(){return control==null?"0":control.id;}
+        JComponent host(){return control==null?dialog.panel:control.view;}
+        String handle(){return dialog.key+" "+id();}
+    }
     public SwingRenderer() { this(Boolean.getBoolean("oodialog.java.headlessTest")); }
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
@@ -36,6 +51,11 @@ public final class SwingRenderer implements AutoCloseable {
         gdiTimer.setRepeats(false);
         if (!headless && GraphicsEnvironment.isHeadless())
             throw new IllegalStateException("ooDialog Java requires a display");
+        if(!headless)edt(()->{
+            KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keyDispatcher);
+            Toolkit.getDefaultToolkit().addAWTEventListener(mouseListener,AWTEvent.MOUSE_EVENT_MASK|AWTEvent.MOUSE_MOTION_EVENT_MASK|AWTEvent.MOUSE_WHEEL_EVENT_MASK);
+            return null;
+        });
     }
     private static final class Dialog {
         final String key;
@@ -43,7 +63,13 @@ public final class SwingRenderer implements AutoCloseable {
         final JRootPane root = new JRootPane();
         final Map<String, Control> controls = new LinkedHashMap<>();
         final List<Control> all = new ArrayList<>();
-        final Set<String> subs = new HashSet<>();
+        final Set<String> subs = new HashSet<>(), mouseSubs=new HashSet<>();
+        final Map<String,List<String>> pages=new LinkedHashMap<>();
+        ResizeRules resizeRules;
+        Dimension lastSize;
+        Point lastPosition;
+        javax.swing.Timer endTimer;
+        boolean programmaticGeometry;
         JDialog window;
         Dialog parent;
         ButtonGroup group = new ButtonGroup();
@@ -59,7 +85,8 @@ public final class SwingRenderer implements AutoCloseable {
         Views.View advanced;
         String text, cue = "";
         boolean modified, mute, ownerDraw;
-        int state, step = 10;
+        int state, step = 10, line=1, page=20, selStart, selEnd;
+        boolean adjusting;
         Control(String id, String kind, String opts, String text) {
             this.id=id; this.kind=kind; this.opts=opts; this.text=text;
         }
@@ -142,7 +169,7 @@ public final class SwingRenderer implements AutoCloseable {
         Dialog d=new Dialog(key); d.title=get(spec,"title"); d.font=font(get(spec,"fontname"),get(spec,"fontsize"));
         FontMetrics fm=metrics(d.font);d.fx=fx(fm);d.fy=fy(fm);
         int w=Math.max(1,round(num(get(spec,"cx"))*d.fx)),h=Math.max(1,round(num(get(spec,"cy"))*d.fy));
-        d.panel.setFont(d.font); d.panel.setPreferredSize(new Dimension(w,h));d.panel.setSize(w,h);
+        d.panel.setLocation(round(num(get(spec,"x"))*d.fx),round(num(get(spec,"y"))*d.fy));d.panel.setFont(d.font); d.panel.setPreferredSize(new Dimension(w,h));d.panel.setSize(w,h);
         String parent=get(spec,"parent"),opts=get(spec,"opts");
         if(!parent.isEmpty()){d.parent=dialogs.get(parent);if(d.parent==null)throw new IllegalArgumentException("unknown parent "+parent);}
         dialogs.put(key,d);
@@ -150,13 +177,17 @@ public final class SwingRenderer implements AutoCloseable {
             for(int i=1;i<a.length;i++)add(d,record(a[i]));
             if(d.parent!=null){
                 d.root.setBounds(num(get(spec,"px")),num(get(spec,"py")),w,h);
-                d.parent.panel.add(d.root); d.root.setVisible(false);
+                d.parent.panel.add(d.root); d.root.setVisible(false);d.root.doLayout();
             } else if(!headless) {
                 Window owner=KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
                 d.window=new JDialog(owner,d.title, "1".equals(get(spec,"modeless"))?DialogModality.MODELESS:DialogModality.MODAL);
                 d.window.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
                 d.window.setContentPane(d.panel);d.window.setResizable(has(opts,"THICKFRAME"));
-                d.window.addWindowListener(new WindowAdapter(){@Override public void windowClosing(WindowEvent e){if(d.closeBox)fire(key,"CMD","2","0","");}});
+                d.window.addWindowListener(new WindowAdapter(){
+                    @Override public void windowClosing(WindowEvent e){if(d.closeBox)fire(key,"CMD","2","0","");}
+                    @Override public void windowActivated(WindowEvent e){activate(d,"ACTIVE");}
+                    @Override public void windowDeactivated(WindowEvent e){keysDown.clear();mouseButtons=0;}
+                });
                 d.window.pack();
                 if(has(opts,"CENTER"))d.window.setLocationRelativeTo(owner);
                 else d.window.setLocation(round(num(get(spec,"x"))*d.fx),round(num(get(spec,"y"))*d.fy));
@@ -166,7 +197,7 @@ public final class SwingRenderer implements AutoCloseable {
             root.getActionMap().put("cancel",new AbstractAction(){public void actionPerformed(ActionEvent e){fire(key,"CMD","2","0","");}});
             root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"default");
             root.getActionMap().put("default",new AbstractAction(){public void actionPerformed(ActionEvent e){fire(key,"CMD",d.def,"0","");}});
-            defaultButton(d);
+            defaultButton(d);wireGeometry(d);
             return d.fx+" "+d.fy+" "+w+" "+h;
         } catch(RuntimeException e){destroy(d);throw e;}
     }
@@ -197,7 +228,16 @@ public final class SwingRenderer implements AutoCloseable {
                 c.main=c.advanced.main();c.view=c.advanced.component();
             }
             case "PROGRESS" -> c.main=new JProgressBar(0,100);
-            case "TRACKBAR" -> c.main=new JSlider(0,100,0);
+            case "TRACKBAR" -> {
+                JSlider slider=new JSlider(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,100,0);
+                c.main=slider;
+                slider.addChangeListener(e->{
+                    boolean adjusting=slider.getValueIsAdjusting();
+                    if(!c.mute&&(adjusting||c.adjusting))track(d,c,slider.getValue(),adjusting?"DRAG":"ENDTRACK");
+                    else if(!c.mute)track(d,c,slider.getValue(),"ENDTRACK");
+                    c.adjusting=adjusting;
+                });
+            }
             case "SCROLLBAR" -> c.main=new JScrollBar(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,0,0,100);
             default -> throw unsupported("control "+c.kind);
         }
@@ -211,11 +251,17 @@ public final class SwingRenderer implements AutoCloseable {
     }
     private void destroy(Dialog d){
         for(Dialog child:new ArrayList<>(dialogs.values()))if(child.parent==d)destroy(child);
+        if(d.endTimer!=null)d.endTimer.stop();
+        if(capture!=null&&capture.dialog==d)capture=null;
+        if(active==d){active=null;keysDown.clear();}
+        for(String k:new ArrayList<>(hoverTimers.keySet()))if(k.startsWith(d.key+" ")){hoverTimers.remove(k).stop();}
+        lastMove.keySet().removeIf(k->k.startsWith(d.key+" "));
         dialogs.remove(d.key);events.removeIf(e->e.startsWith(d.key+FS));d.visible=false;
         if(d.window!=null)d.window.dispose();else if(d.parent!=null)d.parent.panel.remove(d.root);
     }
     private String show(Dialog d,String how){
         d.visible=!has(how,"HIDE");
+        if(!d.visible&&capture!=null&&capture.dialog==d)capture=null;
         if(d.window!=null){if(!d.visible)d.window.setVisible(false);else SwingUtilities.invokeLater(()->{if(d.visible&&dialogs.containsKey(d.key))d.window.setVisible(true);});}
         else if(d.parent!=null)d.root.setVisible(d.visible);
         return "1";
@@ -228,9 +274,11 @@ public final class SwingRenderer implements AutoCloseable {
             case "screen": {Dimension z=headless?new Dimension(1024,768):Toolkit.getDefaultToolkit().getScreenSize();return z.width+" "+z.height;}
             case "image":images.put(key,id);decodedImages.remove(key);return "1";
             case "gdiShow":return s(publishGdi());
+            case "keyDown":return yes(keysDown.contains(num(key)));
+            case "windowAt":return windowAt(num(key),num(id));
             case "gdiBatch":return batch(key);
             case "hasImage":return yes(images.containsKey(key));
-            case "topDialog": {String last="";for(Dialog d:dialogs.values())if(d.visible&&d.parent==null)last=d.key;return last;}
+            case "topDialog": {if(active!=null&&active.visible)return active.key;String last="";for(Dialog d:dialogs.values())if(d.visible&&d.parent==null)last=d.key;return last;}
             case "msgBox":return box(a);
             case "popupMenu":return popup(a);
         }
@@ -253,6 +301,240 @@ public final class SwingRenderer implements AutoCloseable {
             default -> throw unsupported("call "+name);
         };
     }
+    private void wm(Dialog d,String code,String extra){
+        if(dialogs.containsKey(d.key)&&d.subs.contains("0."+code))fire(d.key,"WM","0",code,extra);
+    }
+    private void track(Dialog d,Control c,int value,String phase){
+        if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+".TRACK"))fire(d.key,"NOTIFY",c.id,"TRACK",s(value)+FS+phase);
+    }
+    private Point screenOrigin(Component c){
+        if(c.isShowing())return c.getLocationOnScreen();
+        Point p=new Point();for(Component k=c;k!=null;k=k.getParent()){p.translate(k.getX(),k.getY());}return p;
+    }
+    private Component outer(Dialog d){return d.window!=null?d.window:d.parent!=null?d.root:d.panel;}
+    private void wireGeometry(Dialog d){
+        d.lastSize=d.panel.getSize();d.lastPosition=outer(d).getLocation();
+        d.endTimer=new javax.swing.Timer(250,e->{
+            wm(d,"SIZEMOVEENDED","");
+            if(dialogs.containsKey(d.key)&&d.resizeRules!=null&&d.resizeRules.ended)fire(d.key,"WM","0","RASIZEENDED","");
+        });d.endTimer.setRepeats(false);
+        ComponentAdapter listener=new ComponentAdapter(){
+            @Override public void componentResized(ComponentEvent e){geometry(d,true);}
+            @Override public void componentMoved(ComponentEvent e){geometry(d,true);}
+        };
+        d.panel.addComponentListener(listener);
+        if(outer(d)!=d.panel)outer(d).addComponentListener(listener);
+    }
+    private void geometry(Dialog d,boolean nativeEvent){
+        if(!dialogs.containsKey(d.key)||d.lastSize==null||d.programmaticGeometry)return;
+        Dimension size=d.panel.getSize();Point pos=outer(d).getLocation();
+        boolean resized=!size.equals(d.lastSize),moved=!pos.equals(d.lastPosition);
+        if(!resized&&!moved)return;
+        d.lastSize=size;d.lastPosition=pos;
+        if(resized){
+            // The native window border need not send an AWT mouse event.
+            // A native size change not already handled by resize() is the
+            // sizing proposal; our reply is applied without another proposal.
+            if(nativeEvent&&d.window!=null&&d.visible)wm(d,"RESIZING",rect(outer(d),false)+FS+"BOTTOMRIGHT");
+            if(nativeEvent&&d.window!=null&&d.resizeRules!=null){
+                Dimension clamped=d.resizeRules.clamp(size.width,size.height);
+                if(!clamped.equals(size)){
+                    int dx=Math.max(0,d.window.getWidth()-size.width),dy=Math.max(0,d.window.getHeight()-size.height);
+                    d.programmaticGeometry=true;
+                    try{d.window.setSize(clamped.width+dx,clamped.height+dy);d.window.validate();}
+                    finally{d.programmaticGeometry=false;}
+                    size=d.panel.getSize();d.lastSize=size;
+                }
+            }
+            if(d.resizeRules!=null)d.resizeRules.layout(d.panel);
+            layoutPages(d);
+            wm(d,"RESIZE",size.width+FS+size.height);
+        }
+        if(moved)wm(d,"MOVE",pos.x+FS+pos.y);
+        wm(d,"POSCHANGED","");
+        d.endTimer.restart();
+    }
+    private void applyLimits(Dialog d){
+        if(d.window!=null){
+            Dimension current=d.window.getSize(),client=d.panel.getSize();
+            int dx=Math.max(0,current.width-client.width),dy=Math.max(0,current.height-client.height);
+            Dimension min=d.resizeRules.min,max=d.resizeRules.max;
+            d.window.setMinimumSize(new Dimension(min.width+dx,min.height+dy));
+            d.window.setMaximumSize(new Dimension((int)Math.min(Integer.MAX_VALUE,(long)max.width+dx),(int)Math.min(Integer.MAX_VALUE,(long)max.height+dy)));
+        }
+    }
+    private void resize(Dialog d,int w,int h,boolean clientSize){
+        if(d.window!=null){
+            int dx=Math.max(0,d.window.getWidth()-d.panel.getWidth()),dy=Math.max(0,d.window.getHeight()-d.panel.getHeight());
+            Dimension wanted=new Dimension(Math.max(1,w-(clientSize?0:dx)),Math.max(1,h-(clientSize?0:dy)));
+            if(d.resizeRules!=null)wanted=d.resizeRules.clamp(wanted.width,wanted.height);
+            d.window.setSize(wanted.width+dx,wanted.height+dy);d.window.validate();
+        }else{
+            Dimension wanted=d.resizeRules==null?new Dimension(Math.max(1,w),Math.max(1,h)):d.resizeRules.clamp(w,h);
+            if(d.parent!=null){d.root.setSize(wanted);d.root.doLayout();d.root.getLayeredPane().doLayout();}
+            d.panel.setSize(wanted);
+        }
+        geometry(d,false);
+    }
+    private void layoutPages(Dialog d){
+        for(var entry:d.pages.entrySet()){
+            Control c=d.controls.get(entry.getKey());if(c==null||!(c.main instanceof JTabbedPane tabs))continue;
+            tabs.doLayout();Component tab=tabs.getSelectedComponent();if(tab==null)continue;
+            Rectangle r=SwingUtilities.convertRectangle(tabs,tab.getBounds(),d.panel);
+            for(String key:entry.getValue()){
+                Dialog child=dialogs.get(key);if(child==null)continue;
+                d.panel.setComponentZOrder(child.root,0);child.root.setBounds(r.x+2,r.y+2,Math.max(1,r.width-4),Math.max(1,r.height-4));child.root.doLayout();
+                child.panel.setSize(Math.max(1,r.width-4),Math.max(1,r.height-4));geometry(child,false);
+            }
+        }
+    }
+    private Target target(Component component){
+        if(component==null)return null;
+        for(Component p=component;p!=null;p=p.getParent()){
+            for(Dialog d:dialogs.values()){
+                if(p==d.panel)return new Target(d,null);
+                for(Control c:d.all)if(c.view==p&&!c.id.equals("-1"))return new Target(d,c);
+                if(p==d.window)return new Target(d,null);
+            }
+        }
+        return null;
+    }
+    private String focusId(Dialog d){
+        Target t=target(KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner());return t!=null&&t.dialog==d?t.id():"0";
+    }
+    private void activate(Dialog d,String how){
+        if(!dialogs.containsKey(d.key))return;
+        while(d.parent!=null)d=d.parent;
+        if(active==d)return;
+        Dialog old=active;active=d;
+        if(old!=null)wm(old,"ACTIVATE","INACTIVE"+FS+d.key+FS+focusId(old));
+        wm(d,"ACTIVATE",how+FS+(old==null?"0":old.key)+FS+focusId(d));
+    }
+    static int virtualKey(int k){
+        if(k>=KeyEvent.VK_F13&&k<=KeyEvent.VK_F24)return 124+k-KeyEvent.VK_F13;
+        return switch(k){
+            case KeyEvent.VK_ENTER->13;case KeyEvent.VK_DELETE->46;case KeyEvent.VK_INSERT->45;
+            case KeyEvent.VK_PRINTSCREEN->44;case KeyEvent.VK_META,KeyEvent.VK_WINDOWS->91;
+            case KeyEvent.VK_CONTEXT_MENU->93;case KeyEvent.VK_NUM_LOCK->144;case KeyEvent.VK_SCROLL_LOCK->145;
+            case KeyEvent.VK_SEMICOLON->186;case KeyEvent.VK_EQUALS->187;case KeyEvent.VK_COMMA->188;
+            case KeyEvent.VK_MINUS->189;case KeyEvent.VK_PERIOD->190;case KeyEvent.VK_SLASH->191;
+            case KeyEvent.VK_BACK_QUOTE->192;case KeyEvent.VK_OPEN_BRACKET->219;case KeyEvent.VK_BACK_SLASH->220;
+            case KeyEvent.VK_CLOSE_BRACKET->221;case KeyEvent.VK_QUOTE->222;
+            default->k>=1&&k<=255?k:0;
+        };
+    }
+    boolean routeKey(KeyEvent e){
+        if(closed)return false;Target t=target(e.getComponent());if(t==null)return false;
+        Dialog d=t.dialog;int vk=virtualKey(e.getKeyCode());
+        if(e.getID()==KeyEvent.KEY_RELEASED){keysDown.remove(vk);if(!e.isShiftDown())keysDown.remove(16);if(!e.isControlDown())keysDown.remove(17);if(!e.isAltDown())keysDown.remove(18);return false;}
+        if(e.getID()!=KeyEvent.KEY_PRESSED||vk==0)return false;
+        keysDown.add(vk);if(e.isShiftDown())keysDown.add(16);if(e.isControlDown())keysDown.add(17);if(e.isAltDown())keysDown.add(18);
+        if(d.subs.contains("0.KEY"))fire(d.key,"KEY",s(vk),(e.isShiftDown()?"S":"")+(e.isControlDown()?"C":"")+(e.isAltDown()?"A":""),t.id());
+        if(vk==27){if(d.closeBox)fire(d.key,"CMD","2","0","");return true;}
+        if(vk==112){if(d.subs.contains("0.HELP"))wm(d,"HELP",t.id()+FS+pointer.x+FS+pointer.y);else fire(d.key,"CMD","9","0","");return true;}
+        if(vk==13&&!e.isAltDown()&&!e.isControlDown()&&!(e.getComponent() instanceof JTextArea)){
+            Control button=t.control!=null&&t.control.main instanceof JButton?t.control:d.controls.get(d.def);
+            if(button!=null&&button.main instanceof JButton b){if(b.isEnabled())b.doClick(0);}
+            else fire(d.key,"CMD","1","0","");
+            return true;
+        }
+        return false;
+    }
+    private static final Set<String> MOUSE_NAMES=Set.of("MOUSEMOVE","MOUSEWHEEL","MOUSELEAVE","MOUSEHOVER",
+        "LBUTTONDOWN","LBUTTONUP","LBUTTONDBLCLK","MBUTTONDOWN","MBUTTONUP","MBUTTONDBLCLK","RBUTTONDOWN","RBUTTONUP","RBUTTONDBLCLK");
+    private int buttons(MouseEvent e){int m=e.getModifiersEx();return ((m&InputEvent.BUTTON1_DOWN_MASK)!=0?1:0)|((m&InputEvent.BUTTON3_DOWN_MASK)!=0?2:0)|((m&InputEvent.BUTTON2_DOWN_MASK)!=0?4:0);}
+    private String mouseState(MouseEvent e){
+        List<String> parts=new ArrayList<>();if(e.isControlDown())parts.add("Control");
+        int b=buttons(e);if((b&1)!=0)parts.add("lButton");if((b&4)!=0)parts.add("mButton");if((b&2)!=0)parts.add("rButton");if(e.isShiftDown())parts.add("Shift");
+        return parts.isEmpty()?"None":String.join(",",parts);
+    }
+    private boolean mouseEvent(Target t,String name,MouseEvent e,int delta){
+        Dialog d=t.dialog;if(!dialogs.containsKey(d.key)||!d.mouseSubs.contains(t.id()+"."+name))return false;
+        if(name.equals("MOUSEMOVE")){
+            long now=System.nanoTime(),last=lastMove.getOrDefault(t.handle(),Long.MIN_VALUE/2);
+            if(now-last<30_000_000)return true;lastMove.put(t.handle(),now);
+        }
+        Point p=new Point(e.getXOnScreen(),e.getYOnScreen());
+        if(!name.equals("MOUSEWHEEL")){Point base=screenOrigin(t.host());p.translate(-base.x,-base.y);}
+        fire(d.key,"MOUSE",t.id(),name,mouseState(e)+" "+p.x+" "+p.y+" "+delta);return true;
+    }
+    private void hover(Target t,MouseEvent e){
+        if(!t.dialog.mouseSubs.contains(t.id()+".MOUSEHOVER"))return;
+        javax.swing.Timer old=hoverTimers.remove(t.handle());if(old!=null)old.stop();
+        javax.swing.Timer timer=new javax.swing.Timer(400,ev->{hoverTimers.remove(t.handle());mouseEvent(t,"MOUSEHOVER",e,0);});
+        timer.setRepeats(false);hoverTimers.put(t.handle(),timer);timer.start();
+    }
+    void routeMouse(MouseEvent e){
+        if(closed)return;Target t=target(e.getComponent());
+        if(t==null&&capture==null)return;
+        pointer=new Point(e.getXOnScreen(),e.getYOnScreen());mouseButtons=buttons(e);
+        int event=e.getID();String label=switch(e.getButton()){case MouseEvent.BUTTON1->"L";case MouseEvent.BUTTON2->"M";case MouseEvent.BUTTON3->"R";default->"";};
+        String name=switch(event){
+            case MouseEvent.MOUSE_MOVED,MouseEvent.MOUSE_DRAGGED->"MOUSEMOVE";
+            case MouseEvent.MOUSE_PRESSED->label+"BUTTONDOWN";case MouseEvent.MOUSE_RELEASED->label+"BUTTONUP";
+            case MouseEvent.MOUSE_CLICKED->e.getClickCount()==2?label+"BUTTONDBLCLK":"";
+            case MouseEvent.MOUSE_EXITED->"MOUSELEAVE";case MouseEvent.MOUSE_WHEEL->"MOUSEWHEEL";default->"";
+        };
+        if(t!=null&&event==MouseEvent.MOUSE_PRESSED)activate(t.dialog,"CLICKACTIVE");
+        if(t!=null&&e.isPopupTrigger()&&t.dialog.subs.contains("0.CTX")){fire(t.dialog.key,"CTX",t.id(),s(pointer.x),s(pointer.y));e.consume();}
+        if(capture!=null&&event!=MouseEvent.MOUSE_WHEEL)t=capture;
+        if(t==null)return;
+        if(event==MouseEvent.MOUSE_ENTERED){hover(t,e);if(t.control!=null)hover(new Target(t.dialog,null),e);return;}
+        if(event==MouseEvent.MOUSE_EXITED){
+            Point base=screenOrigin(t.host());if(new Rectangle(base,t.host().getSize()).contains(pointer))return;
+            javax.swing.Timer old=hoverTimers.remove(t.handle());if(old!=null)old.stop();
+            if(t.control!=null){
+                Target parent=new Target(t.dialog,null);Point po=screenOrigin(parent.host());
+                if(!new Rectangle(po,parent.host().getSize()).contains(pointer)){
+                    javax.swing.Timer pending=hoverTimers.remove(parent.handle());if(pending!=null)pending.stop();
+                    if(capture==null)mouseEvent(parent,"MOUSELEAVE",e,0);
+                }
+            }
+        }
+        if(name.isEmpty())return;
+        int delta=e instanceof MouseWheelEvent w?(w.getWheelRotation()<0?120:-120):0;
+        boolean handled=mouseEvent(t,name,e,delta);
+        if(capture==null&&t.control!=null&&!name.equals("MOUSELEAVE")&&(!name.equals("MOUSEWHEEL")||!handled))handled|=mouseEvent(new Target(t.dialog,null),name,e,delta);
+        if(name.equals("MOUSEWHEEL")&&handled)e.consume();
+    }
+    private String mouseOp(Target t,String verb,String arg){
+        String old=capture==null?"":capture.handle();
+        switch(verb){
+            case "capture":capture=t;return old;
+            case "release":capture=null;return old;
+            case "getCapture":return old;
+            case "state":return pointer.x+" "+pointer.y+" "+mouseButtons;
+            case "cursor":{
+                String prev=cursorName;int type=switch(arg){
+                    case "", "default", "auto"->Cursor.DEFAULT_CURSOR;case "crosshair"->Cursor.CROSSHAIR_CURSOR;case "pointer"->Cursor.HAND_CURSOR;
+                    case "text"->Cursor.TEXT_CURSOR;case "progress","wait"->Cursor.WAIT_CURSOR;case "move"->Cursor.MOVE_CURSOR;
+                    case "ns-resize"->Cursor.N_RESIZE_CURSOR;case "ew-resize"->Cursor.E_RESIZE_CURSOR;case "nesw-resize"->Cursor.NE_RESIZE_CURSOR;case "nwse-resize"->Cursor.NW_RESIZE_CURSOR;
+                    case "help","not-allowed"->Cursor.DEFAULT_CURSOR;default->-1;
+                };
+                if(type<0)throw unsupported("custom cursor "+arg);
+                cursorName=arg;for(Dialog d:dialogs.values())d.panel.setCursor(Cursor.getPredefinedCursor(type));return prev;
+            }
+            default:throw unsupported("mouse "+verb);
+        }
+    }
+    private String windowAt(int x,int y){
+        List<Dialog> order=new ArrayList<>(dialogs.values());Collections.reverse(order);
+        for(Dialog d:order){
+            if(!d.visible||(!headless&&!d.panel.isShowing()))continue;
+            boolean visible=true;for(Dialog parent=d.parent;parent!=null;parent=parent.parent)visible&=parent.visible;
+            if(!visible)continue;
+            Point p=screenOrigin(d.panel);int dx=x-p.x,dy=y-p.y;
+            if(!d.panel.contains(dx,dy)){
+                if(d.window!=null&&d.window.getBounds().contains(x,y))return d.key+" 0";
+                continue;
+            }
+            Component c=SwingUtilities.getDeepestComponentAt(d.panel,dx,dy);Target t=target(c);
+            if(t!=null&&t.dialog.visible)return t.handle();return d.key+" 0";
+        }
+        return "";
+    }
+    // Package-private test witness access to real Swing components; no new Rexx API.
+    JComponent componentForTest(String key,String id){Dialog d=dialogs.get(key);return id.equals("0")?d.panel:d.controls.get(id).main;}
     private BufferedImage decodeImage(String key){
         if(!images.containsKey(key))return null;
         return decodedImages.computeIfAbsent(key,k->{
@@ -368,9 +650,16 @@ public final class SwingRenderer implements AutoCloseable {
             case "rect":return rect(c==null&&d.window!=null?d.window:v,false);
             case "clientRect":return rect(v,true);
             case "origin":Point p=d.panel.isShowing()?d.panel.getLocationOnScreen():d.panel.getLocation();return p.x+" "+p.y+" 1";
-            case "move":if(c==null&&d.window!=null)d.window.setLocation(num(a),num(b));else v.setLocation(num(a),num(b));return "1";
-            case "size":if(c==null&&d.window!=null)d.window.setSize(num(a),num(b));else v.setSize(num(a),num(b));return "1";
-            case "top":if(d.window!=null)d.window.toFront();return "1";
+            case "move":if(c==null){if(d.window!=null)d.window.setLocation(num(a),num(b));else if(d.parent!=null)d.root.setLocation(num(a),num(b));else v.setLocation(num(a),num(b));geometry(d,false);}else v.setLocation(num(a),num(b));return "1";
+            case "size":if(c==null)resize(d,num(a),num(b),false);else{v.setSize(num(a),num(b));layoutPages(d);}return "1";
+            case "sizing":if(c!=null)return "0";String[] bounds=a.trim().split(" +");if(bounds.length!=4)throw new IllegalArgumentException("sizing rectangle");op(d,null,"move",bounds[0],bounds[1],"");resize(d,num(bounds[2])-num(bounds[0]),num(bounds[3])-num(bounds[1]),false);return "1";
+            case "ra.init":if(c!=null)return "0";Map<String,JComponent> controls=new LinkedHashMap<>();d.controls.forEach((id,k)->controls.put(id,k.view));d.resizeRules=new ResizeRules(d.panel,controls,a);if(d.window!=null)d.window.setResizable(true);applyLimits(d);return "1";
+            case "ra.limits":if(d.resizeRules==null)return "0";d.resizeRules.limits(ResizeRules.Json.read(a),ResizeRules.Json.read(b));applyLimits(d);return "1";
+            case "ra.page":if(c==null||!(c.main instanceof JTabbedPane)||!dialogs.containsKey(a)||dialogs.get(a).parent!=d)return "0";if(!d.pages.containsKey(c.id))((JTabbedPane)c.main).addChangeListener(e->layoutPages(d));
+                List<String> pageKeys=d.pages.computeIfAbsent(c.id,k->new ArrayList<>());if(!pageKeys.contains(a))pageKeys.add(a);layoutPages(d);return "1";
+            case "mouseSub":if(!MOUSE_NAMES.contains(a))return "0";d.mouseSubs.add((c==null?"0":c.id)+"."+a);return "1";
+            case "mouse":return mouseOp(new Target(d,c),a,b);
+            case "top":if(d.window!=null)d.window.toFront();dialogs.remove(d.key);dialogs.put(d.key,d);if(d.visible)activate(d,"ACTIVE");return "1";
             case "closeBox":d.closeBox=!a.equals("0");return "1";
             case "default":d.def=a;defaultButton(d);return "1";
             case "tabStop":m.setFocusable(a.equals("1"));return "1";
@@ -453,6 +742,21 @@ public final class SwingRenderer implements AutoCloseable {
             if(lb&&n==0x185){JList<?> j=(JList<?>)c.main;c.mute=true;try{if(l<0){if(w!=0&&count>0)j.setSelectionInterval(0,count-1);else j.clearSelection();}else if(w!=0)j.addSelectionInterval(l,l);else j.removeSelectionInterval(l,l);}finally{c.mute=false;}return "0";}
             throw unsupported("list/combo message "+n);
         }
+        if(c.main instanceof JSlider slider){
+            c.mute=true;try{return switch(n){
+                case 0x400->s(slider.getValue());case 0x401->s(slider.getMinimum());case 0x402->s(slider.getMaximum());
+                case 0x405->{slider.setValue(l);yield "0";}
+                case 0x406->{int min=l&65535,max=l>>>16;slider.setMinimum(min);slider.setMaximum(max);yield "0";}
+                case 0x407->{slider.setMinimum(l);yield "0";}case 0x408->{slider.setMaximum(l);yield "0";}
+                case 0x415->{int old=c.page;c.page=l;yield s(old);}case 0x416->s(c.page);
+                case 0x417->{int old=c.line;c.line=l;yield s(old);}case 0x418->s(c.line);
+                case 0x40A->{c.selStart=l&65535;c.selEnd=l>>>16;yield "0";}
+                case 0x40B->{c.selStart=l;yield "0";}case 0x40C->{c.selEnd=l;yield "0";}
+                case 0x411->s(c.selStart);case 0x412->s(c.selEnd);case 0x413->{c.selStart=c.selEnd=0;yield "0";}
+                case 0x410->"2";
+                default->throw unsupported("trackbar message "+n);
+            };}finally{c.mute=false;}
+        }
         if(c.main instanceof JProgressBar p){int old=p.getValue();return switch(n){
             case 0x401->{p.setMinimum(l&65535);p.setMaximum(l>>>16);yield "0";}
             case 0x406->{p.setMinimum(w);p.setMaximum(l);yield "0";}
@@ -466,5 +770,5 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
+    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

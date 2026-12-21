@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev3
+# ooDialog for ooRexx/java — v0.1-dev4
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,7 +81,7 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **237 assertions passed** (51 original + 115 view/menu + 71 GDI).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **326 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -100,6 +100,17 @@ destroyed-dialog skipping, and the 250 ms automatic publication timer.
 No graphical desktop is required for these checks. To qualify the end-to-end
 Rexx drawing path, run the existing t44_gdibatch.rex and t47_onepaint.rex
 with their upstream witnesses on ooRexxjava, alongside the prior tests.
+
+dev4 exercises actual Swing component geometry, synthetic AWT keyboard and
+mouse events through the production routing functions, Windows virtual key
+codes, modifier state, control and dialog event records, mouse capture and
+release, hover timer, wheel delta, screen/client coordinate translation,
+hit testing, trackbar change listeners, stationary and proportional edge pins,
+control-relative pins, fixed width/height, minimum and maximum sizes,
+tab-page client rectangles and the debounced size-move-ended events.
+The hardware input path and window manager interactions still require a
+display and the ooRexxjava runtime. Run the unchanged t08_keys.rex and
+t13_resize.rex with their .steps and .expect in addition to prior witnesses.
 
 The ooRexxjava runtime and a display were not present in the qualification
 environment. The BSF adapter, physical screen presentation, native-layer integration,
@@ -128,8 +139,22 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   selection and antialiasing may differ from Canvas/Win32; exact pixel
   equivalence and live focus/pressed bitmap-state presentation are unqualified.
   Control backdrops and SVG/ICO decoding remain unsupported.
+* dev4: keyboard and mouse routing over the existing five-field event
+  queue, virtual key state, focus ID in KEY, dialog Help/default/cancel,
+  context menu and activation records, capture within the JVM, standard
+  cursor mapping, windowAt, trackbar position/range/line/page/selection
+  messages and TRACK notifications. ResizingAdmin uses the Wasm JSON wire
+  schema and ordered proportional/stationary/relative pins, min/max limits,
+  tab-page geometry and end timers. Programmatic size changes are synchronous
+  in headless mode; desktop layout depends on Swing and the window manager.
+  Native window resize proposals use BOTTOMRIGHT (the Wasm convention),
+  rather than detecting platform-specific resize edges. System-wide mouse
+  capture, custom cursors, exact cursor help/no glyphs, non-client events,
+  selection painting for trackbars and physical interaction remain partial
+  or unsupported. Real native geometry and overlapping-window ordering
+  have not been qualified.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
-  editable combo, trackbar and scrollbar (widgets only), image rendering
+  editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
   Views are partial: report view is supported; icon/list layouts, item image
   lists, label editing, custom draw, full drag/scroll notifications,
@@ -137,8 +162,8 @@ modality, keyboard interaction and unchanged ooDialog program are therefore
   Physical mouse/keyboard interaction, menu accelerator and popup behaviour
   need graphical qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
-  toolbar/status/rebar, calendar/date/up-down, resizing rules,
-  RichEdit, remaining GDI/bitmap refinements, key and mouse routing, resource provider,
+  toolbar/status/rebar, calendar/date/up-down, advanced resizing and tab-owner refinements,
+  RichEdit, remaining GDI/bitmap and input refinements, resource provider,
   property sheets, file and drop APIs, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 
