@@ -1,7 +1,7 @@
-# ooDialog for ooRexx/java — v0.1-dev11
+# ooDialog for ooRexx/java — v0.1-dev12
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
-implementation, written against the existing ooDialog/WASM v0.40.0
+implementation, written against the existing ooDialog/WASM v0.41.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
@@ -22,8 +22,9 @@ org.alchemy.oodialog.SwingRenderer
             OS desktop
 ```
 
-Source base: animatedads/oorexx main cb8fbe36789330b3e8f589fca5b52ddd40e3f486,
-WASM v0.40.0 (19 December 2026). Java runtime target:
+Source base: animatedads/oorexx, oodialog-wasm-v0.41.1, exact source
+commit 356dc2d5bc8669a548fcf4c7649cbb860b1b0bff (upstream r14160).
+Dev11 remains at 61ae010fc459f14dba20adb2f529c0336c507dbe. Java runtime target:
 [JosepMariaBlasco/ooRexxjava](https://github.com/JosepMariaBlasco/ooRexxjava),
 whose `tests/bsf/basics.rex` demonstrates `.bsf~new()` on the host JVM.
 No new native extension, browser or JavaScript engine is required.
@@ -81,6 +82,39 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev12 imports the unchanged WASM v0.41.1 source tree. Rasen Falcon
+REQ-00013699 specifies the delta from v0.40: reposition, new callers
+of pointFont and tv.select, nine new named notifications, additional
+statusbar, tree, tab and trackbar notifications and new numeric messages.
+The renderer implements reposition within the display work area (embedded
+dialogs left alone), paired selection notifications in either direction,
+all nine notification names and the associated event records, plus the
+new message handlers for edit, combo, list, trackbar, list/tree views,
+date/time, month calendar and common controls. A 142-assertion Java
+witness covers that new contract, including veto round-trip event order.
+
+Limitations: KEYDOWNEX lock state is host-dependent; modifier-side state
+is tracked within each view. Swing geometry, event timing and focus
+are still desktop-qualification items. Combo horizontal extent and
+date-picker month-calendar font retain the value; rendering those values
+is partial. List-view icon spacing follows the browser values; page counts
+are geometry-derived. Track ticks retain explicit positions for queries;
+arbitrary individual tick drawing is not implemented. The edit undo
+tracks one typing run, and clipboard operations are scoped to this renderer.
+The original t50_messages and t51_events programs and expectations are
+included unchanged; neither has been run under rexxj with dev12 here.
+
+The real dev11 testing report from Tom (21 Dec): Java 946/946; editor
+model t12-t15 214/214; original applications 1/101 (t01_simple, 100 unrun);
+editor GUI 3/3 including real re03 drag/drop. ooDialogWitness passed with
+a temporary gdiShow fix; bridge.rex failed because its setHandler call
+passed two arguments instead of one handler object. dev12 applies Tom's
+exact gdiShow nonempty argument array fix, the same no-argument precaution
+for screen, and corrects the separate bridge witness. These fixes have not
+been run on a real rexxj here. Do not transfer dev11 passes to dev12
+without rerunning. Previously published dev11 test kit remains untouched.
+
+
 dev10 adds standard-control renderer operations: font, group caption alignment,
 grandchild key/focus dispatch, parent-relative overlay placement, padding,
 tab stops, stable list/combo item identities and hit testing, and edit line
@@ -105,7 +139,7 @@ renderer image action. Other icon encodings and CUR hotspot semantics
 are not implemented. SVG remains unsupported, including the upstream KDE
 system art; it needs an SVG rendering implementation or dependency.
 
-Structural audit against WASM v0.40.0: 22/22 control kinds, 241/241 named
+Historical dev11 structural audit against WASM v0.40.0: 22/22 control kinds, 241/241 named
 operations and 102/102 numeric message-family entries have handlers
 (343/343). This counts handler presence, not behavioural or source-line
 coverage. It includes messages deliberately inert in the WASM seam.
@@ -146,7 +180,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **946 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **1,088 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous

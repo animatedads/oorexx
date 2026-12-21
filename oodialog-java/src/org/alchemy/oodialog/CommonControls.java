@@ -90,9 +90,11 @@ final class CommonControls {
     static final class Status extends Control {
         static final class Part extends JLabel {int edge;Part(int e){super("");edge=e;setBorder(BorderFactory.createEmptyBorder(2,5,2,5));}}
         final List<Part> parts=new ArrayList<>();final Part simplePart=new Part(-1);
-        final Function<String,BufferedImage> images;boolean simple;int minHeight=22;String bk="";
-        Status(Function<String,BufferedImage> images){super(null);this.images=images;parts.add(new Part(-1));render();}
-        void render(){removeAll();if(simple)add(simplePart);else for(Part p:parts)add(p);doLayout();revalidate();repaint();}
+        final Function<String,BufferedImage> images;final Views.Notice note;boolean simple;int minHeight=22;String bk="";
+        Status(Function<String,BufferedImage> images,Views.Notice note){super(null);this.images=images;this.note=note;parts.add(new Part(-1));wire(this);render();}
+        void wire(JComponent target){if(target.getClientProperty("status.wired")!=null)return;target.putClientProperty("status.wired",true);target.addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){Point at=SwingUtilities.convertPoint(target,e.getPoint(),Status.this);int part=0;if(simple)part=1;else for(int i=0;i<parts.size();i++)if(parts.get(i).getBounds().contains(at)){part=i+1;break;}String code=SwingUtilities.isRightMouseButton(e)?"SBR":SwingUtilities.isLeftMouseButton(e)?"SB":"";if(!code.isEmpty())note.send(code+(e.getClickCount()==2?"DBLCLK":"CLICK"),part+FS+at.x+" "+at.y);}});}
+
+        void render(){removeAll();if(simple){wire(simplePart);add(simplePart);}else for(Part p:parts){wire(p);add(p);}doLayout();revalidate();repaint();}
         @Override public Dimension getPreferredSize(){return new Dimension(100,minHeight);}
         @Override public void doLayout(){
             int left=0;if(simple){simplePart.setBounds(0,0,getWidth(),getHeight());return;}
@@ -114,7 +116,7 @@ final class CommonControls {
                 case "setTip":if(p==null)return "0";p.setToolTipText(b);return "1";
                 case "tip":return p==null?"":Objects.toString(p.getToolTipText(),"");
                 case "icon":if(p==null)return "0";BufferedImage img=b.isEmpty()?null:images.apply(b);p.setIcon(img==null?null:new ImageIcon(img.getScaledInstance(16,16,Image.SCALE_SMOOTH)));return "1";
-                case "simple":simple=a.equals("1");render();return "1";
+                case "simple":boolean was=simple;simple=a.equals("1");render();if(was!=simple)note.send("SIMPLEMODECHANGE","");return "1";
                 case "isSimple":return yes(simple);
                 case "rect":doLayout();return p==null||simple?"":rect(p.getBounds());
                 case "minHeight":minHeight=Math.max(0,n(a));return "1";
@@ -157,7 +159,7 @@ final class CommonControls {
     }
     static final class Month extends Control {
         LocalDate selected=LocalDate.now(),today=selected,min,max;YearMonth view=YearMonth.from(selected);
-        int firstDay=6;final boolean noToday,dayState;final Views.Notice note;
+        int firstDay=6,delta=1;final boolean noToday,dayState;final Views.Notice note;
         final Map<YearMonth,Long> bold=new HashMap<>();
         final JPanel header=new JPanel(new BorderLayout()),grid=new JPanel(new GridLayout(7,7));
         final JButton prev=new JButton("‹"),next=new JButton("›"),footer=new JButton();
@@ -165,14 +167,15 @@ final class CommonControls {
         Month(String opts,Views.Notice note){
             super(new BorderLayout());this.note=note;noToday=has(opts,"NOTODAY");dayState=has(opts,"DAYSTATE");
             prev.setMargin(new Insets(0,2,0,2));next.setMargin(new Insets(0,2,0,2));header.add(prev,BorderLayout.WEST);header.add(title);header.add(next,BorderLayout.EAST);
-            add(header,BorderLayout.NORTH);add(grid);if(!noToday)add(footer,BorderLayout.SOUTH);
+            add(header,BorderLayout.NORTH);add(grid);if(!noToday)add(footer,BorderLayout.SOUTH);releaseOn(this);releaseOn(header);releaseOn(title);releaseOn(grid);releaseOn(prev);releaseOn(next);releaseOn(footer);
             prev.addActionListener(e->go(-1));next.addActionListener(e->go(1));footer.addActionListener(e->pick(today,true));render();
         }
+        void releaseOn(JComponent c){c.addMouseListener(new MouseAdapter(){public void mouseReleased(MouseEvent e){note.send("RELEASED","");}});}
         LocalDate first(){LocalDate f=view.atDay(1);return f.minusDays(Math.floorMod(f.getDayOfWeek().getValue()-1-firstDay,7));}
         boolean inRange(LocalDate d){return (min==null||!d.isBefore(min))&&(max==null||!d.isAfter(max));}
         LocalDate clamp(LocalDate d){return min!=null&&d.isBefore(min)?min:max!=null&&d.isAfter(max)?max:d;}
         void showMonth(YearMonth m,boolean ask){boolean moved=!m.equals(view);view=m;render();if(moved&&ask&&dayState)note.send("GETDAYSTATE",iso(first().withDayOfMonth(1))+FS+"3");}
-        void go(int by){YearMonth m=view.plusMonths(by);if((min==null||!m.atEndOfMonth().isBefore(min))&&(max==null||!m.atDay(1).isAfter(max)))showMonth(m,true);}
+        void go(int by){YearMonth m=view.plusMonths((long)by*Math.max(1,delta));if((min==null||!m.atEndOfMonth().isBefore(min))&&(max==null||!m.atDay(1).isAfter(max)))showMonth(m,true);}
         void pick(LocalDate d,boolean user){if(!inRange(d))return;selected=d;showMonth(YearMonth.from(d),user);if(user){String extra=iso(d)+FS+iso(d);note.send("SELCHANGE",extra);note.send("SELECT",extra);}}
         void render(){
             title.setText(view.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.US)));grid.removeAll();
@@ -183,7 +186,7 @@ final class CommonControls {
                 if(d.equals(selected))cell.setBackground(new Color(150,195,245));
                 if(d.equals(today))cell.setBorder(BorderFactory.createLineBorder(Color.BLUE));
                 if((bold.getOrDefault(YearMonth.from(d),0L)&(1L<<(d.getDayOfMonth()-1)))!=0)cell.setFont(cell.getFont().deriveFont(Font.BOLD));
-                cell.addActionListener(e->pick(d,true));grid.add(cell);
+                cell.addActionListener(e->pick(d,true));releaseOn(cell);grid.add(cell);
             }
             footer.setText("Today: "+today.format(DateTimeFormatter.ofPattern("M/d/yyyy")));footer.setEnabled(isEnabled()&&inRange(today));
             revalidate();repaint();
@@ -226,13 +229,13 @@ final class CommonControls {
                 default:throw Views.missing("mc."+name);
             }
         }
-        public String msg(int m,int w,int l){return switch(m){case 0x1015->op("todayWidth","","","");case 0x1003,0x1013->"1";default->super.msg(m,w,l);};}
+        public String msg(int m,int w,int l){return switch(m){case 0x1015->op("todayWidth","","","");case 0x1003->"1";case 0x1013->s(Math.max(1,delta));case 0x1014->{int old=Math.max(1,delta);delta=Math.max(0,w);yield s(old);}case 0x1004->yes(w==1);default->super.msg(m,w,l);};}
     }
     static final class DateTime extends Control {
         static final DateTimeFormatter ISO=DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
         final Views.Notice note;final JSpinner spinner;final JCheckBox check;final JButton drop;
         final String defaultFormat;final boolean time,canParse;
-        String fmt="",asked="";boolean queried;final Map<String,String> cb=new LinkedHashMap<>();
+        int mcFont;String fmt="",asked="";boolean queried;final Map<String,String> cb=new LinkedHashMap<>();
         final Map<String,Integer> cbSize=new LinkedHashMap<>();
         record Token(String text,boolean field){}
         List<Token> tokens=List.of();List<Integer> fields=List.of();List<String> callbacks=List.of();
@@ -351,6 +354,7 @@ final class CommonControls {
         }
         @Override void enableChildren(boolean enabled){if(spinner!=null){spinner.setEnabled(enabled&&(check==null||check.isSelected()));if(check!=null)check.setEnabled(enabled);if(drop!=null)drop.setEnabled(enabled);if(fieldView!=null){fieldView.setEnabled(spinner.isEnabled());refreshFields();}}}
         @Override public void dispose(){if(popup!=null)popup.setVisible(false);}
+        public String msg(int m,int w,int l){return switch(m){case 0x1009->{mcFont=w;yield "0";}case 0x100A->s(mcFont);default->super.msg(m,w,l);};}
         public String op(String name,String a,String b,String z){
             switch(name){
                 case "get":return get();case "set":set(a,false);return "1";

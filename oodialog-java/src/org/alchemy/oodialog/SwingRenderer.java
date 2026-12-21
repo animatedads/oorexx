@@ -29,6 +29,7 @@ public final class SwingRenderer implements AutoCloseable {
     private final javax.swing.Timer gdiTimer = new javax.swing.Timer(250,e->publishGdi());
     private final BlockingQueue<String> events = new LinkedBlockingQueue<>();
     private final boolean headless;
+    private String editClipboard="";
     private final FileDrops drops;
     private boolean closed;
     private JPopupMenu activePopup;
@@ -97,7 +98,7 @@ public final class SwingRenderer implements AutoCloseable {
         Control parentCtl;int[] tabStops;final List<Integer> optionIds=new ArrayList<>();int nextOption;
         StandardControls.Limit textLimit;int horizontalExtent;
         int state, step = 10, line=1, page=20, selStart, selEnd;
-        int scrollPosition,scrollLast;boolean scrollDragged;
+        int scrollPosition,scrollLast;boolean scrollDragged;int ccVersion=6,tickFrequency;boolean unicode=true,pageSet,trackKey;final List<Integer> ticks=new ArrayList<>();
         boolean adjusting;
         Control(String id, String kind, String opts, String text) {
             this.id=id; this.kind=kind; this.opts=opts; this.text=text;
@@ -280,7 +281,7 @@ public final class SwingRenderer implements AutoCloseable {
                 c.advanced=switch(c.kind){
                     case "REBAR"->new Rebar(d.panel,id->{Control child=d.controls.get(id);return child==null?null:child.view;});
                     case "TOOLBAR"->new CommonControls.Toolbar(command->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",s(command),"0","");},this::decodeImage);
-                    case "STATUSBAR"->new CommonControls.Status(this::decodeImage);
+                    case "STATUSBAR"->new CommonControls.Status(this::decodeImage,notice);
                     case "UPDOWN"->new CommonControls.UpDown(c.opts,auto,notice,(id,value)->{Control buddy=d.controls.get(s(id));if(buddy!=null&&buddy.kind.equals("EDIT"))setText(d,buddy,s(value));});
                     case "MONTHCALENDAR"->new CommonControls.Month(c.opts,notice);
                     default->new CommonControls.DateTime(c.opts,notice);
@@ -306,8 +307,8 @@ public final class SwingRenderer implements AutoCloseable {
         }
         if(c.view==null)c.view=c.main;
         c.main.setFont(d.font);c.view.setFont(d.font);if(has(c.opts,"NOTAB"))c.main.setFocusable(false);c.main.setEnabled(!has(c.opts,"DISABLED"));c.view.setVisible(!has(c.opts,"HIDDEN"));
-        if(c.main instanceof AbstractButton b){b.addActionListener(e->{if(has(c.opts,"3STATE")){c.state=(c.state+1)%3;b.setSelected(c.state!=0);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
-        c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x200,false);}});
+        if(c.main instanceof AbstractButton b){b.addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","1");}public void mouseExited(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","0");}});b.addActionListener(e->{if(has(c.opts,"3STATE")){c.state=(c.state+1)%3;b.setSelected(c.state!=0);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
+        c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT")){if(c.textLimit!=null)c.textLimit.typing=false;cmd(d,c,0x200,false);}}});
         c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round((c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?12:num(get(r,"cy")))*d.fy)));
         d.panel.add(c.view);if(has(c.opts,"OWNER"))d.panel.setComponentZOrder(c.view,0);d.all.add(c);if(!c.id.equals("-1"))d.controls.put(c.id,c);
         if(c.advanced instanceof CommonControls.UpDown ud&&ud.buddy!=0&&(has(c.opts,"LEFT")||has(c.opts,"RIGHT"))){
@@ -408,6 +409,15 @@ public final class SwingRenderer implements AutoCloseable {
             case "sb.pos"->{c.scrollPosition=Math.max(bar.getMinimum(),Math.min(bar.getMaximum(),num(a)));if(!c.adjusting){bar.setValue(c.scrollPosition);c.scrollLast=c.scrollPosition;}yield "1";}
             default->throw unsupported("scrollbar "+name);
         };}finally{c.mute=false;}
+    }
+    private void notify(Dialog d,Control c,String code,String extra){if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);}
+    private static int trackPage(Control c,JSlider s){return c.pageSet?c.page:Math.max(1,Math.round((s.getMaximum()-s.getMinimum())/5f));}
+    private boolean trackKey(Dialog d,Control c,KeyEvent e,int vk){
+        if(!(c.main instanceof JSlider slider))return false;
+        if(e.getID()==KeyEvent.KEY_RELEASED&&c.trackKey){c.trackKey=false;track(d,c,slider.getValue(),"ENDTRACK");return true;}
+        if(e.getID()!=KeyEvent.KEY_PRESSED)return false;String code;int value=slider.getValue();
+        switch(vk){case 37,38:code="UP";value-=c.line;break;case 39,40:code="DOWN";value+=c.line;break;case 33:code="PAGEUP";value-=trackPage(c,slider);break;case 34:code="PAGEDOWN";value+=trackPage(c,slider);break;case 36:code="TOP";value=slider.getMinimum();break;case 35:code="BOTTOM";value=slider.getMaximum();break;default:return false;}
+        c.mute=true;try{slider.setValue(value);}finally{c.mute=false;}c.trackKey=true;track(d,c,slider.getValue(),code);return true;
     }
     private void track(Dialog d,Control c,int value,String phase){
         if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+".TRACK"))fire(d.key,"NOTIFY",c.id,"TRACK",s(value)+FS+phase);
@@ -570,10 +580,12 @@ public final class SwingRenderer implements AutoCloseable {
         if(closed)return false;Target t=target(e.getComponent());if(t==null)return false;
         if(e.getComponent() instanceof JComponent field&&field.getClientProperty("oodialog.labelEditor") instanceof ViewInteraction.Editor editor){if(e.getID()==KeyEvent.KEY_PRESSED&&(e.getKeyCode()==KeyEvent.VK_ENTER||e.getKeyCode()==KeyEvent.VK_ESCAPE)){editor.end(e.getKeyCode()==KeyEvent.VK_ENTER,false);return true;}return false;}
         Dialog d=t.dialog;int vk=virtualKey(e.getKeyCode());
-        if(e.getID()==KeyEvent.KEY_RELEASED){keysDown.remove(vk);if(!e.isShiftDown())keysDown.remove(16);if(!e.isControlDown())keysDown.remove(17);if(!e.isAltDown())keysDown.remove(18);return false;}
+        if(e.getID()==KeyEvent.KEY_RELEASED){keysDown.remove(vk);if(!e.isShiftDown())keysDown.remove(16);if(!e.isControlDown())keysDown.remove(17);if(!e.isAltDown())keysDown.remove(18);return t.control!=null&&trackKey(d,t.control,e,vk);}
         if(e.getID()!=KeyEvent.KEY_PRESSED||vk==0)return false;
         keysDown.add(vk);if(e.isShiftDown())keysDown.add(16);if(e.isControlDown())keysDown.add(17);if(e.isAltDown())keysDown.add(18);
         if(d.subs.contains("0.KEY"))fire(d.key,"KEY",s(vk),(e.isShiftDown()?"S":"")+(e.isControlDown()?"C":"")+(e.isAltDown()?"A":""),t.id());
+        if(t.control!=null&&trackKey(d,t.control,e,vk))return true;
+        if(t.control!=null&&t.control.main instanceof JList<?> list&&has(t.control.opts,"KEYINPUT"))notify(d,t.control,"VKEYTOITEM",s(vk)+FS+Math.max(0,list.getSelectedIndex()));
         if(t.control!=null&&t.control.grandChild&&(vk==13||vk==27||vk==9)){if(vk!=9||t.control.gcTab)fire(d.key,"GC",t.id(),vk==13?"enter":vk==27?"escape":"tab","");return true;}
         if(t.control!=null&&t.control.advanced instanceof CommonControls.DateTime dt&&dt.key(e,vk))return true;
         if(vk==27){Dialog owner=d;while(owner.parent!=null&&!owner.controls.containsKey("2"))owner=owner.parent;if(owner.closeBox)fire(owner.key,"CMD","2","0","");return true;}
@@ -825,6 +837,9 @@ public final class SwingRenderer implements AutoCloseable {
             case "rect":return rect(c==null&&d.window!=null?d.window:v,false);
             case "clientRect":return rect(v,true);
             case "origin":Point p=d.panel.isShowing()?d.panel.getLocationOnScreen():d.panel.getLocation();return p.x+" "+p.y+" 1";
+            case "reposition":{if(c!=null||d.parent!=null)return "0";Component window=d.window==null?d.panel:d.window;Rectangle area;
+                if(headless)area=new Rectangle(0,0,1024,768);else{GraphicsConfiguration gc=window.getGraphicsConfiguration();area=new Rectangle(gc.getBounds());Insets in=Toolkit.getDefaultToolkit().getScreenInsets(gc);area.x+=in.left;area.y+=in.top;area.width-=in.left+in.right;area.height-=in.top+in.bottom;}
+                window.setLocation(Math.max(area.x,Math.min(window.getX(),area.x+area.width-window.getWidth())),Math.max(area.y,Math.min(window.getY(),area.y+area.height-window.getHeight())));geometry(d,false);return "0";}
             case "move":if(c==null){if(d.window!=null)d.window.setLocation(num(a),num(b));else if(d.parent!=null)d.root.setLocation(num(a),num(b));else v.setLocation(num(a),num(b));geometry(d,false);}else{int x=num(a),y=num(b);if(c.parentCtl!=null){Point parent=SwingUtilities.convertPoint(c.parentCtl.view,0,0,v.getParent());Insets in=c.parentCtl.view.getInsets();x+=parent.x+in.left;y+=parent.y+in.top;}v.setLocation(x,y);}return "1";
             case "size":if(c==null)resize(d,num(a),num(b),false);else{v.setSize(num(a),c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?v.getHeight():num(b));layoutPages(d);}return "1";
             case "sizing":if(c!=null)return "0";String[] bounds=a.trim().split(" +");if(bounds.length!=4)throw new IllegalArgumentException("sizing rectangle");op(d,null,"move",bounds[0],bounds[1],"");resize(d,num(bounds[2])-num(bounds[0]),num(bounds[3])-num(bounds[1]),false);return "1";
@@ -854,7 +869,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "optAt":if(m instanceof JList<?> l){Point point=new Point(num(a),num(b));boolean inside=point.x>=0&&point.y>=0&&point.x<v.getWidth()&&point.y<v.getHeight();Point in=SwingUtilities.convertPoint(v,point,l);return l.locationToIndex(in)+" "+yes(inside);}if(m instanceof JComboBox<?> cb)return cb.getSelectedIndex()+" "+yes(num(a)>=0&&num(b)>=0&&num(a)<v.getWidth()&&num(b)<v.getHeight());break;
             case "lineOf":case "lineStart":case "lineLen":{JTextComponent t=StandardControls.edit(m);if(t==null)break;int i=a.isEmpty()?-1:num(a);return s(name.equals("lineOf")?StandardControls.lineOf(t,i):name.equals("lineStart")?StandardControls.lineStart(t,i):StandardControls.lineLen(t,i));}
             case "tabSize":if(StandardControls.edit(m) instanceof JTextArea area){area.setTabSize(Math.max(1,num(a)));return "1";}if(StandardControls.edit(m)!=null)return "1";break;
-            case "pointFont":m.setFont(font(a,b).deriveFont((z.contains("B")?Font.BOLD:0)|(z.contains("I")?Font.ITALIC:0)));return "1";
+            case "pointFont":{Font fnt=font(a,b).deriveFont((z.contains("B")?Font.BOLD:0)|(z.contains("I")?Font.ITALIC:0));m.setFont(fnt);v.setFont(fnt);if(c==null)d.font=fnt;v.revalidate();v.repaint();return "1";}
             case "childAt":for(int i=d.all.size()-1;i>=0;i--){Control k=d.all.get(i);if(!k.id.equals("-1")&&k.view.isVisible()&&k.view.getBounds().contains(num(a),num(b)))return k.id;}return "0";
             case "sel":{JTextComponent t=StandardControls.edit(m);if(t!=null)return (t.getSelectionStart()+1)+" "+(t.getSelectionEnd()+1);break;}
             case "replaceSel":{JTextComponent t=StandardControls.edit(m);if(t!=null){t.replaceSelection(a);return "1";}break;}
@@ -897,6 +912,7 @@ public final class SwingRenderer implements AutoCloseable {
     private static int selected(Control c){return c.main instanceof JList<?> l?l.getSelectedIndex():combo(c).getSelectedIndex();}
     private static int select(Control c,int i){i=valid(i,items(c).size())?i:-1;c.mute=true;try{if(c.main instanceof JList<?> l)l.setSelectedIndex(i);else combo(c).setSelectedIndex(i);}finally{c.mute=false;}return i;}
     private String msg(Dialog d,Control c,int n,int w,int l){
+        switch(n){case 0x2005:{boolean old=c.unicode;c.unicode=w!=0;return yes(old);}case 0x2006:return yes(c.unicode);case 0x2007:{int old=c.ccVersion==0?6:c.ccVersion;c.ccVersion=w;return s(old);}case 0x2008:return s(c.ccVersion==0?6:c.ccVersion);default:break;}
         if(c.advanced!=null)return c.advanced.msg(n,w,l);
         if(c.main instanceof AbstractButton b)return switch(n){
             case 0xF5->{b.doClick(0);yield "0";}
@@ -914,7 +930,14 @@ public final class SwingRenderer implements AutoCloseable {
             case 0xCF->{t.setEditable(w==0);yield "1";}
             case 0x303->{t.replaceSelection("");yield "0";}
             case 0xC5->{if(c.textLimit!=null)c.textLimit.maximum=Math.max(0,w);yield "0";}
-            case 0xC6->"0"; // Wasm EM_CANUNDO returns zero.
+            case 0xC6->yes(c.textLimit.undo!=null);
+            case 0xC7->{if(c.textLimit.undo==null)yield "0";String now=t.getText();c.mute=true;try{t.setText(c.textLimit.undo);t.setCaretPosition(0);}finally{c.mute=false;}c.textLimit.undo=now;c.textLimit.typing=false;c.modified=true;yield "1";}
+            case 0x301->{editClipboard=Objects.toString(t.getSelectedText(),"");yield "0";}
+            case 0x300,0x302->{if(n==0x300)editClipboard=Objects.toString(t.getSelectedText(),"");c.mute=true;try{t.replaceSelection(n==0x300?"":editClipboard);}finally{c.mute=false;}c.modified=true;yield "0";}
+            case 0xCE->s(c.view instanceof JScrollPane p?p.getViewport().getViewPosition().y/Math.max(1,t.getFontMetrics(t.getFont()).getHeight()):0);
+            case 0xB6->{if(!(c.view instanceof JScrollPane p))yield "0";Point q=p.getViewport().getViewPosition();FontMetrics fm=t.getFontMetrics(t.getFont());q.translate(w*Math.max(1,fm.charWidth('m')),l*fm.getHeight());Dimension ext=p.getViewport().getExtentSize();q.x=Math.max(0,Math.min(q.x,Math.max(0,t.getWidth()-ext.width)));q.y=Math.max(0,Math.min(q.y,Math.max(0,t.getHeight()-ext.height)));p.getViewport().setViewPosition(q);yield "1";}
+            case 0xD3->{Insets margin=t.getMargin();if(margin==null)margin=new Insets(0,0,0,0);if(w==0xffff||(w==0&&l==0xffff))t.setMargin(null);else t.setMargin(new Insets(margin.top,(w&1)!=0?l&65535:margin.left,margin.bottom,(w&2)!=0?l>>>16:margin.right));yield "0";}
+            case 0xD4->{Insets margin=t.getMargin();yield s(margin==null?0:(margin.right<<16)|margin.left);}
             case 0xCC->{if(t instanceof StandardControls.EditField field)field.mask(w);yield "0";}
             case 0xD2->s(t instanceof JPasswordField field?field.getEchoChar():0);
             case 0xB5->StandardControls.scrollEdit(c.view,t,w,false);
@@ -928,6 +951,11 @@ public final class SwingRenderer implements AutoCloseable {
             if(n==(lb?0x18B:0x146))return s(count);
             if(n==(lb?0x182:0x144)){if(!valid(w,count))return "-1";c.mute=true;try{if(lb)list(c).remove(w);else combo(c).removeItemAt(w);c.optionIds.remove(w);}finally{c.mute=false;}return s(count-1);}
             if(n==(lb?0x184:0x14B)){c.mute=true;try{if(lb)list(c).clear();else combo(c).removeAllItems();c.optionIds.clear();}finally{c.mute=false;}return "0";}
+            if(lb&&n==0x195){((JList<?>)c.main).setFixedCellWidth(w>0?w:-1);return "0";}
+            if(lb&&n==0x19B){JList<?> j=(JList<?>)c.main;if(j.getSelectionMode()==ListSelectionModel.SINGLE_SELECTION)return "-1";int first=Math.min(count,l&65535),last=Math.min(count-1,l>>>16);c.mute=true;try{if(first<=last){if(w!=0)j.addSelectionInterval(first,last);else j.removeSelectionInterval(first,last);}}finally{c.mute=false;}return "0";}
+            if(!lb&&n==0x15B){Object child=combo(c).getAccessibleContext().getAccessibleChild(0);return s(child instanceof javax.swing.plaf.basic.ComboPopup popup?Math.max(0,popup.getList().getFirstVisibleIndex()):0);}
+            if(!lb&&n==0x15D)return s(c.horizontalExtent);
+            if(!lb&&n==0x15E){c.horizontalExtent=w;return "0";}
             if(lb&&n==0x193)return s(c.horizontalExtent);
             if(lb&&n==0x194){c.horizontalExtent=Math.max(0,w);((JList<?>)c.main).setFixedCellWidth(c.horizontalExtent==0?-1:c.horizontalExtent);return "0";}
             if(!lb&&n==0x142){JTextComponent t=StandardControls.edit(c.main);if(t!=null){int length=t.getDocument().getLength(),start=l&0xffff,end=l>>>16;t.select(Math.min(length,start),end==0xffff?length:Math.min(length,end));}return "1";}
@@ -948,13 +976,16 @@ public final class SwingRenderer implements AutoCloseable {
                 case 0x405->{slider.setValue(l);yield "0";}
                 case 0x406->{int min=l&65535,max=l>>>16;slider.setMinimum(min);slider.setMaximum(max);yield "0";}
                 case 0x407->{slider.setMinimum(l);yield "0";}case 0x408->{slider.setMaximum(l);yield "0";}
-                case 0x415->{int old=c.page;c.page=l;yield s(old);}case 0x416->s(c.page);
+                case 0x415->{int old=trackPage(c,slider);c.page=l;c.pageSet=true;yield s(old);}case 0x416->s(trackPage(c,slider));
                 case 0x417->{int old=c.line;c.line=l;yield s(old);}case 0x418->s(c.line);
                 case 0x40A->{c.selStart=l&65535;c.selEnd=l>>>16;yield "0";}
                 case 0x40B->{c.selStart=l;yield "0";}case 0x40C->{c.selEnd=l;yield "0";}
                 case 0x411->s(c.selStart);case 0x412->s(c.selEnd);case 0x413->{c.selStart=c.selEnd=0;yield "0";}
-                case 0x414,0x404,0x409->"0"; // inert tick operations in the original Wasm seam
-                case 0x410->"2";
+                case 0x414->{c.tickFrequency=Math.max(0,w);slider.setMajorTickSpacing(c.tickFrequency);slider.setPaintTicks(c.tickFrequency>0);yield "0";}
+                case 0x404->{if(l<slider.getMinimum()||l>slider.getMaximum())yield "0";c.ticks.add(l);yield "1";}
+                case 0x409->{c.ticks.clear();yield "0";}
+                case 0x403->{List<Integer> sorted=new ArrayList<>(c.ticks);Collections.sort(sorted);yield s(valid(w,sorted.size())?sorted.get(w):-1);}
+                case 0x410->s(c.tickFrequency>0?(slider.getMaximum()-slider.getMinimum())/c.tickFrequency+1:2+c.ticks.size());
                 default->throw unsupported("trackbar message "+n);
             };}finally{c.mute=false;}
         }

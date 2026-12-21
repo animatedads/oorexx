@@ -1,0 +1,39 @@
+wait .ood-dlg >> text="Hover"
+sleep 400
+click .ood-dlg tbody tr >> nth=0
+sleep 300
+press Shift+X
+sleep 300
+click .ood-tvrow >> text="beta"
+sleep 400
+click .ood-tvrow >> text="locked"
+sleep 400
+press KeyQ
+sleep 300
+click .ood-tabstrip >> text="First"
+press ArrowRight
+sleep 300
+mouse move .ood-dlg button >> text="Hover" @ 10 5
+sleep 300
+mouse move .ood-dlg button >> text="Clear" @ 10 5
+sleep 300
+click .ood-dlg select >> nth=0
+sleep 200
+press b
+sleep 300
+eval document.querySelector('.ood-dlg input[type=range]').focus()
+press End
+sleep 200
+press Home
+sleep 200
+press ArrowRight
+sleep 200
+press PageUp
+sleep 300
+mouse click .ood-stb @ 20 5
+sleep 300
+mouse click .ood-mc @ 60 60
+sleep 300
+click .ood-dlg >> text="Clear"
+sleep 500
+click .ood-dlg >> text="Ok"

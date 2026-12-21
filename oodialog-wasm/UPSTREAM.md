@@ -51,7 +51,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 101 of 101, including printing (run 19 Dec 2026, port v0.40.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 103 of 103, including printing (run 19 Dec 2026, port v0.41.1) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
@@ -71,7 +71,21 @@ them in trunk r13953 (bug #2219):
 - `userStringDTP.rex`: leading zeros;
 - `oovideo.rex`: a header comment that did not parse.
 
-The port is now generated from r13953.
+The port was then generated from r13953.
+
+Two more, found on 19 December 2026 (they failed on Windows too), reported as
+bug #2258 and fixed by Josep Maria Blasco in trunk r14160, with a test in
+test/trunk r14161:
+
+- `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` ended
+  in `!= 0`; in ooRexx `!` is a symbol, so the three always answered .false.
+  (`recalcPageSizes` still answers .false: Windows answers 0 to
+  PSM_RECALCPAGESIZES.)
+- `MonthCalendar~setMonthDelta` sent `self~MCM_SETMAXTODAYWIDTH`, which no
+  class defines, for `MCM_SETMONTHDELTA`.
+
+The port is now generated from r14160, which also makes `connectDropFiles`
+upstream's.
 
 ## Licences
 
@@ -101,6 +115,17 @@ The port is now generated from r13953.
     compiler;
   - native ooRexx;
   - its runner `tools/oodqt_test.rex` is ooRexx.
+
+## How upstream builds ooDialog (Josep Maria Blasco, bug #2258, 19 Dec 2026)
+
+ooDialog is part of the normal Windows build, with CMake. `ooDialog.cls` is
+not a source file: the build makes it from about twenty smaller class files
+by running `build_ooDialog_cls.rex` (in extensions/platform/windows/oodialog)
+with the interpreter just built. The port's generator (`tools/oodgen.rex`)
+reads the same class files. A trap: CMakeLists.txt spells one variable two
+ways (`oodialog_source_classFiles` and `oodialog_source_classfiles`), so CMake
+does not know `ooDialog.cls` depends on them; until that is fixed, delete
+`ooDialog.cls` from the build's bin directory after changing a class file.
 
 ## What the ooRexx project would have to decide
 

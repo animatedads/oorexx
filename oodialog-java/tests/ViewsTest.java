@@ -94,7 +94,7 @@ public final class ViewsTest {
             lv.op("insRow","-1","One","");lv.op("insRow","-1","Two","");
             ((JTable)lv.main()).setRowSelectionInterval(1,1);
             check(lv.op("itemState","1","",""),"SELECTED FOCUSED");
-            check(String.join(",",events),"SEL:1"+FS+"SELECTED,FOC:1"+FS+"FOCUSED");
+            check(String.join(",",events),"INSERTED:0,INSERTED:1,CHANGING:1,SEL:1"+FS+"SELECTED,FOC:1"+FS+"FOCUSED");
             Views.TreeView tv=new Views.TreeView("",(code,extra)->events.add(code+":"+extra),k->null);
             tv.op("ins","0","LAST","Root"+FS);events.clear();
             ((JTree)tv.main()).setSelectionRow(0);

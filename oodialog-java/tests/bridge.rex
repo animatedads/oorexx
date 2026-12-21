@@ -2,7 +2,7 @@
  * The renderer queues BM_CLICK, and Rexx dispatches the result on this thread.
  */
 r = .js~page["__ood"]
-r~setHandler(.Receiver~new, "event")
+r~setHandler(.js~handler(.Receiver~new, "event"))
 spec = .stringTable~new
 spec["key"] = 1
 spec["x"] = 0; spec["y"] = 0; spec["cx"] = 100; spec["cy"] = 60

@@ -18,9 +18,10 @@ final class StandardControls {
         void mask(int c){setEchoChar((char)c);putClientProperty("JPasswordField.cutCopyAllowed",c==0);}
     }
     static final class Limit extends DocumentFilter {
-        int maximum;
+        int maximum;String undo;boolean typing;
         final BooleanSupplier bypass;
         Limit(BooleanSupplier bypass){this.bypass=bypass;}
+        @Override public void remove(FilterBypass fb,int offset,int length)throws BadLocationException{replace(fb,offset,length,null,null);}
         @Override public void insertString(FilterBypass fb,int offset,String text,AttributeSet attrs)throws BadLocationException{replace(fb,offset,0,text,attrs);}
         @Override public void replace(FilterBypass fb,int offset,int length,String text,AttributeSet attrs)throws BadLocationException{
             if(text!=null&&maximum>0&&!bypass.getAsBoolean()){
@@ -29,6 +30,10 @@ final class StandardControls {
                     int end=room;if(end>0&&Character.isHighSurrogate(text.charAt(end-1))&&Character.isLowSurrogate(text.charAt(end)))end--;
                     text=text.substring(0,end);
                 }
+            }
+            if(!bypass.getAsBoolean()&&(length>0||text!=null&&!text.isEmpty())){
+                boolean run=(length==0&&text!=null&&text.length()==1)||(length==1&&(text==null||text.isEmpty()));
+                if(!run||!typing)undo=fb.getDocument().getText(0,fb.getDocument().getLength());typing=run;
             }
             fb.replace(offset,length,text,attrs);
         }

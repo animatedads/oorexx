@@ -84,6 +84,21 @@ final class Views {
         int width;
         Col(String text,int width,String align){this.text=text;this.width=width;this.align=align.isEmpty()?"left":align;}
     }
+    static final class KeyEx {
+        String shift="l",control="l",alt="l";
+        static String lock(int vk){try{return Toolkit.getDefaultToolkit().getLockingKeyState(vk)?"On":"Off";}catch(UnsupportedOperationException|IllegalArgumentException ex){return "Off";}}
+        String value(KeyEvent e){
+            String side=e.getKeyLocation()==KeyEvent.KEY_LOCATION_RIGHT?"r":"l";
+            switch(e.getKeyCode()){case KeyEvent.VK_SHIFT:shift=side;break;case KeyEvent.VK_CONTROL:control=side;break;case KeyEvent.VK_ALT,KeyEvent.VK_ALT_GRAPH:alt=side;break;}
+            String info="num"+lock(KeyEvent.VK_NUM_LOCK)+" caps"+lock(KeyEvent.VK_CAPS_LOCK);
+            if(e.isShiftDown())info+=" "+shift+"Shift";if(e.isControlDown())info+=" "+control+"Control";if(e.isAltDown())info+=" "+alt+"Alt";
+            return s(SwingRenderer.virtualKey(e.getKeyCode()))+SEP+(e.isShiftDown()?1:0)+" "+(e.isControlDown()?1:0)+" "+(e.isAltDown()?1:0)+SEP+info+" scroll"+lock(KeyEvent.VK_SCROLL_LOCK);
+        }
+    }
+    static void scrollBy(JScrollPane pane,int x,int y){
+        JViewport v=pane.getViewport();Point p=v.getViewPosition();Dimension extent=v.getExtentSize(),size=v.getViewSize();
+        p.x=Math.max(0,Math.min(Math.max(0,size.width-extent.width),p.x+x));p.y=Math.max(0,Math.min(Math.max(0,size.height-extent.height),p.y+y));v.setViewPosition(p);
+    }
     static final class ListView implements View {
         final List<Row> rows=new ArrayList<>();
         final List<Col> cols=new ArrayList<>();
@@ -104,7 +119,7 @@ final class Views {
         final ViewInteraction.Draw draw;
         final ViewInteraction.Scroll scrolling;
         Row pressedSelected;boolean painted;
-        int uid;
+        int uid,hoverTime=-1;final KeyEx keyEx=new KeyEx();
         Row focus;
         boolean mute;
         String view;
@@ -202,7 +217,7 @@ final class Views {
             }});
             layoutMode(view);refresh(true);
         }
-        void key(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&focus!=null){begin(focus);e.consume();}if(e.getKeyCode()==KeyEvent.VK_ENTER&&focus!=null){note.send("ACTIVATE",s(rows.indexOf(focus)));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}
+        void key(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&focus!=null){begin(focus);e.consume();}if(e.getKeyCode()==KeyEvent.VK_ENTER&&focus!=null){note.send("ACTIVATE",s(rows.indexOf(focus)));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));note.send("KEYDOWNEX",keyEx.value(e));}
         void maybeEdit(MouseEvent e,Row row){if(editLabels&&pressedSelected==row&&!e.isShiftDown()&&!e.isControlDown())editor.later(()->{if(rows.contains(row)&&row.selected)begin(row);});}
         Rectangle itemBounds(int i){return !valid(i,rows.size())?null:view.equals("REPORT")?table.getCellRect(i,0,true):list.getCellBounds(i,i);}
         Rectangle labelBounds(Row row){
@@ -273,7 +288,7 @@ final class Views {
         }
         public JComponent main(){return view.equals("REPORT")?table:list;}
         public JComponent component(){return scroll;}
-        void setSelection(int i,boolean selected){Row r=rows.get(i);if(r.selected!=selected){r.selected=selected;note.send("SEL",i+SEP+(selected?"SELECTED":"UNSELECTED"));draw.request();}}
+        void setSelection(int i,boolean selected){Row r=rows.get(i);if(r.selected!=selected){note.send("CHANGING",s(i));r.selected=selected;note.send("SEL",i+SEP+(selected?"SELECTED":"UNSELECTED"));draw.request();}}
         void setFocus(Row row){if(focus==row)return;int old=rows.indexOf(focus);if(old>=0)note.send("FOC",old+SEP+"UNFOCUSED");focus=row;int i=rows.indexOf(row);if(i>=0)note.send("FOC",i+SEP+"FOCUSED");}
         void setCheck(int i,boolean checked){Row r=rows.get(i);if(r.checked!=checked){r.checked=checked;note.send("CHECK",i+SEP+(checked?"CHECKED":"UNCHECKED"));table.repaint();list.repaint();draw.request();}}
         void refresh(boolean columns){
@@ -324,7 +339,7 @@ final class Views {
                 case "setColWidth":if(col==null)return "0";col.width=n(b);refresh(true);return "1";
                 case "setCol":if(col==null)return "0";String[] q=fields(b);if(!at(q,0).isEmpty()||at(q,3).equals("1"))col.text=at(q,0);if(!at(q,1).isEmpty())col.width=n(q[1]);if(!at(q,2).isEmpty())col.align=q[2];refresh(true);return "1";
                 case "insRow":{int j=insertAt(i,rows.size());Row r=new Row(++uid,fields(b));rows.add(j,r);
-                    mute=true;try{model.fireTableRowsInserted(j,j);listModel.add(j);dimensions();}finally{mute=false;}editor.reposition();draw.request();return z.equals("U")?j+" "+r.uid:s(j);}
+                    mute=true;try{model.fireTableRowsInserted(j,j);listModel.add(j);dimensions();}finally{mute=false;}note.send("INSERTED",s(j));editor.reposition();draw.request();return z.equals("U")?j+" "+r.uid:s(j);}
                 case "count":return s(rows.size());
                 case "cell":return row==null?"":row.cell(n(b));
                 case "setCell":if(row==null)return "0";row.set(n(b),z);model.fireTableCellUpdated(i,n(b));listModel.changed();dimensions();editor.reposition();draw.request();return "1";
@@ -333,9 +348,9 @@ final class Views {
                 case "uids":return String.join(" ",rows.stream().map(r->s(r.uid)).toList());
                 case "order":{Map<Integer,Row> by=new LinkedHashMap<>();for(Row r:rows)by.put(r.uid,r);List<Row> ordered=new ArrayList<>();
                     for(String token:a.split(" +"))if(!token.isEmpty()){Row r=by.remove(n(token));if(r!=null)ordered.add(r);}ordered.addAll(by.values());rows.clear();rows.addAll(ordered);refresh(false);return "1";}
-                case "del":if(row==null)return "0";rows.remove(i);if(focus==row)focus=null;
+                case "del":if(row==null)return "0";note.send("DELETE",s(i));rows.remove(i);if(focus==row)focus=null;
                     mute=true;try{model.fireTableRowsDeleted(i,i);listModel.del(i);dimensions();}finally{mute=false;}editor.reposition();draw.request();return "1";
-                case "clear":rows.clear();focus=null;refresh(false);return "1";
+                case "clear":note.send("DELETEALL","");rows.clear();focus=null;refresh(false);return "1";
                 case "cd.on":draw.enable();return "1";
                 case "cd.paint":paint(a);return "1";
                 case "editCancel":editor.end(false,true);return "1";
@@ -361,6 +376,11 @@ final class Views {
         public String msg(int n,int w,int l){return switch(n){
             case 0x1017,0x1076->{if(w==-1){editor.end(true,false);yield "0";}yield yes(valid(w,rows.size())&&begin(rows.get(w)));}
             case 0x102F,0x1027,0x102A,0x1015->"0"; // same inert messages as Wasm
+            case 0x1047->{int old=hoverTime;hoverTime=l;yield s(old);}
+            case 0x1048->s(hoverTime);
+            case 0x1014->{scrollBy(scroll,w,l);yield "1";}
+            case 0x1028->{int rh=view.equals("REPORT")?table.getRowHeight():list.getFixedCellHeight();yield s(Math.max(1,scroll.getViewport().getExtentSize().height/Math.max(1,rh>0?rh:20)));}
+            case 0x1033->s(((w!=0?20:70)<<16)|(w!=0?80:75));
             case 0x1004->s(rows.size());
             case 0x1032->s(rows.stream().filter(r->r.selected).count());
             case 0x101D->valid(w,cols.size())?s(width(w)):"0";
@@ -388,7 +408,7 @@ final class Views {
         };
         final JScrollPane scroll=new JScrollPane(tree);
         final Notice note;
-        int next,selected,drop;
+        int next,selected,drop,indent=19;final KeyEx keyEx=new KeyEx();
         boolean mute;
         final RasterIcons icons;
         final ViewInteraction.Editor editor;final ViewInteraction.Draw draw;final boolean editLabels;
@@ -413,7 +433,7 @@ final class Views {
                 if(id!=selected){
                     AWTEvent current=EventQueue.getCurrentEvent();
                     String action=current instanceof MouseEvent?"MOUSE":current instanceof KeyEvent?"KEYBOARD":"UNKNOWN";
-                    note.send("SELCHANGING",selected+SEP+id+SEP+action);selectNotice(id,action);
+                    selectNotice(id,action);
                 }
             });
             tree.addTreeWillExpandListener(new TreeWillExpandListener(){
@@ -425,7 +445,7 @@ final class Views {
                 public void treeCollapsed(TreeExpansionEvent e){change(e,false);}
                 private void change(TreeExpansionEvent e,boolean expanded){if(mute)return;Node n=(Node)e.getPath().getLastPathComponent();n.open=expanded;note.send("EXPANDED",n.id+SEP+(expanded?"EXPANDED":"COLLAPSED"));editor.reposition();draw.request();}
             });
-            tree.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&nodes.containsKey(selected)){begin(nodes.get(selected));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}});
+            tree.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&nodes.containsKey(selected)){begin(nodes.get(selected));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));note.send("KEYDOWNEX",keyEx.value(e));}});
             tree.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
                 TreePath path=tree.getPathForLocation(e.getX(),e.getY());if(path==null)return;
                 Node n=(Node)path.getLastPathComponent();
@@ -456,7 +476,7 @@ final class Views {
         public void dispose(){editor.dispose();draw.dispose();}
         public JComponent main(){return tree;}
         public JComponent component(){return scroll;}
-        void selectNotice(int id,String action){if(id!=selected){int old=selected;selected=id;note.send("SELCHANGED",old+SEP+id+SEP+action);draw.request();}}
+        void selectNotice(int id,String action){if(id!=selected){int old=selected;note.send("SELCHANGING",old+SEP+id+SEP+action);selected=id;note.send("SELCHANGED",old+SEP+id+SEP+action);draw.request();}}
         void refresh(){
             mute=true;
             try{
@@ -471,7 +491,7 @@ final class Views {
         void openParents(Node n){for(Node p=n.parent();p!=null;p=p.parent())p.open=true;}
         int id(Node n){return n==null?0:n.id;}
         String ids(List<Node> ns){return String.join(" ",ns.stream().map(x->s(x.id)).toList());}
-        void remove(Node n){for(Node kid:n.kids())remove(kid);nodes.remove(n.id);if(selected==n.id)selected=0;if(drop==n.id)drop=0;}
+        void remove(Node n){for(Node kid:n.kids())remove(kid);note.send("DELETE",s(n.id));nodes.remove(n.id);if(selected==n.id)selected=0;if(drop==n.id)drop=0;}
         public String op(String name,String a,String b,String z){
             int h;try{h=n(a);}catch(NumberFormatException e){h=-1;}
             Node node=nodes.get(h);
@@ -487,7 +507,7 @@ final class Views {
                 case "icon":if(node==null)return "0";String[] im=b.split(" +");node.img=n(im[0]);node.simg=im.length>1?n(im[1]):node.img;refresh();return "1";
                 case "state":if(node==null)return "0";node.state=n(b);refresh();return "1";
                 case "del":if(node==null)return "0";node.removeFromParent();remove(node);refresh();return "1";
-                case "clear":root.removeAllChildren();nodes.clear();selected=drop=0;refresh();return "1";
+                case "clear":for(Node kid:root.kids())remove(kid);root.removeAllChildren();nodes.clear();selected=drop=0;refresh();return "1";
                 case "expand":if(node==null)return "0";boolean open=b.equals("TOGGLE")?!node.open:b.equals("EXPAND");if(open!=node.open){String detail=h+SEP+(open?"EXPANDED":"COLLAPSED");note.send("EXPANDING",detail);node.open=open;refresh();note.send("EXPANDED",detail);}return "1";
                 case "find":{boolean go=n(b)==0;String search=a.toLowerCase(Locale.ROOT);for(Node k:walk(root,false)){if(!go){if(k.id==n(b))go=true;continue;}String t=k.text().toLowerCase(Locale.ROOT);if(z.equals("1")?t.startsWith(search):t.equals(search))return s(k.id);}return "0";}
                 case "rel":if(node==null)return "0";if(b.equals("PARENT"))return s(id(node.parent()));if(b.equals("CHILD"))return node.getChildCount()==0?"0":s(id((Node)node.getChildAt(0)));
@@ -506,7 +526,12 @@ final class Views {
                 default:throw missing("tv."+name);
             }
         }
+        void sortChildren(Node parent,boolean recurse){List<Node> kids=parent.kids();kids.sort(Comparator.comparing(Node::text,String.CASE_INSENSITIVE_ORDER));parent.removeAllChildren();for(Node k:kids){parent.add(k);if(recurse)sortChildren(k,true);}}
         public String msg(int n,int w,int l){return switch(n){
+            case 0x1106->s(indent==0?19:indent);
+            case 0x1107->{indent=Math.max(0,w);if(tree.getUI() instanceof javax.swing.plaf.basic.BasicTreeUI ui){ui.setLeftChildIndent(indent/2);ui.setRightChildIndent(indent-indent/2);}refresh();yield "0";}
+            case 0x1110->{int rh=tree.getRowHeight()>0?tree.getRowHeight():tree.getFontMetrics(tree.getFont()).getHeight();yield s(Math.max(1,scroll.getViewport().getExtentSize().height/Math.max(1,rh)));}
+            case 0x1113->{Node parent=nodes.getOrDefault(l,root);sortChildren(parent,w!=0);refresh();yield "1";}
             case 0x110E,0x1141->{Node node=nodes.get(l);yield yes(node!=null&&begin(node));}
             case 0x1116->yes(editor.end(w==0,false));
             case 0x1105->s(nodes.size());
@@ -525,7 +550,7 @@ final class Views {
         Tabs(String opts,Notice note,Function<String,BufferedImage> images){
             this.icons=new RasterIcons(images);this.note=note;if(has(opts,"BOTTOM"))tabs.setTabPlacement(SwingConstants.BOTTOM);
             if(has(opts,"MULTILINE"))tabs.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
-            tabs.addChangeListener(e->{if(!mute)changeNotice();});
+            tabs.addChangeListener(e->{if(!mute)changeNotice();});tabs.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}});
         }
         public JComponent main(){return tabs;}
         public JComponent component(){return tabs;}

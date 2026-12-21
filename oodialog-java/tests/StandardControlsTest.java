@@ -34,7 +34,7 @@ public final class StandardControlsTest {
             same(msg(r,"101",0xc5,4,0),"0");same(o(r,"101","setText","Longer"),"1");same(o(r,"101","getText"),"Longer");
             same(msg(r,"101",0xb1,0,6),"1");
             SwingUtilities.invokeAndWait(()->((JTextComponent)r.componentForTest("1","101")).replaceSelection("123456"));
-            same(o(r,"101","getText"),"1234");same(msg(r,"101",0xc6,0,0),"0");
+            same(o(r,"101","getText"),"1234");same(msg(r,"101",0xc6,0,0),"1");
             same(msg(r,"101",0xcc,35,0),"0");same(msg(r,"101",0xd2,0,0),"35");
             same(msg(r,"101",0xcc,0,0),"0");same(msg(r,"101",0xd2,0,0),"0");
             same(msg(r,"101",0xc5,0,0),"0");
@@ -51,7 +51,7 @@ public final class StandardControlsTest {
             same(o(r,"104","setText","abcdef"),"1");same(msg(r,"104",0x142,0,4<<16|1),"1");same(o(r,"104","sel"),"2 5");
             same(msg(r,"106",0x409,0,0x332211),"0");same(msg(r,"106",0x2001,0,0x665544),"0");
             SwingUtilities.invokeAndWait(()->{JComponent c=r.componentForTest("1","106");same(c.getForeground(),new Color(0x112233));same(c.getBackground(),new Color(0x445566));});
-            for(int n:new int[]{0x414,0x404,0x409})same(msg(r,"107",n,0,0),"0");
+            for(int n:new int[]{0x414,0x409})same(msg(r,"107",n,0,0),"0");same(msg(r,"107",0x404,0,0),"1");
             for(int n:new int[]{0x102F,0x1027,0x102A,0x1015})same(msg(r,"108",n,0,0),"0");
             same(o(r,"102","setText","line\n".repeat(50)),"1");
             SwingUtilities.invokeAndWait(()->{JTextArea t=(JTextArea)r.componentForTest("1","102");JScrollPane p=(JScrollPane)t.getParent().getParent();p.setSize(180,100);p.doLayout();p.getViewport().doLayout();t.setSize(t.getPreferredSize());});

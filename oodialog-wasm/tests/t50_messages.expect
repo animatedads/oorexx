@@ -1,0 +1,26 @@
+t50 first line 1
+t50 after scroll 3
+t50 margins 10 20
+t50 pasted hello worldhello
+t50 cut worldhello
+t50 combo first visible 1
+t50 combo extent 300
+t50 list selected 2 3 4
+t50 list selected 2 4
+t50 tick set 1 1 0
+t50 ticks 4 first 5 second 15
+t50 ticks cleared 2
+t50 hover -1 400
+t50 per page 1 1
+t50 spacing 1
+t50 tree first pear
+t50 tree sorted first apple
+t50 tree indent 30
+t50 tree visible 1
+t50 version 6 5 unicode 1
+t50 dtp font 1
+t50 max selection 1 0
+t50 month delta 1 2
+t50 ensureVisible 0
+t50 undo 1 text []
+t50 rc 1
