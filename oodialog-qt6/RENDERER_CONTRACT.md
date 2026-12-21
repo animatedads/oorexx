@@ -379,3 +379,11 @@ ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D vie
 - `msg` on an edit: `EM_CANUNDO` (0xC6), `EM_UNDO` (0xC7) and `WM_UNDO` (0x304), `EM_EMPTYUNDOBUFFER` (0xCD), with Windows' one-level undo that undoes itself. The page answers 0 to EM_CANUNDO (a browser does not say).
 - `msg` on a month calendar: `MCM_SETMONTHDELTA` (0x1014) gives the old delta back; `MCM_GETMONTHDELTA` (0x1013) the delta, or 1. The arrows move by it.
 - `PSM_RECALCPAGESIZES` answers 0, as Windows does.
+
+## The port's messages and events of v0.40.1 to v0.42.0 (added 21 Dec 2026, v0.29.0)
+
+The renderer answers the messages and sends the notices oodialog-wasm v0.40.1, v0.41.0 and v0.42.0 added to the page, with the page's names and arguments (`oodialog-web.js` is the reference):
+- `msg`: 0x300-0x302 (WM_CUT, WM_COPY, WM_PASTE), 0xB6, 0xCE, 0xD3, 0xD4 on edits; 0x15B, 0x15D, 0x15E on combo boxes; 0x183, 0x195, 0x19B on list boxes; 0x403, 0x404, 0x409, 0x410, 0x415, 0x416 on track bars; 0x1014, 0x1028, 0x1033, 0x1047, 0x1048 on list-views; 0x1106, 0x1107, 0x1110, 0x1113 on tree-views; 0x2005-0x2008 on any control; 0x1009, 0x100A on date-time pickers; 0x1004 on month calendars. Op `reposition` on a dialog.
+- NOTIFY: CHANGING, INSERTED, DELETE, DELETEALL, KEYDOWNEX (list-view); SELCHANGING, DELETE, KEYDOWNEX (tree-view); KEYDOWN (tab); HOTITEM (button); VKEYTOITEM (KEYINPUT list box); TRACK with UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM, ENDTRACK (track bar keys); SBCLICK, SBDBLCLK, SBRCLICK, SBRDBLCLK, SIMPLEMODECHANGE (status bar); RELEASED (month calendar, tool bar, re-bar); TBCLICK, TBRCLICK, TBRDBLCLK, TBCUSTOMIZE (tool bar); NCHITTEST (re-bar); VIEWCHANGE (month calendar).
+- Ops: `view` on a month calendar (set with a view name, ask without); `delete` on a tool bar.
+- Tool bars and re-bars dock as Windows: top; bottom with CCS_BOTTOM; their own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE.

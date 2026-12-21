@@ -103,6 +103,7 @@ groups~append(.array~of(s"/resizableDialogs/DialogAreaU", files(t"/up14/*.rex"))
 groups~append(.array~of(s"/menus", files(t"/up15/BinaryMenuBar.rex")))                         -- an empty BinaryMenuBar (oodialog-wasm v0.35.1)
 groups~append(.array~of(s"/examples", files(t"/up15/imageButton.rex")))                        -- a 64-bit image list handle (oodialog-wasm v0.35.1)
 groups~append(.array~of(s, files(t"/up16/*.rex")))                                             -- upstream samples fixed in r13953 (oodialog-wasm v0.38.1)
+groups~append(.array~of(s"/controls/ToolBar", files(t"/up17/*.rex")))                         -- customizeToolBar from its .rc (oodialog-wasm v0.42.0; v0.29.0)
 groups~append(.array~of(opts["WASM"]"/demos/oopaint", files(t"/t4?_oopaint*.rex")))           -- ooPaint, with its own folder as the tree (v0.21.0)
 if opts~hasIndex("PDFKIT") then groups~append(.array~of(opts["PDFKIT"], files(t"/print/*.rex")))   -- the standby printer, with oodialog-wasm's PDF kit as the tree
 if opts~hasIndex("FLOWCHART") then do                                                     -- OodFlowChart's tests, its folder as the tree (v0.25.0)
