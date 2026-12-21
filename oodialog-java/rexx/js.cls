@@ -92,9 +92,14 @@
 ::method deliver;    return self~send("deliver", arg(1, "A"))
 ::method gdiBatch;   return self~send("gdiBatch", arg(1, "A"))
 ::method gdiShow;    return self~send("gdiShow", .array~new)
+::method dropPath;   return self~send("dropPath", arg(1, "A"))
+::method dropName;   return self~send("dropName", arg(1, "A"))
+::method dropSize;   return self~send("dropSize", arg(1, "A"))
+::method dropFile;   return self~send("dropFile", arg(1, "A"))
+::method dropFree;   return self~send("dropFree", arg(1, "A"))
 ::method typeof
   use strict arg name
-  if name == "gdiBatch" | name == "gdiShow" then return "function"
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
 
 ::method send private

@@ -10,6 +10,8 @@ import javax.swing.event.*;
 import javax.swing.text.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.datatransfer.Transferable;
+import java.nio.file.Path;
 import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +29,7 @@ public final class SwingRenderer implements AutoCloseable {
     private final javax.swing.Timer gdiTimer = new javax.swing.Timer(250,e->publishGdi());
     private final BlockingQueue<String> events = new LinkedBlockingQueue<>();
     private final boolean headless;
+    private final FileDrops drops;
     private boolean closed;
     private JPopupMenu activePopup;
     private final ToolTips toolTips=new ToolTips(this::fire);
@@ -49,6 +52,10 @@ public final class SwingRenderer implements AutoCloseable {
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
+        drops=new FileDrops(headless,new FileDrops.Receiver(){
+            public boolean accepts(Component host,Point point){return dropTarget(host,point)!=null;}
+            public boolean receive(Component host,Point point,Transferable data){return receiveDrop(host,point,data);}
+        });
         gdiTimer.setRepeats(false);
         if (!headless && GraphicsEnvironment.isHeadless())
             throw new IllegalStateException("ooDialog Java requires a display");
@@ -200,7 +207,7 @@ public final class SwingRenderer implements AutoCloseable {
             root.getActionMap().put("cancel",new AbstractAction(){public void actionPerformed(ActionEvent e){fire(key,"CMD","2","0","");}});
             root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER,0),"default");
             root.getActionMap().put("default",new AbstractAction(){public void actionPerformed(ActionEvent e){fire(key,"CMD",d.def,"0","");}});
-            defaultButton(d);wireGeometry(d);
+            defaultButton(d);wireGeometry(d);refreshDropTargets();
             return d.fx+" "+d.fy+" "+w+" "+h;
         } catch(RuntimeException e){destroy(d);throw e;}
     }
@@ -241,8 +248,24 @@ public final class SwingRenderer implements AutoCloseable {
             case "EDIT" -> {JTextComponent t=has(c.opts,"MULTILINE")?new JTextArea(c.text):has(c.opts,"PASSWORD")?new JPasswordField(c.text):new JTextField(c.text);
                 t.setEditable(!has(c.opts,"READONLY"));c.main=t;if(t instanceof JTextArea)c.view=new JScrollPane(t);
                 t.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){change();}public void removeUpdate(DocumentEvent e){change();}public void changedUpdate(DocumentEvent e){change();}private void change(){if(!c.mute){c.modified=true;cmd(d,c,0x400,false);cmd(d,c,0x300,false);}}});}
-            case "LIST" -> {JList<String> l=new JList<>(new DefaultListModel<>());l.setSelectionMode(has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);c.main=l;c.view=new JScrollPane(l);l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});}
-            case "COMBO" -> {JComboBox<String> b=new JComboBox<>();b.setEditable(!has(c.opts,"DROPDOWNLIST"));c.main=b;b.addActionListener(e->cmd(d,c,1,false));}
+            case "LIST" -> {
+                JList<String> l=new JList<>(new DefaultListModel<>());
+                l.setSelectionMode(has(c.opts,"MULTI")||has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);
+                c.main=l;c.view=new JScrollPane(l);
+                l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});
+                l.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
+                    int i=l.locationToIndex(e.getPoint());Rectangle r=i<0?null:l.getCellBounds(i,i);
+                    if(SwingUtilities.isLeftMouseButton(e)&&e.getClickCount()==2&&r!=null&&r.contains(e.getPoint()))cmd(d,c,2,false);
+                }});
+                l.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){cmd(d,c,4,false);}public void focusLost(FocusEvent e){cmd(d,c,5,false);}});
+            }
+            case "COMBO" -> {
+                JComboBox<String> b=new JComboBox<>();
+                b.setEditable(!(has(c.opts,"LIST")||has(c.opts,"DROPDOWNLIST"))||has(c.opts,"SIMPLE"));
+                c.main=b;
+                b.addActionListener(e->{cmd(d,c,9,false);cmd(d,c,1,false);});
+                b.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){cmd(d,c,3,false);}public void focusLost(FocusEvent e){cmd(d,c,4,false);}});
+            }
             case "LISTVIEW","TREEVIEW","TAB" -> {
                 c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)){if(code.equals("CD"))fire(d.key,"CD",c.id,"ROWS",extra);else if(d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);}},this::decodeImage);
                 c.main=c.advanced.main();c.view=c.advanced.component();
@@ -281,7 +304,7 @@ public final class SwingRenderer implements AutoCloseable {
         c.main.setFont(d.font);c.view.setFont(d.font);if(has(c.opts,"NOTAB"))c.main.setFocusable(false);c.main.setEnabled(!has(c.opts,"DISABLED"));c.view.setVisible(!has(c.opts,"HIDDEN"));
         if(c.main instanceof AbstractButton b){b.addActionListener(e->{if(has(c.opts,"3STATE")){c.state=(c.state+1)%3;b.setSelected(c.state!=0);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
         c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x200,false);}});
-        c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round(num(get(r,"cy"))*d.fy)));
+        c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round((c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?12:num(get(r,"cy")))*d.fy)));
         d.panel.add(c.view);if(has(c.opts,"OWNER"))d.panel.setComponentZOrder(c.view,0);d.all.add(c);if(!c.id.equals("-1"))d.controls.put(c.id,c);
         if(c.advanced instanceof CommonControls.UpDown ud&&ud.buddy!=0&&(has(c.opts,"LEFT")||has(c.opts,"RIGHT"))){
             Control buddy=d.controls.get(s(ud.buddy));if(buddy!=null){
@@ -293,7 +316,7 @@ public final class SwingRenderer implements AutoCloseable {
     }
     private void destroy(Dialog d){
         for(Dialog child:new ArrayList<>(dialogs.values()))if(child.parent==d)destroy(child);
-        toolTips.destroy(d.key);for(Control c:d.all)if(c.advanced!=null)c.advanced.dispose();
+        drops.destroy(d.key);drops.uninstall(d.panel);toolTips.destroy(d.key);for(Control c:d.all)if(c.advanced!=null)c.advanced.dispose();
         if(d.endTimer!=null)d.endTimer.stop();
         if(capture!=null&&capture.dialog==d)capture=null;
         if(active==d){active=null;keysDown.clear();}
@@ -301,6 +324,7 @@ public final class SwingRenderer implements AutoCloseable {
         lastMove.keySet().removeIf(k->k.startsWith(d.key+" "));
         dialogs.remove(d.key);events.removeIf(e->e.startsWith(d.key+FS));d.visible=false;
         if(d.window!=null)d.window.dispose();else if(d.parent!=null)d.parent.panel.remove(d.root);
+        refreshDropTargets();
     }
     private String show(Dialog d,String how){
         d.visible=!has(how,"HIDE");
@@ -314,6 +338,11 @@ public final class SwingRenderer implements AutoCloseable {
         String key=at(a,0),id=at(a,1);
         switch(name){
             case "create":return create(a);
+            case "dropPath":return drops.path(key,num(id));
+            case "dropName":return drops.name(key,num(id));
+            case "dropSize":return drops.size(key,num(id));
+            case "dropFile":return drops.piece(key,num(id),Long.parseLong(at(a,2)),Integer.parseInt(at(a,3)));
+            case "dropFree":return drops.free(key);
             case "measure": {FontMetrics f=metrics(font(id,at(a,2)));int w=f.stringWidth(key),h=f.getHeight();return (int)Math.ceil(w/fx(f))+" "+(int)Math.ceil(h/fy(f))+" "+w+" "+h+" "+fx(f)+" "+fy(f);}
             case "screen": {Dimension z=headless?new Dimension(1024,768):Toolkit.getDefaultToolkit().getScreenSize();return z.width+" "+z.height;}
             case "image":images.put(key,id);decodedImages.remove(key);return "1";
@@ -333,7 +362,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "addControl" -> {add(d,record(id));yield "1";}
             case "show" -> show(d,id);
             case "destroy" -> {destroy(d);yield "1";}
-            case "sub" -> {d.subs.add(id+"."+at(a,2));yield "1";}
+            case "sub" -> {d.subs.add(id+"."+at(a,2));if(id.equals("0")&&at(a,2).equals("DROPFILES"))refreshDropTargets();yield "1";}
             case "setMenu" -> {
                 JMenuBar bar=Menus.bar(id,selected->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",selected,"0","");});
                 root(d).setJMenuBar(bar.getMenuCount()==0&&bar.getComponentCount()==0?null:bar);
@@ -482,6 +511,32 @@ public final class SwingRenderer implements AutoCloseable {
             }
         }
         return null;
+    }
+    private void refreshDropTargets(){
+        if(headless)return;boolean needed=dialogs.values().stream().anyMatch(d->d.subs.contains("0.DROPFILES"));
+        for(Dialog d:dialogs.values())if(needed)drops.install(d.panel);else drops.uninstall(d.panel);
+    }
+    private Target dropTarget(Component host,Point location){
+        if(closed||host==null)return null;
+        Component hit=host;
+        if(host instanceof Container container){Component deepest=SwingUtilities.getDeepestComponentAt(container,location.x,location.y);if(deepest!=null)hit=deepest;}
+        for(Component p=hit;p!=null;p=p.getParent()){
+            for(Dialog d:dialogs.values()){
+                if(p!=d.panel||!d.visible||!d.enabled||!d.subs.contains("0.DROPFILES"))continue;
+                for(Component q=hit;q!=d.panel&&q!=null;q=q.getParent())
+                    for(Control c:d.all)if(c.view==q&&!c.id.equals("-1"))return new Target(d,c);
+                return new Target(d,null);
+            }
+        }
+        return null;
+    }
+    // The native AWT adapter and the deterministic headless witness share this path.
+    boolean receiveDrop(Component host,Point point,Transferable data){
+        Target t=dropTarget(host,point);if(t==null)return false;
+        List<Path> paths=FileDrops.paths(data);if(paths.isEmpty())return false;
+        Point p=SwingUtilities.convertPoint(host,point,t.dialog.panel);
+        String token=drops.retain(t.dialog.key,paths);
+        fire(t.dialog.key,"DROP",t.id(),token,p.x+" "+p.y+" "+paths.size());return true;
     }
     private String focusId(Dialog d){
         Target t=target(KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner());return t!=null&&t.dialog==d?t.id():"0";
@@ -727,7 +782,7 @@ public final class SwingRenderer implements AutoCloseable {
         if(c.main instanceof JTextComponent t){c.mute=true;try{t.setText(a);t.setCaretPosition(0);}finally{c.mute=false;}cmd(d,c,0x400,false);cmd(d,c,0x300,false);}
         else if(c.main instanceof AbstractButton b)b.setText(c.ownerDraw?"":label(a));
         else if(c.main instanceof JLabel l)l.setText(c.ownerDraw?"":label(a));
-        else if(c.main instanceof JComboBox<?> b)b.setSelectedItem(a);
+        else if(c.main instanceof JComboBox<?> b){c.mute=true;try{b.setSelectedItem(a);}finally{c.mute=false;}}
         else if(c.kind.equals("GROUP"))c.main.setBorder(BorderFactory.createTitledBorder(label(a)));
         else throw unsupported("setText "+c.kind);
     }
@@ -748,6 +803,7 @@ public final class SwingRenderer implements AutoCloseable {
             buttonImages(c);return "1";
         }
         switch(name){
+            case "dropFiles":if(!a.equals("0")&&!a.isEmpty())d.subs.add("0.DROPFILES");else d.subs.remove("0.DROPFILES");refreshDropTargets();return "1";
             case "exists":return "1";
             case "kind":return c==null?"":c.kind;
             case "getText":return c==null?d.title:text(c);
@@ -763,7 +819,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "clientRect":return rect(v,true);
             case "origin":Point p=d.panel.isShowing()?d.panel.getLocationOnScreen():d.panel.getLocation();return p.x+" "+p.y+" 1";
             case "move":if(c==null){if(d.window!=null)d.window.setLocation(num(a),num(b));else if(d.parent!=null)d.root.setLocation(num(a),num(b));else v.setLocation(num(a),num(b));geometry(d,false);}else v.setLocation(num(a),num(b));return "1";
-            case "size":if(c==null)resize(d,num(a),num(b),false);else{v.setSize(num(a),num(b));layoutPages(d);}return "1";
+            case "size":if(c==null)resize(d,num(a),num(b),false);else{v.setSize(num(a),c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?v.getHeight():num(b));layoutPages(d);}return "1";
             case "sizing":if(c!=null)return "0";String[] bounds=a.trim().split(" +");if(bounds.length!=4)throw new IllegalArgumentException("sizing rectangle");op(d,null,"move",bounds[0],bounds[1],"");resize(d,num(bounds[2])-num(bounds[0]),num(bounds[3])-num(bounds[1]),false);return "1";
             case "ra.init":if(c!=null)return "0";Map<String,JComponent> controls=new LinkedHashMap<>();d.controls.forEach((id,k)->controls.put(id,k.view));d.resizeRules=new ResizeRules(d.panel,controls,a);if(d.window!=null)d.window.setResizable(true);applyLimits(d);return "1";
             case "ra.limits":if(d.resizeRules==null)return "0";d.resizeRules.limits(ResizeRules.Json.read(a),ResizeRules.Json.read(b));applyLimits(d);return "1";
@@ -849,6 +905,12 @@ public final class SwingRenderer implements AutoCloseable {
             if(n==(lb?0x18B:0x146))return s(count);
             if(n==(lb?0x182:0x144)){if(!valid(w,count))return "-1";c.mute=true;try{if(lb)list(c).remove(w);else combo(c).removeItemAt(w);}finally{c.mute=false;}return s(count-1);}
             if(n==(lb?0x184:0x14B)){c.mute=true;try{if(lb)list(c).clear();else combo(c).removeAllItems();}finally{c.mute=false;}return "0";}
+            if(lb&&n==0x18E)return s(Math.max(0,((JList<?>)c.main).getFirstVisibleIndex()));
+            if(lb&&n==0x197){if(valid(w,count))((JList<?>)c.main).ensureIndexIsVisible(w);return "0";}
+            if(lb&&n==0x1A0){((JList<?>)c.main).setFixedCellHeight(Math.max(1,l));return "0";}
+            if(lb&&n==0x1A1){JList<?> j=(JList<?>)c.main;return s(j.getFixedCellHeight()>0?j.getFixedCellHeight():j.getFontMetrics(j.getFont()).getHeight());}
+            if(!lb&&n==0x157)return yes(combo(c).isPopupVisible());
+            if(!lb&&n==0x14F){if(!headless&&combo(c).isShowing())combo(c).setPopupVisible(w!=0);return "1";}
             if(lb&&n==0x190)return s(((JList<?>)c.main).getSelectedIndices().length);
             if(lb&&n==0x187)return yes(((JList<?>)c.main).isSelectedIndex(w));
             if(lb&&n==0x185){JList<?> j=(JList<?>)c.main;c.mute=true;try{if(l<0){if(w!=0&&count>0)j.setSelectionInterval(0,count-1);else j.clearSelection();}else if(w!=0)j.addSelectionInterval(l,l);else j.removeSelectionInterval(l,l);}finally{c.mute=false;}return "0";}
@@ -882,5 +944,5 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
+    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev8
+# ooDialog for ooRexx/java — v0.1-dev9
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,6 +81,21 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev9 extends the renderer with AWT file-drop targets and the existing
+`DROP` event / `dropPath`, `dropName`, `dropSize`, `dropFile`, `dropFree`
+protocol. The normal route returns absolute local file paths; the optional
+bounded chunk route uses base64 and does not copy files into a drop directory.
+The witness exercises the same receiver using real files and a Java
+Transferable, including 2,000,000 binary bytes, non-ASCII filenames, folder
+filtering, nested dialog routing, disconnect, and registry cleanup. It also
+checks list double-clicks, MULTI selection, dropdown LIST style, height,
+selection and command notifications needed by the original file chooser.
+For graphical qualification run the unchanged `t09_filedialog.rex`,
+`t15_shell.rex` and `t45_dropfiles.rex` in the staged kit on ooRexxjava
+with a desktop display. The file chooser is still the original POSIX-oriented
+OodFileDialog Rexx implementation; Windows path semantics are not qualified.
+Native AWT drag/drop on a real display is unqualified.
+
 dev8 implements the existing view-edit and custom-draw wire protocols.
 The new witness exercises program-controlled label editing, F2, Enter, Escape,
 focus loss, veto, item deletion and reordering, visible-row custom draw with
@@ -96,7 +111,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **694 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **776 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -242,6 +257,12 @@ qualification.
   paint and subitem font/colour overrides. Left/right drag-start and list
   begin/end-scroll notifications are emitted with original wire arguments.
   This is notification support, not a complete OS drag/drop provider.
+* dev9: local-file drops through AWT with the unchanged Rexx DROP event
+  contract, direct path delivery, bounded binary reads, innermost subscribed
+  dialog/control targeting and disconnect/destruction cleanup. List-box
+  double-clicks and MULTI style, dropdown LIST style and size, plus selection
+  commands needed by the existing Rexx file and folder dialogs. Headless
+  protocol witnesses only; no end-to-end desktop claim.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
@@ -254,7 +275,7 @@ qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
   rebar and common-control refinements listed above, advanced resizing and tab-owner refinements,
   OodRichEdit runtime qualification, remaining GDI/bitmap and input refinements, resource provider,
-  property sheets, file and drop APIs, print/delivery, accessibility parity
+  property sheets, full file/shell and physical drop qualification, print/delivery, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 
 Unsupported controls and operations fail explicitly with an exception
