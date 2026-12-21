@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.44
+- Port v0.42.1: the folder dialog without a file-type row; oodtest --tree copies every file. Found with Shmuel Metz's manualsgui.rex on three renderers. Tests 105 of 105.
+- Written by Claude (Opus 5.5).
+
 ## 0.43
 - Port v0.42.0: event keywords, 150 of 185 produced, 33 never sent by upstream's dispatch, 2 accepted and not produced; tool bar clicks and the Customize Toolbar dialog (customize, CCS_ADJUSTABLE double click); re-bar NCHITTEST; month calendar views; CCS_BOTTOM/NOPARENTALIGN placement; three upstream faults (RC reader getCcStyle, RC class names, customizeToolBar.rex onEndAdjust). Tests 105 of 105; demo 30 of 30.
 - Written by Claude (Opus 5.5).
