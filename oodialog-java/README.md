@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev10
+# ooDialog for ooRexx/java — v0.1-dev11
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -89,16 +89,31 @@ messages, combo selection, list horizontal extent and progress colours now
 have handlers. The four list-view, three trackbar and one edit message that
 are inert in the WASM implementation retain that behaviour.
 
-Structural audit against WASM v0.40.0: 22/22 control kinds, 239/241 named
+dev11 closes both outstanding named handlers, `dtp.cb` and `dtp.cbSize`.
+The date picker requests unique callback fields in format order, deduplicates
+FORMAT events by date and format, re-requests text on programmatic set, and
+retains the original Rexx FORMATQUERY, FORMAT, WMKEYDOWN and USERSTRING wire
+events. Callback values and minimum widths are rendered on Swing labels,
+with field navigation and keyboard-driven answers. CANPARSE supports
+commit/cancel without speculative date changes. The standard Swing date
+editor is retained for ordinary formats.
+
+ICO/CUR image containers now decode the largest supported embedded image:
+PNG or uncompressed 1/4/8/24/32-bit DIB with palette, alpha and AND mask.
+The test reads the original t36 resource icon and exercises the existing
+renderer image action. Other icon encodings and CUR hotspot semantics
+are not implemented. SVG remains unsupported, including the upstream KDE
+system art; it needs an SVG rendering implementation or dependency.
+
+Structural audit against WASM v0.40.0: 22/22 control kinds, 241/241 named
 operations and 102/102 numeric message-family entries have handlers
-(341/343, 99.4% for the latter two measures combined). This is not
-behavioural or source-line coverage. Remaining named operations are
-`dtp.cb` and `dtp.cbSize`. Combo popup item hit testing, tab-stop typography,
-native focus behaviour, control overlay geometry, and desktop scrolling
-need graphical qualification. Password masking uses the Java echo character
-rather than WASM's fixed 42 response. SVG/ICO and full ooRexxjava launch
-qualification remain outstanding. The original Rexx OO layer and custom
-rich editor have not been replaced.
+(343/343). This counts handler presence, not behavioural or source-line
+coverage. It includes messages deliberately inert in the WASM seam.
+Combo popup hit testing, date field UI, tab-stop typography, native focus,
+overlay geometry, and desktop scrolling need graphical qualification.
+Password masking uses the Java echo character rather than WASM's fixed 42
+response. Full ooRexxjava launch qualification remains outstanding. The
+original Rexx OO layer and custom rich editor have not been replaced.
 
 
 dev9 extends the renderer with AWT file-drop targets and the existing
@@ -131,7 +146,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **862 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **946 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -220,7 +235,7 @@ qualification.
   this is a Java-side memory guard, not a Win32/API limit. Java2D font
   selection and antialiasing may differ from Canvas/Win32; exact pixel
   equivalence and live focus/pressed bitmap-state presentation are unqualified.
-  Control backdrops and SVG/ICO decoding remain unsupported.
+  Control backdrops and SVG decoding remain unsupported; ICO decoding was added in dev11.
 * dev4: keyboard and mouse routing over the existing five-field event
   queue, virtual key state, focus ID in KEY, dialog Help/default/cancel,
   context menu and activation records, capture within the JVM, standard
@@ -246,9 +261,8 @@ qualification.
   qualified. Remaining limitations: toolbar image masks and indeterminate
   presentation, rebar, week numbers/multiple-month layouts, up-down
   buddy arrow keys, exact Windows date-field editing/wrapping, single-letter
-  AM/PM rendering, DTP callback fields and CANPARSE USERSTRING handling.
-  Unsupported callback-field formats fail explicitly rather than fabricate
-  values. Calendar/date-time style, focus and OS-specific rendering may
+  AM/PM rendering in the standard spinner. Callback fields and CANPARSE
+  USERSTRING handling were added in dev11. Calendar/date-time style, focus and OS-specific rendering may
   differ; no complete Win32 or upstream ooDialog suite claim.
 * dev6: OodRichEdit integration prerequisites, including program-controlled
   Swing scrollbar events (SB codes 0–8), owner-draw stacking and an accessible
@@ -285,7 +299,7 @@ qualification.
   protocol witnesses only; no end-to-end desktop claim.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
-  (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
+  (ImageIO raster and supported ICO/CUR frames; SVG not implemented), message-box close behaviour.
   Views are partial: all four list modes and raster item image lists are
   implemented, alongside label editing, simple custom draw, drag-start and
   scroll notifications. Exact hit-test/size parity, tab-owner layout and

@@ -231,15 +231,20 @@ final class CommonControls {
     static final class DateTime extends Control {
         static final DateTimeFormatter ISO=DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
         final Views.Notice note;final JSpinner spinner;final JCheckBox check;final JButton drop;
-        final String defaultFormat;final boolean time;
+        final String defaultFormat;final boolean time,canParse;
+        String fmt="",asked="";boolean queried;final Map<String,String> cb=new LinkedHashMap<>();
+        final Map<String,Integer> cbSize=new LinkedHashMap<>();
+        record Token(String text,boolean field){}
+        List<Token> tokens=List.of();List<Integer> fields=List.of();List<String> callbacks=List.of();
+        JPanel fieldView;JTextField parse;JComponent savedEditor;int selected=-1;String typed="";
         JPopupMenu popup;boolean mute;String low="",high="";
         DateTime(String opts,Views.Notice note){
-            super(new BorderLayout());this.note=note;time=has(opts,"TIME");defaultFormat=has(opts,"LONG")?"dddd, MMMM d, yyyy":time?"h:mm:ss tt":"M/d/yyyy";
+            super(new BorderLayout());this.note=note;time=has(opts,"TIME");canParse=has(opts,"CANPARSE");defaultFormat=has(opts,"LONG")?"dddd, MMMM d, yyyy":time?"h:mm:ss tt":"M/d/yyyy";
             spinner=new JSpinner(new SpinnerDateModel());check=has(opts,"SHOWNONE")?new JCheckBox("",true):null;
-            add(spinner);if(check!=null){add(check,BorderLayout.WEST);check.addActionListener(e->{spinner.setEnabled(check.isSelected());changed();});}
+            add(spinner);if(check!=null){add(check,BorderLayout.WEST);check.addActionListener(e->{enableChildren(isEnabled());changed();});}
             drop=time||has(opts,"UPDOWN")?null:new JButton("▾");
             if(drop!=null){drop.setMargin(new Insets(0,2,0,2));add(drop,BorderLayout.EAST);drop.addActionListener(e->open());}
-            format("");spinner.addChangeListener(e->{if(!mute){if(check!=null)check.setSelected(true);changed();}});
+            format("");spinner.addChangeListener(e->{if(!mute){if(check!=null)check.setSelected(true);enableChildren(isEnabled());changed();refreshFields();ask();}});
         }
         static LocalDateTime local(Date d){return LocalDateTime.ofInstant(d.toInstant(),ZoneId.systemDefault());}
         static Date date(String s){return Date.from(LocalDateTime.parse(s).atZone(ZoneId.systemDefault()).toInstant());}
@@ -247,7 +252,9 @@ final class CommonControls {
         void changed(){if(!mute)note.send("DATETIMECHANGE",get()+FS+yes(check==null||check.isSelected()));}
         Date clamp(Date d){if(!low.isEmpty()&&d.before(date(low)))return date(low);if(!high.isEmpty()&&d.after(date(high)))return date(high);return d;}
         void set(String s,boolean user){
-            mute=true;try{spinner.setValue(clamp(date(s)));if(check!=null){check.setSelected(true);spinner.setEnabled(isEnabled());}}finally{mute=false;}if(user)changed();
+            String before=get();boolean wasValid=check==null||check.isSelected();
+            mute=true;try{spinner.setValue(clamp(date(s)));if(check!=null)check.setSelected(true);enableChildren(isEnabled());}finally{mute=false;}
+            if(user&&(!before.equals(get())||!wasValid))changed();if(!user)asked="";refreshFields();ask();
         }
         static String pattern(String s){
             StringBuilder p=new StringBuilder();for(int i=0;i<s.length();){
@@ -259,8 +266,80 @@ final class CommonControls {
                 else if(Character.isLetter(c))p.append("'").append(s,i,j).append("'");else p.append(s,i,j);i=j;
             }return p.toString();
         }
+        static List<Token> tokenize(String f){
+            List<Token> out=new ArrayList<>();for(int i=0;i<f.length();){
+                char ch=f.charAt(i);if(ch=='\''){
+                    i++;StringBuilder literal=new StringBuilder();while(i<f.length()){char x=f.charAt(i++);if(x=='\''){if(i<f.length()&&f.charAt(i)=='\''){literal.append(x);i++;continue;}break;}literal.append(x);}
+                    out.add(new Token(literal.length()==0?"'":literal.toString(),false));continue;
+                }
+                int j=i+1;boolean field="dMyhHmstXg".indexOf(ch)>=0;if(field)while(j<f.length()&&f.charAt(j)==ch)j++;
+                out.add(new Token(f.substring(i,j),field));i=j;
+            }return out;
+        }
         void format(String f){
-            JSpinner.DateEditor editor=new JSpinner.DateEditor(spinner,pattern(f.isEmpty()?defaultFormat:f));editor.getFormat().setDateFormatSymbols(java.text.DateFormatSymbols.getInstance(Locale.US));editor.getFormat().setLenient(false);spinner.setEditor(editor);
+            fmt=f;asked="";queried=false;cb.clear();cbSize.clear();parse=null;savedEditor=null;typed="";
+            tokens=tokenize(f.isEmpty()?defaultFormat:f);List<Integer> ix=new ArrayList<>();Set<String> names=new LinkedHashSet<>();
+            for(int i=0;i<tokens.size();i++){Token t=tokens.get(i);if(t.field&&!t.text.startsWith("g"))ix.add(i);if(t.field&&t.text.startsWith("X"))names.add(t.text);}
+            fields=List.copyOf(ix);callbacks=List.copyOf(names);selected=fields.isEmpty()?-1:fields.get(0);
+            if(callbacks.isEmpty()&&tokens.stream().noneMatch(t->t.field&&t.text.startsWith("g"))){
+                fieldView=null;JSpinner.DateEditor editor=new JSpinner.DateEditor(spinner,pattern(f.isEmpty()?defaultFormat:f));editor.getFormat().setDateFormatSymbols(java.text.DateFormatSymbols.getInstance(Locale.US));editor.getFormat().setLenient(false);spinner.setEditor(editor);
+            }else{
+                fieldView=new JPanel();fieldView.setLayout(new BoxLayout(fieldView,BoxLayout.X_AXIS));fieldView.setFocusable(true);fieldView.setBackground(UIManager.getColor("TextField.background"));
+                fieldView.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){refreshFields();}public void focusLost(FocusEvent e){refreshFields();}});
+                spinner.setEditor(fieldView);refreshFields();
+            }
+            enableChildren(isEnabled());ask();
+        }
+        void ask(){
+            if(callbacks.isEmpty())return;String names=String.join(" ",callbacks);
+            if(!queried){queried=true;note.send("FORMATQUERY",names);}
+            String key=get()+"|"+fmt;if(!key.equals(asked)){asked=key;note.send("FORMAT",get()+FS+names);}
+        }
+        String tokenText(Token t){
+            if(!t.field)return t.text;String f=t.text;if(f.startsWith("X"))return cb.getOrDefault(f,"");if(f.startsWith("g"))return "";
+            String value=new java.text.SimpleDateFormat(pattern(f),Locale.US).format((Date)spinner.getValue());
+            if(f.equals("t"))return value.substring(0,1);if(f.equals("y"))return value.substring(value.length()-1);return value;
+        }
+        void refreshFields(){
+            if(fieldView==null||parse!=null)return;fieldView.removeAll();
+            for(int i=0;i<tokens.size();i++){
+                Token t=tokens.get(i);JLabel label=new JLabel(tokenText(t));label.putClientProperty("html.disable",true);label.setText(tokenText(t));label.setFont(getFont());label.setEnabled(spinner.isEnabled());
+                int w=cbSize.getOrDefault(t.text,0);if(t.field&&t.text.startsWith("X")&&w>0){Dimension pref=label.getPreferredSize();label.setPreferredSize(new Dimension(Math.max(w,pref.width),pref.height));}
+                if(t.field&&fields.contains(i)){final int index=i;label.addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){if(!spinner.isEnabled())return;selected=index;typed="";fieldView.requestFocusInWindow();refreshFields();}});
+                    if(i==selected&&fieldView.isFocusOwner()){label.setOpaque(true);label.setBackground(UIManager.getColor("TextField.selectionBackground"));label.setForeground(UIManager.getColor("TextField.selectionForeground"));}
+                }fieldView.add(label);
+            }fieldView.revalidate();fieldView.repaint();
+        }
+        void endParse(boolean send){
+            if(parse==null)return;String text=parse.getText();parse=null;JComponent editor=savedEditor;savedEditor=null;spinner.setEditor(editor);refreshFields();if(editor instanceof JSpinner.DateEditor standard)standard.getTextField().requestFocusInWindow();else editor.requestFocusInWindow();if(send)note.send("USERSTRING",get()+FS+text);
+        }
+        boolean key(KeyEvent e,int vk){
+            if(parse!=null&&e.getComponent()==parse){if(vk==13||vk==27){endParse(vk==13);return true;}return false;}
+            if(!spinner.isEnabled())return false;
+            if(vk==113&&canParse&&(e.getComponent()==fieldView||e.getComponent() instanceof JFormattedTextField)){
+                StringBuilder text=new StringBuilder();for(Token t:tokens)text.append(tokenText(t));savedEditor=spinner.getEditor();parse=new JTextField(text.toString());parse.addFocusListener(new FocusAdapter(){public void focusLost(FocusEvent e){endParse(true);}});spinner.setEditor(parse);parse.requestFocusInWindow();parse.selectAll();return true;
+            }
+            if(fieldView==null||e.getComponent()!=fieldView)return false;
+            if(vk==9)return false;
+            if(vk==37||vk==39){int at=fields.indexOf(selected)+(vk==37?-1:1);if(at>=0&&at<fields.size())selected=fields.get(at);typed="";refreshFields();return true;}
+            if(vk==115||(vk==40&&e.isAltDown())){if(drop!=null)open();return true;}
+            if(vk==27&&popup!=null&&popup.isVisible()){popup.setVisible(false);return true;}
+
+            if(vk==32&&check!=null){check.doClick(0);return true;}
+            if(selected<0)return false;String f=tokens.get(selected).text;
+            if(f.startsWith("X")){note.send("WMKEYDOWN",f+FS+get()+FS+vk);return true;}
+            if(vk==38||vk==40){typed="";int delta=vk==38?1:-1;LocalDateTime d=local((Date)spinner.getValue());d=switch(f.charAt(0)){
+                case 'd'->f.length()>=3?d.plusDays(delta):d.withDayOfMonth(1+Math.floorMod(d.getDayOfMonth()-1+delta,d.toLocalDate().lengthOfMonth()));
+                case 'M'->d.withMonth(1+Math.floorMod(d.getMonthValue()-1+delta,12));case 'y'->d.withYear(Math.max(1601,Math.min(9999,d.getYear()+delta)));
+                case 'h','H'->d.withHour(Math.floorMod(d.getHour()+delta,24));case 'm'->d.withMinute(Math.floorMod(d.getMinute()+delta,60));case 's'->d.withSecond(Math.floorMod(d.getSecond()+delta,60));case 't'->d.withHour((d.getHour()+12)%24);default->d;};set(d.format(ISO),true);return true;}
+            if(vk>=48&&vk<=57&&"dMyhHms".indexOf(f.charAt(0))>=0&&!(f.startsWith("d")&&f.length()>2)){
+                LocalDateTime d=local((Date)spinner.getValue());char k=f.charAt(0);int max=switch(k){case 'd'->d.toLocalDate().lengthOfMonth();case 'M','h'->12;case 'y'->9999;case 'H'->23;default->59;};
+                String digit=Character.toString((char)vk),candidate=typed+digit;if(candidate.length()>(k=='y'?4:2)||Integer.parseInt(candidate)>max)candidate=digit;typed=candidate;int v=Integer.parseInt(typed);
+                if((k=='y'&&typed.length()<4)||v>max||(v==0&&"dMh".indexOf(k)>=0))return true;
+                d=switch(k){case 'd'->d.withDayOfMonth(v);case 'M'->d.withMonth(v);case 'y'->d.withYear(Math.max(1601,v));case 'h'->d.withHour(v%12+(d.getHour()>=12?12:0));case 'H'->d.withHour(v);case 'm'->d.withMinute(v);case 's'->d.withSecond(v);default->d;};set(d.format(ISO),true);return true;
+            }
+            if(f.startsWith("t")&&(vk==65||vk==80)){LocalDateTime d=local((Date)spinner.getValue());set(d.withHour(d.getHour()%12+(vk==80?12:0)).format(ISO),true);return true;}
+            return false;
         }
         void open(){
             if(popup!=null&&popup.isVisible()){popup.setVisible(false);return;}
@@ -270,20 +349,22 @@ final class CommonControls {
             popup.addPopupMenuListener(new PopupMenuListener(){public void popupMenuWillBecomeVisible(PopupMenuEvent e){note.send("DROPDOWN","");}public void popupMenuWillBecomeInvisible(PopupMenuEvent e){note.send("CLOSEUP","");}public void popupMenuCanceled(PopupMenuEvent e){}});
             popup.show(drop,0,drop.getHeight());
         }
-        @Override void enableChildren(boolean enabled){if(spinner!=null){spinner.setEnabled(enabled&&(check==null||check.isSelected()));if(check!=null)check.setEnabled(enabled);if(drop!=null)drop.setEnabled(enabled);}}
+        @Override void enableChildren(boolean enabled){if(spinner!=null){spinner.setEnabled(enabled&&(check==null||check.isSelected()));if(check!=null)check.setEnabled(enabled);if(drop!=null)drop.setEnabled(enabled);if(fieldView!=null){fieldView.setEnabled(spinner.isEnabled());refreshFields();}}}
         @Override public void dispose(){if(popup!=null)popup.setVisible(false);}
         public String op(String name,String a,String b,String z){
             switch(name){
                 case "get":return get();case "set":set(a,false);return "1";
                 case "valid":return yes(check==null||check.isSelected());
-                case "none":if(check!=null){check.setSelected(false);spinner.setEnabled(false);}return "1";
-                case "setUser":if(a.equals("NONE")){if(check!=null){check.setSelected(false);spinner.setEnabled(false);changed();}}else set(a,true);return "1";
+                case "none":if(check!=null){check.setSelected(false);enableChildren(isEnabled());}return "1";
+                case "setUser":if(a.equals("NONE")){if(check!=null){check.setSelected(false);enableChildren(isEnabled());changed();}}else set(a,true);return "1";
                 case "range":{
                     Date min=a.isEmpty()?null:date(a),max=b.isEmpty()?null:date(b);if(min!=null&&max!=null&&min.after(max))return "0";
-                    low=a;high=b;mute=true;try{SpinnerDateModel model=(SpinnerDateModel)spinner.getModel();model.setStart(min);model.setEnd(max);spinner.setValue(clamp((Date)spinner.getValue()));}finally{mute=false;}return "1";
+                    low=a;high=b;mute=true;try{SpinnerDateModel model=(SpinnerDateModel)spinner.getModel();model.setStart(min);model.setEnd(max);spinner.setValue(clamp((Date)spinner.getValue()));}finally{mute=false;}refreshFields();ask();return "1";
                 }
                 case "getRange":return low+FS+high;
                 case "format":format(a);return "1";
+                case "cb":cb.put(a,b);refreshFields();return "1";
+                case "cbSize":cbSize.put(a,Math.max(0,n(b)));refreshFields();return "1";
                 case "close":dispose();return "1";
                 default:throw Views.missing("dtp."+name);
             }

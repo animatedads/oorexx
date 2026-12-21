@@ -575,6 +575,7 @@ public final class SwingRenderer implements AutoCloseable {
         keysDown.add(vk);if(e.isShiftDown())keysDown.add(16);if(e.isControlDown())keysDown.add(17);if(e.isAltDown())keysDown.add(18);
         if(d.subs.contains("0.KEY"))fire(d.key,"KEY",s(vk),(e.isShiftDown()?"S":"")+(e.isControlDown()?"C":"")+(e.isAltDown()?"A":""),t.id());
         if(t.control!=null&&t.control.grandChild&&(vk==13||vk==27||vk==9)){if(vk!=9||t.control.gcTab)fire(d.key,"GC",t.id(),vk==13?"enter":vk==27?"escape":"tab","");return true;}
+        if(t.control!=null&&t.control.advanced instanceof CommonControls.DateTime dt&&dt.key(e,vk))return true;
         if(vk==27){Dialog owner=d;while(owner.parent!=null&&!owner.controls.containsKey("2"))owner=owner.parent;if(owner.closeBox)fire(owner.key,"CMD","2","0","");return true;}
         if(vk==112){if(d.subs.contains("0.HELP"))wm(d,"HELP",t.id()+FS+pointer.x+FS+pointer.y);else fire(d.key,"CMD","9","0","");return true;}
         if(vk==13&&t.control!=null&&t.control.advanced instanceof CommonControls.Control){
@@ -702,7 +703,8 @@ public final class SwingRenderer implements AutoCloseable {
             String data=images.get(k);int split=data.indexOf(',');
             if(split<0||!data.substring(0,split).contains(";base64"))throw unsupported("image encoding");
             try{
-                BufferedImage img=ImageIO.read(new ByteArrayInputStream(Base64.getDecoder().decode(data.substring(split+1))));
+                byte[] bytes=Base64.getDecoder().decode(data.substring(split+1));
+                BufferedImage img=IconImage.matches(bytes)?IconImage.decode(bytes):ImageIO.read(new ByteArrayInputStream(bytes));
                 if(img==null)throw unsupported("image format");return img;
             }catch(IOException e){throw new IllegalArgumentException("invalid image",e);}
         });
