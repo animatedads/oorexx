@@ -30,7 +30,7 @@ final class CommonControls {
         public JComponent main(){return this;}
         public JComponent component(){return this;}
         public String msg(int m,int w,int l){throw Views.missing(getClass().getSimpleName()+" message "+m);}
-        void dispose(){}
+        public void dispose(){}
         void enableChildren(boolean enabled){for(Component c:getComponents())c.setEnabled(enabled);}
         @Override public void setEnabled(boolean enabled){super.setEnabled(enabled);enableChildren(enabled);}
     }
@@ -142,7 +142,7 @@ final class CommonControls {
             b.getModel().addChangeListener(e->{if(b.getModel().isPressed()&&b.getModel().isArmed()){if(!timer.isRunning()){started[0]=System.nanoTime();repeated[0]=false;timer.start();}}else timer.stop();});
             b.addActionListener(e->{if(!repeated[0])adjust(dir,0);repeated[0]=false;});add(b);
         }
-        @Override void dispose(){timers.forEach(javax.swing.Timer::stop);}
+        @Override public void dispose(){timers.forEach(javax.swing.Timer::stop);}
         public String op(String name,String a,String b,String z){return switch(name){
             case "range"->min+" "+max;
             case "buddy"->{int old=buddy;if(!a.isEmpty())buddy=n(a);yield s(old);}
@@ -271,7 +271,7 @@ final class CommonControls {
             popup.show(drop,0,drop.getHeight());
         }
         @Override void enableChildren(boolean enabled){if(spinner!=null){spinner.setEnabled(enabled&&(check==null||check.isSelected()));if(check!=null)check.setEnabled(enabled);if(drop!=null)drop.setEnabled(enabled);}}
-        @Override void dispose(){if(popup!=null)popup.setVisible(false);}
+        @Override public void dispose(){if(popup!=null)popup.setVisible(false);}
         public String op(String name,String a,String b,String z){
             switch(name){
                 case "get":return get();case "set":set(a,false);return "1";

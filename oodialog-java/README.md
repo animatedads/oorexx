@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev7
+# ooDialog for ooRexx/java — v0.1-dev8
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.40.0
@@ -81,6 +81,14 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev8 implements the existing view-edit and custom-draw wire protocols.
+The new witness exercises program-controlled label editing, F2, Enter, Escape,
+focus loss, veto, item deletion and reordering, visible-row custom draw with
+serialized requests, UID/handle-based paint, colour/font overrides, drag
+thresholds, scroll start/end and timer cleanup. The unchanged graphical
+witnesses are `t37_lvtvevents.rex`, `up10/customDrawListview.rex` and
+`up10/treeViewCustomDraw.rex` with their original resources.
+
 dev7 adds a shared raster image-list decoder for list views, tree views, tabs,
 toolbars and push buttons. The new witness checks crop pixels, exact RGB-mask
 transparency, missing/invalid slots, list layout transitions, persistent row
@@ -88,7 +96,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **593 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **694 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -227,12 +235,20 @@ qualification.
   images and push-button normal/hot/pressed/disabled/focus/default states.
   Layout/hit-test and button sizing are Swing approximations, not exact
   Win32 or browser pixel equivalence.
+* dev8: in-place list/tree label editing through the existing BEGINEDIT and
+  ENDEDIT notifications and editCancel veto. Only the existing Rexx handler
+  can commit changed text. Custom draw supports the existing CD/ROWS and
+  cd.paint protocol, one outstanding request per view, persistent row/node
+  paint and subitem font/colour overrides. Left/right drag-start and list
+  begin/end-scroll notifications are emitted with original wire arguments.
+  This is notification support, not a complete OS drag/drop provider.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster only; SVG/ICO not implemented), message-box close behaviour.
   Views are partial: all four list modes and raster item image lists are
-  implemented; label editing, custom draw, full drag/scroll notifications,
-  exact hit-test/size parity and tab-owner layout are outstanding.
+  implemented, alongside label editing, simple custom draw, drag-start and
+  scroll notifications. Exact hit-test/size parity, tab-owner layout and
+  native drag/drop completion remain outstanding.
   Physical mouse/keyboard interaction, menu accelerator and popup behaviour
   need graphical qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,

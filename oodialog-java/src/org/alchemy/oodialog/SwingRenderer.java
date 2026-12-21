@@ -244,7 +244,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "LIST" -> {JList<String> l=new JList<>(new DefaultListModel<>());l.setSelectionMode(has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);c.main=l;c.view=new JScrollPane(l);l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});}
             case "COMBO" -> {JComboBox<String> b=new JComboBox<>();b.setEditable(!has(c.opts,"DROPDOWNLIST"));c.main=b;b.addActionListener(e->cmd(d,c,1,false));}
             case "LISTVIEW","TREEVIEW","TAB" -> {
-                c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);},this::decodeImage);
+                c.advanced=Views.create(c.kind,c.opts,(code,extra)->{if(dialogs.containsKey(d.key)){if(code.equals("CD"))fire(d.key,"CD",c.id,"ROWS",extra);else if(d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);}},this::decodeImage);
                 c.main=c.advanced.main();c.view=c.advanced.component();
             }
             case "TOOLBAR","STATUSBAR","UPDOWN","MONTHCALENDAR","DATETIMEPICKER","REBAR" -> {
@@ -293,7 +293,7 @@ public final class SwingRenderer implements AutoCloseable {
     }
     private void destroy(Dialog d){
         for(Dialog child:new ArrayList<>(dialogs.values()))if(child.parent==d)destroy(child);
-        toolTips.destroy(d.key);for(Control c:d.all)if(c.advanced instanceof CommonControls.Control cc)cc.dispose();
+        toolTips.destroy(d.key);for(Control c:d.all)if(c.advanced!=null)c.advanced.dispose();
         if(d.endTimer!=null)d.endTimer.stop();
         if(capture!=null&&capture.dialog==d)capture=null;
         if(active==d){active=null;keysDown.clear();}
@@ -509,6 +509,7 @@ public final class SwingRenderer implements AutoCloseable {
     }
     boolean routeKey(KeyEvent e){
         if(closed)return false;Target t=target(e.getComponent());if(t==null)return false;
+        if(e.getComponent() instanceof JComponent field&&field.getClientProperty("oodialog.labelEditor") instanceof ViewInteraction.Editor editor){if(e.getID()==KeyEvent.KEY_PRESSED&&(e.getKeyCode()==KeyEvent.VK_ENTER||e.getKeyCode()==KeyEvent.VK_ESCAPE)){editor.end(e.getKeyCode()==KeyEvent.VK_ENTER,false);return true;}return false;}
         Dialog d=t.dialog;int vk=virtualKey(e.getKeyCode());
         if(e.getID()==KeyEvent.KEY_RELEASED){keysDown.remove(vk);if(!e.isShiftDown())keysDown.remove(16);if(!e.isControlDown())keysDown.remove(17);if(!e.isAltDown())keysDown.remove(18);return false;}
         if(e.getID()!=KeyEvent.KEY_PRESSED||vk==0)return false;
@@ -736,6 +737,7 @@ public final class SwingRenderer implements AutoCloseable {
         if(c!=null&&m instanceof JScrollBar bar&&name.startsWith("sb."))return scrollOp(c,bar,name,a,b);
         if(c!=null&&c.advanced!=null){
             String prefix=switch(c.kind){case "LISTVIEW"->"lv.";case "TREEVIEW"->"tv.";case "REBAR"->"rb.";case "TOOLBAR"->"tb.";case "STATUSBAR"->"sb.";case "UPDOWN"->"ud.";case "MONTHCALENDAR"->"mc.";case "DATETIMEPICKER"->"dtp.";default->"tab.";};
+            if((name.startsWith("cd.")||name.equals("editCancel"))&&(c.advanced instanceof Views.ListView||c.advanced instanceof Views.TreeView))return c.advanced.op(name,a,b,z);
             if(name.startsWith(prefix)){String result=c.advanced.op(name.substring(prefix.length()),a,b,z);c.main=c.advanced.main();if(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof CommonControls.Status||c.advanced instanceof Rebar)dock(d);return result;}
             if(name.equals("icons")&&(c.advanced instanceof CommonControls.Toolbar||c.advanced instanceof Views.ListView||c.advanced instanceof Views.TreeView||c.advanced instanceof Views.Tabs)){String result=c.advanced.op(name,a,b,z);if(c.advanced instanceof CommonControls.Toolbar)dock(d);return result;}
         }

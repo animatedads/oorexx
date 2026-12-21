@@ -27,6 +27,7 @@ final class Views {
         JComponent component();
         String op(String name, String a, String b, String c);
         String msg(int message, int w, int l);
+        default void dispose(){}
     }
     static View create(String kind, String opts, Notice notice, Function<String,BufferedImage> images) {
         return switch(kind) {
@@ -73,6 +74,7 @@ final class Views {
         final List<String> cells;
         boolean selected, checked;
         int icon=-1,simg;
+        List<ViewInteraction.Paint> paint=List.of();
         Row(int uid,String[] cells){this.uid=uid;this.cells=new ArrayList<>(Arrays.asList(cells));}
         String cell(int c){return valid(c,cells.size())?cells.get(c):"";}
         void set(int c,String value){if(c<0)throw new IllegalArgumentException("negative column");while(cells.size()<=c)cells.add("");cells.set(c,value);}
@@ -97,7 +99,11 @@ final class Views {
         }
         final JScrollPane scroll;
         final Notice note;
-        final boolean single;
+        final boolean single,editLabels;
+        final ViewInteraction.Editor editor;
+        final ViewInteraction.Draw draw;
+        final ViewInteraction.Scroll scrolling;
+        Row pressedSelected;boolean painted;
         int uid;
         Row focus;
         boolean mute;
@@ -109,11 +115,12 @@ final class Views {
             public Object getValueAt(int r,int c){return rows.get(r).cell(c);}
         };
         ListView(String opts,Notice note,Function<String,BufferedImage> images){
-            this.icons=new RasterIcons(images);this.note=note;single=has(opts,"SINGLESEL");
+            this.icons=new RasterIcons(images);this.note=note;single=has(opts,"SINGLESEL");editLabels=has(opts,"EDIT");editor=new ViewInteraction.Editor(note);
             view=has(opts,"REPORT")?"REPORT":has(opts,"SMALLICON")?"SMALLICON":has(opts,"LIST")?"LIST":"ICON";
             table=new JTable(model){
                 @Override protected void processMouseEvent(MouseEvent e){
                     int r=rowAtPoint(e.getPoint()),c=columnAtPoint(e.getPoint());
+                    if(e.getID()==MouseEvent.MOUSE_PRESSED)pressedSelected=r>=0&&rows.get(r).selected&&rows.get(r)==focus?rows.get(r):null;
                     if(r>=0&&c==0&&extended.contains("CHECKBOXES")&&SwingUtilities.isLeftMouseButton(e)&&e.getX()-getCellRect(r,c,true).x<stateWidth()){
                         if(e.getID()==MouseEvent.MOUSE_CLICKED)setCheck(r,!rows.get(r).checked);
                         return; // a state image click is not a row selection
@@ -131,12 +138,14 @@ final class Views {
                 label.setFont(t.getFont());
                 String align=valid(c,cols.size())?cols.get(c).align:"left";
                 label.setHorizontalAlignment("right".equalsIgnoreCase(align)?SwingConstants.RIGHT:"center".equalsIgnoreCase(align)?SwingConstants.CENTER:SwingConstants.LEFT);
+                ViewInteraction.paint(label,rows.get(r).paint,c);
                 if(c==0)return itemLabel(label,rows.get(r),false);
                 return label;
             });
             list=new JList<>(listModel){
                 @Override protected void processMouseEvent(MouseEvent e){
                     int i=hitList(e.getPoint());
+                    if(e.getID()==MouseEvent.MOUSE_PRESSED)pressedSelected=i>=0&&rows.get(i).selected&&rows.get(i)==focus?rows.get(i):null;
                     if(i>=0&&extended.contains("CHECKBOXES")&&SwingUtilities.isLeftMouseButton(e)){
                         Rectangle bounds=getCellBounds(i,i);
                         if(e.getX()-bounds.x<stateWidth()&&(!view.equals("ICON")||e.getY()-bounds.y<stateWidth())){
@@ -152,9 +161,14 @@ final class Views {
                 JLabel label=new JLabel(r.cell(0));label.setOpaque(true);label.setFont(l.getFont());
                 label.setForeground(selected?l.getSelectionForeground():l.getForeground());label.setBackground(selected?l.getSelectionBackground():l.getBackground());
                 label.setBorder(BorderFactory.createEmptyBorder(2,4,2,4));
-                return itemLabel(label,r,view.equals("ICON"));
+                ViewInteraction.paint(label,r.paint,0);return itemLabel(label,r,view.equals("ICON"));
             });
             scroll=new JScrollPane(table);
+            draw=new ViewInteraction.Draw(note,this::visibleRows);
+            scrolling=new ViewInteraction.Scroll(scroll,note);
+            draw.observe(scroll.getViewport());
+            new ViewInteraction.Drag(table,scroll,note,table::rowAtPoint,editor);
+            new ViewInteraction.Drag(list,scroll,note,this::hitList,editor);
             list.addListSelectionListener(e->{
                 if(mute||view.equals("REPORT")||e.getValueIsAdjusting())return;
                 for(int i=0;i<rows.size();i++)setSelection(i,list.isSelectedIndex(i));
@@ -163,7 +177,7 @@ final class Views {
             list.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
                 int i=hitList(e.getPoint());if(i<0)return;String detail=i+SEP+0+SEP+keys(e);
                 if(SwingUtilities.isRightMouseButton(e))note.send("RCLICK",detail);
-                else if(SwingUtilities.isLeftMouseButton(e)){note.send("CLICK",detail);if(e.getClickCount()==2){note.send("DBLCLK",detail);note.send("ACTIVATE",s(i));}}
+                else if(SwingUtilities.isLeftMouseButton(e)){note.send("CLICK",detail);if(e.getClickCount()==2){editor.stopDelay();note.send("DBLCLK",detail);note.send("ACTIVATE",s(i));}else maybeEdit(e,rows.get(i));}
             }});
             list.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){key(e);}});
             table.getSelectionModel().addListSelectionListener(e->{
@@ -177,7 +191,7 @@ final class Views {
                 if(r>=0){
                     String detail=r+SEP+c+SEP+keys(e);
                     if(SwingUtilities.isRightMouseButton(e))note.send("RCLICK",detail);
-                    else if(SwingUtilities.isLeftMouseButton(e)){note.send("CLICK",detail);if(e.getClickCount()==2){note.send("DBLCLK",detail);note.send("ACTIVATE",s(r));}}
+                    else if(SwingUtilities.isLeftMouseButton(e)){note.send("CLICK",detail);if(e.getClickCount()==2){editor.stopDelay();note.send("DBLCLK",detail);note.send("ACTIVATE",s(r));}else if(c==0)maybeEdit(e,rows.get(r));}
                 }
             }});
             table.getTableHeader().addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
@@ -188,7 +202,40 @@ final class Views {
             }});
             layoutMode(view);refresh(true);
         }
-        void key(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_ENTER&&focus!=null){note.send("ACTIVATE",s(rows.indexOf(focus)));e.consume();}note.send("KEYDOWN",s(e.getKeyCode()));}
+        void key(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&focus!=null){begin(focus);e.consume();}if(e.getKeyCode()==KeyEvent.VK_ENTER&&focus!=null){note.send("ACTIVATE",s(rows.indexOf(focus)));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}
+        void maybeEdit(MouseEvent e,Row row){if(editLabels&&pressedSelected==row&&!e.isShiftDown()&&!e.isControlDown())editor.later(()->{if(rows.contains(row)&&row.selected)begin(row);});}
+        Rectangle itemBounds(int i){return !valid(i,rows.size())?null:view.equals("REPORT")?table.getCellRect(i,0,true):list.getCellBounds(i,i);}
+        Rectangle labelBounds(Row row){
+            Rectangle r=itemBounds(rows.indexOf(row));if(r==null)return null;
+            Icon pic=icons.get(row.icon,view.equals("ICON")?"NORMAL":"SMALL");
+            if(view.equals("ICON")){int h=pic==null?0:pic.getIconHeight()+4;r.y+=h;r.height=Math.max(18,r.height-h);}
+            else{int offset=pic==null?0:pic.getIconWidth()+4;if(extended.contains("CHECKBOXES"))offset+=stateWidth();else if(row.simg>0)offset+=icons.width("STATE")+4;r.x+=offset;r.width=Math.max(1,r.width-offset);}
+            return r;
+        }
+        boolean begin(Row row){return rows.contains(row)&&editor.begin(main(),()->rows.indexOf(row),row.cell(0),()->labelBounds(row));}
+        String visibleRows(){
+            Rectangle r=scroll.getViewport().getViewRect();if(rows.isEmpty()||r.width<=0||r.height<=0)return "";
+            int first=-1,last=-1;
+            if(view.equals("REPORT")){
+                first=table.rowAtPoint(new Point(0,r.y));if(first<0)return "";
+                last=table.rowAtPoint(new Point(0,r.y+r.height-1));if(last<0)last=rows.size()-1;
+            }else{
+                // Wrapped cells can be visible in multiple columns; the wire asks for the enclosing index interval.
+                for(int i=0;i<rows.size();i++){Rectangle cell=list.getCellBounds(i,i);if(cell!=null&&cell.intersects(r)){if(first<0)first=i;last=i;}}
+            }
+            return first<0?"":first+" "+last;
+        }
+        void paint(String data){
+            Map<Integer,List<ViewInteraction.Paint>> parsed=new HashMap<>();
+            for(Object raw:(List<?>)ResizeRules.Json.read(data)){
+                List<?> q=(List<?>)raw;List<ViewInteraction.Paint> p=new ArrayList<>();
+                for(Object cell:(List<?>)q.get(1)){List<?> f=(List<?>)cell;p.add(ViewInteraction.Paint.parse((Integer)f.get(0),f,1));}
+                parsed.put((Integer)q.get(0),List.copyOf(p));
+            }
+            for(Row r:rows)if(parsed.containsKey(r.uid))r.paint=parsed.get(r.uid);if(!parsed.isEmpty())painted=true;
+            dimensions();table.repaint();list.repaint();draw.answer();
+        }
+        public void dispose(){editor.dispose();draw.dispose();scrolling.dispose();}
         int stateWidth(){return Math.max(20,icons.width("STATE")+8);}
         int hitList(Point p){int i=list.locationToIndex(p);Rectangle bounds=i<0?null:list.getCellBounds(i,i);return bounds!=null&&bounds.contains(p)?i:-1;}
         Component itemLabel(JLabel label,Row row,boolean large){
@@ -205,7 +252,7 @@ final class Views {
             return label;
         }
         void layoutMode(String mode){
-            JComponent old=main();boolean focused=old.isFocusOwner();view=mode;JComponent now=main();
+            JComponent old=main();boolean focused=old.isFocusOwner();if(!view.equals(mode))editor.end(true,false);view=mode;JComponent now=main();
             if(old!=now){now.setFont(old.getFont());now.setForeground(old.getForeground());now.setBackground(old.getBackground());now.setEnabled(old.isEnabled());}
             list.setLayoutOrientation(mode.equals("LIST")?JList.VERTICAL_WRAP:JList.HORIZONTAL_WRAP);
             list.setVisibleRowCount(0);scroll.setViewportView(now);if(focused)now.requestFocusInWindow();
@@ -214,18 +261,21 @@ final class Views {
         }
         void dimensions(){
             int font=table.getFontMetrics(table.getFont()).getHeight();
-            table.setRowHeight(Math.max(font+4,Math.max(icons.height("SMALL"),icons.height("STATE"))+4));
+            int base=Math.max(font+4,Math.max(icons.height("SMALL"),icons.height("STATE"))+4);
+            if(table.getRowHeight()!=base)table.setRowHeight(base);
+            int maxFont=font;
+            if(painted)for(int i=0;i<rows.size();i++){int h=font;for(ViewInteraction.Paint p:rows.get(i).paint)if(p.font()!=null)h=Math.max(h,table.getFontMetrics(p.font()).getHeight());maxFont=Math.max(maxFont,h);if(table.getRowHeight(i)!=Math.max(base,h+4))table.setRowHeight(i,Math.max(base,h+4));}
             if(view.equals("REPORT"))return;
-            boolean large=view.equals("ICON");String type=large?"NORMAL":"SMALL";
+            font=maxFont;boolean large=view.equals("ICON");String type=large?"NORMAL":"SMALL";
             int textWidth=80;FontMetrics fm=list.getFontMetrics(list.getFont());for(Row row:rows)textWidth=Math.max(textWidth,fm.stringWidth(row.cell(0))+12);
             list.setFixedCellWidth(large?Math.max(96,Math.max(textWidth,icons.width(type)+12)+stateWidth()):Math.max(100,textWidth+icons.width(type)+stateWidth()));
             list.setFixedCellHeight(large?Math.max(font+icons.height(type)+12,icons.height("STATE")+8):Math.max(font+8,Math.max(icons.height(type),icons.height("STATE"))+8));
         }
         public JComponent main(){return view.equals("REPORT")?table:list;}
         public JComponent component(){return scroll;}
-        void setSelection(int i,boolean selected){Row r=rows.get(i);if(r.selected!=selected){r.selected=selected;note.send("SEL",i+SEP+(selected?"SELECTED":"UNSELECTED"));}}
+        void setSelection(int i,boolean selected){Row r=rows.get(i);if(r.selected!=selected){r.selected=selected;note.send("SEL",i+SEP+(selected?"SELECTED":"UNSELECTED"));draw.request();}}
         void setFocus(Row row){if(focus==row)return;int old=rows.indexOf(focus);if(old>=0)note.send("FOC",old+SEP+"UNFOCUSED");focus=row;int i=rows.indexOf(row);if(i>=0)note.send("FOC",i+SEP+"FOCUSED");}
-        void setCheck(int i,boolean checked){Row r=rows.get(i);if(r.checked!=checked){r.checked=checked;note.send("CHECK",i+SEP+(checked?"CHECKED":"UNCHECKED"));table.repaint();list.repaint();}}
+        void setCheck(int i,boolean checked){Row r=rows.get(i);if(r.checked!=checked){r.checked=checked;note.send("CHECK",i+SEP+(checked?"CHECKED":"UNCHECKED"));table.repaint();list.repaint();draw.request();}}
         void refresh(boolean columns){
             mute=true;
             try {
@@ -246,6 +296,7 @@ final class Views {
                 scroll.setColumnHeaderView(view.equals("REPORT")?table.getTableHeader():null);
                 table.repaint();list.repaint();
             }finally{mute=false;}
+            editor.reposition();draw.request();
         }
         int width(int i){
             Col c=cols.get(i);if(c.width>=0)return Math.max(1,c.width);
@@ -273,22 +324,25 @@ final class Views {
                 case "setColWidth":if(col==null)return "0";col.width=n(b);refresh(true);return "1";
                 case "setCol":if(col==null)return "0";String[] q=fields(b);if(!at(q,0).isEmpty()||at(q,3).equals("1"))col.text=at(q,0);if(!at(q,1).isEmpty())col.width=n(q[1]);if(!at(q,2).isEmpty())col.align=q[2];refresh(true);return "1";
                 case "insRow":{int j=insertAt(i,rows.size());Row r=new Row(++uid,fields(b));rows.add(j,r);
-                    mute=true;try{model.fireTableRowsInserted(j,j);listModel.add(j);dimensions();}finally{mute=false;}return z.equals("U")?j+" "+r.uid:s(j);}
+                    mute=true;try{model.fireTableRowsInserted(j,j);listModel.add(j);dimensions();}finally{mute=false;}editor.reposition();draw.request();return z.equals("U")?j+" "+r.uid:s(j);}
                 case "count":return s(rows.size());
                 case "cell":return row==null?"":row.cell(n(b));
-                case "setCell":if(row==null)return "0";row.set(n(b),z);model.fireTableCellUpdated(i,n(b));listModel.changed();dimensions();return "1";
+                case "setCell":if(row==null)return "0";row.set(n(b),z);model.fireTableCellUpdated(i,n(b));listModel.changed();dimensions();editor.reposition();draw.request();return "1";
                 case "row":return row==null?"":String.join(SEP,row.cells);
                 case "uid":return row==null?"0":s(row.uid);
                 case "uids":return String.join(" ",rows.stream().map(r->s(r.uid)).toList());
                 case "order":{Map<Integer,Row> by=new LinkedHashMap<>();for(Row r:rows)by.put(r.uid,r);List<Row> ordered=new ArrayList<>();
                     for(String token:a.split(" +"))if(!token.isEmpty()){Row r=by.remove(n(token));if(r!=null)ordered.add(r);}ordered.addAll(by.values());rows.clear();rows.addAll(ordered);refresh(false);return "1";}
                 case "del":if(row==null)return "0";rows.remove(i);if(focus==row)focus=null;
-                    mute=true;try{model.fireTableRowsDeleted(i,i);listModel.del(i);dimensions();}finally{mute=false;}return "1";
+                    mute=true;try{model.fireTableRowsDeleted(i,i);listModel.del(i);dimensions();}finally{mute=false;}editor.reposition();draw.request();return "1";
                 case "clear":rows.clear();focus=null;refresh(false);return "1";
+                case "cd.on":draw.enable();return "1";
+                case "cd.paint":paint(a);return "1";
+                case "editCancel":editor.end(false,true);return "1";
                 case "icons":icons.set(a,b);refresh(false);return "1";
-                case "icon":if(row==null)return "0";row.icon=n(b);table.repaint();list.repaint();return "1";
+                case "icon":if(row==null)return "0";row.icon=n(b);table.repaint();list.repaint();draw.request();return "1";
                 case "getIcon":return row==null?"-1":s(row.icon);
-                case "simg":if(row==null)return "0";if(b.isEmpty())return s(row.simg);row.simg=n(b);table.repaint();list.repaint();return "1";
+                case "simg":if(row==null)return "0";if(b.isEmpty())return s(row.simg);row.simg=n(b);table.repaint();list.repaint();draw.request();return "1";
                 case "state":if(row==null)return "0";if(b.equals("SELECT")){if(single)for(int j=0;j<rows.size();j++)if(j!=i)setSelection(j,false);setSelection(i,true);}else if(b.equals("DESELECT"))setSelection(i,false);else setFocus(row);refresh(false);return "1";
                 case "itemState":return row==null?"":String.join(" ",row.selected?"SELECTED":"",row==focus?"FOCUSED":"").trim();
                 case "deselAll":for(int j=0;j<rows.size();j++)setSelection(j,false);refresh(false);return "1";
@@ -305,6 +359,7 @@ final class Views {
             }
         }
         public String msg(int n,int w,int l){return switch(n){
+            case 0x1017,0x1076->{if(w==-1){editor.end(true,false);yield "0";}yield yes(valid(w,rows.size())&&begin(rows.get(w)));}
             case 0x1004->s(rows.size());
             case 0x1032->s(rows.stream().filter(r->r.selected).count());
             case 0x101D->valid(w,cols.size())?s(width(w)):"0";
@@ -315,6 +370,7 @@ final class Views {
     static final class Node extends DefaultMutableTreeNode {
         final int id;
         boolean open,bold;int img=-1,simg=-1,state;
+        ViewInteraction.Paint paint;
         Node(int id,String text){super(text);this.id=id;}
         String text(){return Objects.toString(getUserObject(),"");}
         Node parent(){return (Node)getParent();}
@@ -325,21 +381,28 @@ final class Views {
         final Node root=new Node(0,"");
         final Map<Integer,Node> nodes=new LinkedHashMap<>();
         final DefaultTreeModel model=new DefaultTreeModel(root);
-        final JTree tree=new JTree(model);
+        Node pressedSelected;
+        final JTree tree=new JTree(model){
+            @Override protected void processMouseEvent(MouseEvent e){if(e.getID()==MouseEvent.MOUSE_PRESSED){TreePath p=getPathForLocation(e.getX(),e.getY());pressedSelected=p!=null&&((Node)p.getLastPathComponent()).id==selected?(Node)p.getLastPathComponent():null;}super.processMouseEvent(e);}
+        };
         final JScrollPane scroll=new JScrollPane(tree);
         final Notice note;
         int next,selected,drop;
         boolean mute;
         final RasterIcons icons;
+        final ViewInteraction.Editor editor;final ViewInteraction.Draw draw;final boolean editLabels;
         TreeView(String opts,Notice note,Function<String,BufferedImage> images){
-            this.icons=new RasterIcons(images);this.note=note;root.open=true;
+            this.icons=new RasterIcons(images);this.note=note;root.open=true;editLabels=has(opts,"EDIT");editor=new ViewInteraction.Editor(note);draw=new ViewInteraction.Draw(note,this::visibleRows);
+            draw.observe(scroll.getViewport());new ViewInteraction.Drag(tree,scroll,note,p->{TreePath path=tree.getPathForLocation(p.x,p.y);return path==null?-1:((Node)path.getLastPathComponent()).id;},editor);
             tree.setRowHeight(0);tree.setRootVisible(false);tree.setShowsRootHandles(true);
             tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
             tree.setCellRenderer(new DefaultTreeCellRenderer(){
                 public Component getTreeCellRendererComponent(JTree t,Object value,boolean sel,boolean exp,boolean leaf,int row,boolean focus){
                     super.getTreeCellRendererComponent(t,value,sel,exp,leaf,row,focus);
                     Node n=(Node)value;setText(n.text());setIcon(RasterIcons.join(n.state>0?icons.get(n.state,"STATE"):null,icons.get(sel&&n.simg>=0?n.simg:n.img,"NORMAL")));setFont(t.getFont().deriveFont(n.bold?Font.BOLD:Font.PLAIN));
+                    setBackgroundSelectionColor(UIManager.getColor("Tree.selectionBackground"));
                     if(n.id==drop&&drop!=0)setBackgroundNonSelectionColor(new Color(210,230,255));else setBackgroundNonSelectionColor(t.getBackground());
+                    if(n.paint!=null){if(n.paint.fg()!=null)setForeground(n.paint.fg());if(n.paint.bg()!=null){setBackgroundNonSelectionColor(n.paint.bg());setBackgroundSelectionColor(n.paint.bg());}if(n.paint.font()!=null)setFont(n.paint.font());}
                     return this;
                 }
             });
@@ -359,14 +422,40 @@ final class Views {
             tree.addTreeExpansionListener(new TreeExpansionListener(){
                 public void treeExpanded(TreeExpansionEvent e){change(e,true);}
                 public void treeCollapsed(TreeExpansionEvent e){change(e,false);}
-                private void change(TreeExpansionEvent e,boolean expanded){if(mute)return;Node n=(Node)e.getPath().getLastPathComponent();n.open=expanded;note.send("EXPANDED",n.id+SEP+(expanded?"EXPANDED":"COLLAPSED"));}
+                private void change(TreeExpansionEvent e,boolean expanded){if(mute)return;Node n=(Node)e.getPath().getLastPathComponent();n.open=expanded;note.send("EXPANDED",n.id+SEP+(expanded?"EXPANDED":"COLLAPSED"));editor.reposition();draw.request();}
             });
-            tree.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){note.send("KEYDOWN",s(e.getKeyCode()));}});
-            tree.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(tree.getPathForLocation(e.getX(),e.getY())==null)return;if(SwingUtilities.isRightMouseButton(e))note.send("RCLICK","");else if(e.getClickCount()==2)note.send("DBLCLK","");else note.send("CLICK","");}});
+            tree.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_F2&&editLabels&&nodes.containsKey(selected)){begin(nodes.get(selected));e.consume();}note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}});
+            tree.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){
+                TreePath path=tree.getPathForLocation(e.getX(),e.getY());if(path==null)return;
+                Node n=(Node)path.getLastPathComponent();
+                if(SwingUtilities.isRightMouseButton(e))note.send("RCLICK","");
+                else if(e.getClickCount()==2){editor.stopDelay();note.send("DBLCLK","");}
+                else{note.send("CLICK","");if(editLabels&&pressedSelected==n)editor.later(()->{if(nodes.containsKey(n.id)&&selected==n.id)begin(n);});}
+            }});
         }
+        Rectangle labelBounds(Node node){
+            if(!nodes.containsKey(node.id))return null;Rectangle r=tree.getPathBounds(node.path());if(r==null)return null;
+            Icon pic=RasterIcons.join(node.state>0?icons.get(node.state,"STATE"):null,icons.get(selected==node.id&&node.simg>=0?node.simg:node.img,"NORMAL"));
+            if(pic!=null){r.x+=pic.getIconWidth()+4;r.width=Math.max(1,r.width-pic.getIconWidth()-4);}return r;
+        }
+        boolean begin(Node node){return editor.begin(tree,()->nodes.containsKey(node.id)?node.id:-1,node.text(),()->labelBounds(node));}
+        String visibleRows(){
+            Rectangle r=scroll.getViewport().getViewRect();if(r.width<=0||r.height<=0)return "";
+            List<String> result=new ArrayList<>();int first=tree.getClosestRowForLocation(0,r.y);
+            for(int i=Math.max(0,first);i<tree.getRowCount();i++){Rectangle b=tree.getRowBounds(i);if(b==null||b.y>=r.y+r.height)break;if(b.y+b.height<=r.y)continue;
+                Node n=(Node)tree.getPathForRow(i).getLastPathComponent();result.add(n.id+":"+Math.max(0,n.getLevel()-1));}
+            return String.join(" ",result);
+        }
+        void paint(String data){
+            Map<Integer,ViewInteraction.Paint> parsed=new LinkedHashMap<>();
+            for(Object raw:(List<?>)ResizeRules.Json.read(data)){List<?> q=(List<?>)raw;parsed.put((Integer)q.get(0),ViewInteraction.Paint.parse(-1,q,1));}
+            for(var entry:parsed.entrySet()){Node n=nodes.get(entry.getKey());if(n!=null){n.paint=entry.getValue();model.nodeChanged(n);}}
+            tree.repaint();editor.reposition();draw.answer();
+        }
+        public void dispose(){editor.dispose();draw.dispose();}
         public JComponent main(){return tree;}
         public JComponent component(){return scroll;}
-        void selectNotice(int id,String action){if(id!=selected){int old=selected;selected=id;note.send("SELCHANGED",old+SEP+id+SEP+action);}}
+        void selectNotice(int id,String action){if(id!=selected){int old=selected;selected=id;note.send("SELCHANGED",old+SEP+id+SEP+action);draw.request();}}
         void refresh(){
             mute=true;
             try{
@@ -374,6 +463,7 @@ final class Views {
                 for(Node n:walk(root,false))if(n.open&&ancestorsOpen(n))tree.expandPath(n.path());
                 Node sel=nodes.get(selected);if(sel!=null&&ancestorsOpen(sel))tree.setSelectionPath(sel.path());else tree.clearSelection();
             }finally{mute=false;}
+            editor.reposition();draw.request();
         }
         boolean ancestorsOpen(Node n){for(Node p=n.parent();p!=null;p=p.parent())if(!p.open)return false;return true;}
         List<Node> walk(Node n,boolean visible){List<Node> result=new ArrayList<>();for(Node child:n.kids()){result.add(child);if(!visible||child.open)result.addAll(walk(child,visible));}return result;}
@@ -388,7 +478,10 @@ final class Views {
                 case "ins":{Node parent=node==null?root:node;String[] q=fields(z);Node child=new Node(++next,at(q,0));child.open=has(at(q,1),"EXPANDED");child.bold=has(at(q,1),"BOLD");
                     List<Node> kids=parent.kids();int i=kids.size();if(b.equals("FIRST"))i=0;else if(b.equals("SORT")){i=0;while(i<kids.size()&&kids.get(i).text().compareToIgnoreCase(child.text())<=0)i++;}else if(!b.isEmpty()&&!b.equals("LAST")){int j=kids.indexOf(nodes.get(n(b)));if(j>=0)i=j+1;}
                     nodes.put(child.id,child);
-                    mute=true;try{model.insertNodeInto(child,parent,i);if(parent.open&&ancestorsOpen(parent))tree.expandPath(parent.path());}finally{mute=false;}return s(child.id);}
+                    mute=true;try{model.insertNodeInto(child,parent,i);if(parent.open&&ancestorsOpen(parent))tree.expandPath(parent.path());}finally{mute=false;}editor.reposition();draw.request();return s(child.id);}
+                case "cd.on":draw.enable();return "1";
+                case "cd.paint":paint(a);return "1";
+                case "editCancel":editor.end(false,true);return "1";
                 case "icons":icons.set(a,b);refresh();return "1";
                 case "icon":if(node==null)return "0";String[] im=b.split(" +");node.img=n(im[0]);node.simg=im.length>1?n(im[1]):node.img;refresh();return "1";
                 case "state":if(node==null)return "0";node.state=n(b);refresh();return "1";
@@ -413,6 +506,8 @@ final class Views {
             }
         }
         public String msg(int n,int w,int l){return switch(n){
+            case 0x110E,0x1141->{Node node=nodes.get(l);yield yes(node!=null&&begin(node));}
+            case 0x1116->yes(editor.end(w==0,false));
             case 0x1105->s(nodes.size());
             case 0x1114->{Node node=nodes.get(l);if(node==null)yield "0";openParents(node);refresh();tree.scrollPathToVisible(node.path());yield "1";}
             default->throw missing("tree-view message "+n);
