@@ -102,11 +102,14 @@
   if multi then listStyle = listStyle "MULTI"
   self~createListBox(20, 8, 24, 244, 100, listStyle)
   nameText = "File &name:"
+  if folders then nameText = "&Folder:"      -- (v0.42.0) Windows' Browse For Folder names a folder and has no file types
   if self~nameLabel \== "" then nameText = self~nameLabel
   self~createStaticText(-1, 8, 132, 44, 10, , nameText)
   self~createEdit(21, 54, 130, 142, 12, "AUTOSCROLLH")
-  self~createStaticText(-1, 8, 150, 44, 10, , "Files of &type:")
-  self~createComboBox(22, 54, 148, 142, 60, "LIST")
+  if \folders then do
+    self~createStaticText(-1, 8, 150, 44, 10, , "Files of &type:")
+    self~createComboBox(22, 54, 148, 142, 60, "LIST")
+  end
   okText = "&Open"
   if saving then okText = "&Save"
   if folders then okText = "OK"
@@ -126,18 +129,20 @@
   self~createPushButton(IDCANCEL, 202, 147, 50, 14, , cancelText)
   self~connectListBoxEvent(20, "DBLCLK", onPick)
   self~connectListBoxEvent(20, "SELCHANGE", onSelect)
-  self~connectComboBoxEvent(22, "SELCHANGE", onType)
+  if \folders then self~connectComboBoxEvent(22, "SELCHANGE", onType)
 
 ::method initDialog
-  expose filters fileName
-  types = self~newComboBox(22)
-  do f over filters
-    types~add(f[1])
+  expose filters fileName folders
+  if \folders then do
+    types = self~newComboBox(22)
+    do f over filters
+      types~add(f[1])
+    end
+    first = self~typeIndex
+    if \datatype(first, "W") then first = 1
+    if first < 1 | first > filters~items then first = 1
+    types~selectIndex(first)
   end
-  first = self~typeIndex
-  if \datatype(first, "W") then first = 1
-  if first < 1 | first > filters~items then first = 1
-  types~selectIndex(first)
   self~newEdit(21)~setText(fileName)
   self~refresh
   do entry over self~custom
@@ -495,8 +500,10 @@
 ::method validate unguarded        -- OK: enter a directory, or accept the file name(s)
   expose saving multi sepChar defExt dir folders
   text = self~newEdit(21)~getText~strip
-  index = self~newComboBox(22)~selectedIndex
-  if index >= 1 then self~typeIndex = index
+  if \folders then do
+    index = self~newComboBox(22)~selectedIndex
+    if index >= 1 then self~typeIndex = index
+  end
   if folders then do                   -- the answer is the directory shown, or the one named
     if text \== "" then if \self~enter(text) then return .false
     self~chosen = dir

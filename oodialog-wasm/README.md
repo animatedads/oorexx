@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.42.0
+# ooDialog for ooRexx/WASM — v0.42.1
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,14 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2026-12-21 (v0.42.1)
+
+- v0.42.1 (Claude (Opus 5.5)): two faults found running Shmuel Metz's `manualsgui.rex` (github.com/shmuelmetz/Tools, src/) unchanged on the browser, Qt6 and ncurses renderers, at his request on ooRexx-devel.
+  - SimpleFolderBrowse and BrowseForFolder showed the file dialog's "Files of type: Text Files (*.txt)" row. Windows' Browse For Folder has no file types: the folder dialog now has a "Folder:" field and no type row (`OodFileDialog`, folder mode, `src/oodExtras.cls`).
+  - `tools/oodtest.py --tree` copied only the file types on its two lists, so a tree's `.pdf` files were silently missing. It now copies every file, unknown types as bytes.
+- manualsgui on the browser: 200 rows listed, emptied and refilled with 100; SELECTCHANGED; ACTIVATE by double click; ResizingAdmin (the dialog grew 112 x 87 px and the list by the same, the Close button kept its place at the corner); the owned modal Settings dialog; simpleFolderBrowse and fileNameDialog, both cancelled; Close. Natives: 1,182 of 1,182, none added (the fix is in Rexx).
+- Tests: t09_filedialog, t15_shell, t33_customize and up/oodStandardRoutines rerun and pass.
 
 ## State on 2026-12-21 (v0.42.0)
 

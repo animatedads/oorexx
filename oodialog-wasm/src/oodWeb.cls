@@ -28,7 +28,7 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.42.0"
+  return "0.42.1"
 ::method module_lastChanged class
   return "2026-12-21"
 ::attribute key unguarded
