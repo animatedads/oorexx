@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.43",
+  "version": "0.44",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -980,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.42.1 (coded by Claude (Opus 5.5)): found running Shmuel Metz's manualsgui.rex (github.com/shmuelmetz/Tools) unchanged on the browser, Qt6 and ncurses renderers: the folder dialog (SimpleFolderBrowse, BrowseForFolder) has a Folder: field and no Files of type row, as Windows' Browse For Folder; tools/oodtest.py --tree copies every file (it skipped types not on its lists, such as .pdf). 105 of 105."
     },
     {
       "topic": "state",
