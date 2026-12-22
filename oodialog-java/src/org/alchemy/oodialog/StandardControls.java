@@ -17,6 +17,52 @@ final class StandardControls {
         EditField(String text,boolean masked){super(text);mask(masked?'*':0);}
         void mask(int c){setEchoChar((char)c);putClientProperty("JPasswordField.cutCopyAllowed",c==0);}
     }
+    /** Native Swing checkbox in states 0/1, with a distinct mixed mark
+     * over the native unchecked icon in state 2. */
+    static final class TriCheck extends JCheckBox {
+        private int checkState;
+        private final Icon mixed=new Icon(){
+            private Icon base(){return UIManager.getIcon("CheckBox.icon");}
+            public int getIconWidth(){Icon i=base();return i==null?13:i.getIconWidth();}
+            public int getIconHeight(){Icon i=base();return i==null?13:i.getIconHeight();}
+            public void paintIcon(Component c,Graphics g,int x,int y){
+                Icon i=base();if(i!=null)i.paintIcon(c,g,x,y);
+                Graphics copy=g.create();
+                try{
+                    int w=getIconWidth(),h=getIconHeight();
+                    Color ink=isEnabled()?getForeground():UIManager.getColor("CheckBox.disabledText");
+                    if(ink==null)ink=isEnabled()?Color.BLACK:Color.GRAY;
+                    copy.setColor(ink);
+                    if(i==null)copy.drawRect(x,y,w-1,h-1);
+                    int barW=Math.max(3,w/2),barH=Math.max(2,h/5);
+                    copy.fillRect(x+(w-barW)/2,y+(h-barH)/2,barW,barH);
+                }finally{copy.dispose();}
+            }
+        };
+        TriCheck(String text){super(text);}
+        void setCheckState(int state){
+            int previous=checkState;checkState=state;
+            setSelected(state==1);
+            setIcon(state==2?mixed:null);
+            setDisabledIcon(state==2?mixed:null);
+            if(accessibleContext!=null&&(previous==2)!=(state==2))
+                accessibleContext.firePropertyChange(javax.accessibility.AccessibleContext.ACCESSIBLE_STATE_PROPERTY,
+                    previous==2?javax.accessibility.AccessibleState.INDETERMINATE:null,
+                    state==2?javax.accessibility.AccessibleState.INDETERMINATE:null);
+            repaint();
+        }
+        int getCheckState(){return checkState;}
+        @Override public javax.accessibility.AccessibleContext getAccessibleContext(){
+            if(accessibleContext==null)accessibleContext=new AccessibleJCheckBox(){
+                @Override public javax.accessibility.AccessibleStateSet getAccessibleStateSet(){
+                    var states=super.getAccessibleStateSet();
+                    if(checkState==2)states.add(javax.accessibility.AccessibleState.INDETERMINATE);
+                    return states;
+                }
+            };
+            return accessibleContext;
+        }
+    }
     static final class Limit extends DocumentFilter {
         int maximum;String undo;boolean typing;
         final BooleanSupplier bypass;

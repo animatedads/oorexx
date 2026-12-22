@@ -28,3 +28,4 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.NestedBackdropTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ColourTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.RegionalDateTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.TriCheckTest

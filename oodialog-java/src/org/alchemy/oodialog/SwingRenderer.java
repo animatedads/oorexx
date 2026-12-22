@@ -245,7 +245,7 @@ public final class SwingRenderer implements AutoCloseable {
         if(has(c.opts,"GROUP"))d.group=new ButtonGroup();
         switch(c.kind) {
             case "BUTTON" -> c.main=new Gdi.BitmapButton(label(c.text));
-            case "CHECK" -> c.main=new JCheckBox(label(c.text));
+            case "CHECK" -> c.main=has(c.opts,"3STATE")?new StandardControls.TriCheck(label(c.text)):new JCheckBox(label(c.text));
             case "RADIO" -> {JRadioButton b=new JRadioButton(label(c.text)); d.group.add(b);c.main=b;}
             case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;}
             case "GROUP" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createTitledBorder(label(c.text)));c.main=p;}
@@ -309,7 +309,7 @@ public final class SwingRenderer implements AutoCloseable {
         }
         if(c.view==null)c.view=c.main;
         c.main.setFont(d.font);c.view.setFont(d.font);if(has(c.opts,"NOTAB"))c.main.setFocusable(false);c.main.setEnabled(!has(c.opts,"DISABLED"));c.view.setVisible(!has(c.opts,"HIDDEN"));
-        if(c.main instanceof AbstractButton b){b.addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","1");}public void mouseExited(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","0");}});b.addActionListener(e->{if(has(c.opts,"3STATE")){c.state=(c.state+1)%3;b.setSelected(c.state!=0);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
+        if(c.main instanceof AbstractButton b){if((c.kind.equals("CHECK")||c.kind.equals("RADIO"))&&has(c.opts,"LTEXT"))b.setHorizontalTextPosition(SwingConstants.LEFT);b.addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","1");}public void mouseExited(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","0");}});b.addActionListener(e->{if(has(c.opts,"3STATE")){setCheckState(c,b,(c.state+1)%3);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
         c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT")){if(c.textLimit!=null)c.textLimit.typing=false;cmd(d,c,0x200,false);}}});
         c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round((c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?12:num(get(r,"cy")))*d.fy)));
         d.panel.add(c.view);if(has(c.opts,"OWNER"))d.panel.setComponentZOrder(c.view,0);d.all.add(c);if(!c.id.equals("-1"))d.controls.put(c.id,c);
@@ -943,13 +943,18 @@ public final class SwingRenderer implements AutoCloseable {
     private static int find(Control c,String text,int start,boolean exact){List<String> l=items(c);String wanted=text.toLowerCase(Locale.ROOT);for(int n=0;n<l.size();n++){int k=Math.floorMod(start+1+n,l.size());String v=l.get(k).toLowerCase(Locale.ROOT);if(exact?v.equals(wanted):v.startsWith(wanted))return k;}return -1;}
     private static int selected(Control c){return c.main instanceof JList<?> l?l.getSelectedIndex():combo(c).getSelectedIndex();}
     private static int select(Control c,int i){i=valid(i,items(c).size())?i:-1;c.mute=true;try{if(c.main instanceof JList<?> l)l.setSelectedIndex(i);else combo(c).setSelectedIndex(i);}finally{c.mute=false;}return i;}
+    private static void setCheckState(Control c,AbstractButton b,int state){
+        c.state=state;
+        if(b instanceof StandardControls.TriCheck tri)tri.setCheckState(state);
+        else b.setSelected(state==1);
+    }
     private String msg(Dialog d,Control c,int n,int w,int l){
         switch(n){case 0x2005:{boolean old=c.unicode;c.unicode=w!=0;return yes(old);}case 0x2006:return yes(c.unicode);case 0x2007:{int old=c.ccVersion==0?6:c.ccVersion;c.ccVersion=w;return s(old);}case 0x2008:return s(c.ccVersion==0?6:c.ccVersion);default:break;}
         if(c.advanced!=null)return c.advanced.msg(n,w,l);
         if(c.main instanceof AbstractButton b)return switch(n){
             case 0xF5->{b.doClick(0);yield "0";}
             case 0xF0->s(has(c.opts,"3STATE")?c.state:b.isSelected()?1:0);
-            case 0xF1->{c.state=w;b.setSelected(w!=0);yield "0";}
+            case 0xF1->{setCheckState(c,b,w);yield "0";}
             case 0xF2->s((b.isSelected()?1:0)|(b.getModel().isPressed()?4:0)|(b.isFocusOwner()?8:0));
             case 0xF3->{b.getModel().setPressed(w!=0);yield "0";}
             default->throw unsupported("button message "+n);

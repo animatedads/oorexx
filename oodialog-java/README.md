@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev20
+# ooDialog for ooRexx/java — v0.1-dev21
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -84,6 +84,17 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev21 implements the 3STATE checkbox's actual indeterminate drawing and
+accessible state. Its checked model bit is true only for state 1, and
+the action cycles 0/1/2/0. BM_GETCHECK preserves the distinct third state;
+BM_GETSTATE follows the shared WASM checked-bit convention. Programmatic
+state changes do not generate commands; clicks do. Disabled mixed controls
+retain their mark and do not cycle. LTEXT places text before checkbox/radio
+glyphs. 46 new assertions inspect actual offscreen pixels, state/readback,
+accessibility, command records and disabled behaviour. Native look-and-feel
+visual parity and physical input still require graphical qualification.
+
 
 dev20 fixes the actual BSF/rexxj failure reported by Tom when starting the
 unchanged christmas_colour.rex example: the color operation used
@@ -513,7 +524,7 @@ qualification.
   double-clicks and MULTI style, dropdown LIST style and size, plus selection
   commands needed by the existing Rexx file and folder dialogs. Headless
   protocol witnesses only; no end-to-end desktop claim.
-* Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
+* Partial: nested dialogs, fonts, focus,
   editable combo, scrollbar (widget only), image rendering
   (ImageIO raster, supported ICO/CUR frames and static SVG subset), message-box close behaviour.
   Views are partial: all four list modes and raster item image lists are
