@@ -1,0 +1,32 @@
+found: #32770 [AT-SPI target] state Enabled Visible Foreground
+foreground is the target: 1
+on the desktop: 1
+coordinates are a box: 1
+style: 0x90c00000 0x00000000
+children: 5
+   1 Static [Name:] Enabled Visible children 0
+   2 Edit [] Enabled Visible children 0
+   3 Button [Loud] Enabled Visible children 0
+   4 Button [Press me] Enabled Visible children 0
+   5 Button [Close] Enabled Visible children 0
+first, next, last: Name: / Edit / Loud / Close
+previous of Close: Press me
+owner of the edit is the target: 1
+edit set to [Ada Lovelace]
+menu: 2 items: Tools / Help sub 1
+  Tools 0 [Upper case] separator 0 checked 0
+  Tools 1 [] separator 1 checked 0
+  Tools 2 [Say hello	Ctrl+H] separator 0 checked 0
+find item by Windows text: 1 1 1
+process Tools, Upper case: 1
+Upper case checked: 1
+edit now [ADA LOVELACE]
+manager menu command: 1
+sendKey: WindowObject~SendKey is part of Windows (window messages); AT-SPI has no equivalent.
+registry: WindowsRegistry is part of Windows (rxwinsys); on Linux winsystm.cls has WindowsClipboard only.
+the target said:
+   target: Upper case, name [ADA LOVELACE]
+   target: Say hello
+   target: Press me, name [ADA LOVELACE] loud 1
+   target: ended
+gone: 1

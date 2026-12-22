@@ -391,3 +391,7 @@ The renderer answers the messages and sends the notices oodialog-wasm v0.40.1, v
 ## The clipboard (added 22 Dec 2026, v0.30.0, for winsystm.cls)
 
 `clipboard(op, text)` on the renderer object: `get` returns the clipboard's text ("" for none); `set TEXT` puts it there and returns 0; `empty` clears it and returns 0; `has` returns 1 when there is text, else 0 (rxwinsys's values). js.cls's `typeof("clipboard")` is "function". winsystm.cls's WindowsClipboard is written on this call alone, so another renderer that offers it can use the same file. The player's `.ood-top` selector is the newest shown message box or dialog.
+
+## Other programs' windows (added 22 Dec 2026, v0.31.0)
+
+Nothing new in the renderer itself: Qt's own AT-SPI bridge exposes every ooDialog control (dialogs as "dialog", push buttons, check boxes, edits as "text", labels, the menu bar and its popup menus with their items, checked state and separators). winsystm.cls's WindowsManager reads and drives them, and any other AT-SPI program, through the estate's D-Bus connector. Qt 6.4 publishes no control ids on AT-SPI, so WindowObject~Id is 0.
