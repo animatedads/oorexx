@@ -269,7 +269,7 @@
     end
     else work = self~stage(p, own, tmp)
     call sysFileDelete steps
-    call lineout steps, "wait .ood-dlg"
+    call lineout steps, "wait .ood-top"           -- a dialog or a message box (v0.30.0)
     call lineout steps, "sleep 600"
     call lineout steps, "shot sweep_"base
     call stream steps, "c", "close"

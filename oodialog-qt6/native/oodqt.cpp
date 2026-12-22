@@ -123,6 +123,7 @@
 #include <QFileInfo>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QClipboard>
 #include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QPointer>
@@ -4583,6 +4584,15 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "dropFree") { drops.erase(arg(0).toInt()); return "1"; }
     if (name == "gdiShow") { gdiBuffered = true; return QString::number(gdiShowAll()); }   // v0.24.0: what was drawn appears, every layer in one step
+    if (name == "clipboard") {                            // v0.30.0: the system clipboard's text, for winsystm.cls's WindowsClipboard
+        QClipboard *cb = QGuiApplication::clipboard();      // get: the text, '' for none; set TEXT and empty: 0 done, as rxwinsys; has: 1 or 0
+        const QString op = arg(0);
+        if (op == "get") return cb->text();
+        if (op == "set") { cb->setText(arg(1)); return "0"; }
+        if (op == "empty") { cb->clear(); return "0"; }
+        if (op == "has") { const QMimeData *m = cb->mimeData(); return m && m->hasText() && !m->text().isEmpty() ? "1" : "0"; }
+        return "";
+    }
     if (name == "keyDown") return keysDown.count(arg(0).toInt()) ? "1" : "0";   // v0.24.0: is this virtual key held down now
     if (name == "topDialog") {                            // v0.24.0: the key of the top-level dialog in front, '' for none
         if (QWidget *a = QApplication::activeWindow()) for (auto &e : dialogs) if (e.second->win == a && a->isWindow()) return QString::number(e.first);
@@ -5506,6 +5516,11 @@ QObject *find(const QString &selector, QString *why) {
     pendingItem = nullptr; pendingTab = -1; pendingCol = -1;   // set again by the selector that finds a row, node, tab or header
     pendingDtp = {};
     QString sel = selector.trimmed();
+    if (sel == ".ood-top") {                              // v0.30.0: any window the program shows, a message box or a dialog (the sweep's word)
+        for (QWidget *w : QApplication::topLevelWidgets()) if (w->isVisible() && w->objectName() == "ood-msgbox") return w;
+        for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) if (it->second->win->isVisible() && it->second->win->isWindow()) return it->second->win;
+        *why = "no shown dialog or message box"; return nullptr;
+    }
     if (sel.startsWith(".ood-dtp")) {                     // v0.19.0: the date-time picker and its parts, as the page's selectors
         QWidget *top = topDialog();
         if (sel == ".ood-dtp-parse") { for (auto *p : dtpsIn(top)) if (p->edit) return p->edit.data(); *why = "no picker's text is being edited"; return nullptr; }
@@ -7733,7 +7748,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.29.0",
+    "0.30.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

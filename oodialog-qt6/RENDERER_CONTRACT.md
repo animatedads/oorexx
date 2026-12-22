@@ -387,3 +387,7 @@ The renderer answers the messages and sends the notices oodialog-wasm v0.40.1, v
 - NOTIFY: CHANGING, INSERTED, DELETE, DELETEALL, KEYDOWNEX (list-view); SELCHANGING, DELETE, KEYDOWNEX (tree-view); KEYDOWN (tab); HOTITEM (button); VKEYTOITEM (KEYINPUT list box); TRACK with UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM, ENDTRACK (track bar keys); SBCLICK, SBDBLCLK, SBRCLICK, SBRDBLCLK, SIMPLEMODECHANGE (status bar); RELEASED (month calendar, tool bar, re-bar); TBCLICK, TBRCLICK, TBRDBLCLK, TBCUSTOMIZE (tool bar); NCHITTEST (re-bar); VIEWCHANGE (month calendar).
 - Ops: `view` on a month calendar (set with a view name, ask without); `delete` on a tool bar.
 - Tool bars and re-bars dock as Windows: top; bottom with CCS_BOTTOM; their own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE.
+
+## The clipboard (added 22 Dec 2026, v0.30.0, for winsystm.cls)
+
+`clipboard(op, text)` on the renderer object: `get` returns the clipboard's text ("" for none); `set TEXT` puts it there and returns 0; `empty` clears it and returns 0; `has` returns 1 when there is text, else 0 (rxwinsys's values). js.cls's `typeof("clipboard")` is "function". winsystm.cls's WindowsClipboard is written on this call alone, so another renderer that offers it can use the same file. The player's `.ood-top` selector is the newest shown message box or dialog.

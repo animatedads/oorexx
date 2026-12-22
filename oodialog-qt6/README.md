@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.29.0)
+# ooDialog on Linux: Qt6 renderer (v0.30.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,21 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 22 Dec 2026 (v0.30.0): winsystm.cls and SysIni on Linux; ooRexxTry runs
+
+Coding: Claude (Opus 5.5).  Layer: oodialog-wasm v0.42.1 (`1712a5b`, on main since PR #24).
+
+Eighteen of upstream's ooDialog programs stopped on Linux at `Could not find file "winsystm.cls"`. winsystm.cls is ooRexx for Windows' own class file (rxwinsys), not ooDialog's. Most of those programs use one class of it, WindowsClipboard, and one of them, ooRexxTry, also uses RexxUtil's SysIni, which only ooRexx for Windows has.
+
+- **`src/winsystm.cls`** (in the kit's `rexx/`): WindowsClipboard on the system clipboard, with upstream's methods and return values (copy, paste, empty, isDataAvailable, makeArray, locale, initCode, deinstall). Text is UTF-8; a code page other than UTF-8 raises Error 98.900. The classes that drive Windows itself (WindowsRegistry, WindowsManager, WindowObject, WindowsProgramManager, WindowsEventLog, MenuObject) are named, so a program loads; making one raises Error 98.900 naming the class. VirtualKeyCodes is not provided. ooRexx on Linux finds the file whatever case a program writes (`winSystm.cls`, `WINSYSTM.CLS`).
+- **`src/winrexxutil.cls`** (required by js.cls, so every ooDialog program here sees it): `SysIni(file, app, key [, value])` on .ini files: read ("ERROR:" when missing), write, `DELETE:` for a key or a section; names match whatever the case. The `ALL:` queries raise Error 98.900, because a routine cannot fill its caller's stem.
+- **The renderer**: a call `clipboard` (get, set TEXT, empty, has) on QClipboard; js.cls's `typeof("clipboard")` answers "function". On X11 and Wayland the text stays on the clipboard only while the program runs (Windows keeps it).
+- **Now shown in the sweep**: ooRexxTry, stopWatch, oleinfo, usewmgr and the six userGuide exercises (through `NumberOnlyEditEx.cls`). editrex, ftyperex and deskicon stop with "WindowsRegistry (WindowsProgramManager) is part of Windows", in place of "file not found"; quickCalc and sysinfo still stop at `.OLEObject`.
+- **The sweep's three "no dialog" programs** (importList, fileNameDialog_demo, employee11tab) all open with a message box, which the sweep's `wait .ood-dlg` did not count. Its first step is now `wait .ood-top`, a new player selector: the newest shown message box or dialog. All three show.
+- **Checks**: suite 112 of 112 offscreen and 112 of 112 on xcb (with `--flowchart` and fc09 on a SLAM store; the two new tests are in). Sweep (`sweep/sweep-v0.30.0.md`): **113 of 122 shown** (was 99), 9 with a Rexx error, 0 with no dialog. The 9 are Windows itself: the registry (editrex, ftyperex), the Program Manager (deskicon), the window manager (displayWindowTree) and OLE automation of Notepad, Calculator and the system (menuCalc, menuNotepad, quickCalc, writeWithNotepad, sysinfo).
+- **The sweep now names its layer** (the first oodWeb.cls on REXX_PATH) in its log and report. It takes the layer from REXX_PATH, not from `--wasm` as the suite does, so a shell whose REXX_PATH names an older layer sweeps that one. The v0.30.0 sweep loaded v0.42.1, and its verdicts differ from v0.29.0's only in the fourteen programs above.
+- **Tests**: `tests/qt/t53_clipboard` (WindowsClipboard both ways with an edit's WM_COPY and WM_PASTE, the code page error, WindowsRegistry's error, the file required as `winSystm.cls`); `tests/qtsamples/ooRexxTry_run` runs upstream's ooRexxTry unchanged: types `say 1+2` and `return 'done'` into Code, runs it, checks Returns and Errors, copies Says to the clipboard from Tools, Copy, Says, and reads oorexxtry.ini through SysIni after it exits.
 
 ## State on 21 Dec 2026 (v0.29.0): oodialog-wasm v0.40.1 to v0.42.0, the messages and events
 

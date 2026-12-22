@@ -112,6 +112,7 @@ if opts~hasIndex("FLOWCHART") then do                                           
   else noSlamDb = .true
   groups~append(.array~of(opts["FLOWCHART"], fc))
 end
+groups~append(.array~of(s"/ooRexxTry", files(filespec("location", .context~package~name)"../tests/qtsamples/ooRexxTry*.rex")))   -- upstream's ooRexxTry, unchanged (v0.30.0)
 own = filespec("location", .context~package~name)"../tests/qt"   -- the renderer's own tests (v0.23.0); t49 needs the Fira Code font
 fira = .array~new
 address system "fc-list" with output using (fira)
