@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev17
+# ooDialog for ooRexx/java — v0.1-dev18
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -84,6 +84,19 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev18 adds interactive Swing ReBar grip dragging within a row. A five-pixel
+threshold distinguishes a click from a drag; the target band is outlined
+and the visible band order changes on release, without replacing or
+reparenting its hosted controls. Hidden slots and row BREAK positions
+remain stable. A drop outside the source row is cancelled; FIXEDORDER
+prevents drag reorder but does not change the existing programmatic move
+contract. NOGRIPPER removes the grip. Existing NCHITTEST and RELEASED
+notifications are retained. The 45 new assertions exercise dispatched
+Swing mouse events and actual offscreen target pixels. Physical mouse
+capture, cross-row dragging, native band resizing and exact Windows
+behaviour are not qualified.
+
 
 dev17 paints explicit and periodic trackbar ticks, AUTOTICKS and NOTICKS,
 vertical and horizontal ticks, opposite-side and BOTH placement, and the
@@ -442,8 +455,9 @@ qualification.
   on a real display; headless tests cover logical visibility and events.
   ToolTip LINKCLICK, multi-tooltip overlap precedence, exact tooltip
   placement and live popup presentation remain unqualified/unsupported.
-  ReBar drag handles are visual only; programmatic move works, native
-  interactive drag/reorder and exact sizing parity are not implemented.
+  ReBar drag handles support same-row reorder since dev18; programmatic
+  move works across rows. Native cross-row dragging and exact sizing parity
+  remain outstanding.
   Property-sheet page activation/apply/veto are already in the Rexx layer;
   live end-to-end sheet and editor semantics remain unqualified.
 * dev7: four real Swing list layouts (REPORT, ICON, SMALLICON, LIST) share

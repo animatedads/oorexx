@@ -12,7 +12,9 @@ import java.util.List;
 import java.util.function.Function;
 
 final class Rebar extends CommonControls.Control {
-    final JPanel owner;final Function<String,JComponent> find;final Views.Notice note;long lastHit;boolean gripPressed;
+    final JPanel owner;final Function<String,JComponent> find;final Views.Notice note;long lastHit;
+    final boolean fixedOrder;
+    private Band dragBand,dropBand;private Point dragStart;private boolean dragging;
     final List<Band> bands=new ArrayList<>();
     final Map<JComponent,Rectangle> originals=new IdentityHashMap<>();
     final Set<JComponent> attached=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -27,7 +29,7 @@ final class Rebar extends CommonControls.Control {
         String wire(){return "{\"id\":"+id+",\"text\":"+quote(text)+",\"style\":"+quote(String.join(" ",style))+",\"child\":"+child+",\"cx\":"+cx+",\"fg\":"+quote(fg)+",\"bg\":"+quote(bg)+"}";}
     }
     static String quote(String text){StringBuilder o=new StringBuilder("\"");for(char c:text.toCharArray()){switch(c){case '\\'->o.append("\\\\");case '"'->o.append("\\\"");case '\n'->o.append("\\n");case '\r'->o.append("\\r");case '\t'->o.append("\\t");default->{if(c<32)o.append(String.format("\\u%04x",(int)c));else o.append(c);}}}return o.append('"').toString();}
-    Rebar(JPanel owner,Function<String,JComponent> find,Views.Notice note){super(null);this.owner=owner;this.find=find;this.note=note;wire(this,false);}
+    Rebar(JPanel owner,Function<String,JComponent> find,Views.Notice note,String opts){super(null);this.owner=owner;this.find=find;this.note=note;fixedOrder=CommonControls.Toolbar.words(opts).contains("FIXEDORDER");wire(this,false);}
     void wire(Component c,boolean grip){
         if(c instanceof JComponent jc&&jc.getClientProperty("ood.rebar.wire")==this)return;
         if(c instanceof JComponent jc)jc.putClientProperty("ood.rebar.wire",this);
@@ -39,12 +41,62 @@ final class Rebar extends CommonControls.Control {
                 for(int i=0;i<bands.size();i++)if(bands.get(i).box.isVisible()&&bands.get(i).box.getBounds().contains(p)){index=i+1;break;}
                 note.send("NCHITTEST",index+Views.SEP+p.x+" "+p.y);
             }
-            public void mouseDragged(MouseEvent e){mouseMoved(e);}
-            public void mousePressed(MouseEvent e){if(grip&&SwingUtilities.isLeftMouseButton(e))gripPressed=true;}
-            public void mouseReleased(MouseEvent e){if(gripPressed&&SwingUtilities.isLeftMouseButton(e)){gripPressed=false;note.send("RELEASED","");}}
+            public void mouseDragged(MouseEvent e){
+                mouseMoved(e);
+                if(dragBand==null||c!=dragBand.grip||fixedOrder)return;
+                Point p=SwingUtilities.convertPoint(c,e.getPoint(),Rebar.this);
+                if(!dragging&&dragStart.distance(p)>=5)dragging=true;
+                if(dragging){dropBand=dropTarget(p);repaint();}
+            }
+            public void mousePressed(MouseEvent e){
+                if(!grip||!isEnabled()||!SwingUtilities.isLeftMouseButton(e))return;
+                for(Band b:bands)if(b.grip==c&&b.box.isVisible()){
+                    clearDrag();dragBand=b;dragStart=SwingUtilities.convertPoint(c,e.getPoint(),Rebar.this);break;
+                }
+            }
+            public void mouseReleased(MouseEvent e){
+                if(dragBand==null||c!=dragBand.grip||!SwingUtilities.isLeftMouseButton(e))return;
+                Band source=dragBand,target=dragging?dropTarget(SwingUtilities.convertPoint(c,e.getPoint(),Rebar.this)):null;
+                clearDrag();
+                if(target!=null&&source!=target&&!fixedOrder){moveWithinRow(source,target);doLayout();revalidate();repaint();}
+                else repaint();
+                note.send("RELEASED","");
+            }
         };
         c.addMouseListener(listener);c.addMouseMotionListener(listener);
         if(c instanceof Container p)for(Component child:p.getComponents())wire(child,false);
+    }
+    void clearDrag(){dragBand=null;dropBand=null;dragStart=null;dragging=false;}
+    // Keep each row's BREAK and hidden slots in place; only the visible order
+    // within the source row changes. No reparenting occurs until mouse-up.
+    private Band dropTarget(Point p){
+        if(dragBand==null||!contains(p))return null;
+        for(List<Band> row:rows())if(row.contains(dragBand)){
+            for(Band b:row)if(b.box.getBounds().contains(p))return b;
+            break;
+        }
+        return null;
+    }
+    private void moveWithinRow(Band source,Band target){
+        for(List<Band> row:rows())if(row.contains(source)&&row.contains(target)){
+            List<Integer> slots=new ArrayList<>();List<Boolean> breaks=new ArrayList<>();
+            for(Band b:row){slots.add(bands.indexOf(b));breaks.add(b.style.contains("BREAK"));}
+            int from=row.indexOf(source),to=row.indexOf(target);row.remove(from);row.add(to,source);
+            for(int i=0;i<row.size();i++){
+                Band b=row.get(i);if(breaks.get(i))b.style.add("BREAK");else b.style.remove("BREAK");
+                bands.set(slots.get(i),b);
+            }
+            return;
+        }
+    }
+    @Override protected void paintChildren(Graphics g){
+        super.paintChildren(g);
+        if(dropBand!=null&&dropBand!=dragBand&&dropBand.box.isVisible()){
+            Rectangle r=dropBand.box.getBounds();Graphics2D copy=(Graphics2D)g.create();
+            Color accent=UIManager.getColor("List.selectionBackground");
+            copy.setColor(accent==null?Color.BLUE:accent);copy.setStroke(new BasicStroke(2));
+            copy.drawRect(r.x+1,r.y+1,Math.max(0,r.width-3),Math.max(0,r.height-3));copy.dispose();
+        }
     }
     boolean validChild(Band band,Band replacing){
         if(band.child==0)return true;JComponent c=find.apply(""+band.child);
@@ -54,7 +106,7 @@ final class Rebar extends CommonControls.Control {
     }
     void release(JComponent c){Rectangle r=originals.remove(c);owner.add(c);if(r!=null)c.setBounds(r);c.setVisible(false);attached.remove(c);}
     void render(){
-        gripPressed=false;
+        clearDrag();
         Set<JComponent> desired=Collections.newSetFromMap(new IdentityHashMap<>());
         for(Band b:bands)if(b.child!=0){JComponent c=find.apply(""+b.child);if(c!=null)desired.add(c);}
         for(JComponent c:new ArrayList<>(attached))if(!desired.contains(c))release(c);
@@ -63,7 +115,7 @@ final class Rebar extends CommonControls.Control {
             b.box=new JPanel(new BorderLayout(3,0));b.box.setBorder(BorderFactory.createEtchedBorder());b.grip=null;b.title=null;
             if(!b.bg.isEmpty())b.box.setBackground(Gdi.color(b.bg,getBackground()));
             JPanel labels=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));labels.setOpaque(false);
-            if(!b.style.contains("NOGRIPPER")){b.grip=new JLabel("⋮");labels.add(b.grip);}
+            if(!b.style.contains("NOGRIPPER")){b.grip=new JLabel("⋮");if(!fixedOrder)b.grip.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));labels.add(b.grip);}
             if(!b.text.isEmpty()&&!b.style.contains("HIDETITLE")){b.title=new JLabel(b.text);if(!b.fg.isEmpty())b.title.setForeground(Gdi.color(b.fg,getForeground()));labels.add(b.title);}
             b.box.add(labels,BorderLayout.WEST);
             b.control=b.child==0?null:find.apply(""+b.child);

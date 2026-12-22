@@ -281,7 +281,7 @@ public final class SwingRenderer implements AutoCloseable {
                 Views.Notice notice=(code,extra)->{if(dialogs.containsKey(d.key)&&(code.equals("TBCUSTOMIZE")||d.subs.contains(c.id+"."+code)))fire(d.key,"NOTIFY",c.id,code,extra);};
                 int auto=has(c.opts,"AUTOBUDDY")&&!d.all.isEmpty()?num(d.all.get(d.all.size()-1).id):0;
                 c.advanced=switch(c.kind){
-                    case "REBAR"->new Rebar(d.panel,id->{Control child=d.controls.get(id);return child==null?null:child.view;},notice);
+                    case "REBAR"->new Rebar(d.panel,id->{Control child=d.controls.get(id);return child==null?null:child.view;},notice,c.opts);
                     case "TOOLBAR"->new CommonControls.Toolbar(c.opts,command->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",s(command),"0","");},this::decodeImage,notice);
                     case "STATUSBAR"->new CommonControls.Status(this::decodeImage,notice);
                     case "UPDOWN"->new CommonControls.UpDown(c.opts,auto,notice,(id,value)->{Control buddy=d.controls.get(s(id));if(buddy!=null&&buddy.kind.equals("EDIT"))setText(d,buddy,s(value));});
