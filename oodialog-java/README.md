@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev14
+# ooDialog for ooRexx/java — v0.1-dev15
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -85,6 +85,40 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev15 implements a dependency-free Java2D SVG image subset at the existing
+image registration/decoding seam. It handles static paths (all SVG path
+command families, including elliptical arcs), common shapes, transforms,
+viewBox scaling, inherited presentation attributes, simple class and inline
+styles, local use references, fill rules, linear gradients, and stroke
+styles. All twenty original KDE Breeze system icons are supported.
+The original staged oodKdeIcons.txt base64 assets are verified byte-for-byte
+against the upstream SVG sources. The four message-box image kinds use the
+registered KDE art when available, with Swing's default icon as fallback.
+The document-delivery preview also accepts supported SVG and keeps the
+original document bytes intact for Save.
+
+The decoder is intentionally not a full browser SVG implementation.
+No scripting, external references, external CSS, text, filters, masks,
+clipping paths, nested SVG viewports, group opacity, radial gradients,
+arbitrary CSS selectors, or general SVG percentage-based geometry are
+qualified. Unsupported drawable tags/paint references and malformed XML
+fail explicitly; unsupported CSS rules are not applied. It rejects DTDs
+and external entities, limits source size to 2 MiB, output to 4096 pixels
+per dimension and 16 megapixels, and bounds traversal, path/gradient
+complexity and raster work. SVG preview fails back to the existing
+unavailable-preview panel rather than executing active content.
+
+The Java gate adds 236 assertions (SVG geometry/pixels, transforms, arcs,
+curves, cache replacement, delivery preview, malformed-input rejection,
+all 20 original KDE assets, table identity, and message-box icon lookup).
+An independent local Inkscape raster comparison, at the assets' native
+16/64-pixel sizes, measured the mean absolute premultiplied RGBA channel
+error for each image: 0.00 to 0.27 on a 0-255 scale, rounded to two decimals.
+Inkscape is a comparison tool only, not a build/runtime dependency.
+The original t31_kdeimages and other UI witnesses still require rexxj and
+real display qualification. No downstream Rexx file has been altered.
+
+
 dev14 responds to Rasen Falcon REQ-00013709 and REQ-00013723.
 The Java renderer implements the v0.42 toolbar/rebar/calendar delta:
 toolbar button removal by zero-based index, RELEASED before the button's
@@ -125,7 +159,7 @@ prints. Malformed hex and payloads above 64 MiB return -1. Text preview is
 literal, with a 2 MiB display limit; raster decoding has a 16 megapixel
 preview limit. Save retains all the accepted bytes. PDF printing requires
 a PDF-capable Java print service, otherwise the user can print from their
-chosen viewer. PDF/SVG embedded preview is not implemented. No external
+chosen viewer. PDF embedded preview is not implemented; dev15 adds static SVG preview. No external
 PDF or SVG reader is bundled and no file is automatically opened or printed.
 
 `stage.sh` includes the unmodified upstream `oodPrint.cls`. To qualify its
@@ -194,8 +228,7 @@ ICO/CUR image containers now decode the largest supported embedded image:
 PNG or uncompressed 1/4/8/24/32-bit DIB with palette, alpha and AND mask.
 The test reads the original t36 resource icon and exercises the existing
 renderer image action. Other icon encodings and CUR hotspot semantics
-are not implemented. SVG remains unsupported, including the upstream KDE
-system art; it needs an SVG rendering implementation or dependency.
+are not implemented. Dev15 adds SVG decoding for the documented static subset, including the upstream KDE system art.
 
 Historical dev11 structural audit against WASM v0.40.0: 22/22 control kinds, 241/241 named
 operations and 102/102 numeric message-family entries have handlers
@@ -238,7 +271,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **1,234 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery + 109 v0.42 toolbar/rebar/calendar assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **1,470 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery + 109 v0.42 toolbar/rebar/calendar + 236 SVG assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -327,7 +360,7 @@ qualification.
   this is a Java-side memory guard, not a Win32/API limit. Java2D font
   selection and antialiasing may differ from Canvas/Win32; exact pixel
   equivalence and live focus/pressed bitmap-state presentation are unqualified.
-  Control backdrops and SVG decoding remain unsupported; ICO decoding was added in dev11.
+  Control backdrops remain unsupported; ICO decoding was added in dev11 and static SVG in dev15.
 * dev4: keyboard and mouse routing over the existing five-field event
   queue, virtual key state, focus ID in KEY, dialog Help/default/cancel,
   context menu and activation records, capture within the JVM, standard
@@ -391,7 +424,7 @@ qualification.
   protocol witnesses only; no end-to-end desktop claim.
 * Partial: nested dialogs, fonts, focus, checkbox three-state presentation,
   editable combo, scrollbar (widget only), image rendering
-  (ImageIO raster and supported ICO/CUR frames; SVG not implemented), message-box close behaviour.
+  (ImageIO raster, supported ICO/CUR frames and static SVG subset), message-box close behaviour.
   Views are partial: all four list modes and raster item image lists are
   implemented, alongside label editing, simple custom draw, drag-start and
   scroll notifications. Exact hit-test/size parity, tab-owner layout and
@@ -401,7 +434,7 @@ qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
   rebar and common-control refinements listed above, advanced resizing and tab-owner refinements,
   OodRichEdit runtime qualification, remaining GDI/bitmap and input refinements, resource provider,
-  property sheets, full file/shell and physical drop qualification, PDF/SVG preview and real printer/delivery qualification, accessibility parity
+  property sheets, full file/shell and physical drop qualification, PDF preview and real printer/delivery qualification, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 
 Unsupported controls and operations fail explicitly with an exception

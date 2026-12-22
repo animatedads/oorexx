@@ -60,6 +60,7 @@ final class Delivery implements AutoCloseable {
             if(doc.bytes.length>2*1024*1024)text.append("\n[Preview truncated; Save retains all bytes.]");
             return text;
         }
+        if(doc.mime.equals("image/svg+xml"))try{return new JLabel(new ImageIcon(SvgImage.decode(doc.bytes)));}catch(IOException ignored){}
         if(doc.mime.startsWith("image/"))try(var input=ImageIO.createImageInputStream(new ByteArrayInputStream(doc.bytes))){
             if(input!=null){var readers=ImageIO.getImageReaders(input);
                 if(readers.hasNext()){var reader=readers.next();

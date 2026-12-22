@@ -719,7 +719,7 @@ public final class SwingRenderer implements AutoCloseable {
             if(split<0||!data.substring(0,split).contains(";base64"))throw unsupported("image encoding");
             try{
                 byte[] bytes=Base64.getDecoder().decode(data.substring(split+1));
-                BufferedImage img=IconImage.matches(bytes)?IconImage.decode(bytes):ImageIO.read(new ByteArrayInputStream(bytes));
+                BufferedImage img=data.startsWith("data:image/svg+xml;")?SvgImage.decode(bytes):IconImage.matches(bytes)?IconImage.decode(bytes):ImageIO.read(new ByteArrayInputStream(bytes));
                 if(img==null)throw unsupported("image format");return img;
             }catch(IOException e){throw new IllegalArgumentException("invalid image",e);}
         });
@@ -774,6 +774,12 @@ public final class SwingRenderer implements AutoCloseable {
         pop.show(win,point.x,point.y);
         return "1";
     }
+    Icon messageIcon(int kind){
+        String key=switch(kind){case JOptionPane.ERROR_MESSAGE->"dialog-error";case JOptionPane.WARNING_MESSAGE->"dialog-warning";case JOptionPane.QUESTION_MESSAGE->"dialog-question";case JOptionPane.INFORMATION_MESSAGE->"dialog-information";default->"";};
+        if(key.isEmpty())return null;
+        try{BufferedImage image=decodeImage("kde:"+key+".svg");return image==null?null:new ImageIcon(image.getScaledInstance(32,32,Image.SCALE_SMOOTH));}
+        catch(IllegalArgumentException|UnsupportedOperationException ex){return null;}
+    }
     private String box(String[] a){
         if(headless)throw unsupported("message box without display");
         String token=at(a,0);
@@ -788,7 +794,7 @@ public final class SwingRenderer implements AutoCloseable {
             default:names=new String[]{"OK"};ids=new int[]{1};
         }
         int icon=switch(at(a,4).toUpperCase(Locale.ROOT)){case "ERROR","HAND","STOP"->JOptionPane.ERROR_MESSAGE;case "WARNING","EXCLAMATION"->JOptionPane.WARNING_MESSAGE;case "QUESTION"->JOptionPane.QUESTION_MESSAGE;case "INFORMATION","ASTERISK"->JOptionPane.INFORMATION_MESSAGE;default->JOptionPane.PLAIN_MESSAGE;};
-        SwingUtilities.invokeLater(()->{int n=JOptionPane.showOptionDialog(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),at(a,1),at(a,2),JOptionPane.DEFAULT_OPTION,icon,null,names,names[0]);int answer=n>=0?ids[n]:Arrays.stream(ids).anyMatch(i->i==2)?2:ids[0];fire("-"+token,"MSGBOX",token,s(answer),"");});
+        SwingUtilities.invokeLater(()->{int n=JOptionPane.showOptionDialog(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),at(a,1),at(a,2),JOptionPane.DEFAULT_OPTION,icon,messageIcon(icon),names,names[0]);int answer=n>=0?ids[n]:Arrays.stream(ids).anyMatch(i->i==2)?2:ids[0];fire("-"+token,"MSGBOX",token,s(answer),"");});
         return "1";
     }
     private static String text(Control c){
