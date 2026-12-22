@@ -12,7 +12,8 @@ region = step[1][2]~bbox
 say "undone" step[1][2]~kind "box" region
 r = .SvgRenderer~new
 call time "R"
-n = doc~repaintRegion(r, region, .set~of(doc~indexOf(step[1][1])))
+dirtyK = doc~indexOf(step[1][1])
+n = doc~repaintRegion(r, region, .set~of(dirtyK))
 say "region repaint:" n "commands," r~marks~items "marks in" time("E")~format(,2) "s (full:" full~marks~items "marks)"
 ref = .SvgRenderer~new
 doc~replay(ref)
@@ -24,9 +25,9 @@ doc2~addLayer("Paint")
 .PaintDemo~paint(doc2)
 doc2~replay(.NullRenderer~new)
 doc2~undo
-doc2~repaintRegion(.NullRenderer~new, region, .set~of(2))
+doc2~repaintRegion(.NullRenderer~new, region, .set~of(dirtyK))
 same = .true
-do k = 1 to 2
+do k = 1 to doc~layers~items
   g1 = doc~layer(k)~grid
   g2 = doc2~layer(k)~grid
   do i = 1 to g1~cols * g1~rows
