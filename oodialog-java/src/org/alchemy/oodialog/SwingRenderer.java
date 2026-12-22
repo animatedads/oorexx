@@ -292,7 +292,7 @@ public final class SwingRenderer implements AutoCloseable {
             }
             case "PROGRESS" -> c.main=new JProgressBar(0,100);
             case "TRACKBAR" -> {
-                JSlider slider=new JSlider(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,100,0);
+                JSlider slider=new Trackbar(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,c.opts);
                 c.main=slider;
                 slider.addChangeListener(e->{
                     boolean adjusting=slider.getValueIsAdjusting();
@@ -990,13 +990,13 @@ public final class SwingRenderer implements AutoCloseable {
                 case 0x40A->{c.selStart=l&65535;c.selEnd=l>>>16;yield "0";}
                 case 0x40B->{c.selStart=l;yield "0";}case 0x40C->{c.selEnd=l;yield "0";}
                 case 0x411->s(c.selStart);case 0x412->s(c.selEnd);case 0x413->{c.selStart=c.selEnd=0;yield "0";}
-                case 0x414->{c.tickFrequency=Math.max(0,w);slider.setMajorTickSpacing(c.tickFrequency);slider.setPaintTicks(c.tickFrequency>0);yield "0";}
+                case 0x414->{c.tickFrequency=Math.max(0,w);yield "0";}
                 case 0x404->{if(l<slider.getMinimum()||l>slider.getMaximum())yield "0";c.ticks.add(l);yield "1";}
                 case 0x409->{c.ticks.clear();yield "0";}
                 case 0x403->{List<Integer> sorted=new ArrayList<>(c.ticks);Collections.sort(sorted);yield s(valid(w,sorted.size())?sorted.get(w):-1);}
-                case 0x410->s(c.tickFrequency>0?(slider.getMaximum()-slider.getMinimum())/c.tickFrequency+1:2+c.ticks.size());
+                case 0x410->String.valueOf(c.tickFrequency>0?((long)slider.getMaximum()-slider.getMinimum())/c.tickFrequency+1:2+c.ticks.size());
                 default->throw unsupported("trackbar message "+n);
-            };}finally{c.mute=false;}
+            };}finally{if(n==0x404||n>=0x406&&n<=0x40C||n==0x413||n==0x414)((Trackbar)slider).configure(c.ticks,c.tickFrequency,c.selStart,c.selEnd);c.mute=false;}
         }
         if(c.main instanceof JProgressBar p){int old=p.getValue();return switch(n){
             case 0x401->{p.setMinimum(l&65535);p.setMaximum(l>>>16);yield "0";}

@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev16
+# ooDialog for ooRexx/java — v0.1-dev17
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -84,6 +84,15 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev17 paints explicit and periodic trackbar ticks, AUTOTICKS and NOTICKS,
+vertical and horizontal ticks, opposite-side and BOTH placement, and the
+ENABLESELRANGE highlight independent of the thumb position. Automatic tick
+painting is bounded by track pixel length. The existing Wasm message return
+values, selection queries and TRACK event protocol are retained. The Swing
+BasicSliderUI geometry is an approximation (small controls may clip ticks);
+this is pixel-tested offscreen, not native Windows or live desktop parity.
+
 
 dev16 implements bitmap/SVG control backdrops for directly hosted Swing
 controls, including tile, natural-size and stretch modes. Painting uses the
@@ -406,7 +415,7 @@ qualification.
   Native window resize proposals use BOTTOMRIGHT (the Wasm convention),
   rather than detecting platform-specific resize edges. System-wide mouse
   capture, custom cursors, exact cursor help/no glyphs, non-client events,
-  selection painting for trackbars and physical interaction remain partial
+  physical interaction remains partial
   or unsupported. Real native geometry and overlapping-window ordering
   have not been qualified.
 * dev5: toolbar buttons/separators, command routing and checks, raster
