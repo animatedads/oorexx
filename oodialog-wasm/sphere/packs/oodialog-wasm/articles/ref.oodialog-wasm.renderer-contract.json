@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.renderer-contract",
-  "version": "0.44",
+  "version": "0.45",
   "sphere": "oodialog-wasm",
   "title": "The renderer contract: what the native layer asks of the page, and what the page sends back",
   "summary": "oodWeb.cls talks to a renderer through one object, window.__ood in the browser. Any renderer (the browser page, the Qt6 renderer) that answers the same calls and sends the same events can run the same ooDialog programs. The reference implementation is src/oodialog-web.js. This article names the calls and the rules; the source is the authority for each argument.",
@@ -75,85 +75,85 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodWeb.cls",
-      "line_start": 422,
-      "line_end": 451,
+      "line_start": 431,
+      "line_end": 460,
       "claim": "The native side of a drop: dropPath when the renderer has it, otherwise a copy taken in pieces with dropFile.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 2295,
-      "line_end": 2300,
+      "line_start": 2377,
+      "line_end": 2382,
       "claim": "op(key, id, name, a, b, c) is the entry for everything that is not a Win32 message.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1629,
-      "line_end": 1634,
+      "line_start": 1686,
+      "line_end": 1691,
       "claim": "msg(key, id, msg, w, l) is the entry for Win32 control messages.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 794,
-      "line_end": 794,
+      "line_start": 851,
+      "line_end": 851,
       "claim": "The separator character is hex 1F.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 1915,
-      "line_end": 1919,
+      "line_start": 1981,
+      "line_end": 1985,
       "claim": "The gdi verbs and the style fields.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 291,
-      "line_end": 315,
+      "line_start": 336,
+      "line_end": 360,
       "claim": "The ResizingAdmin arithmetic.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 2035,
-      "line_end": 2048,
+      "line_start": 2111,
+      "line_end": 2124,
       "claim": "The tool tip operations and events.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 2798,
-      "line_end": 2805,
+      "line_start": 2880,
+      "line_end": 2887,
       "claim": "deliver: what the page does with a file.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-2ec860d.zip",
-      "sha256": "38cdd6c50b5d65df3d39b8f20a13f5d9d1c5ef5a6eb4d8b34673293a94ee2aa0",
+      "artifact": "oodialog-wasm-1b30108.zip",
+      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
       "member": "oodialog-wasm/src/oodialog-web.js",
-      "line_start": 318,
-      "line_end": 329,
+      "line_start": 363,
+      "line_end": 374,
       "claim": "The pages of a paged tab take its display area after each layout.",
-      "note": "git archive of animatedads/oorexx commit 2ec860d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
     }
   ]
 }
