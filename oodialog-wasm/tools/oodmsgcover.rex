@@ -237,7 +237,8 @@ return cover~run(cls, js, layer, missingOnly)
 
 ::method anyKindAnswers             -- a DialogControl message: answered for every kind the page knows
   use arg answered, n
-  return answered~hasIndex("ANY") & answered["ANY"]~hasIndex(n)
+  if \answered~hasIndex("ANY") then return .false   -- (Rexx's & does not short-circuit)
+  return answered["ANY"]~hasIndex(n)
 
 ::method number
   use arg v

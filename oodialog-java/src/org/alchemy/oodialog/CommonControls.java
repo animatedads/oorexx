@@ -42,8 +42,30 @@ final class CommonControls {
         }
         final List<Button> buttons=new ArrayList<>();
         final IntConsumer click;final Function<String,BufferedImage> images;
-        final RasterIcons icons;
-        Toolbar(IntConsumer click,Function<String,BufferedImage> images){super(new FlowLayout(FlowLayout.LEFT,2,2));this.click=click;this.images=images;this.icons=new RasterIcons(images);setBorder(BorderFactory.createEtchedBorder());}
+        final RasterIcons icons;final Views.Notice note;final boolean adjustable;
+        Toolbar(String opts,IntConsumer click,Function<String,BufferedImage> images,Views.Notice note){super(new FlowLayout(FlowLayout.LEFT,2,2));this.click=click;this.images=images;this.note=note;adjustable=has(opts,"CCS_ADJUSTABLE");this.icons=new RasterIcons(images);setBorder(BorderFactory.createEtchedBorder());wireBlank(this);}
+        String at(MouseEvent e,int cmd){Point p=e.getPoint();Component c=e.getComponent();if(c.isShowing())SwingUtilities.convertPointToScreen(p,c);else for(Component q=c;q!=null;q=q.getParent())p.translate(q.getX(),q.getY());return cmd+FS+p.x+" "+p.y;}
+        void wireBlank(JComponent target){target.addMouseListener(new MouseAdapter(){
+            public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e)&&e.getClickCount()==2)note.send("TBRDBLCLK",at(e,-1));}
+            public void mouseReleased(MouseEvent e){if(SwingUtilities.isRightMouseButton(e))note.send("TBRCLICK",at(e,-1));}
+            public void mouseClicked(MouseEvent e){if(SwingUtilities.isLeftMouseButton(e)){note.send("TBCLICK",at(e,-1));if(adjustable&&e.getClickCount()==2)note.send("TBCUSTOMIZE","");}}
+        });}
+        void beforeButton(MouseEvent e,AbstractButton widget,int cmd){
+            if(e.getID()==MouseEvent.MOUSE_RELEASED&&SwingUtilities.isLeftMouseButton(e)&&widget.getModel().isPressed())note.send("RELEASED","");
+            if(e.getID()==MouseEvent.MOUSE_PRESSED&&SwingUtilities.isRightMouseButton(e)&&e.getClickCount()==2)note.send("TBRDBLCLK",at(e,cmd));
+        }
+        void afterButton(MouseEvent e,int cmd){
+            if(e.getID()==MouseEvent.MOUSE_RELEASED&&SwingUtilities.isRightMouseButton(e))note.send("TBRCLICK",at(e,cmd));
+            if(e.getID()==MouseEvent.MOUSE_CLICKED&&SwingUtilities.isLeftMouseButton(e))note.send("TBCLICK",at(e,cmd));
+        }
+        AbstractButton button(Button b){
+            if(b.style.contains("CHECK")||b.style.contains("CHECKGROUP"))return new JToggleButton(b.text){
+                protected void processMouseEvent(MouseEvent e){beforeButton(e,this,b.cmd);super.processMouseEvent(e);afterButton(e,b.cmd);}
+            };
+            return new JButton(b.text){
+                protected void processMouseEvent(MouseEvent e){beforeButton(e,this,b.cmd);super.processMouseEvent(e);afterButton(e,b.cmd);}
+            };
+        }
         static Set<String> words(String x){Set<String> r=new LinkedHashSet<>();for(String w:x.toUpperCase(Locale.ROOT).split(" +"))if(!w.isEmpty())r.add(w);return r;}
         Button by(int cmd){for(Button b:buttons)if(b.cmd==cmd&&!b.style.contains("SEP"))return b;return null;}
         Icon icon(int index,String type){
@@ -53,15 +75,15 @@ final class CommonControls {
             removeAll();
             for(int i=0;i<buttons.size();i++){
                 int at=i;Button b=buttons.get(i);if(b.state.contains("HIDDEN"))continue;
-                if(b.style.contains("SEP")){JSeparator sep=new JSeparator(SwingConstants.VERTICAL);sep.setPreferredSize(new Dimension(5,20));add(sep);continue;}
-                AbstractButton widget=b.style.contains("CHECK")||b.style.contains("CHECKGROUP")?new JToggleButton(b.text):new JButton(b.text);
-                widget.setMargin(new Insets(1,5,1,5));widget.setEnabled(isEnabled()&&b.state.contains("ENABLED"));widget.setSelected(b.state.contains("CHECKED")||b.state.contains("PRESSED"));
+                if(b.style.contains("SEP")){JSeparator sep=new JSeparator(SwingConstants.VERTICAL);sep.setPreferredSize(new Dimension(5,20));wireBlank(sep);add(sep);continue;}
+                AbstractButton widget=button(b);
+                widget.putClientProperty("toolbar.button",b);widget.setMargin(new Insets(1,5,1,5));widget.setEnabled(isEnabled()&&b.state.contains("ENABLED"));widget.setSelected(b.state.contains("CHECKED")||b.state.contains("PRESSED"));
                 widget.setIcon(icon(b.image,"NORMAL"));widget.setDisabledIcon(icon(b.image,"DISABLED"));widget.setRolloverIcon(icon(b.image,"HOT"));widget.setPressedIcon(icon(b.image,"PRESSED"));
                 widget.addActionListener(e->{
                     if(b.style.contains("CHECKGROUP")){
                         int lo=at,hi=at;while(lo>0&&buttons.get(lo-1).style.contains("CHECKGROUP"))lo--;while(hi+1<buttons.size()&&buttons.get(hi+1).style.contains("CHECKGROUP"))hi++;
-                        for(int k=lo;k<=hi;k++)buttons.get(k).state.remove("CHECKED");b.state.add("CHECKED");render();
-                    }else if(b.style.contains("CHECK")){if(!b.state.remove("CHECKED"))b.state.add("CHECKED");render();}
+                        for(int k=lo;k<=hi;k++)buttons.get(k).state.remove("CHECKED");b.state.add("CHECKED");for(Component child:getComponents())if(child instanceof AbstractButton aw){Object ref=aw.getClientProperty("toolbar.button");if(ref instanceof Button bb)aw.setSelected(bb.state.contains("CHECKED"));}
+                    }else if(b.style.contains("CHECK")){if(!b.state.remove("CHECKED"))b.state.add("CHECKED");widget.setSelected(b.state.contains("CHECKED"));}
                     click.accept(b.cmd);
                 });add(widget);
             }
@@ -73,6 +95,7 @@ final class CommonControls {
             if(!name.equals("icons")&&!name.equals("height")&&!name.equals("count")){k=n(a);x=by(k);}
             switch(name){
                 case "insert":String[] p=b.split(FS,-1);if(p.length!=5)throw new IllegalArgumentException("toolbar record");buttons.add(k<0||k>=buttons.size()?buttons.size():k,new Button(p));render();return "1";
+                case "delete":if(k<0||k>=buttons.size())return "0";buttons.remove(k);break;
                 case "count":return s(buttons.size());case "indexOf":return s(buttons.indexOf(x));
                 case "get":return k>=0&&k<buttons.size()?buttons.get(k).wire():"";
                 case "byCmd":return x==null?"":x.wire();
@@ -159,6 +182,7 @@ final class CommonControls {
     }
     static final class Month extends Control {
         LocalDate selected=LocalDate.now(),today=selected,min,max;YearMonth view=YearMonth.from(selected);
+        static final List<String> MODES=List.of("month","year","decade","century");String mode="month";
         int firstDay=6,delta=1;final boolean noToday,dayState;final Views.Notice note;
         final Map<YearMonth,Long> bold=new HashMap<>();
         final JPanel header=new JPanel(new BorderLayout()),grid=new JPanel(new GridLayout(7,7));
@@ -168,6 +192,7 @@ final class CommonControls {
             super(new BorderLayout());this.note=note;noToday=has(opts,"NOTODAY");dayState=has(opts,"DAYSTATE");
             prev.setMargin(new Insets(0,2,0,2));next.setMargin(new Insets(0,2,0,2));header.add(prev,BorderLayout.WEST);header.add(title);header.add(next,BorderLayout.EAST);
             add(header,BorderLayout.NORTH);add(grid);if(!noToday)add(footer,BorderLayout.SOUTH);releaseOn(this);releaseOn(header);releaseOn(title);releaseOn(grid);releaseOn(prev);releaseOn(next);releaseOn(footer);
+            title.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(SwingUtilities.isLeftMouseButton(e)&&isEnabled()&&!mode.equals("century"))setMode(MODES.get(MODES.indexOf(mode)+1));}});
             prev.addActionListener(e->go(-1));next.addActionListener(e->go(1));footer.addActionListener(e->pick(today,true));render();
         }
         void releaseOn(JComponent c){c.addMouseListener(new MouseAdapter(){public void mouseReleased(MouseEvent e){note.send("RELEASED","");}});}
@@ -175,9 +200,27 @@ final class CommonControls {
         boolean inRange(LocalDate d){return (min==null||!d.isBefore(min))&&(max==null||!d.isAfter(max));}
         LocalDate clamp(LocalDate d){return min!=null&&d.isBefore(min)?min:max!=null&&d.isAfter(max)?max:d;}
         void showMonth(YearMonth m,boolean ask){boolean moved=!m.equals(view);view=m;render();if(moved&&ask&&dayState)note.send("GETDAYSTATE",iso(first().withDayOfMonth(1))+FS+"3");}
-        void go(int by){YearMonth m=view.plusMonths((long)by*Math.max(1,delta));if((min==null||!m.atEndOfMonth().isBefore(min))&&(max==null||!m.atDay(1).isAfter(max)))showMonth(m,true);}
+        void go(int by){if(!mode.equals("month")){view=view.plusYears((long)by*switch(mode){case "year"->1;case "decade"->10;default->100;});render();return;}YearMonth m=view.plusMonths((long)by*Math.max(1,delta));if((min==null||!m.atEndOfMonth().isBefore(min))&&(max==null||!m.atDay(1).isAfter(max)))showMonth(m,true);}
         void pick(LocalDate d,boolean user){if(!inRange(d))return;selected=d;showMonth(YearMonth.from(d),user);if(user){String extra=iso(d)+FS+iso(d);note.send("SELCHANGE",extra);note.send("SELECT",extra);}}
+        boolean setMode(String next){if(!MODES.contains(next))return false;if(!mode.equals(next)){String old=mode;mode=next;render();note.send("VIEWCHANGE",mode+FS+old);}return true;}
+        void renderPeriods(){
+            int year=view.getYear(),base=mode.equals("year")?year:mode.equals("decade")?Math.floorDiv(year,10)*10:Math.floorDiv(year,100)*100;
+            title.setText(mode.equals("year")?s(year):base+"-"+(base+(mode.equals("decade")?9:99)));
+            grid.setLayout(new GridLayout(3,4));grid.removeAll();footer.setVisible(false);
+            for(int i=0;i<12;i++){
+                int k=i;int value=mode.equals("year")?i+1:base+(i-1)*(mode.equals("decade")?1:10);
+                String label=mode.equals("year")?java.time.Month.of(value).getDisplayName(java.time.format.TextStyle.SHORT,Locale.US):mode.equals("decade")?s(value):value+"-"+(value+9);
+                JButton cell=new JButton(label);cell.setMargin(new Insets(1,1,1,1));cell.setEnabled(isEnabled());
+                if(!mode.equals("year")&&(k==0||k==11))cell.setForeground(Color.GRAY);
+                if(mode.equals("year")&&year==selected.getYear()&&value==selected.getMonthValue()||mode.equals("decade")&&value==selected.getYear())cell.setBackground(new Color(150,195,245));
+                cell.addActionListener(e->{String old=mode;view=old.equals("year")?YearMonth.of(year,value):YearMonth.of(old.equals("century")?value+Math.floorMod(year,10):value,view.getMonthValue());setMode(MODES.get(MODES.indexOf(old)-1));});
+                releaseOn(cell);grid.add(cell);
+            }
+            revalidate();repaint();
+        }
         void render(){
+            if(!mode.equals("month")){renderPeriods();return;}
+            footer.setVisible(!noToday);grid.setLayout(new GridLayout(7,7));
             title.setText(view.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.US)));grid.removeAll();
             for(int i=0;i<7;i++)grid.add(new JLabel(DayOfWeek.of((i+firstDay)%7+1).getDisplayName(java.time.format.TextStyle.SHORT,Locale.US),SwingConstants.CENTER));
             LocalDate first=first();for(int i=0;i<42;i++){
@@ -197,7 +240,7 @@ final class CommonControls {
         Rectangle cellBox(int f,int l){Rectangle r=box(cells[f]);for(int i=f+1;i<=l;i++)r=r.union(box(cells[i]));return r;}
         String info(Rectangle r,LocalDate a,LocalDate b,String name,boolean sel){return String.join(FS,rect(r),iso(a),iso(b),name,yes(sel));}
         String gridInfo(String part,String q){
-            layoutAll();LocalDate f=first();String[] a=q.trim().split(" +");int row=n(a[0]),col=a.length>1?n(a[1]):-1;
+            layoutAll();if(!mode.equals("month"))return "";LocalDate f=first();String[] a=q.trim().split(" +");int row=n(a[0]),col=a.length>1?n(a[1]):-1;
             return switch(part){
                 case "CONTROL"->info(new Rectangle(0,0,getWidth(),getHeight()),f,f.plusDays(41),"",false);
                 case "CALENDAR"->info(new Rectangle(0,0,getWidth(),getHeight()),view.atDay(1),view.atEndOfMonth(),title.getText(),false);
@@ -209,10 +252,11 @@ final class CommonControls {
                 default->"";
             };
         }
-        String hit(int x,int y){layoutAll();Point p=new Point(x,y);for(int i=0;i<42;i++)if(box(cells[i]).contains(p))return "DATE "+iso(first().plusDays(i));if(box(prev).contains(p))return "PREV";if(box(next).contains(p))return "NEXT";if(!noToday&&box(footer).contains(p))return "TODAY";return box(header).contains(p)?"TITLE":"NOWHERE";}
+        String hit(int x,int y){layoutAll();Point p=new Point(x,y);if(!mode.equals("month"))return box(header).contains(p)?"TITLE":"NOWHERE";for(int i=0;i<42;i++)if(box(cells[i]).contains(p))return "DATE "+iso(first().plusDays(i));if(box(prev).contains(p))return "PREV";if(box(next).contains(p))return "NEXT";if(!noToday&&box(footer).contains(p))return "TODAY";return box(header).contains(p)?"TITLE":"NOWHERE";}
         void masks(LocalDate start,String a){int k=0;for(String v:a.trim().split(" +"))if(!v.isEmpty())bold.put(YearMonth.from(start).plusMonths(k++),Long.parseLong(v)&0xffffffffL);render();}
         public String op(String name,String a,String b,String z){
             switch(name){
+                case "view":return a.isEmpty()?mode:yes(setMode(a));
                 case "get":return iso(selected);
                 case "set":if(a.isEmpty())return "0";try{selected=day(a);showMonth(YearMonth.from(selected),false);return "1";}catch(DateTimeException ex){return "0";}
                 case "range":LocalDate lo=day(a),hi=day(b);if(lo!=null&&hi!=null&&lo.isAfter(hi))return "0";min=lo;max=hi;selected=clamp(selected);showMonth(YearMonth.from(selected),false);return "1";

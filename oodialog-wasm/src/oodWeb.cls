@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.41.1"
+  return "0.42.1"
 ::method module_lastChanged class
-  return "2026-12-19"
+  return "2026-12-21"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -1920,7 +1920,85 @@ noPackage:
   old = self~tb_getExtendedStyle(self_)
   self~tbImages(self_)~exStyle = a[1]~upper
   return old
-::method tb_customize unguarded    -- (Windows' Customize Toolbar dialog: there is none)
+/* customize (v0.42.0): Windows' Customize Toolbar dialog, an ooDialog dialog here (OodTbCustomize
+   in oodExtras.cls), modal, with the notices of TB_CUSTOMIZE in the order of Wine's toolbar.c:
+   BEGINADJUST; QUERYINSERT (index: the button count + 1); without a .true for it the dialog is not
+   shown; INITCUSTOMIZE (.false: no Help button); QUERYDELETE for each button (its answer: may it be
+   removed); GETBUTTONINFO from index 1 until it is not answered .true; the dialog; ENDADJUST.
+   The arguments are upstream's (oodToolBar.cpp: tbnSimple, tbnQuery, tbnGetButtonInfo, ...). */
+::method tbnAsk unguarded          -- the answer of the program's method for a tool bar notice; .nil if none is connected
+  use arg tb, event, args
+  p = tb~oodPeer
+  answer = .nil
+  do entry over p~dlg~notifyTable
+    if entry[1] \== p~id | entry[2] \== event then iterate
+    answer = self~invokeResult(p~dlg~rexxSelf, entry[3], args)
+  end
+  return answer
+::method tbnTell unguarded         -- tbnSimple: (id, code, toolBar)
+  use arg tb, event
+  codes = "BEGINADJUST 4294966593 ENDADJUST 4294966592 TOOLBARCHANGE 4294966588 CUSTHELP 4294966587"
+  self~tbnAsk(tb, event, .array~of(tb~oodPeer~id, codes~word(codes~wordPos(event) + 1), tb))
+::method tbButtonAt unguarded      -- the TbButton at a 0-based index
+  use arg tb, at
+  return self~tbButtonOf(tb, self~op(tb, "tb.get", at))
+::method tbCustInsert unguarded    -- the dialog's Add and moves: QUERYINSERT, then the button goes in at a 0-based index
+  use arg tb, button, at
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, at + 1, button, tb)) \== .true then return .false
+  self~tbPut(tb, button, at)
+  return .true
+::method tbCustDelete unguarded    -- TB_DELETEBUTTON: DELETINGBUTTON (id, command id, toolBar), then the button goes
+  use arg tb, at
+  button = self~tbButtonAt(tb, at)
+  if button == .nil then return .nil
+  self~tbnAsk(tb, "DELETINGBUTTON", .array~of(tb~oodPeer~id, button~cmdID, tb))
+  self~op(tb, "tb.delete", at)
+  return button
+::method tbCustMove unguarded      -- the dialog's Move Up and Move Down: QUERYINSERT, then out and in again
+  use arg tb, from, to
+  button = self~tbButtonAt(tb, from)
+  if button == .nil then return .false
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, to + 1, button, tb)) \== .true then return .false
+  self~tbCustDelete(tb, from)
+  self~tbPut(tb, button, to)
+  return .true
+::method tbCustRemovable unguarded -- QUERYDELETE for the button at a 0-based index
+  use arg tb, at
+  return self~tbnAsk(tb, "QUERYDELETE", .array~of(tb~oodPeer~id, at + 1, self~tbButtonAt(tb, at), tb)) == .true
+::method tb_customize unguarded
+  use arg self_
+  p = self_~oodPeer
+  id = p~id
+  self~tbnTell(self_, "BEGINADJUST")
+  count = self~op(self_, "tb.count")
+  if self~tbnAsk(self_, "QUERYINSERT", .array~of(id, count + 1, self~classOf("TbButton")~new, self_)) == .true then do
+    help = (self~tbnAsk(self_, "INITCUSTOMIZE", .array~of(id, self_)) \== .false)
+    current = .array~new
+    removable = .array~new
+    do i = 0 to count - 1
+      current~append(self~tbButtonAt(self_, i))
+      removable~append(self~tbCustRemovable(self_, i))
+    end
+    available = .array~new
+    do i = 1 to 4096                 -- (Windows stops at the first answer that is not .true)
+      button = self~classOf("TbButton")~new
+      if self~tbnAsk(self_, "GETBUTTONINFO", .array~of(id, i, 127, button, self_)) \== .true then leave
+      if button~style~wordPos("SEP") > 0 then iterate
+      if self~op(self_, "tb.indexOf", button~cmdID) >= 0 then iterate
+      button~text = button~text~left(min(button~text~length, 127))
+      at = available~items + 1       -- in order of command id, as Windows' list
+      do k = 1 to available~items
+        if available[k]~cmdID > button~cmdID then do
+          at = k
+          leave
+        end
+      end
+      if at == 1 then available~insert(button, .nil)
+      else available~insert(button, at - 1)
+    end
+    self~classOf("OodTbCustomize")~new(self, self_, current, removable, available, help)~execute("SHOWTOP")
+  end
+  self~tbnTell(self_, "ENDADJUST")
   return 0
 
 /* StatusBar (oodStatusBar.cpp).  Parts are numbered from 1 in Rexx. */
@@ -3962,6 +4040,10 @@ noPackage:
       end
     end
   end
+  if event == "TBCUSTOMIZE" then do       -- a double click on a CCS_ADJUSTABLE tool bar: its Customize Toolbar dialog
+    self~tb_customize(dlg~newToolBar(id))
+    return
+  end
   do entry over d~notifyTable
     if entry[1] \== id then iterate
     if entry[2] \== event then iterate
@@ -4106,6 +4188,28 @@ noPackage:
         end
         args = .array~of(id, (extra == 1), button)
       end
+      when kind == "TOOLBAR" then do              -- processTBN's arguments
+        tb = dlg~newToolBar(id)
+        if event == "RELEASED" then args = .array~of(id, tb)                 -- genericReleasedCapture: (id, toolBar)
+        else do                                    -- genericNmClick: (id, code, command id or 0, point, toolBar); the answer is taken
+          codes = "TBCLICK 4294967294 TBRCLICK 4294967291 TBRDBLCLK 4294967290"
+          item = parts[1]
+          if item < 0 then item = 0
+          parse value parts[2] with x y
+          self~invokeResult(dlg, entry[3], .array~of(id, codes~word(codes~wordPos(event) + 1), item, self~classOf("Point")~new(x, y), tb))
+          iterate
+        end
+      end
+      when kind == "REBAR" then do
+        rb = dlg~newReBar(id)
+        if event == "RELEASED" then args = .array~of(id, rb)
+        else do                                    -- rbnNcHitTest: (id, band index + 1, point, hit word, reBar); the answer is a hit word
+          parse value parts[2] with x y           -- (here it changes nothing: the page has no frame to hit)
+          self~invokeResult(dlg, entry[3], .array~of(id, parts[1], self~classOf("Point")~new(x, y), "NOWHERE", rb))
+          iterate
+        end
+      end
+      when kind == "MONTHCALENDAR" & event == "VIEWCHANGE" then args = .array~of(parts[1], parts[2], id, hwnd)   -- MCN_VIEWCHANGE: (new, old, id, hwnd)
       when event == "VKEYTOITEM" then args = .array~of(parts[2] * 65536 + parts[1], hwnd)   -- WM_VKEYTOITEM: (wParam, lParam), as upstream
       when event == "RELEASED" then args = .array~of(id, hwnd)                              -- NM_RELEASEDCAPTURE: (id, hwnd)
       when event == "SIMPLEMODECHANGE" then args = .array~of(id, 4294966416, dlg~newStatusBar(id))   -- (id, SBN_SIMPLEMODECHANGE, statusBar)
@@ -4376,10 +4480,19 @@ noPackage:
   return old
 ::method mc_getCalendarCount unguarded
   return 1
-::method mc_getCurrentView unguarded
-  return "Monthly"
-::method mc_setCurrentView unguarded
-  return .false
+::method mc_getCurrentView unguarded   -- (v0.42.0: the page has the four views)
+  use arg self_
+  view = self~op(self_, "mc.view")
+  names = "month Monthly year Annual decade Decade century Century"
+  at = names~wordPos(view)
+  if at == 0 | at // 2 == 0 then return "Monthly"     -- (a renderer without the views)
+  return names~word(at + 1)
+::method mc_setCurrentView unguarded   -- setCurrentView(Monthly | Annual | Decade | Century); MCN_VIEWCHANGE follows
+  use arg self_, msg, a
+  names = "MONTHLY month ANNUAL year DECADE decade CENTURY century"
+  at = names~wordPos(a[1]~strip~upper)
+  if at == 0 | at // 2 == 0 then raise syntax 93.915 array(1, "Monthly, Annual, Decade, Century", a[1])
+  return self~op(self_, "mc.view", names~word(at + 1)) == 1
 ::method mc_getCalendarBorder unguarded
   return 4
 ::method mc_setCalendarBorder unguarded
@@ -6797,13 +6910,44 @@ noPackage:
   return 0
 ::method en_connectMonthCalendarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED")
-::method en_connectReBarEvent unguarded     -- (the RBN_ events are not produced)
+  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED VIEWCHANGE VIEWCHANGE")
+
+/* connectToolBarEvent, connectReBarEvent (v0.42.0).  Upstream's keyword tables (keyword2tbn,
+   keyword2rbn), its answers (.true; an unknown keyword is an error), and its dispatch
+   (processTBN, processRBN): a keyword those never invoke is accepted and never sent, as on
+   Windows.  Of the rest, one the page does not produce says so. */
+::method barConnect unguarded
+  use arg self_, a, keywords, never, map, notYet, what
+  keyword = a[2]~strip~upper
+  if keywords~wordPos(keyword) == 0 then raise syntax 93.915 array(2, keywords~changeStr(" ", ", "), a[2])
+  if never~wordPos(keyword) > 0 then return .true
+  if notYet~wordPos(keyword) > 0 then do
+    say "ooDialog/WASM: the" what "event" keyword "is connected but is not produced yet"
+    return .true
+  end
+  if self~connectNotify(self_, a, map) == -1 then return .false
+  return .true
+::method en_connectReBarEvent unguarded
   use arg self_, msg, a
-  return self~notProduced("re-bar", a)
-::method en_connectToolBarEvent unguarded   -- (a button's click is a command: connectButtonEvent. The TBN_ events are not produced)
+  keywords = "NCHITTEST RELEASEDCAPTURE AUTOBREAK AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND" -
+             "DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  never = "AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  return self~barConnect(self_, a, keywords, never, "NCHITTEST NCHITTEST RELEASEDCAPTURE RELEASED", "AUTOBREAK", "re-bar")
+::method en_connectToolBarEvent unguarded   -- (a button's click is also a command: connectButtonEvent)
   use arg self_, msg, a
-  return self~notProduced("tool bar", a)
+  keywords = "CHAR CLICK DBLCLK KEYDOWN LDOWN RCLICK RDBLCLK RELEASEDCAPTURE TOOLTIPSCREATED BEGINADJUST BEGINDRAG" -
+             "CUSTHELP DELETINGBUTTON DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDADJUST ENDDRAG GETBUTTONINFO" -
+             "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE INITCUSTOMIZE MAPACCELERATOR QUERYDELETE QUERYINSERT" -
+             "RESET RESTORE SAVE TOOLBARCHANGE WRAPACCELERATOR WRAPHOTITEM"
+  -- DBLCLK: processTBN has it, but the tool bar sends no NM_DBLCLK (Wine's toolbar.c; there the second
+  -- click of a double click is a click).
+  never = "CHAR DBLCLK KEYDOWN LDOWN TOOLTIPSCREATED BEGINDRAG DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDDRAG" -
+          "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE MAPACCELERATOR RESET RESTORE SAVE WRAPACCELERATOR WRAPHOTITEM"
+  map = "CLICK TBCLICK RCLICK TBRCLICK RDBLCLK TBRDBLCLK RELEASEDCAPTURE RELEASED" -
+        "BEGINADJUST BEGINADJUST ENDADJUST ENDADJUST CUSTHELP CUSTHELP DELETINGBUTTON DELETINGBUTTON" -
+        "GETBUTTONINFO GETBUTTONINFO INITCUSTOMIZE INITCUSTOMIZE QUERYDELETE QUERYDELETE QUERYINSERT QUERYINSERT" -
+        "TOOLBARCHANGE TOOLBARCHANGE"
+  return self~barConnect(self_, a, keywords, never, map, "", "tool bar")
 ::method en_connectStatusBarEvent unguarded   -- (v0.41.0)
   use arg self_, msg, a
   return self~connectNotify(self_, a, "CLICK SBCLICK DBLCLK SBDBLCLK RCLICK SBRCLICK RDBLCLK SBRDBLCLK SIMPLEMODECHANGE SIMPLEMODECHANGE")

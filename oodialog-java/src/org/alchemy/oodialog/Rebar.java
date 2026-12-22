@@ -6,12 +6,13 @@
 package org.alchemy.oodialog;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.*;
 import java.util.*;
 import java.util.List;
 import java.util.function.Function;
 
 final class Rebar extends CommonControls.Control {
-    final JPanel owner;final Function<String,JComponent> find;
+    final JPanel owner;final Function<String,JComponent> find;final Views.Notice note;long lastHit;boolean gripPressed;
     final List<Band> bands=new ArrayList<>();
     final Map<JComponent,Rectangle> originals=new IdentityHashMap<>();
     final Set<JComponent> attached=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -26,7 +27,25 @@ final class Rebar extends CommonControls.Control {
         String wire(){return "{\"id\":"+id+",\"text\":"+quote(text)+",\"style\":"+quote(String.join(" ",style))+",\"child\":"+child+",\"cx\":"+cx+",\"fg\":"+quote(fg)+",\"bg\":"+quote(bg)+"}";}
     }
     static String quote(String text){StringBuilder o=new StringBuilder("\"");for(char c:text.toCharArray()){switch(c){case '\\'->o.append("\\\\");case '"'->o.append("\\\"");case '\n'->o.append("\\n");case '\r'->o.append("\\r");case '\t'->o.append("\\t");default->{if(c<32)o.append(String.format("\\u%04x",(int)c));else o.append(c);}}}return o.append('"').toString();}
-    Rebar(JPanel owner,Function<String,JComponent> find){super(null);this.owner=owner;this.find=find;}
+    Rebar(JPanel owner,Function<String,JComponent> find,Views.Notice note){super(null);this.owner=owner;this.find=find;this.note=note;wire(this,false);}
+    void wire(Component c,boolean grip){
+        if(c instanceof JComponent jc&&jc.getClientProperty("ood.rebar.wire")==this)return;
+        if(c instanceof JComponent jc)jc.putClientProperty("ood.rebar.wire",this);
+        MouseAdapter listener=new MouseAdapter(){
+            public void mouseMoved(MouseEvent e){
+                if(!SwingUtilities.isDescendingFrom(c,Rebar.this)&&c!=Rebar.this)return;
+                long now=System.nanoTime();if(now-lastHit<50_000_000L)return;lastHit=now;
+                Point p=SwingUtilities.convertPoint(c,e.getPoint(),Rebar.this);int index=0;
+                for(int i=0;i<bands.size();i++)if(bands.get(i).box.isVisible()&&bands.get(i).box.getBounds().contains(p)){index=i+1;break;}
+                note.send("NCHITTEST",index+Views.SEP+p.x+" "+p.y);
+            }
+            public void mouseDragged(MouseEvent e){mouseMoved(e);}
+            public void mousePressed(MouseEvent e){if(grip&&SwingUtilities.isLeftMouseButton(e))gripPressed=true;}
+            public void mouseReleased(MouseEvent e){if(gripPressed&&SwingUtilities.isLeftMouseButton(e)){gripPressed=false;note.send("RELEASED","");}}
+        };
+        c.addMouseListener(listener);c.addMouseMotionListener(listener);
+        if(c instanceof Container p)for(Component child:p.getComponents())wire(child,false);
+    }
     boolean validChild(Band band,Band replacing){
         if(band.child==0)return true;JComponent c=find.apply(""+band.child);
         if(c==null||c==this||SwingUtilities.isDescendingFrom(this,c)||c instanceof Rebar)return false;
@@ -35,6 +54,7 @@ final class Rebar extends CommonControls.Control {
     }
     void release(JComponent c){Rectangle r=originals.remove(c);owner.add(c);if(r!=null)c.setBounds(r);c.setVisible(false);attached.remove(c);}
     void render(){
+        gripPressed=false;
         Set<JComponent> desired=Collections.newSetFromMap(new IdentityHashMap<>());
         for(Band b:bands)if(b.child!=0){JComponent c=find.apply(""+b.child);if(c!=null)desired.add(c);}
         for(JComponent c:new ArrayList<>(attached))if(!desired.contains(c))release(c);
@@ -48,7 +68,7 @@ final class Rebar extends CommonControls.Control {
             b.box.add(labels,BorderLayout.WEST);
             b.control=b.child==0?null:find.apply(""+b.child);
             if(b.control!=null){if(attached.add(b.control))originals.put(b.control,b.control.getBounds());b.box.add(b.control);b.control.setVisible(!b.style.contains("HIDDEN"));}
-            b.box.setVisible(!b.style.contains("HIDDEN"));add(b.box);
+            b.box.setVisible(!b.style.contains("HIDDEN"));add(b.box);if(b.grip!=null)wire(b.grip,true);wire(b.box,false);
         }doLayout();revalidate();repaint();
     }
     List<List<Band>> rows(){

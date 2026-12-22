@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.42",
+  "version": "0.44",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -835,13 +835,13 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,182 of 1,182 (v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,182 of 1,182 (v0.42.0 added none: it produces events and the Customize Toolbar dialog through natives already there; v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 103 of 103 pass in headless Chromium (tools/oodsuite.sh, 19 Dec 2026). 35 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 105 of 105 pass in headless Chromium (tools/oodsuite.sh, 21 Dec 2026). 36 of them are upstream examples or the designer's programs, run unchanged."
     },
     {
       "topic": "state",
@@ -980,6 +980,18 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.42.1 (coded by Claude (Opus 5.5)): found running Shmuel Metz's manualsgui.rex (github.com/shmuelmetz/Tools) unchanged on the browser, Qt6 and ncurses renderers: the folder dialog (SimpleFolderBrowse, BrowseForFolder) has a Folder: field and no Files of type row, as Windows' Browse For Folder; tools/oodtest.py --tree copies every file (it skipped types not on its lists, such as .pdf). 105 of 105."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.42.0 (coded by Claude (Opus 5.5)): the last event keywords upstream invokes. Of 185: 150 produced, 33 accepted and never sent (upstream's processTBN/processRBN pass them to no method, or the tool bar sends no NM_DBLCLK, per Wine), 2 accepted and not produced (re-bar AUTOBREAK, button DROPDOWN). Tool bar CLICK, RCLICK, RDBLCLK, RELEASEDCAPTURE (Wine's order: RELEASEDCAPTURE, the command, CLICK); ToolBar~customize opens a Customize Toolbar dialog made of ooDialog controls (OodTbCustomize, src/oodExtras.cls), also on a double click off the buttons of a CCS_ADJUSTABLE tool bar, with BEGINADJUST, QUERYINSERT, INITCUSTOMIZE, QUERYDELETE, GETBUTTONINFO, DELETINGBUTTON, TOOLBARCHANGE, CUSTHELP, ENDADJUST and upstream's arguments. Re-bar NCHITTEST, RELEASEDCAPTURE. Month calendar views (year, decade, century), getCurrentView, setCurrentView, VIEWCHANGE. CCS_BOTTOM, CCS_NOPARENTALIGN, CCS_NORESIZE place tool bars and re-bars. Upstream faults: DynamicDialog's RC reader calls getCcStyle (named getCcCtrlStyle; patched with a forwarding method), knows tool bar/re-bar/status bar only by macro names, and customizeToolBar.rex's onEndAdjust takes (id, tb) where the DLL sends (id, code, tb). Tests t52_barevents, up17/customizeToolBarRc; 105 of 105; demo 30 of 30; Qt6 81 of 93 (t52 needs the renderer)."
     },
     {
       "topic": "state",

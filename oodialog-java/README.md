@@ -1,7 +1,7 @@
-# ooDialog for ooRexx/java — v0.1-dev13
+# ooDialog for ooRexx/java — v0.1-dev14
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
-implementation, written against the existing ooDialog/WASM v0.41.1
+implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
@@ -22,8 +22,11 @@ org.alchemy.oodialog.SwingRenderer
             OS desktop
 ```
 
-Source base: animatedads/oorexx, oodialog-wasm-v0.41.1, exact source
-commit 356dc2d5bc8669a548fcf4c7649cbb860b1b0bff (upstream r14160).
+Source base: animatedads/oorexx, oodialog-wasm-v0.42, exact source
+commit 1712a5b1ce6e3d3b8b9913acd4e50403a16574c1 (v0.42.1, upstream r14160).
+The v0.42.0 renderer changes are from code commit 0499749bc4dde9756014ee6181199127557f7be8;
+v0.42.1 adds a Rexx-only folder-browser fix. Dev13 is unchanged at
+8c926a86fa2b4af6ed1796a2efff314189218ab0.
 Dev11 remains at 61ae010fc459f14dba20adb2f529c0336c507dbe. Java runtime target:
 [JosepMariaBlasco/ooRexxjava](https://github.com/JosepMariaBlasco/ooRexxjava),
 whose `tests/bsf/basics.rex` demonstrates `.bsf~new()` on the host JVM.
@@ -81,6 +84,36 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev14 responds to Rasen Falcon REQ-00013709 and REQ-00013723.
+The Java renderer implements the v0.42 toolbar/rebar/calendar delta:
+toolbar button removal by zero-based index, RELEASED before the button's
+CMD before TBCLICK on physical clicks, right-release and second right-press
+notifications, and unconditional TBCUSTOMIZE on a blank-area double click
+for CCS_ADJUSTABLE. The existing Rexx layer owns the customization dialog.
+Rebar sends rate-limited NCHITTEST (client coordinates, one-based band) and
+RELEASED on gripper release. Toolbar/rebar CCS_BOTTOM docks at the bottom;
+CCS_NOPARENTALIGN or CCS_NORESIZE preserves its rectangle. Calendar
+mc.view supports month, year, decade and century, with title and cell
+navigation, period paging and paired new/old VIEWCHANGE notices; selected
+date remains unchanged until a day is selected. Grid/hit details outside
+the monthly calendar are not fully implemented.
+
+The 109 new headless checks drive actual Swing component mouse events,
+verify queue ordering, subscriptions, coordinates, throttle, deletion,
+docking, and calendar state changes. The new original upstream t52_barevents
+and up17/customizeToolBarRc are included unchanged, but have not been run
+through the real ooRexxjava bridge here. Physical window, pointer-capture
+and customization-dialog behaviour require graphical qualification.
+
+The file-drop gate retains the original Unicode filename when the JVM
+filesystem encoding permits it, otherwise reports an explicit ASCII path
+fallback; Unicode control text is still tested. Delivery's Save chooser
+uses a safe ASCII default if its suggested filename cannot be represented
+by the filesystem encoding. Real Unicode filesystem paths require a
+UTF-8-compatible OS/JVM environment. Independent dev13 evidence from Claude:
+1,125/1,125 under C.UTF-8, POSIX locale stopped the previous FileDropTest.
+
 
 dev13 adds the standby-printer delivery operation already used by
 `oodPrint.cls` and ooPaint. The JVM accepts the original four parameters
@@ -205,7 +238,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **1,125 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **1,234 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery + 109 v0.42 toolbar/rebar/calendar assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous

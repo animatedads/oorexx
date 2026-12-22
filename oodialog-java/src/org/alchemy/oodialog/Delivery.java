@@ -94,7 +94,7 @@ final class Delivery implements AutoCloseable {
     private static void button(JPanel bar,String name,Runnable action){JButton b=new JButton(name);b.addActionListener(e->action.run());bar.add(b);}
     private static void failure(Component parent,String action,Exception e){JOptionPane.showMessageDialog(parent,action+" failed: "+e.getMessage(),action,JOptionPane.ERROR_MESSAGE);}
     private static void save(JFrame panel,Document doc){
-        JFileChooser chooser=new JFileChooser();chooser.setSelectedFile(new File(doc.name));
+        JFileChooser chooser=new JFileChooser();try{chooser.setSelectedFile(Path.of(doc.name).toFile());}catch(InvalidPathException e){chooser.setSelectedFile(new File("document"+doc.extension()));}
         if(chooser.showSaveDialog(panel)!=JFileChooser.APPROVE_OPTION)return;
         Path target=chooser.getSelectedFile().toPath();boolean replace=Files.exists(target,LinkOption.NOFOLLOW_LINKS);
         if(replace&&JOptionPane.showConfirmDialog(panel,"Replace "+target+"?","Save",JOptionPane.YES_NO_OPTION)!=JOptionPane.YES_OPTION)return;

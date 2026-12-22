@@ -278,11 +278,11 @@ public final class SwingRenderer implements AutoCloseable {
                 c.main=c.advanced.main();c.view=c.advanced.component();
             }
             case "TOOLBAR","STATUSBAR","UPDOWN","MONTHCALENDAR","DATETIMEPICKER","REBAR" -> {
-                Views.Notice notice=(code,extra)->{if(dialogs.containsKey(d.key)&&d.subs.contains(c.id+"."+code))fire(d.key,"NOTIFY",c.id,code,extra);};
+                Views.Notice notice=(code,extra)->{if(dialogs.containsKey(d.key)&&(code.equals("TBCUSTOMIZE")||d.subs.contains(c.id+"."+code)))fire(d.key,"NOTIFY",c.id,code,extra);};
                 int auto=has(c.opts,"AUTOBUDDY")&&!d.all.isEmpty()?num(d.all.get(d.all.size()-1).id):0;
                 c.advanced=switch(c.kind){
-                    case "REBAR"->new Rebar(d.panel,id->{Control child=d.controls.get(id);return child==null?null:child.view;});
-                    case "TOOLBAR"->new CommonControls.Toolbar(command->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",s(command),"0","");},this::decodeImage);
+                    case "REBAR"->new Rebar(d.panel,id->{Control child=d.controls.get(id);return child==null?null:child.view;},notice);
+                    case "TOOLBAR"->new CommonControls.Toolbar(c.opts,command->{if(dialogs.containsKey(d.key))fire(d.key,"CMD",s(command),"0","");},this::decodeImage,notice);
                     case "STATUSBAR"->new CommonControls.Status(this::decodeImage,notice);
                     case "UPDOWN"->new CommonControls.UpDown(c.opts,auto,notice,(id,value)->{Control buddy=d.controls.get(s(id));if(buddy!=null&&buddy.kind.equals("EDIT"))setText(d,buddy,s(value));});
                     case "MONTHCALENDAR"->new CommonControls.Month(c.opts,notice);
@@ -475,9 +475,8 @@ public final class SwingRenderer implements AutoCloseable {
     private void dock(Dialog d){
         for(Control c:d.all){
             if(c.view.getParent()!=d.panel)continue;
-            if(c.advanced instanceof Rebar rb){c.view.setBounds(0,0,d.panel.getWidth(),rb.getPreferredSize().height);}
-            else if(c.advanced instanceof CommonControls.Toolbar){
-                int h=Math.max(24,c.view.getPreferredSize().height);c.view.setBounds(0,0,d.panel.getWidth(),h);
+            if(c.advanced instanceof Rebar||c.advanced instanceof CommonControls.Toolbar){
+                if(!has(c.opts,"CCS_NOPARENTALIGN")&&!has(c.opts,"CCS_NORESIZE")){int h=Math.max(24,c.view.getPreferredSize().height);c.view.setBounds(0,has(c.opts,"CCS_BOTTOM")?Math.max(0,d.panel.getHeight()-h):0,d.panel.getWidth(),h);}
             }else if(c.advanced instanceof CommonControls.Status st){
                 int h=st.getPreferredSize().height;c.view.setBounds(0,Math.max(0,d.panel.getHeight()-h),d.panel.getWidth(),h);
             }else continue;

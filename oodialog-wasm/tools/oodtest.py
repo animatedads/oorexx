@@ -281,7 +281,7 @@ def main():
                     for x in tree.rglob('*'):
                         if x.is_file() and x.suffix.lower() in TEXT:
                             files['/home/rexx/' + str(x.relative_to(tree))] = x.read_text(encoding='latin-1')
-                        elif x.is_file() and x.suffix.lower() in BINARY:
+                        elif x.is_file():   # any other file goes as bytes (it was skipped before, so a .pdf was missing)
                             files['/home/rexx/' + str(x.relative_to(tree))] = {'b64': base64.b64encode(x.read_bytes()).decode()}
                 files['/home/rexx/' + tp.name] = tp.read_text(encoding='latin-1')
                 log('RUN', tp.name)

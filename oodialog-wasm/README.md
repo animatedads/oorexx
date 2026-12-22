@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.39.0
+# ooDialog for ooRexx/WASM — v0.42.1
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -22,7 +22,7 @@ Rexx **unchanged** and replaces only the DLL:
 | Page runtime | `src/oodialog-web.js` | Dialogs and controls as DOM, a subset of Win32 control messages, WM_COMMAND events; embedded into `oodWeb.cls` by the build |
 | Shapes | `src/ooShapes.cls` | `.Point`, `.Size`, `.Rect` in Rexx (native on Windows) |
 | Additions | `src/oodExtras.cls` | Classes of the port that need ooDialog's own classes (the file dialog); appended to the generated `ooDialog.cls` |
-| Patches | `src/patches.txt` | 19 members replaced, 4 dropped: only what must run in the class's own scope; and the port's additions to upstream classes (`--@add`: connectDropFiles) |
+| Patches | `src/patches.txt` | 21 members replaced, 4 dropped: only what must run in the class's own scope; and additions to upstream classes (`--@add`: disconnectDropFiles; `DynamicDialog~getCcStyle`, an upstream fault, v0.42.0) |
 
 Existing programs keep `::requires "ooDialog.cls"`. Three files go into the
 interpreter's file system: `ooDialog.cls`, `oodWeb.cls`, `ooShapes.cls`.
@@ -78,6 +78,46 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2026-12-21 (v0.42.1)
+
+- v0.42.1 (Claude (Opus 5.5)): two faults found running Shmuel Metz's `manualsgui.rex` (github.com/shmuelmetz/Tools, src/) unchanged on the browser, Qt6 and ncurses renderers, at his request on ooRexx-devel.
+  - SimpleFolderBrowse and BrowseForFolder showed the file dialog's "Files of type: Text Files (*.txt)" row. Windows' Browse For Folder has no file types: the folder dialog now has a "Folder:" field and no type row (`OodFileDialog`, folder mode, `src/oodExtras.cls`).
+  - `tools/oodtest.py --tree` copied only the file types on its two lists, so a tree's `.pdf` files were silently missing. It now copies every file, unknown types as bytes.
+- manualsgui on the browser: 200 rows listed, emptied and refilled with 100; SELECTCHANGED; ACTIVATE by double click; ResizingAdmin (the dialog grew 112 x 87 px and the list by the same, the Close button kept its place at the corner); the owned modal Settings dialog; simpleFolderBrowse and fileNameDialog, both cancelled; Close. Natives: 1,182 of 1,182, none added (the fix is in Rexx).
+- Tests: t09_filedialog, t15_shell, t33_customize and up/oodStandardRoutines rerun and pass.
+
+## State on 2026-12-21 (v0.42.0)
+
+- v0.42.0 (Claude (Opus 5.5)): the last event keywords upstream's DLL invokes. Of the 185 keywords of upstream's connectXxxEvent tables: 150 produced (v0.41.1: 134); 33 accepted and never sent, because upstream's own dispatch (processTBN, processRBN) passes them to no method, or (tool bar DBLCLK) the control sends no such notice, so Windows never sends them either; 2 accepted and not produced: the re-bar's AUTOBREAK (the page does not break bands by width) and the button's DROPDOWN (no ooDialog method makes a split button; one can only come from a binary resource). See "Events the classes connect (v0.42.0)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it produces events, and the Customize Toolbar dialog, through natives already there (`tb_customize` was answered with 0 and now opens the dialog).
+- ToolBar~customize opens the Customize Toolbar dialog, an ooDialog dialog (`OodTbCustomize` in `src/oodExtras.cls`, so every renderer that draws ooDialog controls draws it), and a double click off the buttons of a `CCS_ADJUSTABLE` tool bar opens it, as on Windows. The order of its notices follows Wine's comctl32 (`toolbar.c`), which is where Windows does not document it.
+- A tool bar or re-bar with `CCS_BOTTOM` sits at the bottom of the dialog, and one with `CCS_NOPARENTALIGN` or `CCS_NORESIZE` in its own rectangle; all were at the top before.
+- MonthCalendar: the year, decade and century views (the title goes up a view, a cell down one), `getCurrentView`, `setCurrentView`, and VIEWCHANGE.
+- connectToolBarEvent and connectReBarEvent answer .true, and raise 93.915 for a keyword upstream does not know, as upstream (they answered 0 to anything).
+- Upstream faults found (reported for upstream):
+  - `DynamicDialog~getNamedCtrlStyle` (the RC reader) calls `getCcStyle` for a re-bar, a status bar and a tool bar; the method is `getCcCtrlStyle`, so RcDialog stops on any .rc with one of them. Patched here with an added `getCcStyle` that forwards (`src/patches.txt`).
+  - The RC reader knows a tool bar, re-bar and status bar only by `TOOLBARCLASSNAME`, `REBARCLASSNAME`, `STATUSCLASSNAME`, where for the other controls it also takes the class's own name (`"SysListView32"` ...). Upstream's own `customizeToolBar.rc` writes `"ToolbarWindow32"`. Not patched: the test copies the .rc with the macro name.
+  - `customizeToolBar.rex`'s onEndAdjust takes `(id, toolBar)`; the DLL sends ENDADJUST as `(id, code, toolBar)` (tbnSimple), so the sample asks the code for its buttonCount and stops in that method.
+- Tests: 105 of 105 in headless Chromium (new `t52_barevents`, and `up17/customizeToolBarRc`, upstream's sample run from its .rc); demo page 30 of 30. Qt6 offscreen: 81 of 93, the failures of v0.41.1 and `t52`, which needs the renderer to produce these events and the calendar's views (the Qt6 lane's). The Customize Toolbar dialog is ordinary ooDialog controls, so a renderer draws it as it draws any dialog.
+
+## Events the classes connect (v0.42.0)
+
+| Control | Keyword | Arguments |
+|---|---|---|
+| ToolBar | CLICK, RCLICK, RDBLCLK | (id, code, command id or 0 off the buttons, point on the page, toolBar); the answer is taken. In Wine's order: a left click on a button gives RELEASEDCAPTURE, then the button's command, then CLICK |
+| ToolBar | RELEASEDCAPTURE | (id, toolBar) |
+| ToolBar | BEGINADJUST, ENDADJUST, TOOLBARCHANGE, CUSTHELP | (id, code, toolBar), from the Customize Toolbar dialog |
+| ToolBar | QUERYINSERT, QUERYDELETE | (id, index, tbButton, toolBar); .true allows it. Without .true for the first QUERYINSERT the dialog does not open (upstream's note on customize) |
+| ToolBar | INITCUSTOMIZE | (id, toolBar); .false: no Help button |
+| ToolBar | GETBUTTONINFO | (id, index, 127, tbButton, toolBar); the program fills the TbButton and answers .true, from index 1 until it answers otherwise; the buttons not on the tool bar are offered |
+| ToolBar | DELETINGBUTTON | (id, command id, toolBar), when the dialog removes or moves a button |
+| ReBar | NCHITTEST | (id, band index + 1 or 0, point in the re-bar, "NOWHERE", reBar), at most every 50 ms while the pointer moves over it; the answer changes nothing here |
+| ReBar | RELEASEDCAPTURE | (id, reBar), when a band's gripper, pressed, is let go |
+| MonthCalendar | VIEWCHANGE | (new, old, id, hwnd); views month, year, decade, century |
+
+Accepted and never sent, as on Windows: the tool bar's CHAR, DBLCLK, KEYDOWN, LDOWN, TOOLTIPSCREATED, BEGINDRAG, DRAGOUT, DRAGOVER, DROPDOWN, DUPACCELERATOR, ENDDRAG, GETDISPINFO, GETINFOTIP, GETOBJECT, HOTITEMCHANGE, MAPACCELERATOR, RESET, RESTORE, SAVE, WRAPACCELERATOR, WRAPHOTITEM; the re-bar's AUTOSIZE, BEGINDRAG, CHEVRONPUSHED, CHILDSIZE, DELETEDBAND, DELETINGBAND, ENDDRAG, GETOBJECT, HEIGHTCHANGE, LAYOUTCHANGED, MINMAX, SPLITTERDRAG. `tools/oodeventcover.rex` counts a keyword the layer's tables name, so it reports 184 of 185 and does not tell these apart.
+
+Test: `tests/t52_barevents`.
 
 ## State on 2026-12-19 (v0.41.1)
 
@@ -530,8 +570,8 @@ A CHECK button toggles; a CHECKGROUP button is the one checked of its run.
 
 Not done: images. addBitmap, loadImages, changeBitmap, setBitmapSize and the
 four image lists are kept and answered, and a button shows its text only.
-The TBN_ events (connectToolBarEvent) are accepted and not produced;
-customize does nothing.
+The tool bar's events and customize: see "Events the classes connect
+(v0.42.0)". The Customize Toolbar dialog lists the buttons by their text.
 
 ## Custom draw
 
@@ -588,7 +628,8 @@ Styles drawn: BREAK (a new row), HIDDEN, HIDETITLE, NOGRIPPER.
 Kept and answered back, and nothing drawn from them: a band's other sizes
 (cxMinChild, cyChild, cxIdeal, cxHeader ...), image index, background
 bitmap and chevron; the bar's image list, colour scheme and extended style.
-The user cannot drag a band. The RBN_ events are accepted and not produced.
+The user cannot drag a band. NCHITTEST and RELEASEDCAPTURE are produced
+(v0.42.0); AUTOBREAK is accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 

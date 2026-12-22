@@ -32,7 +32,9 @@ public final class FileDropTest {
     static void cmd(SwingRenderer r,String id,int code){same(r.pollEvent("1000"),"1"+FS+"CMD"+FS+id+FS+code+FS);}
     public static void main(String[] args)throws Exception{
         Path dir=Files.createTempDirectory("ood-drop-test-");
-        Path text=dir.resolve("a space-é.txt"),binary=dir.resolve("data.bin"),folder=dir.resolve("folder");
+        String fileName="a space-é.txt";
+        try{dir.resolve(fileName);}catch(InvalidPathException ex){fileName="a space-e.txt";System.out.println("NOTE filesystem encoding cannot represent Unicode filename; ASCII path used (Unicode control text still tested)");}
+        Path text=dir.resolve(fileName),binary=dir.resolve("data.bin"),folder=dir.resolve("folder");
         byte[] payload=new byte[2_000_000];for(int i=0;i<payload.length;i++)payload[i]=(byte)i;
         Files.writeString(text,"hello");Files.write(binary,payload);Files.createDirectory(folder);
         try(SwingRenderer r=new SwingRenderer(true)){

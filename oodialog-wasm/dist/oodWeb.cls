@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.41.1"
+  return "0.42.1"
 ::method module_lastChanged class
-  return "2026-12-19"
+  return "2026-12-21"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -1920,7 +1920,85 @@ noPackage:
   old = self~tb_getExtendedStyle(self_)
   self~tbImages(self_)~exStyle = a[1]~upper
   return old
-::method tb_customize unguarded    -- (Windows' Customize Toolbar dialog: there is none)
+/* customize (v0.42.0): Windows' Customize Toolbar dialog, an ooDialog dialog here (OodTbCustomize
+   in oodExtras.cls), modal, with the notices of TB_CUSTOMIZE in the order of Wine's toolbar.c:
+   BEGINADJUST; QUERYINSERT (index: the button count + 1); without a .true for it the dialog is not
+   shown; INITCUSTOMIZE (.false: no Help button); QUERYDELETE for each button (its answer: may it be
+   removed); GETBUTTONINFO from index 1 until it is not answered .true; the dialog; ENDADJUST.
+   The arguments are upstream's (oodToolBar.cpp: tbnSimple, tbnQuery, tbnGetButtonInfo, ...). */
+::method tbnAsk unguarded          -- the answer of the program's method for a tool bar notice; .nil if none is connected
+  use arg tb, event, args
+  p = tb~oodPeer
+  answer = .nil
+  do entry over p~dlg~notifyTable
+    if entry[1] \== p~id | entry[2] \== event then iterate
+    answer = self~invokeResult(p~dlg~rexxSelf, entry[3], args)
+  end
+  return answer
+::method tbnTell unguarded         -- tbnSimple: (id, code, toolBar)
+  use arg tb, event
+  codes = "BEGINADJUST 4294966593 ENDADJUST 4294966592 TOOLBARCHANGE 4294966588 CUSTHELP 4294966587"
+  self~tbnAsk(tb, event, .array~of(tb~oodPeer~id, codes~word(codes~wordPos(event) + 1), tb))
+::method tbButtonAt unguarded      -- the TbButton at a 0-based index
+  use arg tb, at
+  return self~tbButtonOf(tb, self~op(tb, "tb.get", at))
+::method tbCustInsert unguarded    -- the dialog's Add and moves: QUERYINSERT, then the button goes in at a 0-based index
+  use arg tb, button, at
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, at + 1, button, tb)) \== .true then return .false
+  self~tbPut(tb, button, at)
+  return .true
+::method tbCustDelete unguarded    -- TB_DELETEBUTTON: DELETINGBUTTON (id, command id, toolBar), then the button goes
+  use arg tb, at
+  button = self~tbButtonAt(tb, at)
+  if button == .nil then return .nil
+  self~tbnAsk(tb, "DELETINGBUTTON", .array~of(tb~oodPeer~id, button~cmdID, tb))
+  self~op(tb, "tb.delete", at)
+  return button
+::method tbCustMove unguarded      -- the dialog's Move Up and Move Down: QUERYINSERT, then out and in again
+  use arg tb, from, to
+  button = self~tbButtonAt(tb, from)
+  if button == .nil then return .false
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, to + 1, button, tb)) \== .true then return .false
+  self~tbCustDelete(tb, from)
+  self~tbPut(tb, button, to)
+  return .true
+::method tbCustRemovable unguarded -- QUERYDELETE for the button at a 0-based index
+  use arg tb, at
+  return self~tbnAsk(tb, "QUERYDELETE", .array~of(tb~oodPeer~id, at + 1, self~tbButtonAt(tb, at), tb)) == .true
+::method tb_customize unguarded
+  use arg self_
+  p = self_~oodPeer
+  id = p~id
+  self~tbnTell(self_, "BEGINADJUST")
+  count = self~op(self_, "tb.count")
+  if self~tbnAsk(self_, "QUERYINSERT", .array~of(id, count + 1, self~classOf("TbButton")~new, self_)) == .true then do
+    help = (self~tbnAsk(self_, "INITCUSTOMIZE", .array~of(id, self_)) \== .false)
+    current = .array~new
+    removable = .array~new
+    do i = 0 to count - 1
+      current~append(self~tbButtonAt(self_, i))
+      removable~append(self~tbCustRemovable(self_, i))
+    end
+    available = .array~new
+    do i = 1 to 4096                 -- (Windows stops at the first answer that is not .true)
+      button = self~classOf("TbButton")~new
+      if self~tbnAsk(self_, "GETBUTTONINFO", .array~of(id, i, 127, button, self_)) \== .true then leave
+      if button~style~wordPos("SEP") > 0 then iterate
+      if self~op(self_, "tb.indexOf", button~cmdID) >= 0 then iterate
+      button~text = button~text~left(min(button~text~length, 127))
+      at = available~items + 1       -- in order of command id, as Windows' list
+      do k = 1 to available~items
+        if available[k]~cmdID > button~cmdID then do
+          at = k
+          leave
+        end
+      end
+      if at == 1 then available~insert(button, .nil)
+      else available~insert(button, at - 1)
+    end
+    self~classOf("OodTbCustomize")~new(self, self_, current, removable, available, help)~execute("SHOWTOP")
+  end
+  self~tbnTell(self_, "ENDADJUST")
   return 0
 
 /* StatusBar (oodStatusBar.cpp).  Parts are numbered from 1 in Rexx. */
@@ -3962,6 +4040,10 @@ noPackage:
       end
     end
   end
+  if event == "TBCUSTOMIZE" then do       -- a double click on a CCS_ADJUSTABLE tool bar: its Customize Toolbar dialog
+    self~tb_customize(dlg~newToolBar(id))
+    return
+  end
   do entry over d~notifyTable
     if entry[1] \== id then iterate
     if entry[2] \== event then iterate
@@ -4106,6 +4188,28 @@ noPackage:
         end
         args = .array~of(id, (extra == 1), button)
       end
+      when kind == "TOOLBAR" then do              -- processTBN's arguments
+        tb = dlg~newToolBar(id)
+        if event == "RELEASED" then args = .array~of(id, tb)                 -- genericReleasedCapture: (id, toolBar)
+        else do                                    -- genericNmClick: (id, code, command id or 0, point, toolBar); the answer is taken
+          codes = "TBCLICK 4294967294 TBRCLICK 4294967291 TBRDBLCLK 4294967290"
+          item = parts[1]
+          if item < 0 then item = 0
+          parse value parts[2] with x y
+          self~invokeResult(dlg, entry[3], .array~of(id, codes~word(codes~wordPos(event) + 1), item, self~classOf("Point")~new(x, y), tb))
+          iterate
+        end
+      end
+      when kind == "REBAR" then do
+        rb = dlg~newReBar(id)
+        if event == "RELEASED" then args = .array~of(id, rb)
+        else do                                    -- rbnNcHitTest: (id, band index + 1, point, hit word, reBar); the answer is a hit word
+          parse value parts[2] with x y           -- (here it changes nothing: the page has no frame to hit)
+          self~invokeResult(dlg, entry[3], .array~of(id, parts[1], self~classOf("Point")~new(x, y), "NOWHERE", rb))
+          iterate
+        end
+      end
+      when kind == "MONTHCALENDAR" & event == "VIEWCHANGE" then args = .array~of(parts[1], parts[2], id, hwnd)   -- MCN_VIEWCHANGE: (new, old, id, hwnd)
       when event == "VKEYTOITEM" then args = .array~of(parts[2] * 65536 + parts[1], hwnd)   -- WM_VKEYTOITEM: (wParam, lParam), as upstream
       when event == "RELEASED" then args = .array~of(id, hwnd)                              -- NM_RELEASEDCAPTURE: (id, hwnd)
       when event == "SIMPLEMODECHANGE" then args = .array~of(id, 4294966416, dlg~newStatusBar(id))   -- (id, SBN_SIMPLEMODECHANGE, statusBar)
@@ -4376,10 +4480,19 @@ noPackage:
   return old
 ::method mc_getCalendarCount unguarded
   return 1
-::method mc_getCurrentView unguarded
-  return "Monthly"
-::method mc_setCurrentView unguarded
-  return .false
+::method mc_getCurrentView unguarded   -- (v0.42.0: the page has the four views)
+  use arg self_
+  view = self~op(self_, "mc.view")
+  names = "month Monthly year Annual decade Decade century Century"
+  at = names~wordPos(view)
+  if at == 0 | at // 2 == 0 then return "Monthly"     -- (a renderer without the views)
+  return names~word(at + 1)
+::method mc_setCurrentView unguarded   -- setCurrentView(Monthly | Annual | Decade | Century); MCN_VIEWCHANGE follows
+  use arg self_, msg, a
+  names = "MONTHLY month ANNUAL year DECADE decade CENTURY century"
+  at = names~wordPos(a[1]~strip~upper)
+  if at == 0 | at // 2 == 0 then raise syntax 93.915 array(1, "Monthly, Annual, Decade, Century", a[1])
+  return self~op(self_, "mc.view", names~word(at + 1)) == 1
 ::method mc_getCalendarBorder unguarded
   return 4
 ::method mc_setCalendarBorder unguarded
@@ -6797,13 +6910,44 @@ noPackage:
   return 0
 ::method en_connectMonthCalendarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED")
-::method en_connectReBarEvent unguarded     -- (the RBN_ events are not produced)
+  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED VIEWCHANGE VIEWCHANGE")
+
+/* connectToolBarEvent, connectReBarEvent (v0.42.0).  Upstream's keyword tables (keyword2tbn,
+   keyword2rbn), its answers (.true; an unknown keyword is an error), and its dispatch
+   (processTBN, processRBN): a keyword those never invoke is accepted and never sent, as on
+   Windows.  Of the rest, one the page does not produce says so. */
+::method barConnect unguarded
+  use arg self_, a, keywords, never, map, notYet, what
+  keyword = a[2]~strip~upper
+  if keywords~wordPos(keyword) == 0 then raise syntax 93.915 array(2, keywords~changeStr(" ", ", "), a[2])
+  if never~wordPos(keyword) > 0 then return .true
+  if notYet~wordPos(keyword) > 0 then do
+    say "ooDialog/WASM: the" what "event" keyword "is connected but is not produced yet"
+    return .true
+  end
+  if self~connectNotify(self_, a, map) == -1 then return .false
+  return .true
+::method en_connectReBarEvent unguarded
   use arg self_, msg, a
-  return self~notProduced("re-bar", a)
-::method en_connectToolBarEvent unguarded   -- (a button's click is a command: connectButtonEvent. The TBN_ events are not produced)
+  keywords = "NCHITTEST RELEASEDCAPTURE AUTOBREAK AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND" -
+             "DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  never = "AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  return self~barConnect(self_, a, keywords, never, "NCHITTEST NCHITTEST RELEASEDCAPTURE RELEASED", "AUTOBREAK", "re-bar")
+::method en_connectToolBarEvent unguarded   -- (a button's click is also a command: connectButtonEvent)
   use arg self_, msg, a
-  return self~notProduced("tool bar", a)
+  keywords = "CHAR CLICK DBLCLK KEYDOWN LDOWN RCLICK RDBLCLK RELEASEDCAPTURE TOOLTIPSCREATED BEGINADJUST BEGINDRAG" -
+             "CUSTHELP DELETINGBUTTON DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDADJUST ENDDRAG GETBUTTONINFO" -
+             "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE INITCUSTOMIZE MAPACCELERATOR QUERYDELETE QUERYINSERT" -
+             "RESET RESTORE SAVE TOOLBARCHANGE WRAPACCELERATOR WRAPHOTITEM"
+  -- DBLCLK: processTBN has it, but the tool bar sends no NM_DBLCLK (Wine's toolbar.c; there the second
+  -- click of a double click is a click).
+  never = "CHAR DBLCLK KEYDOWN LDOWN TOOLTIPSCREATED BEGINDRAG DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDDRAG" -
+          "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE MAPACCELERATOR RESET RESTORE SAVE WRAPACCELERATOR WRAPHOTITEM"
+  map = "CLICK TBCLICK RCLICK TBRCLICK RDBLCLK TBRDBLCLK RELEASEDCAPTURE RELEASED" -
+        "BEGINADJUST BEGINADJUST ENDADJUST ENDADJUST CUSTHELP CUSTHELP DELETINGBUTTON DELETINGBUTTON" -
+        "GETBUTTONINFO GETBUTTONINFO INITCUSTOMIZE INITCUSTOMIZE QUERYDELETE QUERYDELETE QUERYINSERT QUERYINSERT" -
+        "TOOLBARCHANGE TOOLBARCHANGE"
+  return self~barConnect(self_, a, keywords, never, map, "", "tool bar")
 ::method en_connectStatusBarEvent unguarded   -- (v0.41.0)
   use arg self_, msg, a
   return self~connectNotify(self_, a, "CLICK SBCLICK DBLCLK SBDBLCLK RCLICK SBRCLICK RDBLCLK SBRDBLCLK SIMPLEMODECHANGE SIMPLEMODECHANGE")
@@ -10820,6 +10964,9 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-mc-grid{display:grid;grid-template-columns:repeat(7,minmax(22px,1fr));text-align:center}
 .ood-mc-wd{color:#555;border-bottom:1px solid #d0d0d0;padding:1px 0;margin-bottom:2px}
 .ood-mc-day{padding:1px 2px;border:1px solid transparent}
+.ood-mc-cells{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:2px}
+.ood-mc-cell{padding:6px 2px;border:1px solid transparent;cursor:default}.ood-mc-cell:hover{background:#e5f1fb}
+.ood-mc-title.ood-mc-up:hover{color:#0066cc;cursor:pointer}
 .ood-mc-day:hover{background:#e5f1fb}
 .ood-mc-other{color:#9a9a9a}
 .ood-mc-off{color:#c8c8c8;text-decoration:line-through}
@@ -11202,6 +11349,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.style.width = Math.round(c.cx * dlg.fx) + 'px'; el.style.height = Math.round(c.cy * dlg.fy) + 'px';
   }
 
+  /* Where Windows puts a tool bar or a rebar (v0.42.0): at the top of the dialog; at the bottom with
+     CCS_BOTTOM; in its own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE. */
+  function barDock(o) {
+    if (has(o, 'CCS_NOPARENTALIGN') || has(o, 'CCS_NORESIZE')) return false;
+    return has(o, 'CCS_BOTTOM') ? 'bottom' : 'top';
+  }
   function addControl(dlg, spec) {
     const o = String(spec.opts || '').toUpperCase();
     const c = { id: Number(spec.id), kind: spec.kind, opts: o, x: +spec.x, y: +spec.y, cx: +spec.cx, cy: +spec.cy, focusable: true };
@@ -11420,12 +11573,46 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         }
         break; }
       case 'REBAR':                                         // bands along the top of the dialog; each holds another control
-        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = barDock(o);
         c.bands = [];
+        { /* v0.42.0: NM_NCHITTEST at most every 50 ms while the pointer moves over the rebar: the band index + 1
+             (0 off the bands) and the point in the rebar (client coordinates: what Wine's rebar.c notes native
+             comctl32 sends).  NM_RELEASEDCAPTURE when a band's gripper, pressed, is let go. */
+          let last = 0;
+          el.addEventListener('pointermove', (e) => {
+            if (!dlg.subs.has(c.id + '.NCHITTEST') || e.timeStamp - last < 50) return; last = e.timeStamp;
+            const r = el.getBoundingClientRect(), b = e.target.closest && e.target.closest('.ood-rbband');
+            note(dlg, c, 'NCHITTEST', (b && el.contains(b) ? Number(b.dataset.band) + 1 : 0) + SEP + Math.round(e.clientX - r.left) + ' ' + Math.round(e.clientY - r.top));
+          });
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-rbgrip'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+        }
         break;
       case 'TOOLBAR':                                       // a row of buttons along the top of the dialog
-        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = barDock(o);
         c.btns = [];
+        /* v0.42.0: the tool bar's mouse notices, in the order Wine's comctl32 sends them (toolbar.c): on the left
+           button's release over a pressed button, NM_RELEASEDCAPTURE, then the button's command, then NM_CLICK;
+           NM_CLICK also off the buttons.  The right button: NM_RDBLCLK on its second press, NM_RCLICK on each
+           release.  No NM_DBLCLK: the second click of a double click is a click.  The item is the button's
+           command id (-1 off the buttons); the point is on the "screen" (the page), as Wine's.  A double click
+           off the buttons of a CCS_ADJUSTABLE tool bar opens the Customize Toolbar dialog. */
+        {
+          const at = (e) => { const b = e.target.closest && e.target.closest('.ood-tbbtn'); return (b && el.contains(b) ? b.dataset.cmd : -1) + SEP + Math.round(e.clientX) + ' ' + Math.round(e.clientY); };
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-tbbtn'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+          el.addEventListener('click', (e) => note(dlg, c, 'TBCLICK', at(e)));
+          el.addEventListener('mousedown', (e) => { if (e.button === 2 && e.detail === 2) note(dlg, c, 'TBRDBLCLK', at(e)); });
+          el.addEventListener('mouseup', (e) => { if (e.button === 2) note(dlg, c, 'TBRCLICK', at(e)); });
+          el.addEventListener('dblclick', (e) => {
+            if (has(c.opts, 'CCS_ADJUSTABLE') && !(e.target.closest && e.target.closest('.ood-tbbtn'))) fire(dlg.key, 'NOTIFY', c.id, 'TBCUSTOMIZE', '');
+          });
+        }
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
         break;
       case 'STATUSBAR':                                     // a bar along the bottom of the dialog, in parts
         el = main = D.createElement('div'); el.className = 'ood-stb'; c.focusable = false; c.docked = true;
@@ -11457,6 +11644,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') note(dlg, c, 'NM_RETURN', ''); });
     place(dlg, el, c);
     if (c.docked === 'top') { el.style.left = '0'; el.style.right = '0'; el.style.top = '0'; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // Windows puts a tool bar at the top
+    else if (c.docked === 'bottom') { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // CCS_BOTTOM
     else if (c.docked) { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; if (!c.h) el.style.height = '22px'; }   // Windows puts a status bar at the bottom, whatever rectangle is given
     if (c.kind === 'COMBO' && c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';   // cy is the dropped height
     if (c.kind === 'COMBO' && !c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';
@@ -11904,12 +12092,50 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   const mcIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T00:00:00';
   const mcFirstShown = (c) => { const f = new Date(c.mc.view); f.setDate(1 - ((f.getDay() - c.mc.firstDay + 7) % 7)); return f; };
   function mcInRange(c, d) { return (!c.mc.min || d >= c.mc.min) && (!c.mc.max || d <= c.mc.max); }
+  /* Views (v0.42.0), as Windows' calendar from Vista: the month; the year (its months); the decade
+     (its years, with one either side); the century (its decades, with one either side).  The title
+     goes up a view, a cell down one; MCN_VIEWCHANGE goes to Rexx at each change. */
+  const MC_VIEWS = ['month', 'year', 'decade', 'century'];
+  function mcSetView(dlg, c, view) {
+    const m = c.mc, old = m.mode || 'month';
+    if (view === old || !MC_VIEWS.includes(view)) return;
+    m.mode = view; mcRender(dlg, c);
+    note(dlg, c, 'VIEWCHANGE', view + SEP + old);
+  }
+  function mcRenderCells(dlg, c, head, title) {
+    const m = c.mc, el = c.el, y = m.view.getFullYear(), mode = m.mode;
+    const step = { year: 12, decade: 120, century: 1200 }[mode];
+    const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
+      b.addEventListener('click', (e) => { e.stopPropagation(); m.view = new Date(m.view.getFullYear(), m.view.getMonth() + by * step, 1); mcRender(dlg, c); }); return b; };
+    const grid = D.createElement('div'); grid.className = 'ood-mc-cells';
+    const cell = (text, other, down) => { const s = D.createElement('span'); s.className = 'ood-mc-cell'; s.textContent = text; if (other) s.classList.add('ood-mc-other');
+      s.addEventListener('click', (e) => { e.stopPropagation(); down(); }); grid.appendChild(s); return s; };
+    if (mode === 'year') {
+      title.textContent = String(y);
+      for (let k = 0; k < 12; k++) { const s = cell(new Date(y, k, 1).toLocaleString('en-US', { month: 'short' }), false, () => { m.view = new Date(y, k, 1); mcSetView(dlg, c, 'month'); });
+        if (k === m.sel.getMonth() && y === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else if (mode === 'decade') {
+      const d0 = Math.floor(y / 10) * 10; title.textContent = d0 + '-' + (d0 + 9);
+      for (let k = -1; k < 11; k++) { const yy = d0 + k; const s = cell(String(yy), k < 0 || k > 9, () => { m.view = new Date(yy, m.view.getMonth(), 1); mcSetView(dlg, c, 'year'); });
+        if (yy === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else {
+      const c0 = Math.floor(y / 100) * 100; title.textContent = c0 + '-' + (c0 + 99);
+      for (let k = -1; k < 11; k++) { const dd = c0 + k * 10; cell(dd + '-' + (dd + 9), k < 0 || k > 9, () => { m.view = new Date(dd + (y % 10), m.view.getMonth(), 1); mcSetView(dlg, c, 'decade'); }); }
+    }
+    head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
+    el.append(head, grid);
+  }
   function mcRender(dlg, c) {
     const m = c.mc, el = c.el; el.textContent = '';
     const head = D.createElement('div'); head.className = 'ood-mc-head';
+    const title = D.createElement('span'); title.className = 'ood-mc-title';
+    if ((m.mode || 'month') !== 'century') {
+      title.classList.add('ood-mc-up');
+      title.addEventListener('click', (e) => { e.stopPropagation(); mcSetView(dlg, c, MC_VIEWS[MC_VIEWS.indexOf(m.mode || 'month') + 1]); });
+    }
+    if (m.mode && m.mode !== 'month') { mcRenderCells(dlg, c, head, title); return; }
     const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
       b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by * (c.mc.delta || 1)); }); return b; };   // MCM_SETMONTHDELTA's rate
-    const title = D.createElement('span'); title.className = 'ood-mc-title';
     title.textContent = m.view.toLocaleString('en-US', { month: 'long' }) + ' ' + m.view.getFullYear();
     head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
     const grid = D.createElement('div'); grid.className = 'ood-mc-grid';
@@ -11951,6 +12177,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     switch (name) {
       case 'get': return mcIso(m.sel);
       case 'set': { const d = date(a); if (!d || isNaN(d)) return '0'; m.sel = d; mcShow(dlg, c, d, false); return '1'; }
+      case 'view': if (a !== '' && a !== undefined) { if (!MC_VIEWS.includes(String(a))) return '0'; mcSetView(dlg, c, String(a)); return '1'; }   // MCM_SETCURRENTVIEW
+        return m.mode || 'month';                                                                        // MCM_GETCURRENTVIEW
       case 'today': { if (a !== '' && a !== undefined) { m.today = date(a); mcRender(dlg, c); } return mcIso(m.today); }
       case 'range': m.min = date(a); m.max = date(b);
         if (m.min && m.sel < m.min) m.sel = m.min; if (m.max && m.sel > m.max) m.sel = m.max;
@@ -13236,6 +13464,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const btn = { cmd: Number(parts[0]), text: parts[1] || '', style: words(parts[2] || 'BUTTON'), state: words(parts[3] || ''), image: Number(parts[4] || -1) };
         if (at < 0 || at >= c.btns.length) c.btns.push(btn); else c.btns.splice(at, 0, btn);
         tbRender(dlg, c); return '1'; }
+      case 'delete': { const i = Number(a); if (!(i >= 0 && i < c.btns.length)) return '0'; c.btns.splice(i, 1); tbRender(dlg, c); return '1'; }   // TB_DELETEBUTTON
       case 'count': return String(c.btns.length);
       case 'indexOf': return String(c.btns.findIndex((x) => x.cmd === Number(a) && !x.style.has('SEP')));
       case 'get': return c.btns[Number(a)] ? show(c.btns[Number(a)]) : '';
