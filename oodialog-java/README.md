@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev15
+# ooDialog for ooRexx/java — v0.1-dev16
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -85,6 +85,40 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev16 implements bitmap/SVG control backdrops for directly hosted Swing
+controls, including tile, natural-size and stretch modes. Painting uses the
+original control bounds and Z-order, with text and borders drawn over the
+backdrop and no extra input-intercepting widget. Hidden controls are not
+painted; movement, size changes and replacement preserve control handles
+and input. Nested/reparented controls (e.g. a rebar's band child) are not
+qualified: an explicitly nested backdrop call returns 0; a control moved out of its host restores the original opacity and content fill. Look-and-feel
+subcomponents such as opaque item renderers, scrollbars and calendar cells
+may cover the backdrop. Background decoration intentionally removes the
+standard button content fill. The 46 new control assertions check actual
+pixels, overlapping controls, hide/show, move/resize, image replacement,
+button event dispatch and edit contents.
+
+PDF delivery can show page previews using the optional installed Poppler
+`pdftoppm`, without adding a JVM dependency. The preview is asynchronous,
+cancellable when the delivery window closes or the document changes, and
+does not alter original PDF bytes or the existing print-service path.
+The executable is selected by JVM property `oodialog.java.pdfRenderer`
+(default `pdftoppm` on PATH; set to `off` to disable or a configured
+executable path). At most the first 12 pages, 1400 pixels per edge and a
+32 MiB input are previewed; the subprocess timeout is 20 seconds. Temporary
+files use a private directory, arguments are passed directly without a
+shell, and missing/failed/disabled renderer falls back to Open/Save.
+This is an optional external native PDF reader: only use a maintained
+Poppler installation for documents you trust. It is not a PDF parser in
+the Java renderer and is not bundled. The 7 portable PDF assertions check
+disabled, invalid and missing renderer behavior. The additional optional
+real Poppler gate (`java -Djava.awt.headless=true -cp build/classes:build/tests
+org.alchemy.oodialog.PdfPreviewTest --real`, from oodialog-java) ran 12
+assertions: real multi-page PDF pixels, page size, 12-page cap, malformed
+PDF rejection, and original bytes. This does not exercise the graphical
+delivery window, physical printing or real rexxj t19.
+
+
 dev15 implements a dependency-free Java2D SVG image subset at the existing
 image registration/decoding seam. It handles static paths (all SVG path
 command families, including elliptical arcs), common shapes, transforms,
@@ -159,7 +193,7 @@ prints. Malformed hex and payloads above 64 MiB return -1. Text preview is
 literal, with a 2 MiB display limit; raster decoding has a 16 megapixel
 preview limit. Save retains all the accepted bytes. PDF printing requires
 a PDF-capable Java print service, otherwise the user can print from their
-chosen viewer. PDF embedded preview is not implemented; dev15 adds static SVG preview. No external
+chosen viewer. Dev15 adds static SVG preview; dev16 adds optional Poppler PDF preview. No external
 PDF or SVG reader is bundled and no file is automatically opened or printed.
 
 `stage.sh` includes the unmodified upstream `oodPrint.cls`. To qualify its
@@ -271,7 +305,7 @@ IDs and selection, tree state and selected-node icons, tab insertion and
 button states/margins. For graphical qualification use the unchanged upstream
 `t35_imagelists.rex` and its original resources with the staged kit.
 
-Local execution: OpenJDK 21.0.13.1, headless Swing; **1,470 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery + 109 v0.42 toolbar/rebar/calendar + 236 SVG assertions).
+Local execution: OpenJDK 21.0.13.1, headless Swing; **1,523 assertions passed** (51 original + 115 view/menu + 71 GDI + 89 input/resize + 114 common controls + 80 editor/rebar/tooltip + 73 image-list/layout + 101 view interaction/custom draw + 82 file delivery/file dialog controls + 86 standard-control + 61 date callback + 23 ICO + 142 v0.41.1 layer compatibility + 37 document delivery + 109 v0.42 toolbar/rebar/calendar + 236 SVG + 46 control backdrop + 7 portable PDF preview assertions).
 The test uses actual Swing components on the EDT, not a mock renderer:
 geometry factor shape, dialog lifecycle, Unicode/embedded separators, text,
 selection, check state, lists, combo boxes, progress bar messages, synchronous
@@ -360,7 +394,7 @@ qualification.
   this is a Java-side memory guard, not a Win32/API limit. Java2D font
   selection and antialiasing may differ from Canvas/Win32; exact pixel
   equivalence and live focus/pressed bitmap-state presentation are unqualified.
-  Control backdrops remain unsupported; ICO decoding was added in dev11 and static SVG in dev15.
+  Direct control backdrops were added in dev16; nested rebar children and some look-and-feel details remain partial. ICO decoding was added in dev11 and static SVG in dev15.
 * dev4: keyboard and mouse routing over the existing five-field event
   queue, virtual key state, focus ID in KEY, dialog Help/default/cancel,
   context menu and activation records, capture within the JVM, standard
@@ -434,7 +468,7 @@ qualification.
 * Outstanding: complete Win32 message subset, view refinements listed above,
   rebar and common-control refinements listed above, advanced resizing and tab-owner refinements,
   OodRichEdit runtime qualification, remaining GDI/bitmap and input refinements, resource provider,
-  property sheets, full file/shell and physical drop qualification, PDF preview and real printer/delivery qualification, accessibility parity
+  property sheets, full file/shell and physical drop qualification, real PDF preview window and printer/delivery qualification, accessibility parity
   and the full upstream sweep. This release must not be called a complete port.
 
 Unsupported controls and operations fail explicitly with an exception

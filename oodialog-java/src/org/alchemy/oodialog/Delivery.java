@@ -36,6 +36,7 @@ final class Delivery implements AutoCloseable {
     private final boolean headless;
     private Document current;
     private JFrame window;
+    private SwingWorker<java.util.List<BufferedImage>,Void> pdfWorker;
     Delivery(boolean headless){this.headless=headless;}
     static Document decode(String name,String mime,String hex,String title){
         if(hex.length()>2L*MAX_BYTES)throw new IllegalArgumentException("delivery exceeds 64 MiB");
@@ -88,9 +89,27 @@ final class Delivery implements AutoCloseable {
         button(bar,"Open",()->open(panel,doc));
         button(bar,"Save",()->save(panel,doc));
         button(bar,"Close",()->{if(window==panel)close();else panel.dispose();});
-        panel.add(bar,BorderLayout.NORTH);panel.add(new JScrollPane(view));panel.setSize(760,580);
+        panel.add(bar,BorderLayout.NORTH);JScrollPane scroll=new JScrollPane(view);panel.add(scroll);panel.setSize(760,580);
+        if(doc.mime.equals("application/pdf"))loadPdf(doc,scroll);
         panel.setLocationRelativeTo(null);panel.setVisible(true);
-        panel.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosed(java.awt.event.WindowEvent e){if(window==panel){window=null;current=null;}}});
+        panel.addWindowListener(new java.awt.event.WindowAdapter(){public void windowClosed(java.awt.event.WindowEvent e){if(window==panel)close();}});
+    }
+    private void loadPdf(Document doc,JScrollPane scroll){
+        JLabel status=new JLabel("Preparing PDF preview…",SwingConstants.CENTER);scroll.setViewportView(status);
+        pdfWorker=new SwingWorker<>(){
+            protected java.util.List<BufferedImage> doInBackground()throws Exception{return PdfPreview.render(doc.bytes,PdfPreview.executable());}
+            protected void done(){
+                if(current!=doc||isCancelled())return;
+                try{
+                    JPanel pages=new JPanel();pages.setLayout(new BoxLayout(pages,BoxLayout.Y_AXIS));pages.setBackground(Color.GRAY);
+                    JLabel caption=new JLabel("Preview — up to the first "+PdfPreview.MAX_PAGES+" pages; Open or Save for the complete PDF");
+                    caption.setAlignmentX(Component.CENTER_ALIGNMENT);pages.add(caption);
+                    for(BufferedImage image:get()){JLabel page=new JLabel(new ImageIcon(image));page.setAlignmentX(Component.CENTER_ALIGNMENT);pages.add(page);pages.add(Box.createVerticalStrut(8));}
+                    scroll.setViewportView(pages);
+                }catch(Exception ex){scroll.setViewportView(preview(doc));}
+            }
+        };
+        pdfWorker.execute();
     }
     private static void button(JPanel bar,String name,Runnable action){JButton b=new JButton(name);b.addActionListener(e->action.run());bar.add(b);}
     private static void failure(Component parent,String action,Exception e){JOptionPane.showMessageDialog(parent,action+" failed: "+e.getMessage(),action,JOptionPane.ERROR_MESSAGE);}
@@ -144,5 +163,5 @@ final class Delivery implements AutoCloseable {
             if(job.printDialog())background(panel,()->{try{job.print();}catch(PrinterException e){throw new IllegalStateException(e);}});
         }catch(PrinterException|RuntimeException e){failure(panel,"Print",e);}
     }
-    public void close(){JFrame old=window;window=null;current=null;if(old!=null)old.dispose();}
+    public void close(){if(pdfWorker!=null){pdfWorker.cancel(true);pdfWorker=null;}JFrame old=window;window=null;current=null;if(old!=null)old.dispose();}
 }

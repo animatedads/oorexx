@@ -242,6 +242,51 @@ final class Gdi {
     static final class Panel extends JPanel{
         final Map<JComponent,Surface> layers=new LinkedHashMap<>();
         BufferedImage backdrop;
+        final Map<JComponent,ControlBackdrop> controlBackdrops=new IdentityHashMap<>();
+        record ControlBackdrop(BufferedImage image,boolean stretch,boolean tile,boolean originallyOpaque,boolean contentFilled,boolean viewportOpaque,boolean viewOpaque){}
+        boolean controlBackdrop(JComponent target,BufferedImage image,boolean stretch,boolean tile){
+            // Layout, events and handles stay on the original control. A directly
+            // hosted control is painted in its existing stacking order.
+            if(target.getParent()!=this)return false;
+            ControlBackdrop previous=controlBackdrops.get(target);
+            boolean opaque=previous==null?target.isOpaque():previous.originallyOpaque();
+            boolean filled=previous!=null?previous.contentFilled():target instanceof AbstractButton b&&b.isContentAreaFilled();
+            boolean viewportOpaque=previous!=null?previous.viewportOpaque():target instanceof JScrollPane pane&&pane.getViewport().isOpaque();
+            boolean viewOpaque=previous!=null?previous.viewOpaque():target instanceof JScrollPane pane&&pane.getViewport().getView() instanceof JComponent view&&view.isOpaque();
+            controlBackdrops.put(target,new ControlBackdrop(image,stretch,tile,opaque,filled,viewportOpaque,viewOpaque));
+            if(previous==null)target.addHierarchyListener(new java.awt.event.HierarchyListener(){
+                public void hierarchyChanged(java.awt.event.HierarchyEvent e){
+                    if((e.getChangeFlags()&java.awt.event.HierarchyEvent.PARENT_CHANGED)==0||target.getParent()==Panel.this)return;
+                    ControlBackdrop old=controlBackdrops.remove(target);target.removeHierarchyListener(this);
+                    if(old==null)return;
+                    if(target instanceof AbstractButton b)b.setContentAreaFilled(old.contentFilled());
+                    target.setOpaque(old.originallyOpaque());
+                    if(target instanceof JScrollPane pane){
+                        pane.getViewport().setOpaque(old.viewportOpaque());
+                        if(pane.getViewport().getView() instanceof JComponent view)view.setOpaque(old.viewOpaque());
+                    }
+                    repaint();
+                }
+            });
+            target.setOpaque(false);
+            if(target instanceof AbstractButton button)button.setContentAreaFilled(false);
+            if(target instanceof JScrollPane pane){
+                pane.getViewport().setOpaque(false);
+                if(pane.getViewport().getView() instanceof JComponent component)component.setOpaque(false);
+            }
+            repaint();return true;
+        }
+        static void paintBackdrop(Graphics g,BufferedImage image,boolean stretch,boolean tile,int w,int h){
+            if(image==null||w<=0||h<=0)return;
+            if(stretch)g.drawImage(image,0,0,w,h,null);
+            else if(tile){
+                // Start at the first visible tile, including partially clipped tiles.
+                Rectangle clip=g.getClipBounds();if(clip==null)clip=new Rectangle(0,0,w,h);
+                int iw=image.getWidth(),ih=image.getHeight(),left=Math.max(0,clip.x),top=Math.max(0,clip.y);
+                for(int y=top/ih*ih;y<Math.min(h,(long)clip.y+clip.height);y+=ih)
+                    for(int x=left/iw*iw;x<Math.min(w,(long)clip.x+clip.width);x+=iw)g.drawImage(image,x,y,null);
+            }else g.drawImage(image,0,0,null);
+        }
         boolean stretch,tile;
         Panel(){super(null);}
         Surface surface(JComponent target){
@@ -261,14 +306,27 @@ final class Gdi {
         @Override protected boolean isPaintingOrigin(){return true;}
         @Override protected void paintComponent(Graphics g){
             super.paintComponent(g);
-            if(backdrop==null)return;
-            if(stretch)g.drawImage(backdrop,0,0,getWidth(),getHeight(),null);
-            else if(tile){
-                for(int y=0;y<getHeight();y+=backdrop.getHeight())for(int x=0;x<getWidth();x+=backdrop.getWidth())g.drawImage(backdrop,x,y,null);
-            }else g.drawImage(backdrop,0,0,null);
+            paintBackdrop(g,backdrop,stretch,tile,getWidth(),getHeight());
         }
         @Override protected void paintChildren(Graphics g){
-            super.paintChildren(g);
+            if(controlBackdrops.isEmpty())super.paintChildren(g);
+            else{
+                // Swing Z-order 0 is foremost. Reuse each child's own paint so text,
+                // borders, selection and native input remain on the original peer.
+                for(int i=getComponentCount()-1;i>=0;i--){
+                    Component child=getComponent(i);if(!child.isVisible()||child.getWidth()<=0||child.getHeight()<=0)continue;
+                    Rectangle r=child.getBounds();Rectangle clip=g.getClipBounds();if(clip!=null&&!clip.intersects(r))continue;
+                    Graphics copy=g.create(r.x,r.y,r.width,r.height);
+                    try{
+                        ControlBackdrop b=controlBackdrops.get(child);
+                        if(b!=null){
+                            if(b.originallyOpaque()&&child.getBackground()!=null){copy.setColor(child.getBackground());copy.fillRect(0,0,r.width,r.height);}
+                            paintBackdrop(copy,b.image(),b.stretch(),b.tile(),r.width,r.height);
+                        }
+                        child.paint(copy);
+                    }finally{copy.dispose();}
+                }
+            }
             for(var layer:layers.entrySet()){
                 JComponent target=layer.getKey();if(target!=this&&(!target.isVisible()||!SwingUtilities.isDescendingFrom(target,this)))continue;
                 Surface s=layer.getValue();s.resize(target.getWidth(),target.getHeight());

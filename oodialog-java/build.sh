@@ -21,3 +21,5 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.DeliveryTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.BarEventsTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.SvgImageTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.BackdropTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.PdfPreviewTest

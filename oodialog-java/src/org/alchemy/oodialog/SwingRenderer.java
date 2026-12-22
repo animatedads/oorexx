@@ -895,7 +895,7 @@ public final class SwingRenderer implements AutoCloseable {
             case "gdi": return gdi(d,c,a,b,z);
             case "backdrop": {
                 BufferedImage image=decodeImage(a);if(image==null)return "0";
-                if(c!=null)throw unsupported("control backdrop");
+                if(c!=null)return yes(d.panel.controlBackdrop(c.view,image,has(b,"STRETCH"),has(b,"TILE")||b.isEmpty()));
                 d.panel.backdrop=image;d.panel.stretch=has(b,"STRETCH");d.panel.tile=has(b,"TILE")||b.isEmpty();
                 d.panel.repaint();return "1";
             }
