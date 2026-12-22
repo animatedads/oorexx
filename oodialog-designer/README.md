@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.74.0
+# ooDialog Designer — v0.75.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,27 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-22, v0.75.0)
+
+v0.75: **plugin views on the page designer.** Code: Claude (Fable 5.2).
+`docs/PLUGINVIEWS.md`, "On the page".
+- **A Views button on the page** opens the views the enabled plugins offer
+  (the studio's plugin tabs): the list, the row's detail, the row's document,
+  the input line and the buttons. The business rules views run there on
+  ChatGPT's engine: a rule made, bound, typed and checked as typed, and its
+  draft tested, in the browser.
+- **The plugin is unchanged.** `OodPluginHost` gives the page a view's data
+  as text (`viewLines`, `viewOpen`, `viewData`, `viewAct`, `viewDocText`,
+  `viewChanged`, `viewClose`), with an `OodPageViewContext`; the page draws
+  it. A view's chart is not on the page yet.
+- **The page ships what a plugin with views requires** (OodPluginViews,
+  OodFlowModel, OodEditLang, OodEditAssist, OodEditModel, OodEditGuard):
+  without them the rules plugin could not be switched on in the page at all,
+  and the page only said "switched off". It now says why.
+- **Qualified on what `main` carries:** ooDialog/WASM v0.42.1 and the Qt6
+  renderer v0.29.0 (40/40: ns01_shell passes since the Qt6 chat's v0.27).
+- t40_page_views 24 checks; dztest scenario pviews.
 
 ## State (2026-12-19, v0.74.0)
 

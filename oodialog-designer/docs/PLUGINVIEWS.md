@@ -139,3 +139,43 @@ is to agree with the game and PCB work.
 - The page designer (`site/designer.js`) has no plugin views.
 - A view's project file line (to reopen it with the project).
 - A drawing surface for a view (see above).
+
+## On the page (v0.75)
+
+Code: Claude (Fable 5.2).
+
+The page designer (`designer.html`) shows the same views, from the same
+plugins, with no change to a plugin.
+
+- **The Views button** is shown when an enabled plugin offers a view. It
+  opens a panel: the views to choose from, the list, the row's detail, the
+  row's document when the view has one, the input line and the buttons.
+- **The view decides everything.** `OodPluginHost` (`src/OodPlugins.cls`)
+  gives the page a view's data as text, and the page (`site/plugins.js`)
+  draws it:
+
+| Method | What it gives |
+| --- | --- |
+| `viewLines` | the views on offer: plugin, kind, label |
+| `viewOpen(plugin, kind, project, design)` | the view's key, `plugin/kind`; the view already open is kept |
+| `viewData(key, n)` | lines `label`, `cue`, `col`, `act`, `row`, `chosen`, `detail`, `doc` for row n |
+| `viewAct(key, id, n, input)` | one button: the row to choose now and the status text |
+| `viewDocText(key, n, text)` | the row's document typed into; the view checks it as typed |
+| `viewChanged(key)` | 1 once after the view's data changed on its own; the page asks every 1.5 s and draws again |
+| `viewRefresh(key)`, `viewClose(key)` | its data read again; the view closed |
+
+- **Fields.** A line's fields are separated by TABs. In a field `\` is
+  `\\`, a TAB `\t` and a line end `\n` (`oodPageField`).
+- **The context** is an `OodPageViewContext`: the page's project
+  (`.local["OOD.PAGE.PROJECT"]`), the form shown, no running dialog (the
+  page runs a program in a session of its own), the plugins' folder as the
+  run folder.
+- **Not on the page yet:** a view's chart (`graph(n)`). The rules view's
+  detail still names its graph; the chart itself is in the studio.
+- **Which views run on the page** depends on the plugin: the business rules
+  views do (ChatGPT's engine runs under ooRexx/WASM); Storage Fabric says it
+  needs native ooRexx.
+- A plugin that cannot be switched on now says why on the status line
+  (before v0.75 it only said "switched off").
+- Tests: `tests/t40_page_views.rex` (24 checks, native and ooRexx/WASM);
+  browser scenario `pviews` in `tools/dztest.py`.

@@ -1310,7 +1310,46 @@ def sc_project(pg):
     expect_in('  its page as written', 'Who may **use** it', pg.input_value('#docText'))
     pg.screenshot(path=str(SHOTS / 'dz_project.png'))
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project}
+def sc_pviews(pg):
+    """Plugin views on the page (v0.75): the rules plugin switched on, its
+    views offered by the Views button; a rule made with a button, its source
+    typed in the row's document and checked by the engine as typed; a second
+    view chosen; the button gone when the plugin is switched off."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    expect('no plugin with views: no Views button', pg.is_visible('#btnViews'), False)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-rules'); settle(pg, 4000); pg.click('#ppClose'); settle(pg, 600)
+    expect('the rules plugin on: the Views button', pg.is_visible('#btnViews'), True)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    expect('its three views offered', pg.locator('#pvView option').count(), 3)
+    expect('the first is shown: seven buttons', pg.locator('#pvActs button').count(), 7)
+    expect('no rules yet', pg.locator('#pvTable tbody tr').count(), 0)
+    pg.fill('#pvInput', 'eligible'); pg.click('#pvActs button[data-act="new"]'); settle(pg, 2500)
+    expect_in('New rule: said on the status line', 'Rule eligible made', pg.inner_text('#pvStatus'))
+    expect('the rule is a row, chosen', pg.locator('#pvTable tbody tr.on').count(), 1)
+    pg.fill('#pvInput', 'customer.age CUSTOMER age'); pg.click('#pvActs button[data-act="bind"]'); settle(pg, 2000)
+    expect_in('Bind: a path of the vocabulary', 'Bound customer.age', pg.inner_text('#pvStatus'))
+    pg.fill('#pvInput', ''); pg.click('#pvActs button[data-act="edit"]'); settle(pg, 2000)
+    expect("Edit: the rule's document under the detail", pg.is_visible('#pvDoc'), True)
+    pg.click('#pvDoc'); pg.keyboard.type('if customer.age >= 18 th'); settle(pg, 2500)
+    expect_in('typed: checked by the engine as typed, not valid yet', 'INVALID', pg.inner_text('#pvTable tbody tr.on').replace('INCOMPLETE', 'INVALID'))
+    expect('the text under the typing is kept', pg.input_value('#pvDoc'), 'if customer.age >= 18 th')
+    pg.keyboard.type('en "yes" else "no"'); settle(pg, 2500)
+    row = pg.inner_text('#pvTable tbody tr.on')
+    expect('typed on: VALID', 'VALID' in row and 'INVALID' not in row, True)
+    pg.screenshot(path=str(SHOTS / 'pviews_rules.png'))
+    pg.click('#pvActs button[data-act="draft"]'); settle(pg, 2000)
+    expect_in('Test draft answers (no tests yet)', 'test', pg.inner_text('#pvStatus').lower())
+    pg.select_option('#pvView', index=2); settle(pg, 2500)
+    expect('another view chosen: its own buttons', pg.locator('#pvActs button[data-act="new"]').count(), 0)
+    pg.select_option('#pvView', index=0); settle(pg, 2500)
+    expect('back: the rule and its document as left', pg.locator('#pvTable tbody tr').count(), 1)
+    pg.click('#pvClose'); settle(pg, 500)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.uncheck('#pp-rules'); settle(pg, 1500); pg.click('#ppClose'); settle(pg, 600)
+    expect('switched off: the Views button gone', pg.is_visible('#btnViews'), False)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

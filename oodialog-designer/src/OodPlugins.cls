@@ -413,6 +413,122 @@
     otherwise raise syntax 93.900 array(oodT("plug.err.scmOp", op))
   end
 
+/* ---- (v0.75) plugin views on the page: a view's data as text for the page
+   to draw (the studio draws the same views with ooDialog).  A view is kept
+   by its key, "plugin/kind".  Text goes out as lines of TAB-separated
+   fields; in a field "\" is "\\", a TAB "\t", a line end "\n". ---- */
+::method pageViews private                 -- key -> the open OodPluginView
+  expose pageViews
+  if \var("pageViews") then pageViews = .directory~new
+  return pageViews
+::method pageChanged private               -- the keys of views whose data changed on its own
+  expose pageChanged
+  if \var("pageChanged") then pageChanged = .set~new
+  return pageChanged
+::method viewLines                         -- the views the enabled plugins offer: plugin TAB kind TAB label
+  expose order loaded
+  out = .array~new
+  do id over order
+    p = loaded[id~upper]
+    if p == .nil then iterate
+    if p~provides~wordpos("view") = 0 then iterate
+    do v over p~views
+      out~append(id || "09"x || v[1] || "09"x || oodPageField(v[2]))
+    end
+  end
+  return out~makeString("L", "0a"x)
+::method viewOpen                          -- a view opened (or the one already open): its key
+  use strict arg id, kind, project = .nil, design = .nil
+  key = id"/"kind
+  views = self~pageViews
+  if views~hasIndex(key) then return key
+  p = self~plugin(id)
+  if p~provides~wordpos("view") = 0 then raise syntax 93.900 array(oodT("plug.err.notView", id))
+  v = p~openView(kind, .OodPageViewContext~new(self, project, design))
+  v~listener = self
+  views[key] = v
+  return key
+::method pageView private
+  use strict arg key
+  v = self~pageViews[key]
+  if v == .nil then raise syntax 93.900 array(oodT("plug.err.viewClosed", key))
+  return v
+::method pluginViewChanged unguarded       -- (a view) its data changed on its own: the page asks viewChanged
+  use strict arg view
+  views = self~pageViews
+  do key over views~allIndexes
+    if views[key] == view then self~pageChanged~put(key)
+  end
+::method viewChanged                       -- 1 once after a view's data changed on its own
+  use strict arg key
+  ch = self~pageChanged
+  if \ch~hasIndex(key) then return 0
+  ch~remove(key)
+  return 1
+::method viewData                          -- everything the page draws of a view, row n chosen (0: none)
+  use strict arg key, n = 0
+  v = self~pageView(key)
+  tab = "09"x
+  out = .array~new
+  out~append("label" || tab || oodPageField(v~label))
+  out~append("cue" || tab || oodPageField(v~inputCue))
+  do c over v~columns
+    out~append("col" || tab || oodPageField(c[1]) || tab || c[2])
+  end
+  do a over v~actions
+    out~append("act" || tab || oodPageField(a[1]) || tab || oodPageField(a[2]))
+  end
+  rows = v~rows
+  do r over rows
+    line = "row"
+    do cell over r
+      line = line || tab || oodPageField(cell)
+    end
+    out~append(line)
+  end
+  if n > rows~items then n = 0
+  out~append("chosen" || tab || n)
+  out~append("detail" || tab || oodPageField(v~detail(n)))
+  d = self~viewDoc(v, n)
+  if d \== .nil then out~append("doc" || tab || oodPageField(d~name) || tab || oodPageField(d~text))
+  return out~makeString("L", "0a"x)
+::method viewDoc private                   -- the document a view edits for row n, or .nil
+  use strict arg v, n
+  signal on syntax name none
+  return v~doc(n)
+none:
+  return .nil
+::method viewAct                           -- a button: the row to choose now TAB the status line's text
+  use strict arg key, actId, n = 0, input = ""
+  v = self~pageView(key)
+  v~chosenRow = 0
+  v~showDoc = .nil
+  said = v~act(actId, n, input)
+  to = v~chosenRow
+  if to~dataType("W") = 0 then to = 0
+  if to = 0 then to = n
+  self~pageChanged~remove(key)             -- (the page draws it again after every button)
+  return to || "09"x || oodPageField(said)
+::method viewRefresh
+  use strict arg key
+  self~pageView(key)~refresh
+  return 0
+::method viewDocText                       -- the view's document for row n typed into on the page
+  use strict arg key, n, text
+  v = self~pageView(key)
+  d = self~viewDoc(v, n)
+  if d == .nil then return 0
+  if d~text == text then return 0
+  d~setText(text, self)                    -- (by the page: the view itself is told, and checks its rule again)
+  self~pageChanged~remove(key)
+  return 1
+::method viewClose
+  use strict arg key
+  v = self~pageViews~remove(key)
+  if v \== .nil then v~close
+  self~pageChanged~remove(key)
+  return 0
+
 -- the ids of the enabled plugins that provide a word ("assist", "scm")
 ::method enabledFor
   expose order loaded
@@ -510,5 +626,34 @@
   call makeDirs dir~left(dir~lastPos("/") - 1)
   call SysMkDir dir
   return
+
+/* OodPageViewContext (v0.75): what a plugin view is given on the page (the
+   studio gives an OodStudioViewContext): the same answers, with no ooDialog. */
+::class OodPageViewContext public
+::method init
+  expose host project design
+  use strict arg host, project = .nil, design = .nil
+::method project
+  expose project
+  return project
+::method design                            -- the form shown when the view was opened, or the project's first
+  expose design project
+  if design \== .nil then return design
+  if project == .nil then return .nil
+  if project~forms~items = 0 then return .nil
+  return project~forms[1]~design
+::method runDialog                         -- (the page runs a program in a session of its own)
+  return .nil
+::method runFolder
+  expose host
+  return host~folder
+::method language
+  expose host
+  return host~lang~left(2)
+
+::routine oodPageField public              -- a text as one field of a line: "\" "\\", TAB "\t", a line end "\n"
+  use strict arg t
+  t = t~string~changeStr("\", "\\")~changeStr("0d0a"x, "\n")~changeStr("0a"x, "\n")~changeStr("0d"x, "\n")
+  return t~changeStr("09"x, "\t")
 
 ::requires "OodUi.cls"

@@ -154,7 +154,7 @@
       measure();
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodFlowModel.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the code layouts (v0.71), beside the classes: OodLayout~available finds them there
       for (const f of (await (await fetch('layouts.txt')).text()).split('\n').filter(Boolean)) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the Rexx Parser, which OodGraph.cls parses event code with, is part of
@@ -171,11 +171,11 @@
       OodDatabaseLabPage.setup(st.rexx);
       $('btnDatabaseLab')?.addEventListener('click', () => { fillObjectLines().catch((e) => status(errText(e), true)); });
       await OxLibraries.setup(st.sess);
-      await OodPluginsPage.setup(st.sess, { status, rx, onChange: () => { diagnoseSoon(0); askButton(); sourceButton(); } });   // plugins switched on before
+      await OodPluginsPage.setup(st.sess, { status, rx, onChange: () => { diagnoseSoon(0); askButton(); sourceButton(); viewsButton(); } });   // plugins switched on before
       OxGraph.attach({ sess: st.sess, rx, status, setCode, actionsMenu });
       // components (v0.59): the plugins' prepackaged elements, their builders drawn from their descriptors
       await OodComponentsPage.setup(st.sess, { rx, status, design: () => st.d, refresh: async (name) => { if (name) st.sel = String(name); await refresh(); } });
-      await sourceButton();
+      await sourceButton(); await viewsButton();
       await loadCatalog();
       // the project (v0.71): its forms and documentation pages on tabs, an OodProject in the session
       await OodProjectPage.setup(st.sess, { rx, status, flushCode, openMenu,
@@ -1177,6 +1177,8 @@
 
   // Repository…: shown when a source control plugin is on; the file is the program
   async function sourceButton() { $('btnScm').hidden = !(await OodPluginsPage.scmIds()).length; }
+  async function viewsButton() { $('btnViews').hidden = !(await OodPluginsPage.viewList()).length; }   // (v0.75) plugin views
+  $('btnViews').addEventListener('click', () => OodPluginsPage.views({ form: () => (OodProjectPage.at.kind === 'FORM' ? OodProjectPage.at.name : ''), changed: () => OodProjectPage.changed().catch(() => {}) }));
   $('btnScm').addEventListener('click', () => OodPluginsPage.source({
     name: () => st.snap.form.name + '.rex', text: program, open: (name, text) => openSource(text, name) }));
   st.sourceButton = sourceButton;

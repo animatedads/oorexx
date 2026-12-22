@@ -103,3 +103,22 @@
 #scNotes.ok{color:#1e6b33}
 #scNotes.refused,#scNotes.failed,#scNotes.err{color:#a14b0f}
 #scHistory code{color:#2f6fb3}
+
+/* (v0.75) plugin views: a view's list over its detail, the row's document, the input line and the buttons */
+#viewPanel{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:8400;display:flex;align-items:center;justify-content:center}
+#viewPanel[hidden]{display:none}
+#viewPanel .pv-box{background:#fff;border-radius:4px;width:min(1040px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px}
+#viewPanel .pv-head{display:flex;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #ddd}
+#viewPanel .pv-head select{flex:1;min-width:0}
+#viewPanel .pv-list{overflow:auto;max-height:30vh;min-height:90px;border-bottom:1px solid #ddd}
+#viewPanel table{border-collapse:collapse;width:100%}
+#viewPanel th{position:sticky;top:0;background:#f1f1f1;text-align:left;font-weight:600;padding:3px 8px;border-bottom:1px solid #ccc;white-space:nowrap}
+#viewPanel td{padding:3px 8px;border-bottom:1px solid #eee;white-space:nowrap;cursor:default}
+#viewPanel tr.on td{background:#0b5cad;color:#fff}
+#viewPanel #pvDetail{margin:0;padding:6px 10px;overflow:auto;max-height:24vh;min-height:60px;white-space:pre-wrap;font:12px ui-monospace,monospace;background:#fafafa}
+#viewPanel .pv-sub{font-weight:600;font-size:12px;padding:4px 10px 0}
+#viewPanel #pvDoc{margin:4px 10px;min-height:110px;font:13px ui-monospace,monospace;resize:vertical}
+#viewPanel .pv-foot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid #ddd}
+#viewPanel #pvInput{flex:1 1 240px;min-width:160px}
+#viewPanel #pvActs{display:flex;flex-wrap:wrap;gap:4px}
+#viewPanel #pvStatus{padding:4px 10px 8px;min-height:1.2em;color:#333}
