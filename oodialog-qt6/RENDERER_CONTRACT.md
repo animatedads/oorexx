@@ -373,3 +373,9 @@ ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D vie
 ## A move that does not move (added 19 Dec 2026, v0.27.0, found by the designer's ns01_shell)
 
 - **`MOUSEMOVE` is sent only when the pointer has moved** since the last mouse event the renderer passed on. Qt's synthetic MouseMove to a still pointer (widgets under it shown or hidden) is dropped, as the page and X give none.
+
+## Undo, and a month calendar's delta (added 19 Dec 2026, v0.28.0, for ooRexx bug #2258)
+
+- `msg` on an edit: `EM_CANUNDO` (0xC6), `EM_UNDO` (0xC7) and `WM_UNDO` (0x304), `EM_EMPTYUNDOBUFFER` (0xCD), with Windows' one-level undo that undoes itself. The page answers 0 to EM_CANUNDO (a browser does not say).
+- `msg` on a month calendar: `MCM_SETMONTHDELTA` (0x1014) gives the old delta back; `MCM_GETMONTHDELTA` (0x1013) the delta, or 1. The arrows move by it.
+- `PSM_RECALCPAGESIZES` answers 0, as Windows does.
