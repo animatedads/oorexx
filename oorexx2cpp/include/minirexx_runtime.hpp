@@ -3,6 +3,7 @@
 // Tiny standalone execution support for the intentionally restricted rx2cpp proof.
 // Copyright (c) 2026. SPDX-License-Identifier: MIT
 // NOT the ooRexx runtime, nor an implementation of the complete Rexx semantics.
+#include <pthread.h>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <algorithm>
 #include <array>
@@ -1552,6 +1553,35 @@ struct SyntaxCondition : std::runtime_error {
     SyntaxCondition(std::string c, const std::string &text, bool skip)
         : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip) {}
 };
+// Activity::checkStackSpace: error 11.1 when the C stack is down to errorRecoveryStack bytes above its base
+// (SysActivity::getStackBase: the thread's stack attributes, pthread_getattr_np), checked where the interpreter checks
+// it: on each internal call (RexxInstructionCall::execute, RexxCode::call). Compiled code calls itself in C++, so
+// without it a deep recursion overflowed the stack (SIGSEGV) where the interpreter raises 11.1. The depth at which
+// it is raised differs: a compiled call level takes more C stack than an interpreted one.
+inline char *stackLimit() {
+#if defined(__GLIBC__)
+    thread_local char *const limit = []() -> char * {
+        pthread_attr_t attrs;
+        if (pthread_getattr_np(pthread_self(), &attrs) != 0) return nullptr;
+        void *base = nullptr;
+        std::size_t size = 0;
+        const int rc = pthread_attr_getstack(&attrs, &base, &size);
+        pthread_attr_destroy(&attrs);
+        if (rc != 0 || base == nullptr) return nullptr;
+        constexpr std::size_t errorRecoveryStack = 1024 * (32 + (4 * sizeof(void *)));   // Activity.hpp
+        return static_cast<char *>(base) + errorRecoveryStack;
+    }();
+    return limit;
+#else
+    return nullptr;
+#endif
+}
+inline void checkStackSpace() {
+    char probe;
+    char *const limit = stackLimit();
+    if (limit != nullptr && &probe < limit)
+        throw SyntaxCondition("11.1", "Insufficient control stack space; cannot continue execution.", false);
+}
 [[noreturn]] inline void raiseAddressName(const std::string &name) {
     SyntaxCondition e("29.1", "Environment name exceeds 250 characters; found \"" + name + "\"", false);
     e.substitutions = {Value::string("250"), Value::string(name)};

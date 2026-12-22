@@ -108,5 +108,11 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-11, 5918790, **Release interpreter** trunk r13949 | Claude | 3 passes 42.7 s | 3 passes 31.0 s (1.38x) | Release interpreter for both columns |
 | 2026-12-19, ac93f94 (main, merge of 5918790; oorexx2cpp/ identical to 5918790) | Claude (a new host after a container restart; library rebuilt from main's tree) | dump pass 31.4 s; 3 passes 96.6 s | dump pass 7.5 s; 3 passes 23.6 s (4.10x) | merge gate; Debug r13949; dumps identical over 162,260 elements |
 | 2026-12-19, ac93f94, **Release interpreter** trunk r13949 | Claude | 3 passes 35.7 s | 3 passes 23.4 s (1.53x) | merge gate; Release interpreter for both columns |
+| 2026-12-19, 91276c9 (wip; TRACE work, reference trunk r14150) | Claude | dump pass 27.7 s; 3 passes 97.9 s | dump pass 7.5 s; 3 passes 29.6 s (3.31x) | dumps identical over 162,260 elements; Debug r14150; the compiled pass was slow in this sitting: ac93f94 and 91276c9 alternated took 22.1-25.0 s (HANDOFF) |
+| 2026-12-19, 91276c9, **Release interpreter** trunk r14150 | Claude | 3 passes 39.7 s | 3 passes 26.4 s (1.50x) | Release interpreter for both columns |
+| 2026-12-19, fee227f (wip; interpreter mixins, INTERPRET RAISE HALT) | Claude | dump pass 33.9 s; 3 passes 100.2 s | dump pass 8.4 s; 3 passes 23.3 s (4.30x) | dumps identical over 162,260 elements; Debug r14150 |
+| 2026-12-19, fee227f, **Release interpreter** trunk r14150 | Claude | 3 passes 37.4 s | 3 passes 21.8 s (1.71x) | Release interpreter for both columns |
+| 2026-12-19, cb8fbe3 (main, merge of fee227f; oorexx2cpp/ identical to fee227f) | Claude | dump pass 26.0 s; 3 passes 85.9 s | dump pass 7.7 s; 3 passes 21.5 s (3.99x) | merge gate; Debug r14150; dumps identical over 162,260 elements |
+| 2026-12-19, cb8fbe3, **Release interpreter** trunk r14150 | Claude | 3 passes 33.4 s | 3 passes 20.8 s (1.61x) | merge gate; Release interpreter for both columns |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).

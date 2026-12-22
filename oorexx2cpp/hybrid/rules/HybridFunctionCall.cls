@@ -111,7 +111,8 @@
   entry = ctx~current~labels[name]
   offset = 0
   if ctx~hasMethod('LINEOFFSET') then offset = ctx~lineOffset
-  code = '([&]() -> rx::Value { std::vector<std::optional<rx::Value>> _rxIa; '
+  /* (the C stack checked first, as RexxInstructionCall::execute: rx::checkStackSpace, 11.1) */
+  code = '([&]() -> rx::Value { rx::checkStackSpace(); std::vector<std::optional<rx::Value>> _rxIa; '
   if args~items > 0 then code = code || '_rxIa.reserve(' || args~items || '); '
   do argExpr over args
     if argExpr == 'RX2CPP_OMITTED' then code = code || '_rxIa.emplace_back(std::nullopt); '

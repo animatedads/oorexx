@@ -60,3 +60,4 @@ shim is a stand-in written from their use in the groups (Claude (Opus 5.5), 2026
 | 2026-12-11 | 5918790 | trunk r13949 | 146/148 | 203/204 | 36/37 |
 | 2026-12-19 | ac93f94 (main) | trunk r14150 | 168/172 | - | - |
 | 2026-12-19 | 91276c9 | trunk r14150 | 169/172 | build failed (MessageNotification) | 36/37 |
+| 2026-12-19 | fee227f | trunk r14150 | 170/172 | 218/222 | 36/37 |
