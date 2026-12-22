@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev18
+# ooDialog for ooRexx/java — v0.1-dev19
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -85,6 +85,16 @@ It does not qualify physical window behaviour.
 
 ## Qualification
 
+dev19 extends bitmap/SVG backdrops into ReBar band hosts. The decoration
+is transferred with the real Swing control on insertion, programmatic
+reorder, band replacement, hide/show, and release to the dialog; the
+original opacity and content-fill flags are restored if a control leaves
+all supported hosts. No extra input widget is introduced. 59 new assertions
+verify actual pixels, text, button event, scroll viewport flags and cleanup.
+Arbitrary nested Swing containers and exact look-and-feel coverage remain
+unsupported; this gate is offscreen rather than a live desktop witness.
+
+
 dev18 adds interactive Swing ReBar grip dragging within a row. A five-pixel
 threshold distinguishes a click from a drag; the target band is outlined
 and the visible band order changes on release, without replacing or
@@ -112,8 +122,8 @@ controls, including tile, natural-size and stretch modes. Painting uses the
 original control bounds and Z-order, with text and borders drawn over the
 backdrop and no extra input-intercepting widget. Hidden controls are not
 painted; movement, size changes and replacement preserve control handles
-and input. Nested/reparented controls (e.g. a rebar's band child) are not
-qualified: an explicitly nested backdrop call returns 0; a control moved out of its host restores the original opacity and content fill. Look-and-feel
+and input. Dev19 extends this to ReBar band children; unsupported nested
+containers still reject backdrop calls. Look-and-feel
 subcomponents such as opaque item renderers, scrollbars and calendar cells
 may cover the backdrop. Background decoration intentionally removes the
 standard button content fill. The 46 new control assertions check actual
@@ -416,7 +426,7 @@ qualification.
   this is a Java-side memory guard, not a Win32/API limit. Java2D font
   selection and antialiasing may differ from Canvas/Win32; exact pixel
   equivalence and live focus/pressed bitmap-state presentation are unqualified.
-  Direct control backdrops were added in dev16; nested rebar children and some look-and-feel details remain partial. ICO decoding was added in dev11 and static SVG in dev15.
+  Direct control backdrops were added in dev16 and ReBar band children in dev19; arbitrary nesting and some look-and-feel details remain partial. ICO decoding was added in dev11 and static SVG in dev15.
 * dev4: keyboard and mouse routing over the existing five-field event
   queue, virtual key state, focus ID in KEY, dialog Help/default/cancel,
   context menu and activation records, capture within the JVM, standard
@@ -496,6 +506,11 @@ qualification.
 
 Unsupported controls and operations fail explicitly with an exception
 identifying the missing operation rather than silently reporting success.
+Known shared-layer issue (v0.42.1): OodFileDialog~onSelect iterates the space-separated
+selectedIndexes string as if it were an array. ncurses reproduced the multi-file selection
+error; Java has confirmed the source mismatch, not reproduced it under rexxj.
+Await the canonical WASM-layer fix rather than changing the shared files locally.
+
 The next gate is real BSF and t01 execution, then renderer contract expansion
 against the existing Wasm tests (101 groups reported by the upstream port),
 with test counts tracked separately from the upstream native method count.

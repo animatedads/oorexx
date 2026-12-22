@@ -276,6 +276,16 @@ final class Gdi {
             }
             repaint();return true;
         }
+        // Transfer a control's decoration between supported hosts in the same
+        // dialog. The old host's hierarchy listener restores the undecorated
+        // peer before the new host records its original opacity.
+        static void adopt(JPanel destination,JComponent target){
+            if(target.getParent()==destination)return;
+            ControlBackdrop saved=target.getParent() instanceof Panel old?old.controlBackdrops.get(target):null;
+            destination.add(target);
+            if(saved!=null&&destination instanceof Panel host)
+                host.controlBackdrop(target,saved.image(),saved.stretch(),saved.tile());
+        }
         static void paintBackdrop(Graphics g,BufferedImage image,boolean stretch,boolean tile,int w,int h){
             if(image==null||w<=0||h<=0)return;
             if(stretch)g.drawImage(image,0,0,w,h,null);

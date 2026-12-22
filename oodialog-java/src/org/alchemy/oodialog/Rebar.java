@@ -104,7 +104,7 @@ final class Rebar extends CommonControls.Control {
         if(c.getParent()!=owner&&!attached.contains(c))return false;
         return bands.stream().noneMatch(b->b!=replacing&&b.child==band.child);
     }
-    void release(JComponent c){Rectangle r=originals.remove(c);owner.add(c);if(r!=null)c.setBounds(r);c.setVisible(false);attached.remove(c);}
+    void release(JComponent c){Rectangle r=originals.remove(c);Gdi.Panel.adopt(owner,c);if(r!=null)c.setBounds(r);c.setVisible(false);attached.remove(c);}
     void render(){
         clearDrag();
         Set<JComponent> desired=Collections.newSetFromMap(new IdentityHashMap<>());
@@ -112,14 +112,14 @@ final class Rebar extends CommonControls.Control {
         for(JComponent c:new ArrayList<>(attached))if(!desired.contains(c))release(c);
         removeAll();
         for(Band b:bands){
-            b.box=new JPanel(new BorderLayout(3,0));b.box.setBorder(BorderFactory.createEtchedBorder());b.grip=null;b.title=null;
+            b.box=new Gdi.Panel();b.box.setLayout(new BorderLayout(3,0));b.box.setBorder(BorderFactory.createEtchedBorder());b.grip=null;b.title=null;
             if(!b.bg.isEmpty())b.box.setBackground(Gdi.color(b.bg,getBackground()));
             JPanel labels=new JPanel(new FlowLayout(FlowLayout.LEFT,2,0));labels.setOpaque(false);
             if(!b.style.contains("NOGRIPPER")){b.grip=new JLabel("⋮");if(!fixedOrder)b.grip.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));labels.add(b.grip);}
             if(!b.text.isEmpty()&&!b.style.contains("HIDETITLE")){b.title=new JLabel(b.text);if(!b.fg.isEmpty())b.title.setForeground(Gdi.color(b.fg,getForeground()));labels.add(b.title);}
             b.box.add(labels,BorderLayout.WEST);
             b.control=b.child==0?null:find.apply(""+b.child);
-            if(b.control!=null){if(attached.add(b.control))originals.put(b.control,b.control.getBounds());b.box.add(b.control);b.control.setVisible(!b.style.contains("HIDDEN"));}
+            if(b.control!=null){if(attached.add(b.control))originals.put(b.control,b.control.getBounds());Gdi.Panel.adopt(b.box,b.control);b.control.setVisible(!b.style.contains("HIDDEN"));}
             b.box.setVisible(!b.style.contains("HIDDEN"));add(b.box);if(b.grip!=null)wire(b.grip,true);wire(b.box,false);
         }doLayout();revalidate();repaint();
     }
