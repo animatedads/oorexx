@@ -41,6 +41,10 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
   of upstream's are replaced by plain Rexx in `src/patches.txt`.
 - The layer provides **all 1,182** (since port v0.40.0, 19 Dec 2026; the last 16 were the
   deprecated CategoryDialog's and the developers' debugging hooks).
+- Events: of the 185 keywords of upstream's connectXxxEvent tables, 150 are
+  produced; 33 are accepted and never sent, because upstream's dispatch passes
+  them to no method (or the control sends no such notice), as on Windows; 2 are
+  accepted and not produced (re-bar AUTOBREAK, button DROPDOWN) (port v0.42.0).
 - Out of scope: `winsystm.cls` and OLE, which are Windows itself rather than
   ooDialog.
 - Upstream's sample sweep: on Qt6, 99 of upstream's 122 example programs show
@@ -51,7 +55,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 101 of 101, including printing (run 19 Dec 2026, port v0.40.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 105 of 105, including printing (run 21 Dec 2026, port v0.42.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
@@ -71,7 +75,40 @@ them in trunk r13953 (bug #2219):
 - `userStringDTP.rex`: leading zeros;
 - `oovideo.rex`: a header comment that did not parse.
 
-The port is now generated from r13953.
+The port was then generated from r13953.
+
+Two more, found on 19 December 2026 (they failed on Windows too), reported as
+bug #2258 and fixed by Josep Maria Blasco in trunk r14160, with a test in
+test/trunk r14161:
+
+- `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` ended
+  in `!= 0`; in ooRexx `!` is a symbol, so the three always answered .false.
+  (`recalcPageSizes` still answers .false: Windows answers 0 to
+  PSM_RECALCPAGESIZES.)
+- `MonthCalendar~setMonthDelta` sent `self~MCM_SETMAXTODAYWIDTH`, which no
+  class defines, for `MCM_SETMONTHDELTA`.
+
+The port is now generated from r14160, which also makes `connectDropFiles`
+upstream's.
+
+Three more, found on 21 December 2026 while running upstream's
+`controls/ToolBar/customizeToolBar.rex` (not yet reported; they are in the
+current trunk):
+
+- `DynamicDialog~getNamedCtrlStyle`, the RC reader, calls `self~getCcStyle`
+  for a re-bar, a status bar and a tool bar (DynamicDialog.cls lines 998, 1023,
+  1042); the method is named `getCcCtrlStyle` (line 926). RcDialog stops on any
+  .rc file with one of those controls. The port adds a `getCcStyle` that
+  forwards (`src/patches.txt`).
+- The RC reader takes a tool bar, re-bar and status bar only by the macro
+  names `TOOLBARCLASSNAME`, `REBARCLASSNAME` and `STATUSCLASSNAME` (lines 657,
+  706, 712); for the other controls it also takes the class's own name, such
+  as `"SysListView32"`. Upstream's own `customizeToolBar.rc` writes
+  `"ToolbarWindow32"`.
+- `customizeToolBar.rex`: `onEndAdjust` takes `use arg id, tb`, but the DLL
+  sends ENDADJUST with `(id, code, toolBar)` (tbnSimple, oodToolBar.cpp), so
+  `tb~buttonCount` is sent to the notification code. One of the two is wrong;
+  the documentation would say which.
 
 ## Licences
 
@@ -101,6 +138,17 @@ The port is now generated from r13953.
     compiler;
   - native ooRexx;
   - its runner `tools/oodqt_test.rex` is ooRexx.
+
+## How upstream builds ooDialog (Josep Maria Blasco, bug #2258, 19 Dec 2026)
+
+ooDialog is part of the normal Windows build, with CMake. `ooDialog.cls` is
+not a source file: the build makes it from about twenty smaller class files
+by running `build_ooDialog_cls.rex` (in extensions/platform/windows/oodialog)
+with the interpreter just built. The port's generator (`tools/oodgen.rex`)
+reads the same class files. A trap: CMakeLists.txt spells one variable two
+ways (`oodialog_source_classFiles` and `oodialog_source_classfiles`), so CMake
+does not know `ooDialog.cls` depends on them; until that is fixed, delete
+`ooDialog.cls` from the build's bin directory after changing a class file.
 
 ## What the ooRexx project would have to decide
 
@@ -148,8 +196,9 @@ These are the project's calls, not the offer's:
 
 - **Code:** github.com/animatedads/oorexx. The ooDialog/WASM work is in
   `oodialog-wasm/`, the Qt6 renderer in `oodialog-qt6/`.
-- **Pull requests:** #7 to #16, not yet merged. They merge onto `main`
-  without conflicts as of 17 December 2026.
+- **Pull requests:** #7 to #17 (up to port v0.40.0) were merged into main on
+  19 December 2026. #18, #20, #23 and #24 (port v0.40.1 to v0.42.0) are open;
+  #24 is stacked on the other three.
 - **Documentation:** this folder's README.md (every release, every
   difference from Windows, every known fault) and `oodialog-qt6/README.md`;
   spheres `oodialog_wasm_gopher_sphere` and

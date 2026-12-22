@@ -1,0 +1,4 @@
+changed 1 1 -> 1 1
+class names changed 1
+ooDialog/WASM: error in event method ONENDADJUST: Object "4294966592" does not understand message "BUTTONCOUNT".
+ended

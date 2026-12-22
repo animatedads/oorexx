@@ -187,14 +187,17 @@
   use strict arg date
   .oodn~mc_setDate(self, date)
 
---@add EventNotification connectDropFiles
--- An addition: upstream ooDialog has no file drop (no DragAcceptFiles, no WM_DROPFILES).
--- connectDropFiles(method = "onDropFiles"): the dialog takes files dropped on it from the
--- desktop.  The method gets (files, point, id): files an .array of file names, point a .Point
--- in the dialog's client area, id the control under the point (0: the dialog).  In the
--- browser the names are of copies in the file system, under /drop/N/.
--- disconnectDropFiles: it takes them no more.  Both answer .true.
-::method connectDropFiles
-  forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "CONNECTDROPFILES", arg(1, "A")))
+--@add EventNotification disconnectDropFiles
+-- connectDropFiles is upstream's since trunk r14160 (en_connectWmEvent, WM_DROPFILES): the
+-- method gets (files, point, id, control).  In the browser the names are of copies in the
+-- file system, under /drop/N/.  An addition still: disconnectDropFiles, the dialog takes
+-- dropped files no more (upstream has none).  It answers .true.
 ::method disconnectDropFiles
   forward to (.oodn) message "en_connectDropFiles" arguments (.array~of(self, "DISCONNECTDROPFILES", arg(1, "A")))
+
+--@add DynamicDialog getCcStyle
+-- (v0.42.0) Upstream's RC reader (getNamedCtrlStyle) asks getCcStyle for a rebar, a status bar
+-- and a tool bar; the method is named getCcCtrlStyle, so an .rc file with one of those stops
+-- RcDialog with "GETCCSTYLE is not a method".  Reported upstream; this is that method's name.
+::method getCcStyle private
+  forward message "getCcCtrlStyle"

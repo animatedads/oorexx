@@ -1,0 +1,33 @@
+wait .ood-dlg >> text="Ok"
+sleep 400
+click .ood-tbbtn >> text="Alpha"
+sleep 300
+mouse rclick .ood-tbbtn >> text="Beta" @ 6 4
+sleep 300
+mouse move .ood-rbband @ 30 5
+sleep 300
+click .ood-mc-title
+sleep 300
+click .ood-mc-title
+sleep 300
+click .ood-mc-cell >> nth=3
+sleep 300
+mouse dblclick .ood-tb @ -6 4
+wait .ood-dlg >> nth=1 >> text=/Available/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=0 => Gamma
+click .ood-dlg >> nth=1 >> text=/Add/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=1 => Alpha
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Down/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=1 => Beta
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Remove/
+sleep 300
+click .ood-dlg >> nth=1 >> text=/Help/
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Close/
+sleep 500
+click .ood-dlg >> text="Ok"

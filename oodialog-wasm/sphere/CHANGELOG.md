@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.44
+- Port v0.42.1: the folder dialog without a file-type row; oodtest --tree copies every file. Found with Shmuel Metz's manualsgui.rex on three renderers. Tests 105 of 105.
+- Written by Claude (Opus 5.5).
+
+## 0.43
+- Port v0.42.0: event keywords, 150 of 185 produced, 33 never sent by upstream's dispatch, 2 accepted and not produced; tool bar clicks and the Customize Toolbar dialog (customize, CCS_ADJUSTABLE double click); re-bar NCHITTEST; month calendar views; CCS_BOTTOM/NOPARENTALIGN placement; three upstream faults (RC reader getCcStyle, RC class names, customizeToolBar.rex onEndAdjust). Tests 105 of 105; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
+## 0.42
+- Port v0.41.1: generated from upstream r14160 (bug #2258 fixed upstream; connectDropFiles upstream's, with the control fourth); MCM_SETMONTHDELTA answered, 123 of 123; PSM_RECALCPAGESIZES answers 0 as Windows. Tests 103 of 103; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
+## 0.41
+- Port v0.41.0: the event keywords upstream accepts, 134 of 185 (tools/oodeventcover.rex); track bar keys as Windows; tree SELCHANGED gives the code; credits corrected. Tests 103 of 103; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
+## 0.40
+- Port v0.40.1: the Win32 messages upstream's Rexx classes send, 122 of 123 answered (tools/oodmsgcover.rex); two upstream faults. Tests 102 of 102; demo 30 of 30.
+- Written by Claude (Opus 5.5).
+
 ## 0.39
 - Port v0.40.0: the last 16 natives (CategoryDialog, the debugging hooks); 1,182 of 1,182. Embedded dialogs destroyed by name (a Qt6 crash). Tests 101 of 101; demo 30 of 30.
 - Written by Claude (Opus 5.5).

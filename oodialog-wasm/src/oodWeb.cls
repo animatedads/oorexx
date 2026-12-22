@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.40.0"
+  return "0.42.1"
 ::method module_lastChanged class
-  return "2026-12-19"
+  return "2026-12-21"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -384,6 +384,7 @@ noShow:
   if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
   if msg == "CONNECTRESIZING" then event = "RESIZING"
   if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
+  if msg == "CONNECTDROPFILES" then return self~en_connectDropFiles(self_, msg, a)   -- upstream's since r14160
   if event == "" then do
     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
     return .true
@@ -394,7 +395,8 @@ noShow:
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
-/* Files dropped from the desktop (v0.38.0): an addition, see connectDropFiles in patches.txt.
+/* Files dropped from the desktop (v0.38.0; upstream's connectDropFiles since trunk r14160, through
+   en_connectWmEvent, with the control's object as a fourth argument from port v0.41.1).
    The page keeps the dropped files' bytes and sends ("DROP", id, n, "x y count"): n names the
    drop, id is the control under the point.  Here each file is copied, in pieces of 768 KiB
    (dropFile answers base64), to /drop/n/name; then the page forgets the drop and the
@@ -464,7 +466,9 @@ noPath:
   end
   self~web~dropFree(n)
   if files~items == 0 then return
-  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id))
+  ctl = .nil                           -- (files, point, id, control), as upstream's since r14160
+  if id > 0 then if d~kinds[id] \== .nil then ctl = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
+  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id, ctl))
 
 ::method wmEvent unguarded         -- the arguments are wParam and lParam, as for WM_SIZE and WM_MOVE
   use arg key, event, extra
@@ -511,7 +515,7 @@ noPath:
 /* Track bar events: DRAG while the thumb moves, ENDTRACK when it is let go. */
 ::method en_connectTrackBarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK")
+  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK UP TRACK DOWN TRACK PAGEUP TRACK PAGEDOWN TRACK TOP TRACK BOTTOM TRACK")
 
 /* Key presses: connectKeyPress(method, keys, filter), connectFKeyPress(method). */
 ::method keySet unguarded          -- "ALL", "FKEYS", "65-90", "13, 27" ... as a set of virtual key codes
@@ -988,7 +992,7 @@ noPackage:
   return acc~c2d
 ::method dlgutil_version_cls unguarded
   use arg self_, msg, a
-  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r13953; native layer oodWeb.cls)"
+  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r14160; native layer oodWeb.cls)"
 ::method dlgutil_comctl32Version_cls unguarded
   return "6.10"
 ::method dlgutil_screenSize_cls unguarded
@@ -1916,7 +1920,85 @@ noPackage:
   old = self~tb_getExtendedStyle(self_)
   self~tbImages(self_)~exStyle = a[1]~upper
   return old
-::method tb_customize unguarded    -- (Windows' Customize Toolbar dialog: there is none)
+/* customize (v0.42.0): Windows' Customize Toolbar dialog, an ooDialog dialog here (OodTbCustomize
+   in oodExtras.cls), modal, with the notices of TB_CUSTOMIZE in the order of Wine's toolbar.c:
+   BEGINADJUST; QUERYINSERT (index: the button count + 1); without a .true for it the dialog is not
+   shown; INITCUSTOMIZE (.false: no Help button); QUERYDELETE for each button (its answer: may it be
+   removed); GETBUTTONINFO from index 1 until it is not answered .true; the dialog; ENDADJUST.
+   The arguments are upstream's (oodToolBar.cpp: tbnSimple, tbnQuery, tbnGetButtonInfo, ...). */
+::method tbnAsk unguarded          -- the answer of the program's method for a tool bar notice; .nil if none is connected
+  use arg tb, event, args
+  p = tb~oodPeer
+  answer = .nil
+  do entry over p~dlg~notifyTable
+    if entry[1] \== p~id | entry[2] \== event then iterate
+    answer = self~invokeResult(p~dlg~rexxSelf, entry[3], args)
+  end
+  return answer
+::method tbnTell unguarded         -- tbnSimple: (id, code, toolBar)
+  use arg tb, event
+  codes = "BEGINADJUST 4294966593 ENDADJUST 4294966592 TOOLBARCHANGE 4294966588 CUSTHELP 4294966587"
+  self~tbnAsk(tb, event, .array~of(tb~oodPeer~id, codes~word(codes~wordPos(event) + 1), tb))
+::method tbButtonAt unguarded      -- the TbButton at a 0-based index
+  use arg tb, at
+  return self~tbButtonOf(tb, self~op(tb, "tb.get", at))
+::method tbCustInsert unguarded    -- the dialog's Add and moves: QUERYINSERT, then the button goes in at a 0-based index
+  use arg tb, button, at
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, at + 1, button, tb)) \== .true then return .false
+  self~tbPut(tb, button, at)
+  return .true
+::method tbCustDelete unguarded    -- TB_DELETEBUTTON: DELETINGBUTTON (id, command id, toolBar), then the button goes
+  use arg tb, at
+  button = self~tbButtonAt(tb, at)
+  if button == .nil then return .nil
+  self~tbnAsk(tb, "DELETINGBUTTON", .array~of(tb~oodPeer~id, button~cmdID, tb))
+  self~op(tb, "tb.delete", at)
+  return button
+::method tbCustMove unguarded      -- the dialog's Move Up and Move Down: QUERYINSERT, then out and in again
+  use arg tb, from, to
+  button = self~tbButtonAt(tb, from)
+  if button == .nil then return .false
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, to + 1, button, tb)) \== .true then return .false
+  self~tbCustDelete(tb, from)
+  self~tbPut(tb, button, to)
+  return .true
+::method tbCustRemovable unguarded -- QUERYDELETE for the button at a 0-based index
+  use arg tb, at
+  return self~tbnAsk(tb, "QUERYDELETE", .array~of(tb~oodPeer~id, at + 1, self~tbButtonAt(tb, at), tb)) == .true
+::method tb_customize unguarded
+  use arg self_
+  p = self_~oodPeer
+  id = p~id
+  self~tbnTell(self_, "BEGINADJUST")
+  count = self~op(self_, "tb.count")
+  if self~tbnAsk(self_, "QUERYINSERT", .array~of(id, count + 1, self~classOf("TbButton")~new, self_)) == .true then do
+    help = (self~tbnAsk(self_, "INITCUSTOMIZE", .array~of(id, self_)) \== .false)
+    current = .array~new
+    removable = .array~new
+    do i = 0 to count - 1
+      current~append(self~tbButtonAt(self_, i))
+      removable~append(self~tbCustRemovable(self_, i))
+    end
+    available = .array~new
+    do i = 1 to 4096                 -- (Windows stops at the first answer that is not .true)
+      button = self~classOf("TbButton")~new
+      if self~tbnAsk(self_, "GETBUTTONINFO", .array~of(id, i, 127, button, self_)) \== .true then leave
+      if button~style~wordPos("SEP") > 0 then iterate
+      if self~op(self_, "tb.indexOf", button~cmdID) >= 0 then iterate
+      button~text = button~text~left(min(button~text~length, 127))
+      at = available~items + 1       -- in order of command id, as Windows' list
+      do k = 1 to available~items
+        if available[k]~cmdID > button~cmdID then do
+          at = k
+          leave
+        end
+      end
+      if at == 1 then available~insert(button, .nil)
+      else available~insert(button, at - 1)
+    end
+    self~classOf("OodTbCustomize")~new(self, self_, current, removable, available, help)~execute("SHOWTOP")
+  end
+  self~tbnTell(self_, "ENDADJUST")
   return 0
 
 /* StatusBar (oodStatusBar.cpp).  Parts are numbered from 1 in Rexx. */
@@ -3592,7 +3674,10 @@ noPackage:
     end
   end
   self_~stopIt
-  if info~outcome == "CLOSEDOK" then return 1
+  if info~outcome == "CLOSEDOK" then do
+    if info~restart \== .nil then if info~restart > 0 then return info~restart   -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM
+    return 1
+  end
   return 2
 
 /* Show page number index; make its dialog the first time. */
@@ -3833,12 +3918,14 @@ noPackage:
 
 ::method en_connectButtonEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "HOTITEM" then return self~connectNotify(self_, a, "HOTITEM HOTITEM")   -- BCN_HOTITEMCHANGE, a WM_NOTIFY (v0.41.0)
   return self~connectByKeyword(self_, a, "CLICKED 0 PAINT 1 HILITE 2 UNHILITE 3 DISABLE 4 DBLCLK 5 GOTFOCUS 6 LOSTFOCUS 7", "BN")
 ::method en_connectEditEvent unguarded
   use arg self_, msg, a
   return self~connectByKeyword(self_, a, "GOTFOCUS 256 LOSTFOCUS 512 CHANGE 768 UPDATE 1024 ERRSPACE 1280 MAXTEXT 1281 HSCROLL 1537 VSCROLL 1538", "EN")
 ::method en_connectListBoxEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "KEYDOWN" then return self~connectNotify(self_, a, "KEYDOWN VKEYTOITEM")   -- WM_VKEYTOITEM, list boxes made with KEYINPUT (v0.41.0)
   return self~connectByKeyword(self_, a, "SELCHANGE 1 DBLCLK 2 SELCANCEL 3 GOTFOCUS 4 LOSTFOCUS 5 ERRSPACE -2", "LBN")
 ::method en_connectComboBoxEvent unguarded
   use arg self_, msg, a
@@ -3916,15 +4003,23 @@ noPackage:
   map = "CLICK CLICK DBLCLK DBLCLK COLUMNCLICK COLUMNCLICK ACTIVATE ACTIVATE KEYDOWN KEYDOWN" -
         "SELECTCHANGED SEL CHANGED SEL FOCUSCHANGED FOC SELECTFOCUSCHANGED SEL+FOC CHECKBOXCHANGED CHECK" -
         "BEGINSCROLL BEGINSCROLL ENDSCROLL ENDSCROLL BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG" -
-        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP"
+        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP" -
+        "CHANGING CHANGING INSERTED INSERTED DELETE DELETE DELETEALL DELETEALL"     -- (v0.41.0)
+  map = map "KEYDOWNEX KEYDOWNEX SELECTFOCUS SEL+FOC"
   return self~connectNotify(self_, a, map)
 ::method en_connectTreeViewEvent unguarded
   use arg self_, msg, a
   return self~connectNotify(self_, a, "SELCHANGED SELCHANGED EXPANDED EXPANDED EXPANDING EXPANDING GETINFOTIP GETINFOTIP" -
-    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT")
+    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT" -
+    "SELCHANGING SELCHANGING DELETE DELETE KEYDOWNEX KEYDOWNEX")     -- (v0.41.0)
 ::method en_connectTabEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING")
+  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING KEYDOWN KEYDOWN")
+
+::method keyExArgs unguarded       -- KEYDOWNEX: upstream's getKeyEventRexxArgs, and the id seventh
+  use arg parts, ctl, id
+  parse value parts[2] with shift control alt .
+  return .array~of(parts[1], (shift == 1), (control == 1), (alt == 1), parts[3], ctl, id)
 
 ::method notify unguarded          -- the arguments are those the DLL builds for each event
   use arg key, id, event, extra
@@ -3934,6 +4029,21 @@ noPackage:
   parts = extra~makeArray(self~sep)
   kind = d~kinds[id]
   hwnd = "0x"d2x(key * 65536 + id)~right(16, "0")
+  if kind == "TREEVIEW" then do      -- events of a vetoed selection change, hidden (SELCHANGING with willReply)
+    hide = d~store["TVHIDE" id]
+    if hide \== .nil then if parts~items >= 2 then do
+      at = hide~index(parts[1] parts[2] event)
+      if at \== .nil then do
+        hide~delete(at)
+        if hide~items == 0 then d~store~remove("TVHIDE" id)
+        return
+      end
+    end
+  end
+  if event == "TBCUSTOMIZE" then do       -- a double click on a CCS_ADJUSTABLE tool bar: its Customize Toolbar dialog
+    self~tb_customize(dlg~newToolBar(id))
+    return
+  end
   do entry over d~notifyTable
     if entry[1] \== id then iterate
     if entry[2] \== event then iterate
@@ -3992,16 +4102,37 @@ noPackage:
             if keep then self~ctlOp(d, id, "lv.setCell", parts[1], 0, text)
             iterate
           end
+          when event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)   -- (vKey, shift, control, alt, info, listView, id)
+          when "CHANGING INSERTED DELETE DELETEALL"~wordPos(event) > 0 then do    -- no tag upstream: (id, hwnd, notify code, listView)
+            codes = "CHANGING 4294967196 INSERTED 4294967194 DELETE 4294967193 DELETEALL 4294967192"
+            args = .array~of(id, hwnd, codes~word(codes~wordPos(event) + 1), ctl)
+          end
           otherwise args = .array~of(id, parts[1], parts[2], ctl)
         end
       end
       when kind == "TREEVIEW" then do
         ctl = dlg~newTreeView(id)
-        if event == "SELCHANGED" then do
+        if event == "SELCHANGED" | event == "SELCHANGING" then do   -- (id, old, oldData, new, newData, action, treeView, code)
           old = self~tvHandle(parts[1])
           new = self~tvHandle(parts[2])
-          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, event)
+          code = 4294966894                   -- TVN_SELCHANGED (v0.41.0: the code, as upstream; it was the event's name)
+          if event == "SELCHANGING" then code = 4294966895
+          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, code)
+          if event == "SELCHANGING" & entry[5] == .true then do      -- willReply: .false keeps the old selection
+            if self~invokeResult(dlg, entry[3], args) \== .true & parts[1] \== 0 then do
+              -- The page has already moved: its SELCHANGED for this change, and both events of the
+              -- move back, are not the program's (Windows sends none of them).
+              d~store["TVHIDE" id] = .array~of(parts[1] parts[2] "SELCHANGED", parts[2] parts[1] "SELCHANGING", parts[2] parts[1] "SELCHANGED")
+              self~ctlOp(d, id, "tv.select", parts[1])
+            end
+            iterate
+          end
         end
+        else if event == "DELETE" then do       -- (id, item, treeView, userData); without willReply upstream's old form, the item for its pointer
+          if entry[5] == .true then args = .array~of(id, self~tvHandle(extra), ctl, self~itemData(d, id, extra))
+          else args = .array~of(id, self~tvHandle(extra), ctl)
+        end
+        else if event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)     -- (vKey, shift, control, alt, info, treeView, id)
         else if event == "GETINFOTIP" then do    -- (id, item, text, maxLen, userData): the answer is the tip's text
           text = self~invokeResult(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), "", 1023, self~itemData(d, id, parts[1])))
           if text == .nil then text = ""
@@ -4044,10 +4175,53 @@ noPackage:
         end
         else args = .array~of(id, self~tvHandle(parts[1]), parts[2], "", ctl, event)
       end
-      when kind == "TAB" then args = .array~of(id, hwnd, dlg~newTab(id))
+      when kind == "TAB" then do
+        if event == "KEYDOWN" then args = .array~of(id, extra, dlg~newTab(id))    -- TCN_KEYDOWN: (id, virtual key, tab)
+        else args = .array~of(id, hwnd, dlg~newTab(id))
+      end
       when kind == "UPDOWN" then args = .array~of(parts[1], parts[2], id, hwnd, dlg~newUpDown(id))
+      when event == "HOTITEM" then do                 -- BCN_HOTITEMCHANGE: (id, entering, button)
+        select
+          when kind == "CHECK" then button = dlg~newCheckBox(id)
+          when kind == "RADIO" then button = dlg~newRadioButton(id)
+          otherwise button = dlg~newPushButton(id)
+        end
+        args = .array~of(id, (extra == 1), button)
+      end
+      when kind == "TOOLBAR" then do              -- processTBN's arguments
+        tb = dlg~newToolBar(id)
+        if event == "RELEASED" then args = .array~of(id, tb)                 -- genericReleasedCapture: (id, toolBar)
+        else do                                    -- genericNmClick: (id, code, command id or 0, point, toolBar); the answer is taken
+          codes = "TBCLICK 4294967294 TBRCLICK 4294967291 TBRDBLCLK 4294967290"
+          item = parts[1]
+          if item < 0 then item = 0
+          parse value parts[2] with x y
+          self~invokeResult(dlg, entry[3], .array~of(id, codes~word(codes~wordPos(event) + 1), item, self~classOf("Point")~new(x, y), tb))
+          iterate
+        end
+      end
+      when kind == "REBAR" then do
+        rb = dlg~newReBar(id)
+        if event == "RELEASED" then args = .array~of(id, rb)
+        else do                                    -- rbnNcHitTest: (id, band index + 1, point, hit word, reBar); the answer is a hit word
+          parse value parts[2] with x y           -- (here it changes nothing: the page has no frame to hit)
+          self~invokeResult(dlg, entry[3], .array~of(id, parts[1], self~classOf("Point")~new(x, y), "NOWHERE", rb))
+          iterate
+        end
+      end
+      when kind == "MONTHCALENDAR" & event == "VIEWCHANGE" then args = .array~of(parts[1], parts[2], id, hwnd)   -- MCN_VIEWCHANGE: (new, old, id, hwnd)
+      when event == "VKEYTOITEM" then args = .array~of(parts[2] * 65536 + parts[1], hwnd)   -- WM_VKEYTOITEM: (wParam, lParam), as upstream
+      when event == "RELEASED" then args = .array~of(id, hwnd)                              -- NM_RELEASEDCAPTURE: (id, hwnd)
+      when event == "SIMPLEMODECHANGE" then args = .array~of(id, 4294966416, dlg~newStatusBar(id))   -- (id, SBN_SIMPLEMODECHANGE, statusBar)
+      when event~left(2) == "SB" & kind == "STATUSBAR" then do    -- NM_CLICK ...: (id, code, part, point, statusBar); .true answered: handled
+        codes = "SBCLICK 4294967294 SBDBLCLK 4294967293 SBRCLICK 4294967291 SBRDBLCLK 4294967290"
+        parse value parts[2] with x y
+        args = .array~of(id, codes~word(codes~wordPos(event) + 1), parts[1], self~classOf("Point")~new(x, y), dlg~newStatusBar(id))
+        self~invokeResult(dlg, entry[3], args)
+        iterate
+      end
       when kind == "TRACKBAR" then do              -- wParam: the code and the position; lParam: the track bar
-        codes = "DRAG 5 ENDTRACK 8 POSITION 4"
+        codes = "UP 0 DOWN 1 PAGEUP 2 PAGEDOWN 3 POSITION 4 DRAG 5 TOP 6 BOTTOM 7 ENDTRACK 8"
         if entry[4] \== parts[2] then iterate
         args = .array~of(parts[1] * 65536 + codes~word(codes~wordPos(parts[2]) + 1), hwnd)
       end
@@ -4306,10 +4480,19 @@ noPackage:
   return old
 ::method mc_getCalendarCount unguarded
   return 1
-::method mc_getCurrentView unguarded
-  return "Monthly"
-::method mc_setCurrentView unguarded
-  return .false
+::method mc_getCurrentView unguarded   -- (v0.42.0: the page has the four views)
+  use arg self_
+  view = self~op(self_, "mc.view")
+  names = "month Monthly year Annual decade Decade century Century"
+  at = names~wordPos(view)
+  if at == 0 | at // 2 == 0 then return "Monthly"     -- (a renderer without the views)
+  return names~word(at + 1)
+::method mc_setCurrentView unguarded   -- setCurrentView(Monthly | Annual | Decade | Century); MCN_VIEWCHANGE follows
+  use arg self_, msg, a
+  names = "MONTHLY month ANNUAL year DECADE decade CENTURY century"
+  at = names~wordPos(a[1]~strip~upper)
+  if at == 0 | at // 2 == 0 then raise syntax 93.915 array(1, "Monthly, Annual, Decade, Century", a[1])
+  return self~op(self_, "mc.view", names~word(at + 1)) == 1
 ::method mc_getCalendarBorder unguarded
   return 4
 ::method mc_setCalendarBorder unguarded
@@ -6727,16 +6910,47 @@ noPackage:
   return 0
 ::method en_connectMonthCalendarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT")
-::method en_connectReBarEvent unguarded     -- (the RBN_ events are not produced)
+  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED VIEWCHANGE VIEWCHANGE")
+
+/* connectToolBarEvent, connectReBarEvent (v0.42.0).  Upstream's keyword tables (keyword2tbn,
+   keyword2rbn), its answers (.true; an unknown keyword is an error), and its dispatch
+   (processTBN, processRBN): a keyword those never invoke is accepted and never sent, as on
+   Windows.  Of the rest, one the page does not produce says so. */
+::method barConnect unguarded
+  use arg self_, a, keywords, never, map, notYet, what
+  keyword = a[2]~strip~upper
+  if keywords~wordPos(keyword) == 0 then raise syntax 93.915 array(2, keywords~changeStr(" ", ", "), a[2])
+  if never~wordPos(keyword) > 0 then return .true
+  if notYet~wordPos(keyword) > 0 then do
+    say "ooDialog/WASM: the" what "event" keyword "is connected but is not produced yet"
+    return .true
+  end
+  if self~connectNotify(self_, a, map) == -1 then return .false
+  return .true
+::method en_connectReBarEvent unguarded
   use arg self_, msg, a
-  return self~notProduced("re-bar", a)
-::method en_connectToolBarEvent unguarded   -- (a button's click is a command: connectButtonEvent. The TBN_ events are not produced)
+  keywords = "NCHITTEST RELEASEDCAPTURE AUTOBREAK AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND" -
+             "DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  never = "AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  return self~barConnect(self_, a, keywords, never, "NCHITTEST NCHITTEST RELEASEDCAPTURE RELEASED", "AUTOBREAK", "re-bar")
+::method en_connectToolBarEvent unguarded   -- (a button's click is also a command: connectButtonEvent)
   use arg self_, msg, a
-  return self~notProduced("tool bar", a)
-::method en_connectStatusBarEvent unguarded
+  keywords = "CHAR CLICK DBLCLK KEYDOWN LDOWN RCLICK RDBLCLK RELEASEDCAPTURE TOOLTIPSCREATED BEGINADJUST BEGINDRAG" -
+             "CUSTHELP DELETINGBUTTON DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDADJUST ENDDRAG GETBUTTONINFO" -
+             "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE INITCUSTOMIZE MAPACCELERATOR QUERYDELETE QUERYINSERT" -
+             "RESET RESTORE SAVE TOOLBARCHANGE WRAPACCELERATOR WRAPHOTITEM"
+  -- DBLCLK: processTBN has it, but the tool bar sends no NM_DBLCLK (Wine's toolbar.c; there the second
+  -- click of a double click is a click).
+  never = "CHAR DBLCLK KEYDOWN LDOWN TOOLTIPSCREATED BEGINDRAG DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDDRAG" -
+          "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE MAPACCELERATOR RESET RESTORE SAVE WRAPACCELERATOR WRAPHOTITEM"
+  map = "CLICK TBCLICK RCLICK TBRCLICK RDBLCLK TBRDBLCLK RELEASEDCAPTURE RELEASED" -
+        "BEGINADJUST BEGINADJUST ENDADJUST ENDADJUST CUSTHELP CUSTHELP DELETINGBUTTON DELETINGBUTTON" -
+        "GETBUTTONINFO GETBUTTONINFO INITCUSTOMIZE INITCUSTOMIZE QUERYDELETE QUERYDELETE QUERYINSERT QUERYINSERT" -
+        "TOOLBARCHANGE TOOLBARCHANGE"
+  return self~barConnect(self_, a, keywords, never, map, "", "tool bar")
+::method en_connectStatusBarEvent unguarded   -- (v0.41.0)
   use arg self_, msg, a
-  return self~notProduced("status bar", a)
+  return self~connectNotify(self_, a, "CLICK SBCLICK DBLCLK SBDBLCLK RCLICK SBRCLICK RDBLCLK SBRDBLCLK SIMPLEMODECHANGE SIMPLEMODECHANGE")
 /* ScrollBar (oodControl.cpp, oodMessaging.cpp).  The position is the program's: it changes
    only by setPos.  An event's method gets (wParam, lParam): wParam is the code in its low
    word and the thumb's position in its high word, lParam is the scroll bar's handle.  The
@@ -8272,19 +8486,46 @@ noPackage:
 /* Win32 messages: a control's go to the page; a dialog's few are done here. */
 ::method wb_sendWinIntMsg unguarded
   use arg self_, msg, a
+  if msg == "SENDWININTMSGH" then do        -- sendWinIntMsgH answers a handle, as upstream (v0.40.1)
+    answer = self~wb_sendWinIntMsg(self_, "SENDWININTMSG", a)
+    return "0x"d2x(answer~abs)~right(16, "0")
+  end
   t = self~target(self_)
+  if a~hasIndex(4) then if a[4] \== "" & a[4] \== 0 then do  -- a window's handle: the message goes to it (setControlFont)
+    w = self~windowOfHandle(a[4])
+    if w \== .nil then t = w
+  end
   code = self~number(a[1])
   wParam = 0
   lParam = 0
   if a~hasIndex(2) then wParam = self~number(a[2])
   if a~hasIndex(3) then lParam = self~number(a[3])
+  if code == 48 then do                         -- WM_SETFONT: wParam a font handle, to a dialog or a control (v0.40.1)
+    answer = self~userMessage(t[1], t[2], code, wParam, lParam)
+    if answer \== .nil then return answer
+    font = .nil
+    if a~hasIndex(2) then font = self~fontOf(a[2])
+    if font == .nil then font = self~fontOf("0x"d2x(wParam)~right(16, "0"))
+    if font \== .nil & t[1]~live then self~web~op(t[1]~key, t[2], "pointFont", font[1], font[2], font[3])
+    return 0
+  end
   if t[2] == 0 then do
     answer = self~userMessage(t[1], 0, code, wParam, lParam)
     if answer \== .nil then return answer
     select
       when code == 40 then self~ctlOp(t[1], 0, "tab", (wParam == 0))        -- WM_NEXTDLGCTL
       when code == 1025 then self~ctlOp(t[1], 0, "default", wParam)         -- DM_SETDEFID
-      otherwise nop
+      when code == 1129 | code == 1130 then do                              -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM (v0.40.1)
+        sheet = t[1]~sheet
+        if sheet \== .nil then do               -- execute answers ID_PSRESTARTWINDOWS 2 or ID_PSREBOOTSYSTEM 3
+          need = code - 1127
+          if sheet~restart == .nil then sheet~restart = 0
+          sheet~restart = max(sheet~restart, need)
+        end
+      end
+      when code == 1160 then return 0           -- PSM_RECALCPAGESIZES: 0, as Windows answers it whatever its documentation says (JM, CI on 10.0.26100)
+      when code == 1026 then self~ctlOp(t[1], 0, "reposition")             -- DM_REPOSITION: back onto the page
+      otherwise nop                             -- DM_REPOSITION and the rest: answered 0
     end
     return 0
   end

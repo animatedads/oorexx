@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.39.0
+# ooDialog for ooRexx/WASM — v0.42.1
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -22,7 +22,7 @@ Rexx **unchanged** and replaces only the DLL:
 | Page runtime | `src/oodialog-web.js` | Dialogs and controls as DOM, a subset of Win32 control messages, WM_COMMAND events; embedded into `oodWeb.cls` by the build |
 | Shapes | `src/ooShapes.cls` | `.Point`, `.Size`, `.Rect` in Rexx (native on Windows) |
 | Additions | `src/oodExtras.cls` | Classes of the port that need ooDialog's own classes (the file dialog); appended to the generated `ooDialog.cls` |
-| Patches | `src/patches.txt` | 19 members replaced, 4 dropped: only what must run in the class's own scope; and the port's additions to upstream classes (`--@add`: connectDropFiles) |
+| Patches | `src/patches.txt` | 21 members replaced, 4 dropped: only what must run in the class's own scope; and additions to upstream classes (`--@add`: disconnectDropFiles; `DynamicDialog~getCcStyle`, an upstream fault, v0.42.0) |
 
 Existing programs keep `::requires "ooDialog.cls"`. Three files go into the
 interpreter's file system: `ooDialog.cls`, `oodWeb.cls`, `ooShapes.cls`.
@@ -79,6 +79,128 @@ Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
 
+## State on 2026-12-21 (v0.42.1)
+
+- v0.42.1 (Claude (Opus 5.5)): two faults found running Shmuel Metz's `manualsgui.rex` (github.com/shmuelmetz/Tools, src/) unchanged on the browser, Qt6 and ncurses renderers, at his request on ooRexx-devel.
+  - SimpleFolderBrowse and BrowseForFolder showed the file dialog's "Files of type: Text Files (*.txt)" row. Windows' Browse For Folder has no file types: the folder dialog now has a "Folder:" field and no type row (`OodFileDialog`, folder mode, `src/oodExtras.cls`).
+  - `tools/oodtest.py --tree` copied only the file types on its two lists, so a tree's `.pdf` files were silently missing. It now copies every file, unknown types as bytes.
+- manualsgui on the browser: 200 rows listed, emptied and refilled with 100; SELECTCHANGED; ACTIVATE by double click; ResizingAdmin (the dialog grew 112 x 87 px and the list by the same, the Close button kept its place at the corner); the owned modal Settings dialog; simpleFolderBrowse and fileNameDialog, both cancelled; Close. Natives: 1,182 of 1,182, none added (the fix is in Rexx).
+- Tests: t09_filedialog, t15_shell, t33_customize and up/oodStandardRoutines rerun and pass.
+
+## State on 2026-12-21 (v0.42.0)
+
+- v0.42.0 (Claude (Opus 5.5)): the last event keywords upstream's DLL invokes. Of the 185 keywords of upstream's connectXxxEvent tables: 150 produced (v0.41.1: 134); 33 accepted and never sent, because upstream's own dispatch (processTBN, processRBN) passes them to no method, or (tool bar DBLCLK) the control sends no such notice, so Windows never sends them either; 2 accepted and not produced: the re-bar's AUTOBREAK (the page does not break bands by width) and the button's DROPDOWN (no ooDialog method makes a split button; one can only come from a binary resource). See "Events the classes connect (v0.42.0)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it produces events, and the Customize Toolbar dialog, through natives already there (`tb_customize` was answered with 0 and now opens the dialog).
+- ToolBar~customize opens the Customize Toolbar dialog, an ooDialog dialog (`OodTbCustomize` in `src/oodExtras.cls`, so every renderer that draws ooDialog controls draws it), and a double click off the buttons of a `CCS_ADJUSTABLE` tool bar opens it, as on Windows. The order of its notices follows Wine's comctl32 (`toolbar.c`), which is where Windows does not document it.
+- A tool bar or re-bar with `CCS_BOTTOM` sits at the bottom of the dialog, and one with `CCS_NOPARENTALIGN` or `CCS_NORESIZE` in its own rectangle; all were at the top before.
+- MonthCalendar: the year, decade and century views (the title goes up a view, a cell down one), `getCurrentView`, `setCurrentView`, and VIEWCHANGE.
+- connectToolBarEvent and connectReBarEvent answer .true, and raise 93.915 for a keyword upstream does not know, as upstream (they answered 0 to anything).
+- Upstream faults found (reported for upstream):
+  - `DynamicDialog~getNamedCtrlStyle` (the RC reader) calls `getCcStyle` for a re-bar, a status bar and a tool bar; the method is `getCcCtrlStyle`, so RcDialog stops on any .rc with one of them. Patched here with an added `getCcStyle` that forwards (`src/patches.txt`).
+  - The RC reader knows a tool bar, re-bar and status bar only by `TOOLBARCLASSNAME`, `REBARCLASSNAME`, `STATUSCLASSNAME`, where for the other controls it also takes the class's own name (`"SysListView32"` ...). Upstream's own `customizeToolBar.rc` writes `"ToolbarWindow32"`. Not patched: the test copies the .rc with the macro name.
+  - `customizeToolBar.rex`'s onEndAdjust takes `(id, toolBar)`; the DLL sends ENDADJUST as `(id, code, toolBar)` (tbnSimple), so the sample asks the code for its buttonCount and stops in that method.
+- Tests: 105 of 105 in headless Chromium (new `t52_barevents`, and `up17/customizeToolBarRc`, upstream's sample run from its .rc); demo page 30 of 30. Qt6 offscreen: 81 of 93, the failures of v0.41.1 and `t52`, which needs the renderer to produce these events and the calendar's views (the Qt6 lane's). The Customize Toolbar dialog is ordinary ooDialog controls, so a renderer draws it as it draws any dialog.
+
+## Events the classes connect (v0.42.0)
+
+| Control | Keyword | Arguments |
+|---|---|---|
+| ToolBar | CLICK, RCLICK, RDBLCLK | (id, code, command id or 0 off the buttons, point on the page, toolBar); the answer is taken. In Wine's order: a left click on a button gives RELEASEDCAPTURE, then the button's command, then CLICK |
+| ToolBar | RELEASEDCAPTURE | (id, toolBar) |
+| ToolBar | BEGINADJUST, ENDADJUST, TOOLBARCHANGE, CUSTHELP | (id, code, toolBar), from the Customize Toolbar dialog |
+| ToolBar | QUERYINSERT, QUERYDELETE | (id, index, tbButton, toolBar); .true allows it. Without .true for the first QUERYINSERT the dialog does not open (upstream's note on customize) |
+| ToolBar | INITCUSTOMIZE | (id, toolBar); .false: no Help button |
+| ToolBar | GETBUTTONINFO | (id, index, 127, tbButton, toolBar); the program fills the TbButton and answers .true, from index 1 until it answers otherwise; the buttons not on the tool bar are offered |
+| ToolBar | DELETINGBUTTON | (id, command id, toolBar), when the dialog removes or moves a button |
+| ReBar | NCHITTEST | (id, band index + 1 or 0, point in the re-bar, "NOWHERE", reBar), at most every 50 ms while the pointer moves over it; the answer changes nothing here |
+| ReBar | RELEASEDCAPTURE | (id, reBar), when a band's gripper, pressed, is let go |
+| MonthCalendar | VIEWCHANGE | (new, old, id, hwnd); views month, year, decade, century |
+
+Accepted and never sent, as on Windows: the tool bar's CHAR, DBLCLK, KEYDOWN, LDOWN, TOOLTIPSCREATED, BEGINDRAG, DRAGOUT, DRAGOVER, DROPDOWN, DUPACCELERATOR, ENDDRAG, GETDISPINFO, GETINFOTIP, GETOBJECT, HOTITEMCHANGE, MAPACCELERATOR, RESET, RESTORE, SAVE, WRAPACCELERATOR, WRAPHOTITEM; the re-bar's AUTOSIZE, BEGINDRAG, CHEVRONPUSHED, CHILDSIZE, DELETEDBAND, DELETINGBAND, ENDDRAG, GETOBJECT, HEIGHTCHANGE, LAYOUTCHANGED, MINMAX, SPLITTERDRAG. `tools/oodeventcover.rex` counts a keyword the layer's tables name, so it reports 184 of 185 and does not tell these apart.
+
+Test: `tests/t52_barevents`.
+
+## State on 2026-12-19 (v0.41.1)
+
+- v0.41.1 (Claude (Opus 5.5)): generated from upstream trunk r14160 (it was r13953). From r13953 to r14160 the Rexx classes changed in five files, ignoring the licence URL in every header:
+  - Josep Maria Blasco fixed the two faults the port found (bug #2258, r14160, with a test in test/trunk r14161): `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` compare with `<> 0`, and `MonthCalendar~setMonthDelta` sends `MCM_SETMONTHDELTA`. The page now answers MCM_SETMONTHDELTA (the arrows step by it; MCM_GETMONTHDELTA gives it): 123 of 123 messages answered (`tools/oodmsgcover.rex`).
+  - `PropertySheetDialog~recalcPageSizes`: Windows always answers 0 to PSM_RECALCPAGESIZES (JM, on Windows 10.0.26100 in upstream's CI), so the layer answers 0 as well (v0.40.1 answered 1), and the method answers .false.
+  - `connectDropFiles` is upstream's: `EventNotification` defines it through `en_connectWmEvent` (WM_DROPFILES), and the event method gets (files, point, id, control). The port's own definition is gone; `en_connectWmEvent` sends it to the port's drop code, which now passes the control's object (or .nil) fourth. `disconnectDropFiles` stays an addition.
+  - `DeprecatedClasses.cls` line 741 (`id =` for `i =`), and `ApplicationManager` gets `::constant pkg (self~package)`; both run here unchanged.
+- The C++ changed too (other upstream work); no `external` came or went, so the natives are the same: 1,182 of 1,182; this release adds none.
+- Upstream's examples are still r13953's: only the ooDialog folder was taken (from the SVN server over HTTPS).
+- Tests: 103 of 103 in headless Chromium (`t50` now shows undo answering 1 and the month delta); demo page 30 of 30. Qt6 offscreen: 81 of 92, the same failures as at v0.41.0.
+
+## State on 2026-12-19 (v0.41.0)
+
+- v0.41.0 (Claude (Opus 5.5)): the events upstream's connectXxxEvent methods accept. New tool `tools/oodeventcover.rex` (ooRexx, logging through oorexx_logging) reads upstream's keyword tables (keyword2lvn, keyword2tvn ... in oodMessaging.cpp) and lists, method by method, each keyword and whether the layer's own table has it. Before (v0.40.1): 110 of 185. Now: 134 of 185. The 51 left: the tool bar's 34 and the re-bar's 15 (both accepted, not produced, as before), the button's DROPDOWN (split buttons are not drawn), the month calendar's VIEWCHANGE (it shows months only) and none else. See "Events the classes connect (v0.41.0)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it produces events through natives already there.
+- Changed: a tree-view SELCHANGED method's eighth argument is now the notification code, 4294966894 (TVN_SELCHANGED, unsigned, as upstream gives it); it was the word SELCHANGED. A track bar moved by its keys moves as Windows' does (left and up go down), not as the browser's range.
+- Credits corrected under v0.39.0 and "One paint, one step": Claude (Fable 5.2), in the designer chat, found the flicker and made designer v0.70; the figures in this README are this chat's own; the designer chat's Claude (Opus 5.5) measured its studio page before and after.
+- Tests: 103 of 103 in headless Chromium (new `t51_events`); demo page 30 of 30. Qt6 offscreen: as at v0.40.1, plus `t51`, which needs the renderer to send these events and a Qt steps file (the Qt6 lane's).
+
+## Events the classes connect (v0.41.0)
+
+`rexx tools/oodeventcover.rex [--missing]`. Produced from v0.41.0, with the
+arguments upstream's DLL gives:
+
+| Control | Keyword | Arguments |
+|---|---|---|
+| ListView | CHANGING, INSERTED, DELETE, DELETEALL | (id, hwnd, notify code, listView); CHANGING comes before a selection changes |
+| ListView, TreeView | KEYDOWNEX | (vKey, shift, control, alt, info, control, id); info as upstream's, "numOn capsOff lShift scrollOff" |
+| ListView | SELECTFOCUS | as SELECTFOCUSCHANGED |
+| TreeView | SELCHANGING | (id, old, oldData, new, newData, action, treeView, code); with willReply, .false keeps the old selection: the page moves back, and the events of the change and of the move back are not sent |
+| TreeView | DELETE | with willReply (id, item, treeView, userData), else (id, item, treeView); one for the item and each below it, and for every item on deleteAll |
+| Tab | KEYDOWN | (id, vKey, tab) |
+| Button, CheckBox, RadioButton | HOTITEM | (id, entering, button): the pointer comes over it or leaves |
+| ListBox (made with KEYINPUT) | KEYDOWN | (wParam, lParam): the key in the low word, the caret's index in the high, as upstream (undocumented there) |
+| TrackBar | UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM | (wParam, lParam), the TB_ code in the low word; the page size is a fifth of the range until it is set, as Windows |
+| StatusBar | CLICK, DBLCLK, RCLICK, RDBLCLK | (id, code, part from 1, point, statusBar); the answer is taken, as upstream |
+| StatusBar | SIMPLEMODECHANGE | (id, code, statusBar) |
+| MonthCalendar | RELEASED | (id, hwnd), when the pointer is let go on it |
+
+Test: `tests/t51_events`.
+
+## State on 2026-12-19 (v0.40.1)
+
+- v0.40.1 (Claude (Opus 5.5)): the messages upstream's own Rexx classes send. Many control methods upstream writes in Rexx as one Win32 message through a generic native (`self~sendWinIntMsg(self~TCM_GETCURSEL, 0, 0)`). A message the page did not answer gave 0 and did nothing, silently. New tool `tools/oodmsgcover.rex` (ooRexx, logging through oorexx_logging) lists each such message, class by class, and whether the page or the layer answers it. Before: 84 of 114 control messages answered, and the 9 dialog-level and common-control messages not counted. Now: 122 of 123. See "Messages the classes send (v0.40.1)". Natives: 1,182 of 1,182, as at v0.40.0; this release adds none, because it answers messages sent through natives already there.
+- Two upstream faults found (they fail on Windows too), reported for upstream:
+  - `Edit~undo`, `Edit~canUndo` and `PropertySheetDialog~recalcPageSizes` end in `!= 0`. In ooRexx `!` is a symbol, so `x != 0` compares `x || " !"` with `0` and is never true: the three always answer .false.
+  - `MonthCalendar~setMonthDelta` sends `self~MCM_SETMAXTODAYWIDTH`, a constant no class defines (`MCM_SETMONTHDELTA`, 0x1014, is meant); the call stops with "not a method". This is the one message left unanswered.
+- `sendWinIntMsgH` answers a handle, as upstream (it answered a number).
+- Tests: 102 of 102 in headless Chromium (new `t50_messages`); demo page 30 of 30. Qt6: the renderer answers its own messages, so `t50` shows which it does not yet (notice to the Qt6 lane); the rest of its suite is as at v0.40.0.
+
+## Messages the classes send (v0.40.1)
+
+`rexx tools/oodmsgcover.rex [--missing]` reads the generated `dist/ooDialog.cls`,
+finds every `send...Msg(self~CONSTANT, ...)`, resolves the constant, and checks
+it against the cases of `ood.msg` in `src/oodialog-web.js` (by control kind) and
+the `code == N` tests of `wb_sendWinIntMsg` in `src/oodWeb.cls` (dialog-level).
+Answered in v0.40.1:
+
+- Edit: copyText, cutText, pasteText (the page keeps the copied text for paste,
+  and offers it to the system clipboard where the browser allows; a page cannot
+  read the system clipboard without the user's leave), firstVisibleLine,
+  lineScroll, getMargins and setMargins (as padding), undo and canUndo (one
+  level: the text before the last run of typing, as Windows' one level).
+- ComboBox: getFirstVisible, get and setHorizontalExtent.
+- ListBox: selectRange, deselectRange (multiple selection), columnWidthPx= (kept;
+  the list shows one column).
+- TrackBar: setTickAt, getTick, countTicks, clearTicks, the tick frequency (kept;
+  no tick marks are drawn).
+- ListView: get and setHoverTime (kept), itemsPerPage, scroll, spacing and
+  smallSpacing (fixed values, 75 x 70 and 80 x 20).
+- TreeView: indent and indent= (pixels a level, drawn), sortChildren (by text;
+  TVI_ROOT, 0xFFFF0000, or no item sorts the top level), visibleItems.
+- DateTimePicker: get and setMonthCalFont (kept).
+- MonthCalendar: setMaxSelection (one day is the only count: 1 answers .true).
+- Every control: useVersion, usingUnicode, useUnicode (comctl32 version 6).
+- Dialogs: setControlFont (the handle in its fourth argument is now honoured),
+  ensureVisible (a dialog partly off the page comes back on it),
+  PropertySheetDialog restartWindows and rebootSystem (execute then answers
+  ID_PSRESTARTWINDOWS 2 or ID_PSREBOOTSYSTEM 3 after Ok), recalcPageSizes.
+
+Test: `tests/t50_messages`. Not tested: the move of ensureVisible (only its
+answer), and the property sheet's restart answers.
+
 ## State on 2026-12-19 (v0.40.0)
 
 - v0.40.0 (Claude (Opus 5.5)) ports the last 16 natives: every one of the 1,182 that upstream's classes call is now in the layer. See "CategoryDialog (v0.40.0)" and "Debugging hooks (v0.40.0)". Natives: 1,182 of 1,182 (1,166 at v0.39.0): the 4 of CategoryDialog and the 12 test hooks.
@@ -89,7 +211,7 @@ Every sample of the demo page, in each browser engine that is installed:
 
 ## State on 2026-12-14 (v0.39.0)
 
-- v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". The designer chat (Claude (Fable 5.2)) found flicker on the designer's demo page and measured where it came from. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
+- v0.39.0 (Claude (Opus 5.5)): one paint appears in one step; see "One paint, one step". Claude (Fable 5.2), in the designer chat, found the flicker on the designer's demo page and made designer v0.70, which cut the designer's own repaints. The figures in "One paint, one step" were measured by this chat (Claude (Opus 5.5)); the designer chat's Claude (Opus 5.5) measured the studio page before and after, on port v0.37 and v0.39 with designer v0.72. Natives: 1,166 of 1,182, as at v0.38.2; this release adds none, because it changes when drawing is shown, not what ooDialog offers.
 
 ## State on 2026-12-13 (v0.38.2)
 
@@ -275,8 +397,9 @@ made a call that answers, such as `getTextExtent` or creating a pen, so that
 the calls stayed in order. A paint that erases, then picks a pen and draws,
 reached the page in pieces, and the page showed each piece as it came. A
 form's background could be seen erased before its controls were drawn back:
-flicker. The designer chat measured it on its studio page: one click on the
-form drew it 3 to 4 times, and each drawing could be seen half done.
+flicker. Claude (Fable 5.2), in the designer chat, found it on the studio
+page: one click on the form drew it 3 to 4 times, and each drawing could be
+seen half done.
 
 Each drawing canvas now has an off-screen copy, and every drawing call draws on
 the copy. The page shows the copies on their canvases, all in one step, when
@@ -296,9 +419,10 @@ takes about 6 s. A renderer written before v0.39.0 has no `gdiShow`. The
 native layer asks once, with `typeof("gdiShow")`, and if it is missing sends
 only the batches, which that renderer shows as before.
 
-Measured on the designer's studio page (ooDialog Designer v0.69, built here
-against this port), counting the pictures the form canvas showed, frame by
-frame:
+Measured by this chat (Claude (Opus 5.5)) on the designer's studio page
+(ooDialog Designer v0.69, built here against this port), counting the pictures
+the form canvas showed, frame by frame. The designer chat's Claude (Opus 5.5)
+measured its own before and after, on port v0.37 and v0.39 with designer v0.72:
 
 | | v0.38.2 | v0.39.0 |
 |---|---|---|
@@ -446,8 +570,8 @@ A CHECK button toggles; a CHECKGROUP button is the one checked of its run.
 
 Not done: images. addBitmap, loadImages, changeBitmap, setBitmapSize and the
 four image lists are kept and answered, and a button shows its text only.
-The TBN_ events (connectToolBarEvent) are accepted and not produced;
-customize does nothing.
+The tool bar's events and customize: see "Events the classes connect
+(v0.42.0)". The Customize Toolbar dialog lists the buttons by their text.
 
 ## Custom draw
 
@@ -504,7 +628,8 @@ Styles drawn: BREAK (a new row), HIDDEN, HIDETITLE, NOGRIPPER.
 Kept and answered back, and nothing drawn from them: a band's other sizes
 (cxMinChild, cyChild, cxIdeal, cxHeader ...), image index, background
 bitmap and chevron; the bar's image list, colour scheme and extended style.
-The user cannot drag a band. The RBN_ events are accepted and not produced.
+The user cannot drag a band. NCHITTEST and RELEASEDCAPTURE are produced
+(v0.42.0); AUTOBREAK is accepted and not produced.
 minimizeBand, pushChevron, setPalette, setWindowTheme and sizeToRect do
 nothing.
 
@@ -1245,7 +1370,8 @@ WASM file system as bytes.
 connectActivate,
 connectHelp, connectPosChanged and connectResizing (accepted, not produced);
 wizard header and
-watermark images; the remaining list-view and tree-view events.
+watermark images; the tool bar's and re-bar's events, the button's DROPDOWN,
+the month calendar's VIEWCHANGE (see "Events the classes connect (v0.41.0)").
 
 ## Known
 

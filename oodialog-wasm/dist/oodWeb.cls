@@ -28,9 +28,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.40.0"
+  return "0.42.1"
 ::method module_lastChanged class
-  return "2026-12-19"
+  return "2026-12-21"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -384,6 +384,7 @@ noShow:
   if msg == "CONNECTACTIVATE" then event = "ACTIVATE"
   if msg == "CONNECTRESIZING" then event = "RESIZING"
   if msg == "CONNECTPOSCHANGED" then event = "POSCHANGED"
+  if msg == "CONNECTDROPFILES" then return self~en_connectDropFiles(self_, msg, a)   -- upstream's since r14160
   if event == "" then do
     say "ooDialog/WASM:" msg~substr(8) "is connected but is not produced yet"
     return .true
@@ -394,7 +395,8 @@ noShow:
   d~cmdTable~append(.array~of(0, event, ""))
   if d~live then self~web~sub(d~key, 0, event)
   return .true
-/* Files dropped from the desktop (v0.38.0): an addition, see connectDropFiles in patches.txt.
+/* Files dropped from the desktop (v0.38.0; upstream's connectDropFiles since trunk r14160, through
+   en_connectWmEvent, with the control's object as a fourth argument from port v0.41.1).
    The page keeps the dropped files' bytes and sends ("DROP", id, n, "x y count"): n names the
    drop, id is the control under the point.  Here each file is copied, in pieces of 768 KiB
    (dropFile answers base64), to /drop/n/name; then the page forgets the drop and the
@@ -464,7 +466,9 @@ noPath:
   end
   self~web~dropFree(n)
   if files~items == 0 then return
-  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id))
+  ctl = .nil                           -- (files, point, id, control), as upstream's since r14160
+  if id > 0 then if d~kinds[id] \== .nil then ctl = self~pbdlg_getNewControl(d~rexxSelf, "GETNEWCONTROL", .array~of(id))
+  self~invoke(d~rexxSelf, method, .array~of(files, self~classOf("Point")~new(x, y), id, ctl))
 
 ::method wmEvent unguarded         -- the arguments are wParam and lParam, as for WM_SIZE and WM_MOVE
   use arg key, event, extra
@@ -511,7 +515,7 @@ noPath:
 /* Track bar events: DRAG while the thumb moves, ENDTRACK when it is let go. */
 ::method en_connectTrackBarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK")
+  return self~connectNotify(self_, a, "DRAG TRACK ENDTRACK TRACK POSITION TRACK UP TRACK DOWN TRACK PAGEUP TRACK PAGEDOWN TRACK TOP TRACK BOTTOM TRACK")
 
 /* Key presses: connectKeyPress(method, keys, filter), connectFKeyPress(method). */
 ::method keySet unguarded          -- "ALL", "FKEYS", "65-90", "13, 27" ... as a set of virtual key codes
@@ -988,7 +992,7 @@ noPackage:
   return acc~c2d
 ::method dlgutil_version_cls unguarded
   use arg self_, msg, a
-  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r13953; native layer oodWeb.cls)"
+  return "ooDialog 4.2.5 for ooRexx/WASM" self~module_version "(upstream r14160; native layer oodWeb.cls)"
 ::method dlgutil_comctl32Version_cls unguarded
   return "6.10"
 ::method dlgutil_screenSize_cls unguarded
@@ -1916,7 +1920,85 @@ noPackage:
   old = self~tb_getExtendedStyle(self_)
   self~tbImages(self_)~exStyle = a[1]~upper
   return old
-::method tb_customize unguarded    -- (Windows' Customize Toolbar dialog: there is none)
+/* customize (v0.42.0): Windows' Customize Toolbar dialog, an ooDialog dialog here (OodTbCustomize
+   in oodExtras.cls), modal, with the notices of TB_CUSTOMIZE in the order of Wine's toolbar.c:
+   BEGINADJUST; QUERYINSERT (index: the button count + 1); without a .true for it the dialog is not
+   shown; INITCUSTOMIZE (.false: no Help button); QUERYDELETE for each button (its answer: may it be
+   removed); GETBUTTONINFO from index 1 until it is not answered .true; the dialog; ENDADJUST.
+   The arguments are upstream's (oodToolBar.cpp: tbnSimple, tbnQuery, tbnGetButtonInfo, ...). */
+::method tbnAsk unguarded          -- the answer of the program's method for a tool bar notice; .nil if none is connected
+  use arg tb, event, args
+  p = tb~oodPeer
+  answer = .nil
+  do entry over p~dlg~notifyTable
+    if entry[1] \== p~id | entry[2] \== event then iterate
+    answer = self~invokeResult(p~dlg~rexxSelf, entry[3], args)
+  end
+  return answer
+::method tbnTell unguarded         -- tbnSimple: (id, code, toolBar)
+  use arg tb, event
+  codes = "BEGINADJUST 4294966593 ENDADJUST 4294966592 TOOLBARCHANGE 4294966588 CUSTHELP 4294966587"
+  self~tbnAsk(tb, event, .array~of(tb~oodPeer~id, codes~word(codes~wordPos(event) + 1), tb))
+::method tbButtonAt unguarded      -- the TbButton at a 0-based index
+  use arg tb, at
+  return self~tbButtonOf(tb, self~op(tb, "tb.get", at))
+::method tbCustInsert unguarded    -- the dialog's Add and moves: QUERYINSERT, then the button goes in at a 0-based index
+  use arg tb, button, at
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, at + 1, button, tb)) \== .true then return .false
+  self~tbPut(tb, button, at)
+  return .true
+::method tbCustDelete unguarded    -- TB_DELETEBUTTON: DELETINGBUTTON (id, command id, toolBar), then the button goes
+  use arg tb, at
+  button = self~tbButtonAt(tb, at)
+  if button == .nil then return .nil
+  self~tbnAsk(tb, "DELETINGBUTTON", .array~of(tb~oodPeer~id, button~cmdID, tb))
+  self~op(tb, "tb.delete", at)
+  return button
+::method tbCustMove unguarded      -- the dialog's Move Up and Move Down: QUERYINSERT, then out and in again
+  use arg tb, from, to
+  button = self~tbButtonAt(tb, from)
+  if button == .nil then return .false
+  if self~tbnAsk(tb, "QUERYINSERT", .array~of(tb~oodPeer~id, to + 1, button, tb)) \== .true then return .false
+  self~tbCustDelete(tb, from)
+  self~tbPut(tb, button, to)
+  return .true
+::method tbCustRemovable unguarded -- QUERYDELETE for the button at a 0-based index
+  use arg tb, at
+  return self~tbnAsk(tb, "QUERYDELETE", .array~of(tb~oodPeer~id, at + 1, self~tbButtonAt(tb, at), tb)) == .true
+::method tb_customize unguarded
+  use arg self_
+  p = self_~oodPeer
+  id = p~id
+  self~tbnTell(self_, "BEGINADJUST")
+  count = self~op(self_, "tb.count")
+  if self~tbnAsk(self_, "QUERYINSERT", .array~of(id, count + 1, self~classOf("TbButton")~new, self_)) == .true then do
+    help = (self~tbnAsk(self_, "INITCUSTOMIZE", .array~of(id, self_)) \== .false)
+    current = .array~new
+    removable = .array~new
+    do i = 0 to count - 1
+      current~append(self~tbButtonAt(self_, i))
+      removable~append(self~tbCustRemovable(self_, i))
+    end
+    available = .array~new
+    do i = 1 to 4096                 -- (Windows stops at the first answer that is not .true)
+      button = self~classOf("TbButton")~new
+      if self~tbnAsk(self_, "GETBUTTONINFO", .array~of(id, i, 127, button, self_)) \== .true then leave
+      if button~style~wordPos("SEP") > 0 then iterate
+      if self~op(self_, "tb.indexOf", button~cmdID) >= 0 then iterate
+      button~text = button~text~left(min(button~text~length, 127))
+      at = available~items + 1       -- in order of command id, as Windows' list
+      do k = 1 to available~items
+        if available[k]~cmdID > button~cmdID then do
+          at = k
+          leave
+        end
+      end
+      if at == 1 then available~insert(button, .nil)
+      else available~insert(button, at - 1)
+    end
+    self~classOf("OodTbCustomize")~new(self, self_, current, removable, available, help)~execute("SHOWTOP")
+  end
+  self~tbnTell(self_, "ENDADJUST")
   return 0
 
 /* StatusBar (oodStatusBar.cpp).  Parts are numbered from 1 in Rexx. */
@@ -3592,7 +3674,10 @@ noPackage:
     end
   end
   self_~stopIt
-  if info~outcome == "CLOSEDOK" then return 1
+  if info~outcome == "CLOSEDOK" then do
+    if info~restart \== .nil then if info~restart > 0 then return info~restart   -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM
+    return 1
+  end
   return 2
 
 /* Show page number index; make its dialog the first time. */
@@ -3833,12 +3918,14 @@ noPackage:
 
 ::method en_connectButtonEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "HOTITEM" then return self~connectNotify(self_, a, "HOTITEM HOTITEM")   -- BCN_HOTITEMCHANGE, a WM_NOTIFY (v0.41.0)
   return self~connectByKeyword(self_, a, "CLICKED 0 PAINT 1 HILITE 2 UNHILITE 3 DISABLE 4 DBLCLK 5 GOTFOCUS 6 LOSTFOCUS 7", "BN")
 ::method en_connectEditEvent unguarded
   use arg self_, msg, a
   return self~connectByKeyword(self_, a, "GOTFOCUS 256 LOSTFOCUS 512 CHANGE 768 UPDATE 1024 ERRSPACE 1280 MAXTEXT 1281 HSCROLL 1537 VSCROLL 1538", "EN")
 ::method en_connectListBoxEvent unguarded
   use arg self_, msg, a
+  if a~hasIndex(2) then if a[2]~strip~upper == "KEYDOWN" then return self~connectNotify(self_, a, "KEYDOWN VKEYTOITEM")   -- WM_VKEYTOITEM, list boxes made with KEYINPUT (v0.41.0)
   return self~connectByKeyword(self_, a, "SELCHANGE 1 DBLCLK 2 SELCANCEL 3 GOTFOCUS 4 LOSTFOCUS 5 ERRSPACE -2", "LBN")
 ::method en_connectComboBoxEvent unguarded
   use arg self_, msg, a
@@ -3916,15 +4003,23 @@ noPackage:
   map = "CLICK CLICK DBLCLK DBLCLK COLUMNCLICK COLUMNCLICK ACTIVATE ACTIVATE KEYDOWN KEYDOWN" -
         "SELECTCHANGED SEL CHANGED SEL FOCUSCHANGED FOC SELECTFOCUSCHANGED SEL+FOC CHECKBOXCHANGED CHECK" -
         "BEGINSCROLL BEGINSCROLL ENDSCROLL ENDSCROLL BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG" -
-        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP"
+        "BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT GETINFOTIP GETINFOTIP" -
+        "CHANGING CHANGING INSERTED INSERTED DELETE DELETE DELETEALL DELETEALL"     -- (v0.41.0)
+  map = map "KEYDOWNEX KEYDOWNEX SELECTFOCUS SEL+FOC"
   return self~connectNotify(self_, a, map)
 ::method en_connectTreeViewEvent unguarded
   use arg self_, msg, a
   return self~connectNotify(self_, a, "SELCHANGED SELCHANGED EXPANDED EXPANDED EXPANDING EXPANDING GETINFOTIP GETINFOTIP" -
-    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT")
+    "KEYDOWN KEYDOWN BEGINDRAG BEGINDRAG BEGINRDRAG BEGINRDRAG BEGINEDIT BEGINEDIT ENDEDIT ENDEDIT DEFAULTEDIT BEGINEDIT+ENDEDIT" -
+    "SELCHANGING SELCHANGING DELETE DELETE KEYDOWNEX KEYDOWNEX")     -- (v0.41.0)
 ::method en_connectTabEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING")
+  return self~connectNotify(self_, a, "SELCHANGE SELCHANGE SELCHANGING SELCHANGING KEYDOWN KEYDOWN")
+
+::method keyExArgs unguarded       -- KEYDOWNEX: upstream's getKeyEventRexxArgs, and the id seventh
+  use arg parts, ctl, id
+  parse value parts[2] with shift control alt .
+  return .array~of(parts[1], (shift == 1), (control == 1), (alt == 1), parts[3], ctl, id)
 
 ::method notify unguarded          -- the arguments are those the DLL builds for each event
   use arg key, id, event, extra
@@ -3934,6 +4029,21 @@ noPackage:
   parts = extra~makeArray(self~sep)
   kind = d~kinds[id]
   hwnd = "0x"d2x(key * 65536 + id)~right(16, "0")
+  if kind == "TREEVIEW" then do      -- events of a vetoed selection change, hidden (SELCHANGING with willReply)
+    hide = d~store["TVHIDE" id]
+    if hide \== .nil then if parts~items >= 2 then do
+      at = hide~index(parts[1] parts[2] event)
+      if at \== .nil then do
+        hide~delete(at)
+        if hide~items == 0 then d~store~remove("TVHIDE" id)
+        return
+      end
+    end
+  end
+  if event == "TBCUSTOMIZE" then do       -- a double click on a CCS_ADJUSTABLE tool bar: its Customize Toolbar dialog
+    self~tb_customize(dlg~newToolBar(id))
+    return
+  end
   do entry over d~notifyTable
     if entry[1] \== id then iterate
     if entry[2] \== event then iterate
@@ -3992,16 +4102,37 @@ noPackage:
             if keep then self~ctlOp(d, id, "lv.setCell", parts[1], 0, text)
             iterate
           end
+          when event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)   -- (vKey, shift, control, alt, info, listView, id)
+          when "CHANGING INSERTED DELETE DELETEALL"~wordPos(event) > 0 then do    -- no tag upstream: (id, hwnd, notify code, listView)
+            codes = "CHANGING 4294967196 INSERTED 4294967194 DELETE 4294967193 DELETEALL 4294967192"
+            args = .array~of(id, hwnd, codes~word(codes~wordPos(event) + 1), ctl)
+          end
           otherwise args = .array~of(id, parts[1], parts[2], ctl)
         end
       end
       when kind == "TREEVIEW" then do
         ctl = dlg~newTreeView(id)
-        if event == "SELCHANGED" then do
+        if event == "SELCHANGED" | event == "SELCHANGING" then do   -- (id, old, oldData, new, newData, action, treeView, code)
           old = self~tvHandle(parts[1])
           new = self~tvHandle(parts[2])
-          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, event)
+          code = 4294966894                   -- TVN_SELCHANGED (v0.41.0: the code, as upstream; it was the event's name)
+          if event == "SELCHANGING" then code = 4294966895
+          args = .array~of(id, old, self~itemData(d, id, parts[1]), new, self~itemData(d, id, parts[2]), parts[3], ctl, code)
+          if event == "SELCHANGING" & entry[5] == .true then do      -- willReply: .false keeps the old selection
+            if self~invokeResult(dlg, entry[3], args) \== .true & parts[1] \== 0 then do
+              -- The page has already moved: its SELCHANGED for this change, and both events of the
+              -- move back, are not the program's (Windows sends none of them).
+              d~store["TVHIDE" id] = .array~of(parts[1] parts[2] "SELCHANGED", parts[2] parts[1] "SELCHANGING", parts[2] parts[1] "SELCHANGED")
+              self~ctlOp(d, id, "tv.select", parts[1])
+            end
+            iterate
+          end
         end
+        else if event == "DELETE" then do       -- (id, item, treeView, userData); without willReply upstream's old form, the item for its pointer
+          if entry[5] == .true then args = .array~of(id, self~tvHandle(extra), ctl, self~itemData(d, id, extra))
+          else args = .array~of(id, self~tvHandle(extra), ctl)
+        end
+        else if event == "KEYDOWNEX" then args = self~keyExArgs(parts, ctl, id)     -- (vKey, shift, control, alt, info, treeView, id)
         else if event == "GETINFOTIP" then do    -- (id, item, text, maxLen, userData): the answer is the tip's text
           text = self~invokeResult(dlg, entry[3], .array~of(id, self~tvHandle(parts[1]), "", 1023, self~itemData(d, id, parts[1])))
           if text == .nil then text = ""
@@ -4044,10 +4175,53 @@ noPackage:
         end
         else args = .array~of(id, self~tvHandle(parts[1]), parts[2], "", ctl, event)
       end
-      when kind == "TAB" then args = .array~of(id, hwnd, dlg~newTab(id))
+      when kind == "TAB" then do
+        if event == "KEYDOWN" then args = .array~of(id, extra, dlg~newTab(id))    -- TCN_KEYDOWN: (id, virtual key, tab)
+        else args = .array~of(id, hwnd, dlg~newTab(id))
+      end
       when kind == "UPDOWN" then args = .array~of(parts[1], parts[2], id, hwnd, dlg~newUpDown(id))
+      when event == "HOTITEM" then do                 -- BCN_HOTITEMCHANGE: (id, entering, button)
+        select
+          when kind == "CHECK" then button = dlg~newCheckBox(id)
+          when kind == "RADIO" then button = dlg~newRadioButton(id)
+          otherwise button = dlg~newPushButton(id)
+        end
+        args = .array~of(id, (extra == 1), button)
+      end
+      when kind == "TOOLBAR" then do              -- processTBN's arguments
+        tb = dlg~newToolBar(id)
+        if event == "RELEASED" then args = .array~of(id, tb)                 -- genericReleasedCapture: (id, toolBar)
+        else do                                    -- genericNmClick: (id, code, command id or 0, point, toolBar); the answer is taken
+          codes = "TBCLICK 4294967294 TBRCLICK 4294967291 TBRDBLCLK 4294967290"
+          item = parts[1]
+          if item < 0 then item = 0
+          parse value parts[2] with x y
+          self~invokeResult(dlg, entry[3], .array~of(id, codes~word(codes~wordPos(event) + 1), item, self~classOf("Point")~new(x, y), tb))
+          iterate
+        end
+      end
+      when kind == "REBAR" then do
+        rb = dlg~newReBar(id)
+        if event == "RELEASED" then args = .array~of(id, rb)
+        else do                                    -- rbnNcHitTest: (id, band index + 1, point, hit word, reBar); the answer is a hit word
+          parse value parts[2] with x y           -- (here it changes nothing: the page has no frame to hit)
+          self~invokeResult(dlg, entry[3], .array~of(id, parts[1], self~classOf("Point")~new(x, y), "NOWHERE", rb))
+          iterate
+        end
+      end
+      when kind == "MONTHCALENDAR" & event == "VIEWCHANGE" then args = .array~of(parts[1], parts[2], id, hwnd)   -- MCN_VIEWCHANGE: (new, old, id, hwnd)
+      when event == "VKEYTOITEM" then args = .array~of(parts[2] * 65536 + parts[1], hwnd)   -- WM_VKEYTOITEM: (wParam, lParam), as upstream
+      when event == "RELEASED" then args = .array~of(id, hwnd)                              -- NM_RELEASEDCAPTURE: (id, hwnd)
+      when event == "SIMPLEMODECHANGE" then args = .array~of(id, 4294966416, dlg~newStatusBar(id))   -- (id, SBN_SIMPLEMODECHANGE, statusBar)
+      when event~left(2) == "SB" & kind == "STATUSBAR" then do    -- NM_CLICK ...: (id, code, part, point, statusBar); .true answered: handled
+        codes = "SBCLICK 4294967294 SBDBLCLK 4294967293 SBRCLICK 4294967291 SBRDBLCLK 4294967290"
+        parse value parts[2] with x y
+        args = .array~of(id, codes~word(codes~wordPos(event) + 1), parts[1], self~classOf("Point")~new(x, y), dlg~newStatusBar(id))
+        self~invokeResult(dlg, entry[3], args)
+        iterate
+      end
       when kind == "TRACKBAR" then do              -- wParam: the code and the position; lParam: the track bar
-        codes = "DRAG 5 ENDTRACK 8 POSITION 4"
+        codes = "UP 0 DOWN 1 PAGEUP 2 PAGEDOWN 3 POSITION 4 DRAG 5 TOP 6 BOTTOM 7 ENDTRACK 8"
         if entry[4] \== parts[2] then iterate
         args = .array~of(parts[1] * 65536 + codes~word(codes~wordPos(parts[2]) + 1), hwnd)
       end
@@ -4306,10 +4480,19 @@ noPackage:
   return old
 ::method mc_getCalendarCount unguarded
   return 1
-::method mc_getCurrentView unguarded
-  return "Monthly"
-::method mc_setCurrentView unguarded
-  return .false
+::method mc_getCurrentView unguarded   -- (v0.42.0: the page has the four views)
+  use arg self_
+  view = self~op(self_, "mc.view")
+  names = "month Monthly year Annual decade Decade century Century"
+  at = names~wordPos(view)
+  if at == 0 | at // 2 == 0 then return "Monthly"     -- (a renderer without the views)
+  return names~word(at + 1)
+::method mc_setCurrentView unguarded   -- setCurrentView(Monthly | Annual | Decade | Century); MCN_VIEWCHANGE follows
+  use arg self_, msg, a
+  names = "MONTHLY month ANNUAL year DECADE decade CENTURY century"
+  at = names~wordPos(a[1]~strip~upper)
+  if at == 0 | at // 2 == 0 then raise syntax 93.915 array(1, "Monthly, Annual, Decade, Century", a[1])
+  return self~op(self_, "mc.view", names~word(at + 1)) == 1
 ::method mc_getCalendarBorder unguarded
   return 4
 ::method mc_setCalendarBorder unguarded
@@ -6727,16 +6910,47 @@ noPackage:
   return 0
 ::method en_connectMonthCalendarEvent unguarded
   use arg self_, msg, a
-  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT")
-::method en_connectReBarEvent unguarded     -- (the RBN_ events are not produced)
+  return self~connectNotify(self_, a, "GETDAYSTATE GETDAYSTATE SELCHANGE SELCHANGE SELECT SELECT RELEASED RELEASED VIEWCHANGE VIEWCHANGE")
+
+/* connectToolBarEvent, connectReBarEvent (v0.42.0).  Upstream's keyword tables (keyword2tbn,
+   keyword2rbn), its answers (.true; an unknown keyword is an error), and its dispatch
+   (processTBN, processRBN): a keyword those never invoke is accepted and never sent, as on
+   Windows.  Of the rest, one the page does not produce says so. */
+::method barConnect unguarded
+  use arg self_, a, keywords, never, map, notYet, what
+  keyword = a[2]~strip~upper
+  if keywords~wordPos(keyword) == 0 then raise syntax 93.915 array(2, keywords~changeStr(" ", ", "), a[2])
+  if never~wordPos(keyword) > 0 then return .true
+  if notYet~wordPos(keyword) > 0 then do
+    say "ooDialog/WASM: the" what "event" keyword "is connected but is not produced yet"
+    return .true
+  end
+  if self~connectNotify(self_, a, map) == -1 then return .false
+  return .true
+::method en_connectReBarEvent unguarded
   use arg self_, msg, a
-  return self~notProduced("re-bar", a)
-::method en_connectToolBarEvent unguarded   -- (a button's click is a command: connectButtonEvent. The TBN_ events are not produced)
+  keywords = "NCHITTEST RELEASEDCAPTURE AUTOBREAK AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND" -
+             "DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  never = "AUTOSIZE BEGINDRAG CHEVRONPUSHED CHILDSIZE DELETEDBAND DELETINGBAND ENDDRAG GETOBJECT HEIGHTCHANGE LAYOUTCHANGED MINMAX SPLITTERDRAG"
+  return self~barConnect(self_, a, keywords, never, "NCHITTEST NCHITTEST RELEASEDCAPTURE RELEASED", "AUTOBREAK", "re-bar")
+::method en_connectToolBarEvent unguarded   -- (a button's click is also a command: connectButtonEvent)
   use arg self_, msg, a
-  return self~notProduced("tool bar", a)
-::method en_connectStatusBarEvent unguarded
+  keywords = "CHAR CLICK DBLCLK KEYDOWN LDOWN RCLICK RDBLCLK RELEASEDCAPTURE TOOLTIPSCREATED BEGINADJUST BEGINDRAG" -
+             "CUSTHELP DELETINGBUTTON DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDADJUST ENDDRAG GETBUTTONINFO" -
+             "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE INITCUSTOMIZE MAPACCELERATOR QUERYDELETE QUERYINSERT" -
+             "RESET RESTORE SAVE TOOLBARCHANGE WRAPACCELERATOR WRAPHOTITEM"
+  -- DBLCLK: processTBN has it, but the tool bar sends no NM_DBLCLK (Wine's toolbar.c; there the second
+  -- click of a double click is a click).
+  never = "CHAR DBLCLK KEYDOWN LDOWN TOOLTIPSCREATED BEGINDRAG DRAGOUT DRAGOVER DROPDOWN DUPACCELERATOR ENDDRAG" -
+          "GETDISPINFO GETINFOTIP GETOBJECT HOTITEMCHANGE MAPACCELERATOR RESET RESTORE SAVE WRAPACCELERATOR WRAPHOTITEM"
+  map = "CLICK TBCLICK RCLICK TBRCLICK RDBLCLK TBRDBLCLK RELEASEDCAPTURE RELEASED" -
+        "BEGINADJUST BEGINADJUST ENDADJUST ENDADJUST CUSTHELP CUSTHELP DELETINGBUTTON DELETINGBUTTON" -
+        "GETBUTTONINFO GETBUTTONINFO INITCUSTOMIZE INITCUSTOMIZE QUERYDELETE QUERYDELETE QUERYINSERT QUERYINSERT" -
+        "TOOLBARCHANGE TOOLBARCHANGE"
+  return self~barConnect(self_, a, keywords, never, map, "", "tool bar")
+::method en_connectStatusBarEvent unguarded   -- (v0.41.0)
   use arg self_, msg, a
-  return self~notProduced("status bar", a)
+  return self~connectNotify(self_, a, "CLICK SBCLICK DBLCLK SBDBLCLK RCLICK SBRCLICK RDBLCLK SBRDBLCLK SIMPLEMODECHANGE SIMPLEMODECHANGE")
 /* ScrollBar (oodControl.cpp, oodMessaging.cpp).  The position is the program's: it changes
    only by setPos.  An event's method gets (wParam, lParam): wParam is the code in its low
    word and the thumb's position in its high word, lParam is the scroll bar's handle.  The
@@ -8272,19 +8486,46 @@ noPackage:
 /* Win32 messages: a control's go to the page; a dialog's few are done here. */
 ::method wb_sendWinIntMsg unguarded
   use arg self_, msg, a
+  if msg == "SENDWININTMSGH" then do        -- sendWinIntMsgH answers a handle, as upstream (v0.40.1)
+    answer = self~wb_sendWinIntMsg(self_, "SENDWININTMSG", a)
+    return "0x"d2x(answer~abs)~right(16, "0")
+  end
   t = self~target(self_)
+  if a~hasIndex(4) then if a[4] \== "" & a[4] \== 0 then do  -- a window's handle: the message goes to it (setControlFont)
+    w = self~windowOfHandle(a[4])
+    if w \== .nil then t = w
+  end
   code = self~number(a[1])
   wParam = 0
   lParam = 0
   if a~hasIndex(2) then wParam = self~number(a[2])
   if a~hasIndex(3) then lParam = self~number(a[3])
+  if code == 48 then do                         -- WM_SETFONT: wParam a font handle, to a dialog or a control (v0.40.1)
+    answer = self~userMessage(t[1], t[2], code, wParam, lParam)
+    if answer \== .nil then return answer
+    font = .nil
+    if a~hasIndex(2) then font = self~fontOf(a[2])
+    if font == .nil then font = self~fontOf("0x"d2x(wParam)~right(16, "0"))
+    if font \== .nil & t[1]~live then self~web~op(t[1]~key, t[2], "pointFont", font[1], font[2], font[3])
+    return 0
+  end
   if t[2] == 0 then do
     answer = self~userMessage(t[1], 0, code, wParam, lParam)
     if answer \== .nil then return answer
     select
       when code == 40 then self~ctlOp(t[1], 0, "tab", (wParam == 0))        -- WM_NEXTDLGCTL
       when code == 1025 then self~ctlOp(t[1], 0, "default", wParam)         -- DM_SETDEFID
-      otherwise nop
+      when code == 1129 | code == 1130 then do                              -- PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM (v0.40.1)
+        sheet = t[1]~sheet
+        if sheet \== .nil then do               -- execute answers ID_PSRESTARTWINDOWS 2 or ID_PSREBOOTSYSTEM 3
+          need = code - 1127
+          if sheet~restart == .nil then sheet~restart = 0
+          sheet~restart = max(sheet~restart, need)
+        end
+      end
+      when code == 1160 then return 0           -- PSM_RECALCPAGESIZES: 0, as Windows answers it whatever its documentation says (JM, CI on 10.0.26100)
+      when code == 1026 then self~ctlOp(t[1], 0, "reposition")             -- DM_REPOSITION: back onto the page
+      otherwise nop                             -- DM_REPOSITION and the rest: answered 0
     end
     return 0
   end
@@ -10652,7 +10893,13 @@ noPackage:
   'use strict';
   if (W.__ood) return;
   const D = W.document;
-  const ood = W.__ood = { version: '0.1.0', dialogs: new Map(), handler: null, z: 5000, scale: 1.25, log: [] };
+  const ood = W.__ood = { version: '0.1.0', dialogs: new Map(), handler: null, z: 5000, scale: 1.25, log: [], clip: '' };
+  // WM_COPY and WM_CUT: the page keeps the text for WM_PASTE (a page cannot read the system clipboard
+  // without the user's leave and a promise); the system clipboard is also offered the text where allowed.
+  function clipPut(m) {
+    ood.clip = m.value.slice(m.selectionStart, m.selectionEnd);
+    try { if (navigator.clipboard) navigator.clipboard.writeText(ood.clip).catch(() => {}); } catch (e) { /* not allowed here */ }
+  }
 
   const CSS = `
 .ood-back{position:fixed;inset:0;background:rgba(0,0,0,.18)}
@@ -10717,6 +10964,9 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-mc-grid{display:grid;grid-template-columns:repeat(7,minmax(22px,1fr));text-align:center}
 .ood-mc-wd{color:#555;border-bottom:1px solid #d0d0d0;padding:1px 0;margin-bottom:2px}
 .ood-mc-day{padding:1px 2px;border:1px solid transparent}
+.ood-mc-cells{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:2px}
+.ood-mc-cell{padding:6px 2px;border:1px solid transparent;cursor:default}.ood-mc-cell:hover{background:#e5f1fb}
+.ood-mc-title.ood-mc-up:hover{color:#0066cc;cursor:pointer}
 .ood-mc-day:hover{background:#e5f1fb}
 .ood-mc-other{color:#9a9a9a}
 .ood-mc-off{color:#c8c8c8;text-decoration:line-through}
@@ -11099,6 +11349,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.style.width = Math.round(c.cx * dlg.fx) + 'px'; el.style.height = Math.round(c.cy * dlg.fy) + 'px';
   }
 
+  /* Where Windows puts a tool bar or a rebar (v0.42.0): at the top of the dialog; at the bottom with
+     CCS_BOTTOM; in its own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE. */
+  function barDock(o) {
+    if (has(o, 'CCS_NOPARENTALIGN') || has(o, 'CCS_NORESIZE')) return false;
+    return has(o, 'CCS_BOTTOM') ? 'bottom' : 'top';
+  }
   function addControl(dlg, spec) {
     const o = String(spec.opts || '').toUpperCase();
     const c = { id: Number(spec.id), kind: spec.kind, opts: o, x: +spec.x, y: +spec.y, cx: +spec.cx, cy: +spec.cy, focusable: true };
@@ -11116,9 +11372,13 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('pointerdown', () => { c.down = true; paintButton(c); });
         main.addEventListener('pointerup', () => { c.down = false; paintButton(c); });
         main.addEventListener('pointerleave', () => { if (c.down) { c.down = false; paintButton(c); } });
+        main.addEventListener('pointerenter', () => note(dlg, c, 'HOTITEM', '1'));    // BCN_HOTITEMCHANGE: entering
+        main.addEventListener('pointerleave', () => note(dlg, c, 'HOTITEM', '0'));    // and leaving
         break;
       case 'CHECK': case 'RADIO': {
         el = D.createElement('label'); el.className = 'ood-check';
+        el.addEventListener('pointerenter', () => note(dlg, c, 'HOTITEM', '1'));      // BCN_HOTITEMCHANGE
+        el.addEventListener('pointerleave', () => note(dlg, c, 'HOTITEM', '0'));
         main = D.createElement('input'); main.type = spec.kind === 'RADIO' ? 'radio' : 'checkbox';
         if (spec.kind === 'RADIO') main.name = 'oodg' + dlg.key + '_' + dlg.group;
         c.tri = has(o, '3STATE');
@@ -11166,6 +11426,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (has(o, 'READONLY')) main.readOnly = true;
         if (has(o, 'CENTER')) main.style.textAlign = 'center'; else if (has(o, 'RIGHT')) main.style.textAlign = 'right';
         if (has(o, 'NOBORDER')) main.style.border = '0';
+        main.addEventListener('beforeinput', (e) => {      // EM_UNDO's one level: the text before this run of typing
+          const run = e.inputType === 'insertText' || e.inputType === 'deleteContentBackward';
+          if (!run || !c.typing) c.undo = main.value;
+          c.typing = run;
+        });
         main.addEventListener('input', () => {
           if (has(o, 'NUMBER')) main.value = main.value.replace(/\D/g, '');
           if (has(o, 'UPPER')) main.value = main.value.toUpperCase();
@@ -11173,7 +11438,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           c.modified = true; cmd(dlg, c, 0x400); cmd(dlg, c, 0x300);
         });
         main.addEventListener('focus', () => cmd(dlg, c, 0x100));
-        main.addEventListener('blur', () => cmd(dlg, c, 0x200));
+        main.addEventListener('blur', () => { c.typing = false; cmd(dlg, c, 0x200); });
         break;
       case 'LIST':
         el = main = D.createElement('select'); main.size = 2; main.multiple = has(o, 'MULTI');
@@ -11182,6 +11447,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('dblclick', () => cmd(dlg, c, 2));
         main.addEventListener('focus', () => cmd(dlg, c, 4));
         main.addEventListener('blur', () => cmd(dlg, c, 5));
+        if (has(o, 'KEYINPUT')) main.addEventListener('keydown', (e) =>    // WM_VKEYTOITEM: the key and the caret's index
+          note(dlg, c, 'VKEYTOITEM', e.keyCode + SEP + Math.max(0, main.selectedIndex)));
         break;
       case 'COMBO':                                         // LIST -> drop-down list; else editable
         c.sort = has(o, 'SORT');
@@ -11220,6 +11487,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         el = main = D.createElement('div'); el.className = 'ood-tab'; c.tabs = []; c.cur = -1;
         c.strip = D.createElement('div'); c.strip.className = 'ood-tabstrip'; c.page = D.createElement('div'); c.page.className = 'ood-tabpage';
         el.append(c.strip, c.page); tabWire(dlg, c);
+        c.strip.addEventListener('keydown', (e) => note(dlg, c, 'KEYDOWN', e.keyCode));   // TCN_KEYDOWN
         break;
       case 'SCROLLBAR': {                                    // a scroll bar of its own
         /* The thumb's place is the program's: it changes only by the op sb.pos.  What the user
@@ -11246,6 +11514,21 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         el = main = D.createElement('input'); main.type = 'range'; main.min = 0; main.max = 100; main.value = 0; main.className = 'ood-track';
         c.page = 20; c.line = 1;
         if (has(o, 'VERTICAL')) { main.style.writingMode = 'vertical-lr'; main.style.direction = 'rtl'; }
+        /* Keys move the thumb as Windows' track bar does, not as the browser's range: left and up
+           go down by the line size (TB_LINEUP), right and down up by it (TB_LINEDOWN), Page Up down
+           by the page size (TB_PAGEUP), Page Down up by it, Home to the low end (TB_TOP), End to
+           the high (TB_BOTTOM); letting the key go sends TB_ENDTRACK. */
+        main.addEventListener('keydown', (e) => {
+          const lo = Number(main.min), hi = Number(main.max), v = Number(main.value);
+          const move = { ArrowLeft: ['UP', v - c.line], ArrowUp: ['UP', v - c.line], ArrowRight: ['DOWN', v + c.line], ArrowDown: ['DOWN', v + c.line],
+                         PageUp: ['PAGEUP', v - tbPage(c)], PageDown: ['PAGEDOWN', v + tbPage(c)], Home: ['TOP', lo], End: ['BOTTOM', hi] }[e.key];
+          if (!move) return;
+          e.preventDefault();
+          main.value = String(Math.max(lo, Math.min(hi, move[1])));
+          c.kbdMoved = true;
+          note(dlg, c, 'TRACK', main.value + SEP + move[0]);
+        });
+        main.addEventListener('keyup', () => { if (c.kbdMoved) { c.kbdMoved = false; note(dlg, c, 'TRACK', main.value + SEP + 'ENDTRACK'); } });
         main.addEventListener('input', () => note(dlg, c, 'TRACK', main.value + SEP + 'DRAG'));
         main.addEventListener('change', () => note(dlg, c, 'TRACK', main.value + SEP + 'ENDTRACK'));
         break;
@@ -11255,6 +11538,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
                  noToday: has(o, 'NOTODAY'), weekNumbers: has(o, 'WEEKNUMBERS'), dayState: has(o, 'DAYSTATE') };
         c.mc.view = new Date(c.mc.sel.getFullYear(), c.mc.sel.getMonth(), 1);
         mcRender(dlg, c);
+        el.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''));         // NM_RELEASEDCAPTURE: the button let go
         break;
       case 'DATETIMEPICKER':
         el = main = D.createElement('div'); el.className = 'ood-dtp'; el.tabIndex = 0; c.main = main; c.el = el;
@@ -11289,17 +11573,63 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         }
         break; }
       case 'REBAR':                                         // bands along the top of the dialog; each holds another control
-        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-rb'; c.focusable = false; c.docked = barDock(o);
         c.bands = [];
+        { /* v0.42.0: NM_NCHITTEST at most every 50 ms while the pointer moves over the rebar: the band index + 1
+             (0 off the bands) and the point in the rebar (client coordinates: what Wine's rebar.c notes native
+             comctl32 sends).  NM_RELEASEDCAPTURE when a band's gripper, pressed, is let go. */
+          let last = 0;
+          el.addEventListener('pointermove', (e) => {
+            if (!dlg.subs.has(c.id + '.NCHITTEST') || e.timeStamp - last < 50) return; last = e.timeStamp;
+            const r = el.getBoundingClientRect(), b = e.target.closest && e.target.closest('.ood-rbband');
+            note(dlg, c, 'NCHITTEST', (b && el.contains(b) ? Number(b.dataset.band) + 1 : 0) + SEP + Math.round(e.clientX - r.left) + ' ' + Math.round(e.clientY - r.top));
+          });
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-rbgrip'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+        }
         break;
       case 'TOOLBAR':                                       // a row of buttons along the top of the dialog
-        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = 'top';
+        el = main = D.createElement('div'); el.className = 'ood-tb'; el.setAttribute('role', 'toolbar'); c.focusable = false; c.docked = barDock(o);
         c.btns = [];
+        /* v0.42.0: the tool bar's mouse notices, in the order Wine's comctl32 sends them (toolbar.c): on the left
+           button's release over a pressed button, NM_RELEASEDCAPTURE, then the button's command, then NM_CLICK;
+           NM_CLICK also off the buttons.  The right button: NM_RDBLCLK on its second press, NM_RCLICK on each
+           release.  No NM_DBLCLK: the second click of a double click is a click.  The item is the button's
+           command id (-1 off the buttons); the point is on the "screen" (the page), as Wine's.  A double click
+           off the buttons of a CCS_ADJUSTABLE tool bar opens the Customize Toolbar dialog. */
+        {
+          const at = (e) => { const b = e.target.closest && e.target.closest('.ood-tbbtn'); return (b && el.contains(b) ? b.dataset.cmd : -1) + SEP + Math.round(e.clientX) + ' ' + Math.round(e.clientY); };
+          el.addEventListener('pointerdown', (e) => {
+            if (e.button !== 0 || !(e.target.closest && e.target.closest('.ood-tbbtn'))) return;
+            W.addEventListener('pointerup', () => note(dlg, c, 'RELEASED', ''), { once: true, capture: true });
+          });
+          el.addEventListener('click', (e) => note(dlg, c, 'TBCLICK', at(e)));
+          el.addEventListener('mousedown', (e) => { if (e.button === 2 && e.detail === 2) note(dlg, c, 'TBRDBLCLK', at(e)); });
+          el.addEventListener('mouseup', (e) => { if (e.button === 2) note(dlg, c, 'TBRCLICK', at(e)); });
+          el.addEventListener('dblclick', (e) => {
+            if (has(c.opts, 'CCS_ADJUSTABLE') && !(e.target.closest && e.target.closest('.ood-tbbtn'))) fire(dlg.key, 'NOTIFY', c.id, 'TBCUSTOMIZE', '');
+          });
+        }
+        el.addEventListener('contextmenu', (e) => e.preventDefault());
         break;
       case 'STATUSBAR':                                     // a bar along the bottom of the dialog, in parts
         el = main = D.createElement('div'); el.className = 'ood-stb'; c.focusable = false; c.docked = true;
         c.parts = [{ edge: -1, text: '', tip: '' }]; c.simple = false; c.simpleText = '';
         stbRender(c);
+        {                                                   // NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_RDBLCLK: the part (from 1) and the point
+          const at = (e) => {
+            const r = el.getBoundingClientRect(), x = Math.round(e.clientX - r.left), y = Math.round(e.clientY - r.top);
+            let part = 1;
+            if (!c.simple) { const kids = [...el.children]; const k = kids.findIndex((n) => { const q = n.getBoundingClientRect(); return e.clientX >= q.left && e.clientX < q.right; }); part = k < 0 ? 0 : k + 1; }
+            return part + SEP + x + ' ' + y;
+          };
+          el.addEventListener('mousedown', (e) => {
+            if (e.button === 0) note(dlg, c, e.detail === 2 ? 'SBDBLCLK' : 'SBCLICK', at(e));
+            else if (e.button === 2) note(dlg, c, e.detail === 2 ? 'SBRDBLCLK' : 'SBRCLICK', at(e));
+          });
+        }
         break;
       default:                                              // a control kind not ported yet
         el = main = D.createElement('div'); el.className = 'ood-todo'; el.textContent = spec.kind + ' ' + c.id; c.focusable = false;
@@ -11314,6 +11644,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') note(dlg, c, 'NM_RETURN', ''); });
     place(dlg, el, c);
     if (c.docked === 'top') { el.style.left = '0'; el.style.right = '0'; el.style.top = '0'; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // Windows puts a tool bar at the top
+    else if (c.docked === 'bottom') { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; el.style.height = ''; el.style.minHeight = '24px'; }   // CCS_BOTTOM
     else if (c.docked) { el.style.left = '0'; el.style.right = '0'; el.style.bottom = '0'; el.style.top = ''; el.style.width = ''; if (!c.h) el.style.height = '22px'; }   // Windows puts a status bar at the bottom, whatever rectangle is given
     if (c.kind === 'COMBO' && c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';   // cy is the dropped height
     if (c.kind === 'COMBO' && !c.droplist) el.style.height = Math.round(12 * dlg.fy) + 'px';
@@ -11340,6 +11671,20 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
 
   /* ---- list-view, tree-view, tab ----------------------------------------- */
   const SEP = '\x1f';
+  /* KEYDOWNEX: the key and what upstream's getKeyEventRexxArgs reads with GetAsyncKeyState:
+     "vKey SEP shift control alt SEP info", info as "numOn capsOff lShift scrollOff". */
+  const sides = { Shift: 'l', Control: 'l', Alt: 'l' };
+  W.addEventListener('keydown', (e) => { if (sides[e.key]) sides[e.key] = e.location === 2 ? 'r' : 'l'; }, true);
+  function keyEx(e) {
+    const st = (k) => (e.getModifierState && e.getModifierState(k)) ? 'On' : 'Off';
+    let info = 'num' + st('NumLock') + ' caps' + st('CapsLock');
+    if (e.shiftKey) info += ' ' + sides.Shift + 'Shift';
+    if (e.ctrlKey) info += ' ' + sides.Control + 'Control';
+    if (e.altKey) info += ' ' + sides.Alt + 'Alt';
+    info += ' scroll' + st('ScrollLock');
+    return e.keyCode + SEP + (e.shiftKey ? 1 : 0) + ' ' + (e.ctrlKey ? 1 : 0) + ' ' + (e.altKey ? 1 : 0) + SEP + info;
+  }
+  function tbPage(c) { return c.pageSet ? c.page : Math.max(1, Math.round((Number(c.main.max) - Number(c.main.min)) / 5)); }
   function note(dlg, c, ev, extra) {                           // a WM_NOTIFY to Rexx, if connected
     if (dlg.subs.has(c.id + '.' + ev)) fire(dlg.key, 'NOTIFY', c.id, ev, extra);
   }
@@ -11462,6 +11807,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   const LV_DATA_OPS = new Set(['lv.insRow', 'lv.setCell', 'lv.cell', 'lv.uid', 'lv.uids', 'lv.row', 'lv.count', 'lv.colCount', 'lv.find', 'lv.itemState', 'lv.state', 'lv.check', 'lv.isChecked', 'lv.order', 'lv.simg']);   // these do not read the drawing
   function lvSel(dlg, c, i, on) {
     const row = c.rows[i]; if (!row || !!row.sel === on) return;
+    note(dlg, c, 'CHANGING', String(i));                    // LVN_ITEMCHANGING, before the change
     row.sel = on; later(c, lvRender);
     note(dlg, c, 'SEL', i + SEP + (on ? 'SELECTED' : 'UNSELECTED'));
   }
@@ -11592,6 +11938,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       else if (e.key === 'Enter' && i >= 0) { e.stopPropagation(); note(dlg, c, 'ACTIVATE', i); }
       else if (e.key === 'F2' && c.editLabels && i >= 0) { e.preventDefault(); labelEdit(dlg, c, i); }
       note(dlg, c, 'KEYDOWN', e.keyCode);
+      note(dlg, c, 'KEYDOWNEX', keyEx(e));
     });
   }
   function lvNext(c, start, flags) {
@@ -11669,7 +12016,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     c.body.textContent = '';
     const walk = (list, depth) => list.forEach((h) => {
       const nd = c.nodes.get(h), row = D.createElement('div'); row.className = 'ood-tvrow'; row.dataset.h = h;
-      row.style.paddingLeft = (depth * 1.3 + 0.2) + 'em';
+      row.style.paddingLeft = c.indent != null ? (depth * c.indent + 3) + 'px' : (depth * 1.3 + 0.2) + 'em';   // TVM_SETINDENT
       if (h === c.selH) row.classList.add('ood-sel');
       if (h === c.dropH) row.classList.add('ood-drop');                // TVM_SELECTITEM TVGN_DROPHILITE
       const tw = D.createElement('span'); tw.className = 'ood-tvtw';
@@ -11686,7 +12033,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   }
   function tvSelect(dlg, c, h, action) {
     if (c.selH === h) return;
-    const old = c.selH; c.selH = h; later(c, tvRender);
+    const old = c.selH;
+    note(dlg, c, 'SELCHANGING', old + SEP + h + SEP + action);   // TVN_SELCHANGING, before the change
+    c.selH = h; later(c, tvRender);
     note(dlg, c, 'SELCHANGED', old + SEP + h + SEP + action);
   }
   function tvOpen(dlg, c, h, how) {
@@ -11704,7 +12053,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     return c.roots[0] || 0;
   }
   function tvVisible(c) { const out = []; const walk = (l) => l.forEach((h) => { out.push(h); const nd = c.nodes.get(h); if (nd.open) walk(nd.kids); }); walk(c.roots); return out; }
-  function tvDrop(c, h) { const nd = c.nodes.get(h); if (!nd) return; nd.kids.slice().forEach((k) => tvDrop(c, k)); c.nodes.delete(h); if (c.selH === h) c.selH = 0; }
+  function tvDrop(c, h, dlg) {                                  // with dlg: TVN_DELETEITEM for the item and each below it, as Windows
+    const nd = c.nodes.get(h); if (!nd) return;
+    nd.kids.slice().forEach((k) => tvDrop(c, k, dlg));
+    if (dlg) note(dlg, c, 'DELETE', String(h));
+    c.nodes.delete(h); if (c.selH === h) c.selH = 0;
+  }
   function tvWire(dlg, c) {
     let editTimer = 0;
     dragWatch(dlg, c, (e) => { const row = e.target.closest('.ood-tvrow'); return row && !e.target.classList.contains('ood-tvtw') ? Number(row.dataset.h) : null; });
@@ -11722,6 +12076,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     });
     c.el.addEventListener('keydown', (e) => {
       note(dlg, c, 'KEYDOWN', e.keyCode);
+      note(dlg, c, 'KEYDOWNEX', keyEx(e));
       if (e.key === 'F2' && c.editLabels && c.selH) { e.preventDefault(); labelEdit(dlg, c, c.selH); return; }
       const vis = tvVisible(c), i = vis.indexOf(c.selH), nd = c.nodes.get(c.selH);
       if (e.key === 'ArrowDown' && i < vis.length - 1) { e.preventDefault(); tvSelect(dlg, c, vis[i + 1], 'KEYBOARD'); }
@@ -11737,12 +12092,50 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   const mcIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T00:00:00';
   const mcFirstShown = (c) => { const f = new Date(c.mc.view); f.setDate(1 - ((f.getDay() - c.mc.firstDay + 7) % 7)); return f; };
   function mcInRange(c, d) { return (!c.mc.min || d >= c.mc.min) && (!c.mc.max || d <= c.mc.max); }
+  /* Views (v0.42.0), as Windows' calendar from Vista: the month; the year (its months); the decade
+     (its years, with one either side); the century (its decades, with one either side).  The title
+     goes up a view, a cell down one; MCN_VIEWCHANGE goes to Rexx at each change. */
+  const MC_VIEWS = ['month', 'year', 'decade', 'century'];
+  function mcSetView(dlg, c, view) {
+    const m = c.mc, old = m.mode || 'month';
+    if (view === old || !MC_VIEWS.includes(view)) return;
+    m.mode = view; mcRender(dlg, c);
+    note(dlg, c, 'VIEWCHANGE', view + SEP + old);
+  }
+  function mcRenderCells(dlg, c, head, title) {
+    const m = c.mc, el = c.el, y = m.view.getFullYear(), mode = m.mode;
+    const step = { year: 12, decade: 120, century: 1200 }[mode];
+    const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
+      b.addEventListener('click', (e) => { e.stopPropagation(); m.view = new Date(m.view.getFullYear(), m.view.getMonth() + by * step, 1); mcRender(dlg, c); }); return b; };
+    const grid = D.createElement('div'); grid.className = 'ood-mc-cells';
+    const cell = (text, other, down) => { const s = D.createElement('span'); s.className = 'ood-mc-cell'; s.textContent = text; if (other) s.classList.add('ood-mc-other');
+      s.addEventListener('click', (e) => { e.stopPropagation(); down(); }); grid.appendChild(s); return s; };
+    if (mode === 'year') {
+      title.textContent = String(y);
+      for (let k = 0; k < 12; k++) { const s = cell(new Date(y, k, 1).toLocaleString('en-US', { month: 'short' }), false, () => { m.view = new Date(y, k, 1); mcSetView(dlg, c, 'month'); });
+        if (k === m.sel.getMonth() && y === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else if (mode === 'decade') {
+      const d0 = Math.floor(y / 10) * 10; title.textContent = d0 + '-' + (d0 + 9);
+      for (let k = -1; k < 11; k++) { const yy = d0 + k; const s = cell(String(yy), k < 0 || k > 9, () => { m.view = new Date(yy, m.view.getMonth(), 1); mcSetView(dlg, c, 'year'); });
+        if (yy === m.sel.getFullYear()) s.classList.add('ood-mc-sel'); }
+    } else {
+      const c0 = Math.floor(y / 100) * 100; title.textContent = c0 + '-' + (c0 + 99);
+      for (let k = -1; k < 11; k++) { const dd = c0 + k * 10; cell(dd + '-' + (dd + 9), k < 0 || k > 9, () => { m.view = new Date(dd + (y % 10), m.view.getMonth(), 1); mcSetView(dlg, c, 'decade'); }); }
+    }
+    head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
+    el.append(head, grid);
+  }
   function mcRender(dlg, c) {
     const m = c.mc, el = c.el; el.textContent = '';
     const head = D.createElement('div'); head.className = 'ood-mc-head';
-    const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
-      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by); }); return b; };
     const title = D.createElement('span'); title.className = 'ood-mc-title';
+    if ((m.mode || 'month') !== 'century') {
+      title.classList.add('ood-mc-up');
+      title.addEventListener('click', (e) => { e.stopPropagation(); mcSetView(dlg, c, MC_VIEWS[MC_VIEWS.indexOf(m.mode || 'month') + 1]); });
+    }
+    if (m.mode && m.mode !== 'month') { mcRenderCells(dlg, c, head, title); return; }
+    const nav = (text, by, cls) => { const b = D.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.tabIndex = -1;
+      b.addEventListener('click', (e) => { e.stopPropagation(); mcGo(dlg, c, by * (c.mc.delta || 1)); }); return b; };   // MCM_SETMONTHDELTA's rate
     title.textContent = m.view.toLocaleString('en-US', { month: 'long' }) + ' ' + m.view.getFullYear();
     head.append(nav('‹', -1, 'ood-mc-prev'), title, nav('›', 1, 'ood-mc-next'));
     const grid = D.createElement('div'); grid.className = 'ood-mc-grid';
@@ -11784,6 +12177,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     switch (name) {
       case 'get': return mcIso(m.sel);
       case 'set': { const d = date(a); if (!d || isNaN(d)) return '0'; m.sel = d; mcShow(dlg, c, d, false); return '1'; }
+      case 'view': if (a !== '' && a !== undefined) { if (!MC_VIEWS.includes(String(a))) return '0'; mcSetView(dlg, c, String(a)); return '1'; }   // MCM_SETCURRENTVIEW
+        return m.mode || 'month';                                                                        // MCM_GETCURRENTVIEW
       case 'today': { if (a !== '' && a !== undefined) { m.today = date(a); mcRender(dlg, c); } return mcIso(m.today); }
       case 'range': m.min = date(a); m.max = date(b);
         if (m.min && m.sel < m.min) m.sel = m.min; if (m.max && m.sel > m.max) m.sel = m.max;
@@ -12115,12 +12510,20 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const c = dlg.ctrls.get(Number(id)); if (!c) return '0';
     msg = Number(msg); w = Number(w); l = Number(l);
     const m = c.main;
+    switch (msg) {                                   // the common controls' own messages, any control
+      case 0x2005: { const old = c.ansi ? '0' : '1'; c.ansi = w === 0; return old; }   // CCM_SETUNICODEFORMAT: the format before
+      case 0x2006: return c.ansi ? '0' : '1';                                          // CCM_GETUNICODEFORMAT
+      case 0x2007: { const old = c.ccVersion || 6; c.ccVersion = w; return String(old); } // CCM_SETVERSION: the version before
+      case 0x2008: return String(c.ccVersion || 6);                                    // CCM_GETVERSION: 6, comctl32 version 6
+    }
     switch (c.kind) {
       case 'MONTHCALENDAR':
         switch (msg) {
           case 0x1015: return mcOp(dlg, c, 'todayWidth');                     // MCM_GETMAXTODAYWIDTH
           case 0x1003: return '1';                                            // MCM_GETMAXSELCOUNT: one day
-          case 0x1013: return '1';                                            // MCM_GETMONTHDELTA
+          case 0x1013: return String(c.mc.delta || 1);                           // MCM_GETMONTHDELTA: the scroll rate, the months shown (1) until set
+          case 0x1014: { const old = c.mc.delta || 1; c.mc.delta = w > 0 ? w : 0; return String(old); }   // MCM_SETMONTHDELTA (upstream's setMonthDelta from r14160)
+          case 0x1004: return w === 1 ? '1' : '0';                            // MCM_SETMAXSELCOUNT: one day is the only count shown
         }
         return '0';
       case 'BUTTON': case 'CHECK': case 'RADIO':
@@ -12139,7 +12542,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0xB9: c.modified = w !== 0; return '0';                                 // EM_SETMODIFY
           case 0xBA: return String(m.value.split('\n').length);                        // EM_GETLINECOUNT
           case 0xC5: if (w > 0) m.maxLength = w; else m.removeAttribute('maxlength'); return '0'; // EM_LIMITTEXT
-          case 0xC6: return '0';
+          case 0xC6: return c.undo == null ? '0' : '1';                                 // EM_CANUNDO
           case 0xCC: if (m.tagName === 'INPUT') m.type = w === 0 ? 'text' : 'password'; return '0'; // EM_SETPASSWORDCHAR
           case 0xD2: return m.type === 'password' ? '42' : '0';                        // EM_GETPASSWORDCHAR
           case 0xCF: m.readOnly = w !== 0; return '1';                                 // EM_SETREADONLY
@@ -12149,6 +12552,23 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
             return String(65536 + Math.round((m.scrollTop - before) / lh)); }
           case 0xB7: m.scrollTop = m.scrollHeight; return '0';                         // EM_SCROLLCARET
           case 0x303: m.setRangeText(''); return '0';                                  // WM_CLEAR
+          case 0x301: clipPut(m); return '0';                                          // WM_COPY
+          case 0x300: clipPut(m); m.setRangeText(''); c.modified = true; return '0';    // WM_CUT
+          case 0x302: m.setRangeText(ood.clip, m.selectionStart, m.selectionEnd, 'end'); c.modified = true; return '0'; // WM_PASTE: what the page last copied or cut
+          case 0xCE: { if (m.tagName !== 'TEXTAREA') return '0';                       // EM_GETFIRSTVISIBLELINE
+            const lh = parseFloat(getComputedStyle(m).lineHeight) || 16; return String(Math.floor(m.scrollTop / lh)); }
+          case 0xB6: { if (m.tagName !== 'TEXTAREA') return '0';                       // EM_LINESCROLL: w characters across, l lines down
+            const cs = getComputedStyle(m), lh = parseFloat(cs.lineHeight) || 16, cw = (parseFloat(cs.fontSize) || 13) * 0.55;
+            m.scrollLeft += (w << 0) * cw; m.scrollTop += (l << 0) * lh; return '1'; }
+          case 0xD3: {                                                                 // EM_SETMARGINS: w EC_LEFTMARGIN 1, EC_RIGHTMARGIN 2, EC_USEFONTINFO 0xFFFF
+            if (w === 0xFFFF || (w === 0 && l === 0xFFFF)) { m.style.paddingLeft = m.style.paddingRight = ''; return '0'; }
+            if (w & 1) m.style.paddingLeft = (l & 0xFFFF) + 'px';
+            if (w & 2) m.style.paddingRight = (l >>> 16) + 'px';
+            return '0'; }
+          case 0xD4: { const cs = getComputedStyle(m);                                 // EM_GETMARGINS: left in the low word, right in the high
+            return String(((Math.round(parseFloat(cs.paddingRight)) || 0) * 65536) + (Math.round(parseFloat(cs.paddingLeft)) || 0)); }
+          case 0xC7: { if (c.undo == null) return '0';                                      // EM_UNDO: back to the text before the last change, as Windows' one level
+            const now = m.value; m.value = c.undo; c.undo = now; c.modified = true; return '1'; }
         }
         break;
       case 'LIST':
@@ -12163,6 +12583,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
           case 0x190: return String(m.selectedOptions.length);                         // LB_GETSELCOUNT
           case 0x18E: return '0';                                                      // LB_GETTOPINDEX
           case 0x194: case 0x193: return '0';                                          // LB_SETHORIZONTALEXTENT, LB_GETHORIZONTALEXTENT
+          case 0x195: c.colW = w; return '0';                                          // LB_SETCOLUMNWIDTH: kept; the list shows one column
+          case 0x19B: {                                                                // LB_SELITEMRANGE: w select or not, l first (low word) to last (high)
+            if (!m.multiple) return '-1';
+            const a = l & 0xFFFF, b = l >>> 16;
+            for (let i = Math.min(a, b); i <= Math.max(a, b) && i < m.options.length; i++) m.options[i].selected = w !== 0;
+            return '0'; }
           case 0x197: if (m.options[w]) m.options[w].scrollIntoView({ block: 'nearest' }); return '0'; // LB_SETTOPINDEX
           case 0x1A0: c.itemH = Math.max(1, Number(l) | 0); m.style.lineHeight = c.itemH + 'px'; return '0'; // LB_SETITEMHEIGHT (v0.35.1)
           case 0x1A1: {                                                                // LB_GETITEMHEIGHT: the height of a row, in pixels (v0.35.1;
@@ -12176,6 +12602,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         switch (msg) {
           case 0x144: if (w < 0 || w >= kids.length) return '-1'; kids[w].remove(); return String(kids.length); // CB_DELETESTRING
           case 0x146: return String(kids.length);                                      // CB_GETCOUNT
+          case 0x15B: return String(Math.max(0, c.items ? Math.floor(c.items.scrollTop / 16) : 0)); // CB_GETTOPINDEX
+          case 0x15D: return String(c.hext || 0);                                      // CB_GETHORIZONTALEXTENT
+          case 0x15E: c.hext = w; if (c.items) c.items.style.minWidth = w + 'px'; return '0'; // CB_SETHORIZONTALEXTENT
           case 0x147: return String(curSel(c));                                        // CB_GETCURSEL
           case 0x14B: (c.items || m).textContent = ''; if (!c.droplist) m.value = ''; return '0'; // CB_RESETCONTENT
           case 0x14E:                                                                  // CB_SETCURSEL
@@ -12202,18 +12631,43 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         }
         break;
     }
+    if (c.kind === 'DATETIMEPICKER') switch (msg) {
+      case 0x1009: c.mcFont = w; return '0';                                           // DTM_SETMCFONT: kept for DTM_GETMCFONT
+      case 0x100A: return String(c.mcFont || 0);                                       // DTM_GETMCFONT
+    }
     if (c.kind === 'LISTVIEW') switch (msg) {
       case 0x1004: return String(c.rows.length);                                       // LVM_GETITEMCOUNT
       case 0x1032: return String(c.rows.filter((r) => r.sel).length);                  // LVM_GETSELECTEDCOUNT
       case 0x101D: return String(c.cols[w] ? Math.max(0, c.cols[w].w) : 0);            // LVM_GETCOLUMNWIDTH
       case 0x1013: { const tr = c.tbody.children[w]; if (tr) tr.scrollIntoView({ block: 'nearest' }); return '1'; } // LVM_ENSUREVISIBLE
       case 0x102F: case 0x1027: case 0x102A: case 0x1015: return '0';
+      case 0x1047: { const old = c.hover == null ? -1 : c.hover; c.hover = l; return String(old); } // LVM_SETHOVERTIME: kept; -1 is the system's
+      case 0x1048: return String(c.hover == null ? -1 : c.hover);                      // LVM_GETHOVERTIME
+      case 0x1014: c.el.scrollLeft += (w << 0); c.el.scrollTop += (l << 0); return '1';   // LVM_SCROLL: w across, l down, in pixels
+      case 0x1028: {                                                                   // LVM_GETCOUNTPERPAGE: rows that fit, in the report and list views
+        const tr = c.tbody.children[0], rh = tr ? tr.getBoundingClientRect().height : 0;
+        if (!rh) return String(c.rows.length);
+        const head = c.view === 'REPORT' && c.thead ? c.thead.getBoundingClientRect().height : 0;
+        return String(Math.max(1, Math.floor((c.el.clientHeight - head) / rh))); }
+      case 0x1033: {                                                                   // LVM_GETITEMSPACING: w true for the small icon view; cx low word, cy high
+        const big = w === 0, cx = big ? 75 : 16 + 64, cy = big ? 70 : 20;
+        return String(cy * 65536 + cx); }
       case 0x1017: case 0x1076:                                                         // LVM_EDITLABEL: row w; -1 ends the edit
         if (w === -1 || w === 0xFFFFFFFF) { labelEditEnd(dlg, c, true); return '0'; }
         return labelEdit(dlg, c, w) ? '1' : '0';
     }
     if (c.kind === 'TREEVIEW') switch (msg) {
       case 0x1105: return String(c.nodes.size);                                        // TVM_GETCOUNT
+      case 0x1106: return String(c.indent || 19);                                      // TVM_GETINDENT: pixels a level (19, as Windows)
+      case 0x1107: c.indent = Math.max(0, w); tvRender(c); return '0';                 // TVM_SETINDENT
+      case 0x1110: {                                                                   // TVM_GETVISIBLECOUNT: the rows that fit
+        const row = c.body.firstChild, rh = row ? row.getBoundingClientRect().height : 0;
+        return String(rh ? Math.floor(c.body.clientHeight / rh) : 0); }
+      case 0x1113: {                                                                   // TVM_SORTCHILDREN: l the item (root if none), w recurse
+        const by = (x, y) => c.nodes.get(x).text.localeCompare(c.nodes.get(y).text);
+        const sort = (list) => { list.sort(by); if (w) list.forEach((h) => sort(c.nodes.get(h).kids)); };
+        const nd = c.nodes.get(l);                                                     // (TVI_ROOT, 0xFFFF0000, or no item: the top level)
+        sort(nd ? nd.kids : c.roots); tvRender(c); return '1'; }
       case 0x1114: return '1';                                                         // TVM_ENSUREVISIBLE
       case 0x110E: case 0x1141: return labelEdit(dlg, c, l) ? '1' : '0';               // TVM_EDITLABEL: item l
       case 0x1116: { const was = !!c.editing; labelEditEnd(dlg, c, !w); return was ? '1' : '0'; }   // TVM_ENDEDITLABELNOW: w true cancels
@@ -12226,8 +12680,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x406: m.min = l & 0xFFFF; m.max = l >>> 16; return '0';                    // TBM_SETRANGE
       case 0x407: m.min = l; return '0';                                               // TBM_SETRANGEMIN
       case 0x408: m.max = l; return '0';                                               // TBM_SETRANGEMAX
-      case 0x415: { const old = c.page; c.page = l; return String(old); }              // TBM_SETPAGESIZE
-      case 0x416: return String(c.page);
+      case 0x415: { const old = tbPage(c); c.page = l; c.pageSet = true; return String(old); }   // TBM_SETPAGESIZE
+      case 0x416: return String(tbPage(c));                                            // TBM_GETPAGESIZE: a fifth of the range until set, as Windows
       case 0x417: { const old = c.line; c.line = l; m.step = l; return String(old); }  // TBM_SETLINESIZE
       case 0x418: return String(c.line);
       case 0x40A: c.selStart = l & 0xFFFF; c.selEnd = l >>> 16; return '0';            // TBM_SETSEL
@@ -12236,8 +12690,11 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x411: return String(c.selStart || 0);                                      // TBM_GETSELSTART
       case 0x412: return String(c.selEnd || 0);                                        // TBM_GETSELEND
       case 0x413: c.selStart = 0; c.selEnd = 0; return '0';                            // TBM_CLEARSEL
-      case 0x414: case 0x404: case 0x409: return '0';
-      case 0x410: return '2';
+      case 0x403: { const t = (c.tics || []).slice().sort((a, b) => a - b); return String(w >= 0 && w < t.length ? t[w] : -1); } // TBM_GETTIC: the tic w set by TBM_SETTIC
+      case 0x404: if (l < Number(m.min) || l > Number(m.max)) return '0'; (c.tics = c.tics || []).push(l); return '1'; // TBM_SETTIC
+      case 0x409: c.tics = []; return '0';                                             // TBM_CLEARTICS
+      case 0x414: c.freq = w; return '0';                                              // TBM_SETTICFREQ
+      case 0x410: return String(c.freq > 0 ? Math.floor((Number(m.max) - Number(m.min)) / c.freq) + 1 : 2 + (c.tics || []).length); // TBM_GETNUMTICS
     }
     if (c.kind === 'UPDOWN') switch (msg) {
       case 0x471: { const old = c.pos; udSet(dlg, c, l); return String(old); }         // UDM_SETPOS32
@@ -12755,6 +13212,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'gdi': return gdi(dlg, c, el, a, String(b).split(SEP), String(c2).split(SEP));
       case 'clientRect': { const e = c ? el : dlg.client, r = e.getBoundingClientRect(), k = shrink(e); return '0 0 ' + Math.round(r.width / k) + ' ' + Math.round(r.height / k); }   // the control's own pixels, also when fit() scaled its dialog
       case 'origin': { const r = dlg.client.getBoundingClientRect(); return Math.round(r.left) + ' ' + Math.round(r.top) + ' ' + shrink(dlg.client).toFixed(6); }   // and the scale, for screen2client
+      case 'reposition': {                                     // DM_REPOSITION: a dialog partly off the page comes back on it
+        if (c || dlg.child) return '0';
+        const r = el.getBoundingClientRect(), vw = W.innerWidth, vh = W.innerHeight;
+        const dx = r.right > vw ? vw - r.right : 0, dy = r.bottom > vh ? vh - r.bottom : 0;
+        const nx = Math.max(0, el.offsetLeft + dx - Math.min(0, r.left + dx)), ny = Math.max(0, el.offsetTop + dy - Math.min(0, r.top + dy));
+        el.style.left = nx + 'px'; el.style.top = ny + 'px'; return '0'; }
       case 'move': {
         let x = Number(a), y = Number(b);
         if (c && c.parentCtl) { x += c.parentCtl.el.offsetLeft + c.parentCtl.el.clientLeft; y += c.parentCtl.el.offsetTop + c.parentCtl.el.clientTop; }   // a child of another control: in that one's client area
@@ -13001,6 +13464,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const btn = { cmd: Number(parts[0]), text: parts[1] || '', style: words(parts[2] || 'BUTTON'), state: words(parts[3] || ''), image: Number(parts[4] || -1) };
         if (at < 0 || at >= c.btns.length) c.btns.push(btn); else c.btns.splice(at, 0, btn);
         tbRender(dlg, c); return '1'; }
+      case 'delete': { const i = Number(a); if (!(i >= 0 && i < c.btns.length)) return '0'; c.btns.splice(i, 1); tbRender(dlg, c); return '1'; }   // TB_DELETEBUTTON
       case 'count': return String(c.btns.length);
       case 'indexOf': return String(c.btns.findIndex((x) => x.cmd === Number(a) && !x.style.has('SEP')));
       case 'get': return c.btns[Number(a)] ? show(c.btns[Number(a)]) : '';
@@ -13041,7 +13505,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'has': return part || i === 255 ? '1' : '0';                // (part 256 of Windows, here 255, is the simple mode's text)
       case 'setTip': if (!part) return '0'; part.tip = String(b); stbRender(c); return '1';
       case 'tip': return part ? part.tip : '';
-      case 'simple': c.simple = (a === '1'); stbRender(c); return '1';
+      case 'simple': { const was = c.simple; c.simple = (a === '1'); stbRender(c); if (was !== c.simple) note(dlg, c, 'SIMPLEMODECHANGE', ''); return '1'; }   // SBN_SIMPLEMODECHANGE
       case 'isSimple': return c.simple ? '1' : '0';
       case 'rect': { const p = c.el.querySelector('[data-part="' + i + '"]'); if (!p) return ''; const o = c.el.getBoundingClientRect(), r = p.getBoundingClientRect();
         return [r.left - o.left, r.top - o.top, r.right - o.left, r.bottom - o.top].map(Math.round).join(' '); }
@@ -13085,14 +13549,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const at = i < 0 || i > c.rows.length ? c.rows.length : i;
         c.rows.splice(at, 0, { cells: String(b).split(SEP), sel: false, chk: false, uid: ++c.uid });
         if (c.focusIdx >= at) c.focusIdx++;
+        note(dlg, c, 'INSERTED', String(at));                 // LVN_INSERTITEM
         later(c, lvRender); return c2 === 'U' ? at + ' ' + c.uid : String(at); }       // (with 'U': the index and the new row's uid)
       case 'setCell': if (!c.rows[i]) return '0'; c.rows[i].cells[Number(b)] = String(c2); later(c, lvRender); return '1';
       case 'cell': return c.rows[i] && c.rows[i].cells[Number(b)] != null ? c.rows[i].cells[Number(b)] : '';
       case 'icon': if (!c.rows[i]) return '0'; c.rows[i].icon = Number(b); later(c, lvRender); return '1';   // the place of the item's picture in the image list, -1 for none
       case 'getIcon': return c.rows[i] && c.rows[i].icon != null ? String(c.rows[i].icon) : '-1';
       case 'simg': if (!c.rows[i]) return '0'; if (b === '' || b == null) return String(c.rows[i].simg || 0); c.rows[i].simg = Number(b); later(c, lvRender); return '1';   // the item's state image index, 0 for none; b '' asks
-      case 'del': if (!c.rows[i]) return '0'; c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';
-      case 'clear': c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';
+      case 'del': if (!c.rows[i]) return '0'; note(dlg, c, 'DELETE', String(i)); c.rows.splice(i, 1); if (c.focusIdx === i) c.focusIdx = -1; else if (c.focusIdx > i) c.focusIdx--; later(c, lvRender); return '1';   // LVN_DELETEITEM
+      case 'clear': note(dlg, c, 'DELETEALL', ''); c.rows = []; c.focusIdx = -1; later(c, lvRender); return '1';   // LVN_DELETEALLITEMS
       case 'next': return String(lvNext(c, i, String(b)));
       case 'state':
         if (!c.rows[i]) return '0';
@@ -13157,8 +13622,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         else if (b === 'LAST' || b === '') list.push(id);
         else { const k = list.indexOf(Number(b)); if (k < 0) list.push(id); else list.splice(k + 1, 0, id); }
         later(c, tvRender); return String(id); }
-      case 'del': if (!nd) return '0'; { const l = sibs(nd); l.splice(l.indexOf(h), 1); tvDrop(c, h); later(c, tvRender); return '1'; }
-      case 'clear': c.nodes.clear(); c.roots = []; c.selH = 0; later(c, tvRender); return '1';
+      case 'del': if (!nd) return '0'; { const l = sibs(nd); l.splice(l.indexOf(h), 1); tvDrop(c, h, dlg); later(c, tvRender); return '1'; }
+      case 'clear': c.roots.slice().forEach((r) => tvDrop(c, r, dlg)); c.nodes.clear(); c.roots = []; c.selH = 0; later(c, tvRender); return '1';
       case 'expand': return tvOpen(dlg, c, h, String(b)) ? '1' : '0';
       case 'find': {
         const t = String(a).toLowerCase(); let go = Number(b) === 0;

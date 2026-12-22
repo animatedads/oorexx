@@ -1,0 +1,38 @@
+t52 accepted 1 1
+t52 wrong keyword: error 93.915
+t52 view Monthly
+t52 set 1 Annual
+t52 viewchange month -> year 220
+t52 viewchange year -> month 220
+t52 released 200 ToolBar
+t52 command Alpha
+t52 click 200 4294967294 301 ToolBar 1
+t52 rclick 200 4294967291 302
+t52 nchittest 210 1 NOWHERE ReBar
+t52 viewchange month -> year 220
+t52 viewchange year -> decade 220
+t52 viewchange decade -> year 220
+t52 click 200 4294967294 0 ToolBar 1
+t52 click 200 4294967294 0 ToolBar 1
+t52 beginadjust 4294966593 2
+t52 queryinsert 3 0
+t52 initcustomize
+t52 querydelete 1 301
+t52 querydelete 2 302
+t52 getbuttoninfo 1 127
+t52 getbuttoninfo 2 127
+t52 getbuttoninfo 3 127
+t52 getbuttoninfo 4 127
+t52 getbuttoninfo 5 127
+t52 queryinsert 3 303
+t52 toolbarchange 4294966588 3
+t52 queryinsert 2 301
+t52 deletingbutton 301
+t52 toolbarchange 4294966588 3
+t52 querydelete 1 302
+t52 deletingbutton 302
+t52 toolbarchange 4294966588 2
+t52 custhelp 4294966587
+t52 endadjust 4294966592 buttons 301 303
+t52 calendar view Annual
+t52 rc 1
