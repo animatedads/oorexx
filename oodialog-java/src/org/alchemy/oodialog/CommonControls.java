@@ -25,6 +25,37 @@ final class CommonControls {
     static String rect(Rectangle r){return r.x+" "+r.y+" "+(r.x+r.width)+" "+(r.y+r.height);}
     static String iso(LocalDate d){return d==null?"":d+"T00:00:00";}
     static LocalDate day(String s){return s.isEmpty()?null:LocalDate.parse(s.substring(0,10));}
+    // Use the JVM FORMAT locale (its regional setting), keeping the year
+    // unambiguous and independent of the ISO date on the Rexx wire.
+    static String regionalPattern(Locale locale,boolean time,boolean longDate){
+        java.text.DateFormat format=time?java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM,locale):
+            java.text.DateFormat.getDateInstance(longDate?java.text.DateFormat.FULL:java.text.DateFormat.SHORT,locale);
+        String p=((java.text.SimpleDateFormat)format).toPattern();
+        StringBuilder out=new StringBuilder();boolean quoted=false;
+        for(int i=0;i<p.length();){
+            char ch=p.charAt(i);
+            if(ch=='\''){quoted=!quoted;out.append(ch);i++;continue;}
+            int j=i+1;while(j<p.length()&&p.charAt(j)==ch)j++;
+            out.append(!quoted&&ch=='y'?"yyyy":p.substring(i,j));i=j;
+        }
+        return out.toString();
+    }
+    // Tokenise the default for the existing CANPARSE field protocol.
+    static String windowsPattern(String p){
+        StringBuilder out=new StringBuilder();boolean quoted=false;
+        for(int i=0;i<p.length();){
+            char ch=p.charAt(i);
+            if(ch=='\''){quoted=!quoted;out.append(ch);i++;continue;}
+            int j=i+1;while(j<p.length()&&p.charAt(j)==ch)j++;
+            if(!quoted&&ch=='E')out.append(j-i>=4?"dddd":"ddd");
+            else if(!quoted&&ch=='a')out.append("tt");
+            else if(!quoted&&ch=='G')out.append("g");
+            else out.append(p,i,j);
+            i=j;
+        }
+        return out.toString();
+    }
+
     abstract static class Control extends JPanel implements Views.View {
         Control(LayoutManager layout){super(layout);}
         public JComponent main(){return this;}
@@ -183,7 +214,8 @@ final class CommonControls {
     static final class Month extends Control {
         LocalDate selected=LocalDate.now(),today=selected,min,max;YearMonth view=YearMonth.from(selected);
         static final List<String> MODES=List.of("month","year","decade","century");String mode="month";
-        int firstDay=6,delta=1;final boolean noToday,dayState;final Views.Notice note;
+        final Locale locale=Locale.getDefault(Locale.Category.FORMAT);
+        int firstDay=java.time.temporal.WeekFields.of(locale).getFirstDayOfWeek().getValue()-1,delta=1;final boolean noToday,dayState;final Views.Notice note;
         final Map<YearMonth,Long> bold=new HashMap<>();
         final JPanel header=new JPanel(new BorderLayout()),grid=new JPanel(new GridLayout(7,7));
         final JButton prev=new JButton("‹"),next=new JButton("›"),footer=new JButton();
@@ -209,7 +241,7 @@ final class CommonControls {
             grid.setLayout(new GridLayout(3,4));grid.removeAll();footer.setVisible(false);
             for(int i=0;i<12;i++){
                 int k=i;int value=mode.equals("year")?i+1:base+(i-1)*(mode.equals("decade")?1:10);
-                String label=mode.equals("year")?java.time.Month.of(value).getDisplayName(java.time.format.TextStyle.SHORT,Locale.US):mode.equals("decade")?s(value):value+"-"+(value+9);
+                String label=mode.equals("year")?java.time.Month.of(value).getDisplayName(java.time.format.TextStyle.SHORT,locale):mode.equals("decade")?s(value):value+"-"+(value+9);
                 JButton cell=new JButton(label);cell.setMargin(new Insets(1,1,1,1));cell.setEnabled(isEnabled());
                 if(!mode.equals("year")&&(k==0||k==11))cell.setForeground(Color.GRAY);
                 if(mode.equals("year")&&year==selected.getYear()&&value==selected.getMonthValue()||mode.equals("decade")&&value==selected.getYear())cell.setBackground(new Color(150,195,245));
@@ -221,8 +253,8 @@ final class CommonControls {
         void render(){
             if(!mode.equals("month")){renderPeriods();return;}
             footer.setVisible(!noToday);grid.setLayout(new GridLayout(7,7));
-            title.setText(view.format(DateTimeFormatter.ofPattern("MMMM yyyy",Locale.US)));grid.removeAll();
-            for(int i=0;i<7;i++)grid.add(new JLabel(DayOfWeek.of((i+firstDay)%7+1).getDisplayName(java.time.format.TextStyle.SHORT,Locale.US),SwingConstants.CENTER));
+            title.setText(view.format(DateTimeFormatter.ofPattern("MMMM yyyy",locale)));grid.removeAll();
+            for(int i=0;i<7;i++)grid.add(new JLabel(DayOfWeek.of((i+firstDay)%7+1).getDisplayName(java.time.format.TextStyle.SHORT,locale),SwingConstants.CENTER));
             LocalDate first=first();for(int i=0;i<42;i++){
                 LocalDate d=first.plusDays(i);JButton cell=new JButton(s(d.getDayOfMonth()));cells[i]=cell;cell.setMargin(new Insets(1,1,1,1));
                 cell.setEnabled(isEnabled()&&inRange(d));if(!YearMonth.from(d).equals(view))cell.setForeground(Color.GRAY);
@@ -231,7 +263,7 @@ final class CommonControls {
                 if((bold.getOrDefault(YearMonth.from(d),0L)&(1L<<(d.getDayOfMonth()-1)))!=0)cell.setFont(cell.getFont().deriveFont(Font.BOLD));
                 cell.addActionListener(e->pick(d,true));releaseOn(cell);grid.add(cell);
             }
-            footer.setText("Today: "+today.format(DateTimeFormatter.ofPattern("M/d/yyyy")));footer.setEnabled(isEnabled()&&inRange(today));
+            footer.setText("Today: "+new java.text.SimpleDateFormat(regionalPattern(locale,false,false),locale).format(Date.from(today.atStartOfDay(ZoneId.systemDefault()).toInstant())));footer.setEnabled(isEnabled()&&inRange(today));
             revalidate();repaint();
         }
         @Override void enableChildren(boolean enabled){if(cells!=null){prev.setEnabled(enabled);next.setEnabled(enabled);render();}}
@@ -278,7 +310,8 @@ final class CommonControls {
     static final class DateTime extends Control {
         static final DateTimeFormatter ISO=DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss");
         final Views.Notice note;final JSpinner spinner;final JCheckBox check;final JButton drop;
-        final String defaultFormat;final boolean time,canParse;
+        final Locale locale=Locale.getDefault(Locale.Category.FORMAT);
+        final String defaultFormat,defaultJavaFormat;final boolean time,canParse;
         int mcFont;String fmt="",asked="";boolean queried;final Map<String,String> cb=new LinkedHashMap<>();
         final Map<String,Integer> cbSize=new LinkedHashMap<>();
         record Token(String text,boolean field){}
@@ -286,8 +319,8 @@ final class CommonControls {
         JPanel fieldView;JTextField parse;JComponent savedEditor;int selected=-1;String typed="";
         JPopupMenu popup;boolean mute;String low="",high="";
         DateTime(String opts,Views.Notice note){
-            super(new BorderLayout());this.note=note;time=has(opts,"TIME");canParse=has(opts,"CANPARSE");defaultFormat=has(opts,"LONG")?"dddd, MMMM d, yyyy":time?"h:mm:ss tt":"M/d/yyyy";
-            spinner=new JSpinner(new SpinnerDateModel());check=has(opts,"SHOWNONE")?new JCheckBox("",true):null;
+            super(new BorderLayout());this.note=note;time=has(opts,"TIME");canParse=has(opts,"CANPARSE");defaultJavaFormat=regionalPattern(locale,time,has(opts,"LONG"));defaultFormat=windowsPattern(defaultJavaFormat);
+            spinner=new JSpinner(new SpinnerDateModel());spinner.setLocale(locale);check=has(opts,"SHOWNONE")?new JCheckBox("",true):null;
             add(spinner);if(check!=null){add(check,BorderLayout.WEST);check.addActionListener(e->{enableChildren(isEnabled());changed();});}
             drop=time||has(opts,"UPDOWN")?null:new JButton("▾");
             if(drop!=null){drop.setMargin(new Insets(0,2,0,2));add(drop,BorderLayout.EAST);drop.addActionListener(e->open());}
@@ -328,8 +361,8 @@ final class CommonControls {
             tokens=tokenize(f.isEmpty()?defaultFormat:f);List<Integer> ix=new ArrayList<>();Set<String> names=new LinkedHashSet<>();
             for(int i=0;i<tokens.size();i++){Token t=tokens.get(i);if(t.field&&!t.text.startsWith("g"))ix.add(i);if(t.field&&t.text.startsWith("X"))names.add(t.text);}
             fields=List.copyOf(ix);callbacks=List.copyOf(names);selected=fields.isEmpty()?-1:fields.get(0);
-            if(callbacks.isEmpty()&&tokens.stream().noneMatch(t->t.field&&t.text.startsWith("g"))){
-                fieldView=null;JSpinner.DateEditor editor=new JSpinner.DateEditor(spinner,pattern(f.isEmpty()?defaultFormat:f));editor.getFormat().setDateFormatSymbols(java.text.DateFormatSymbols.getInstance(Locale.US));editor.getFormat().setLenient(false);spinner.setEditor(editor);
+            if(f.isEmpty()||callbacks.isEmpty()&&tokens.stream().noneMatch(t->t.field&&t.text.startsWith("g"))){
+                fieldView=null;JSpinner.DateEditor editor=new JSpinner.DateEditor(spinner,f.isEmpty()?defaultJavaFormat:pattern(f));editor.getFormat().setDateFormatSymbols(java.text.DateFormatSymbols.getInstance(locale));editor.getFormat().setLenient(false);spinner.setEditor(editor);
             }else{
                 fieldView=new JPanel();fieldView.setLayout(new BoxLayout(fieldView,BoxLayout.X_AXIS));fieldView.setFocusable(true);fieldView.setBackground(UIManager.getColor("TextField.background"));
                 fieldView.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){refreshFields();}public void focusLost(FocusEvent e){refreshFields();}});
@@ -344,7 +377,7 @@ final class CommonControls {
         }
         String tokenText(Token t){
             if(!t.field)return t.text;String f=t.text;if(f.startsWith("X"))return cb.getOrDefault(f,"");if(f.startsWith("g"))return "";
-            String value=new java.text.SimpleDateFormat(pattern(f),Locale.US).format((Date)spinner.getValue());
+            String value=new java.text.SimpleDateFormat(pattern(f),locale).format((Date)spinner.getValue());
             if(f.equals("t"))return value.substring(0,1);if(f.equals("y"))return value.substring(value.length()-1);return value;
         }
         void refreshFields(){

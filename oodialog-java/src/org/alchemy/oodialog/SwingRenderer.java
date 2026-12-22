@@ -867,7 +867,27 @@ public final class SwingRenderer implements AutoCloseable {
             case "idealSize":Dimension sz=m.getPreferredSize();return sz.width+" "+sz.height;
             case "rowHeight":if(m instanceof JTable t)return s(t.getRowHeight());if(m instanceof JTree t)return s(t.getRowHeight()>0?t.getRowHeight():t.getFontMetrics(t.getFont()).getHeight());if(m instanceof JList<?> l)return s(l.getFixedCellHeight()>0?l.getFixedCellHeight():l.getFontMetrics(l.getFont()).getHeight());break;
             case "scrollPos":if(v instanceof JScrollPane pane){JScrollBar bar=a.equals("H")?pane.getHorizontalScrollBar():pane.getVerticalScrollBar();int old=bar.getValue();if(!b.isEmpty())bar.setValue(num(b));return s(old);}break;
-            case "color":if(!a.isEmpty()){m.setBackground(Color.decode(a));m.setOpaque(true);}if(!b.isEmpty())m.setForeground(Color.decode(b));return "1";
+            case "color":{
+                // The Rexx layer emits either a palette hex value or CSS rgb()
+                // from a COLORREF, not a Java integer literal.
+                Color bg=Gdi.color(a,null),fg=Gdi.color(b,null);
+                boolean decorated=v.getParent() instanceof Gdi.Panel host&&host.controlBackdrops.containsKey(v);
+                if(bg!=null){
+                    m.setBackground(bg);
+                    if(!decorated)m.setOpaque(true);
+                    if(v instanceof JScrollPane pane)pane.getViewport().setBackground(bg);
+                }
+                if(fg!=null){
+                    m.setForeground(fg);
+                    if(m.getBorder() instanceof javax.swing.border.TitledBorder title)title.setTitleColor(fg);
+                }
+                if(m instanceof JComboBox<?> combo&&combo.isEditable()){
+                    Component editor=combo.getEditor().getEditorComponent();
+                    if(bg!=null)editor.setBackground(bg);
+                    if(fg!=null)editor.setForeground(fg);
+                }
+                v.repaint();return "1";
+            }
             case "font":{Font updated=StandardControls.cssFont(m.getFont(),a,b,z);m.setFont(updated);v.setFont(updated);if(c==null)d.font=updated;v.revalidate();v.repaint();return "1";}
             case "gbAlign":if(c!=null&&c.kind.equals("GROUP")&&m.getBorder() instanceof javax.swing.border.TitledBorder title){title.setTitleJustification(a.equals("RIGHT")?javax.swing.border.TitledBorder.RIGHT:a.equals("CENTER")?javax.swing.border.TitledBorder.CENTER:javax.swing.border.TitledBorder.LEFT);m.repaint();return "1";}return "0";
             case "grandChild":if(c==null||c.grandChild)return "1";c.grandChild=true;c.gcTab=a.equals("1");JTextComponent edit=StandardControls.edit(m);Component gc=edit==null?m:edit;gc.setFocusTraversalKeysEnabled(false);gc.addFocusListener(new FocusAdapter(){public void focusLost(FocusEvent e){if(dialogs.containsKey(d.key)&&d.visible&&v.isVisible()&&!e.isTemporary())fire(d.key,"GC",c.id,"killfocus","");}});return "1";

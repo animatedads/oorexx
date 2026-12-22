@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/java — v0.1-dev19
+# ooDialog for ooRexx/java — v0.1-dev20
 
 Architecture: Tom Dyer, Alchemy project. This is an incremental Java renderer
 implementation, written against the existing ooDialog/WASM v0.42.1
@@ -84,6 +84,30 @@ Headless mode is opt-in and never silently substituted for a graphical run.
 It does not qualify physical window behaviour.
 
 ## Qualification
+
+dev20 fixes the actual BSF/rexxj failure reported by Tom when starting the
+unchanged christmas_colour.rex example: the color operation used
+Color.decode on the shared Rexx layer's rgb(0,64,0) value. It now uses the
+existing Gdi.color parser (palette hex or CSS rgb), including independent
+background and foreground updates, scroll viewport colour, editable combo
+colour and group title colour. A decorated control remains transparent for
+its bitmap/SVG backdrop. 44 additional assertions cover the exact reported
+wire value, actual offscreen pixels, ordinary controls and invalid input.
+Tom's local temporary one-line parser fix on dev19 opened the unchanged
+Christmas dialog under real rexxj/BSF; dev20 itself still requires live
+qualification. The shared Rexx classes are unchanged.
+
+The calendar and date/time picker also use the JVM FORMAT locale rather
+than defaulting to US dates. The calendar footer uses the regional short
+date with a four-digit year, day/month labels follow the locale, and the
+first weekday follows regional week rules unless explicitly set. Short/long
+date and time picker default patterns come from the JDK locale data;
+setFormat overrides them and an empty format restores the regional default.
+ISO wire values are unchanged. 69 new assertions cover en-GB, en-US, de-DE,
+explicit overrides and ISO round trips. This uses Java locale defaults, not
+custom OS-specific date pattern overrides; untranslated Today label and
+non-Gregorian calendar/editor parity are not qualified.
+
 
 dev19 extends bitmap/SVG backdrops into ReBar band hosts. The decoration
 is transferred with the real Swing control on insertion, programmatic

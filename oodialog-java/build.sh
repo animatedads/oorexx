@@ -26,3 +26,5 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.TrackbarPaintTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.RebarDragTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.NestedBackdropTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.ColourTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.RegionalDateTest
