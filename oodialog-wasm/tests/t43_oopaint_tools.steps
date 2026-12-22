@@ -1,19 +1,28 @@
 wait .ood-dlg >> text=Paint the demo
 sleep 1500
+# The demo takes pressure from the pointer's speed (fast is light), so each stroke of the mixing
+# check is made at a set pace (a pause after each point): without it the paint picked up depended
+# on how fast an engine delivers the events (WebKit: 15 to 189 green pixels, run to run).
 # Cadmium Yellow, then a horizontal bristle stroke in oil, mixed as pigment
 mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
 mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 200 79
+sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
 sleep 700
 # Ultramarine across it while it is wet
 mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
 mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 160 110
+sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
 sleep 700
 # the same with light mixing (RGB)
@@ -21,15 +30,21 @@ select .ood-dlg select >> nth=2 => Light (RGB average)
 mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
 mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
+sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
 sleep 700
 mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
 mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
+sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
+sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 700
 sleep 800

@@ -9,7 +9,9 @@
 # usage, from the project directory:   sh tools/oodsuite.sh [PDF_KIT_DIR]
 #   PDF_KIT_DIR: the directory made by tools/oodpdfkit.rex; without it the print test is left out.
 # Each group of tests needs the files of one directory of upstream's examples (--tree).
-# A shell script and not Rexx: the tests run in Chromium through tools/oodtest.py, and the
+# The browser: Chromium, or the one named in OODTEST_BROWSER (chromium, firefox, webkit):
+#   OODTEST_BROWSER=firefox sh tools/oodsuite.sh [pdfkit]
+# A shell script and not Rexx: the tests run in a browser through tools/oodtest.py, and the
 # ooRexx/WASM interpreter cannot start another program.
 # Output: one line a group as it ends, then the total.  Exit 0 only if every test passed.
 E=upstream/examples
@@ -39,6 +41,7 @@ group "custom draw, list-view" $E/controls/ListView tests/up10/customDrawListvie
 group "custom draw, tree-view" $E/controls/TreeView tests/up10/treeViewCustomDraw.rex
 group "dialog resizing" $E/resizableDialogs/DialogAreaU tests/up14/*.rex
 group "tool bar customizing" $E/controls/ToolBar tests/up17/*.rex
+group "ooRexxTry (winsystm.cls, SysIni)" $E/ooRexxTry tests/up18/*.rex
 group "date and time pickers" $E/controls tests/up13/*.rex
 group "upstream samples fixed in r13953" $E tests/up16/*.rex
 group "empty menu bars" $E/menus tests/up15/BinaryMenuBar.rex

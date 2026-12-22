@@ -12345,8 +12345,9 @@ syntax:
   if entry~left(1) == "[" then return
   if multi then do
     names = ""
-    do index over list~selectedIndexes
-      name = list~getText(index)
+    indexes = list~selectedIndexes       -- (v0.43.0) a string of indexes, "2 3": DO OVER took it as one item,
+    do i = 1 to indexes~words            -- so two selected files raised "nonnumeric value" (found by the ncurses chat)
+      name = list~getText(indexes~word(i))
       if name~left(1) \== "[" then names = names '"'name'"'
     end
     self~newEdit(21)~setText(names~strip)
