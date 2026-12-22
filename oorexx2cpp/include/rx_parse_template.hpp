@@ -223,10 +223,11 @@ struct ParseCursor {
         patternEnd = patternStart;
         subcurrent = start;
     }
+    // RexxTarget::backwardLength: the match position does not change, the match is now zero length (<n is -n then +n;
+    // trunk r14244, bug #2271: it moved to the start)
     void backwardLength(std::size_t offset) {
         start = offset > patternStart ? 0 : patternStart - offset;
         end = patternStart;
-        patternStart = start;
         patternEnd = patternStart;
         subcurrent = start;
     }
