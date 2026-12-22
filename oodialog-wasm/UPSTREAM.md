@@ -55,7 +55,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 105 of 105, including printing (run 21 Dec 2026, port v0.42.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 105 of 105, including printing (run 21 Dec 2026, port v0.42.1) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
@@ -197,8 +197,9 @@ These are the project's calls, not the offer's:
 - **Code:** github.com/animatedads/oorexx. The ooDialog/WASM work is in
   `oodialog-wasm/`, the Qt6 renderer in `oodialog-qt6/`.
 - **Pull requests:** #7 to #17 (up to port v0.40.0) were merged into main on
-  19 December 2026. #18, #20, #23 and #24 (port v0.40.1 to v0.42.0) are open;
-  #24 is stacked on the other three.
+  19 December 2026, and #24 (port v0.40.1 to v0.42.1, including #18, #20 and
+  #23) on 22 December 2026. Main carries layer v0.42.1, with Qt6 renderer
+  v0.29.0 (#25).
 - **Documentation:** this folder's README.md (every release, every
   difference from Windows, every known fault) and `oodialog-qt6/README.md`;
   spheres `oodialog_wasm_gopher_sphere` and
