@@ -9,12 +9,18 @@
 ::method emit
   use arg ctx, depth
   s = ctx~stream
-  kind = s~next~text
+  kindToken = s~next
+  kind = kindToken~text
   name = ''
   if s~peek~kind == 'IDENT' | s~peek~kind == 'NUMBER' then name = s~next~text
   target = ctx~loopTarget(kind, name)
   if word(target, 1) == 'FINALLY' then s~fail('Error 99.951:' kind 'must not leave the FINALLY clause on line' word(target, 2) || '.')
-  if word(target, 1) \== 'ERROR' then ctx~line(depth, 'goto ' || target || ';')
+  if word(target, 1) \== 'ERROR' then do
+    /* (the loop's next test runs from the ITERATE, at the indentation of the loop's body: RexxActivation::iterate) */
+    entry = ''
+    if kind == 'ITERATE' & ctx~hasMethod('ITERATEENTRY') then entry = ctx~iterateEntry(kindToken, target)
+    ctx~line(depth, entry || 'goto ' || target || ';')
+  end
   else do
     code = word(target, 2)
     select

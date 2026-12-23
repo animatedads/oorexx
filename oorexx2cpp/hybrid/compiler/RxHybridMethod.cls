@@ -48,6 +48,18 @@
   if var('CALLON') then return callOn
   return .false
 /* The body can turn tracing on (RxStream~methodBodyTrace, ::OPTIONS TRACE): its clauses and results are traced. */
+/* The clauses of the body as its traceback shows them (rx::ClauseInfo initializers), in the order they are compiled */
+::method clauses
+  expose clauses
+  if \var('CLAUSES') then clauses = .array~new
+  return clauses
+::method clauseTable
+  text = ''
+  do c over self~clauses
+    if text \== '' then text = text || ', '
+    text = text || c
+  end
+  return 'static const rx::ClauseInfo _rxCT[] = {' || text || '}; rx::CodeFrame _rxCF(_rxCT); (void)_rxCF;'
 ::method setTraced
   expose traced
   use arg traced

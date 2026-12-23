@@ -31,6 +31,12 @@
       ctx~line(depth, 'const int ' || indentVar || ' = rx::traceIndentNow();')
     end
   end
+  biasVar = ''
+  if \traced & ctx~hasMethod('KEEPSFRAME') then if ctx~keepsFrame then do
+    biasVar = '_rxTB' || ctx~label   /* (as in RxDoStatement: rx::CodeFrame::bias) */
+    ctx~line(depth, 'const int ' || biasVar || ' = _rxCF.bias; (void)' || biasVar || ';')
+    biasFrom = ctx~current~instructions~items
+  end
   ctx~line(depth, '{')
   ctx~line(depth, 'if (false) { goto ' || exitLabel || '; }')
   ctx~pushLoop(label, '', exitLabel, .false)
@@ -138,6 +144,7 @@
     if caseVar \== '' then ctx~line(depth, '}')
     ctx~popLoop
     ctx~line(depth, exitLabel || ':;')
+    if biasVar \== '' then if ctx~biasSince(biasFrom) then ctx~line(depth, '_rxCF.bias = ' || biasVar || ';')
     if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth, '}')
     .RxCatchClauses~close(ctx, depth, catchState, label, .false)
@@ -151,6 +158,7 @@
   if caseVar \== '' then ctx~line(depth, '}')
   ctx~popLoop
   ctx~line(depth, exitLabel || ':;')
+  if biasVar \== '' then if ctx~biasSince(biasFrom) then ctx~line(depth, '_rxCF.bias = ' || biasVar || ';')
   if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
   ctx~line(depth, '}')
   s~separator
