@@ -82,6 +82,22 @@ call check "typed into the row's document: taken (1); the same again: not (0)", 
 call check "  Bind through the page: said, the row kept", host~viewAct(key, "bind", 1, "customer.age CUSTOMER age") == 1 || tab || "Bound customer.age to CUSTOMER~age."
 d = oodT40Data(host~viewData(key, 1))
 call check "  the view checked it as typed: VALID, the document's text the typed one", d["row"][1]~makeArray(tab)[3]~word(1) == "VALID" & d["doc"][1] == "eligible" || tab || src
+svg = host~viewChart(key, 1)
+nodes = svg~countStr('class="fnode"')
+call check "(v0.76) the rule's chart as SVG: a node for each of the engine's, a diamond for the if", svg~left(5) == "<svg " & svg~right(6) == "</svg>" & nodes = 6 & svg~countStr("<polygon") > 1
+call check "  the rule's quotes in it are escaped", svg~pos("&quot;yes&quot;") > 0
+parse var svg 'data-node="' id '"' .
+said = host~viewNode(key, 1, id)
+call check "  a click on a node: the view says where it is in the source", said~pos(id) > 0
+call check "  the picked node marked (the style's blue, 3 wide)", host~viewChart(key, 1, id)~pos('stroke="#285ad2" stroke-width="3"') > 0 & svg~pos("#285ad2") = 0
+parse value host~viewAct(key, "edit", 1, "") with to (tab) txt (tab) from (tab) len
+call check "  Edit then: the place in the document, start and length", to == 1 & txt \== "" & from~dataType("W") & len~dataType("W") & len > 0 & from + len - 1 <= src~length
+call check "  a button that shows no place answers two fields", host~viewAct(key, "tests", 1, "")~makeArray(tab)~items == 2
+call check "  no row: no chart; a node that is not there: nothing said", host~viewChart(key, 0) == "" & host~viewNode(key, 1, id) == ""
+bad = .OodFlowGraph~new
+bad~title = "</title><script>"
+bad~addNode('"><script>', "STEP", "<img onerror='x'>&")
+call check "  words and ids that are markup: only ever text", .OodFlowSvg~new~svg(bad)~pos("<script") = 0 & .OodFlowSvg~new~svg(bad)~pos("<img") = 0
 two = "if customer.age >= 18" || lf || tab || 'then "yes" else "no"'
 host~viewDocText(key, 1, two)
 d = oodT40Data(host~viewData(key, 1))
@@ -156,6 +172,7 @@ said:
 
 ::requires "OodPlugins.cls"
 ::requires "OodPluginViews.cls"
+::requires "OodFlowSvg.cls"
 ::requires "OodDesigner.cls"
 ::requires "OodProject.cls"
 ::requires "OodEditAssist.cls"

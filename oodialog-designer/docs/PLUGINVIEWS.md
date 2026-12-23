@@ -170,12 +170,20 @@ plugins, with no change to a plugin.
   (`.local["OOD.PAGE.PROJECT"]`), the form shown, no running dialog (the
   page runs a program in a session of its own), the plugins' folder as the
   run folder.
-- **Not on the page yet:** a view's chart (`graph(n)`). The rules view's
-  detail still names its graph; the chart itself is in the studio.
+- **The chart (v0.76).** A view's `graph(n)` is drawn beside the detail.
+  `viewChart(key, n, picked)` gives it as SVG text, made in Rexx by
+  `src/OodFlowSvg.cls` with the flow chart's own layout and style, so the
+  shapes, places and colours are the studio's. Edge labels sit further along
+  their edges than on the studio's chart, where they can overlap.
+  `viewNode(key, n, id)` tells the view of a click (`graphEvent`) and gives
+  its status text; a node can also be reached with Tab and pressed with
+  Enter. `viewAct` adds a start and a length when the view shows a place in
+  the row's document, and the page selects it. A node's body is not opened
+  on the page.
 - **Which views run on the page** depends on the plugin: the business rules
   views do (ChatGPT's engine runs under ooRexx/WASM); Storage Fabric says it
   needs native ooRexx.
 - A plugin that cannot be switched on now says why on the status line
   (before v0.75 it only said "switched off").
-- Tests: `tests/t40_page_views.rex` (24 checks, native and ooRexx/WASM);
+- Tests: `tests/t40_page_views.rex` (32 checks, native and ooRexx/WASM);
   browser scenario `pviews` in `tools/dztest.py`.

@@ -122,3 +122,12 @@
 #viewPanel #pvInput{flex:1 1 240px;min-width:160px}
 #viewPanel #pvActs{display:flex;flex-wrap:wrap;gap:4px}
 #viewPanel #pvStatus{padding:4px 10px 8px;min-height:1.2em;color:#333}
+
+/* (v0.76) a view's chart, beside the detail */
+#viewPanel .pv-mid{display:flex;min-height:60px;overflow:hidden}
+#viewPanel .pv-mid #pvDetail{flex:1 1 0;min-width:0;max-height:38vh}
+#viewPanel #pvChart{flex:1 1 0;min-width:0;max-height:38vh;overflow:auto;background:#fafaf8;border-left:1px solid #ddd;text-align:center}
+#viewPanel #pvChart[hidden]{display:none}
+#viewPanel .fnode{cursor:pointer;outline:none}
+#viewPanel .fnode:focus-visible{filter:drop-shadow(0 0 2px #285ad2)}
+@media (max-width:700px){#viewPanel .pv-mid{flex-direction:column;overflow:auto}#viewPanel #pvChart{border-left:0;border-top:1px solid #ddd}}

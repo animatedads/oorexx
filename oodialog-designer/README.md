@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.75.0
+# ooDialog Designer — v0.76.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,20 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-23, v0.76.0)
+
+v0.76: **a plugin view's chart on the page designer.** Code: Claude
+(Opus 5.6). `docs/PLUGINVIEWS.md`, "On the page".
+- **The chart beside the detail**: a rule's graph, the rule library's class,
+  kind, group and dependency graphs. A click on a node says what it is; Edit
+  then selects its place in the rule's source.
+- **`src/OodFlowSvg.cls`** (new) gives any OodFlowGraph as SVG text, with
+  OodFlowChart's layout and style, unchanged. It needs no ooDialog, so a
+  program can write a chart to a file too. Every word and id is escaped.
+- t40_page_views 32 checks; pviews now also opens the Rule library view and
+  puts a rule in a group.
+- The page's credit line names the models that wrote the designer.
 
 ## State (2026-12-22, v0.75.0)
 

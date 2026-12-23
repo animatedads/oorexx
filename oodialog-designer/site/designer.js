@@ -154,7 +154,7 @@
       measure();
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodFlowModel.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodFlowModel.cls', 'OodFlowLayout.cls', 'OodFlowView.cls', 'OodFlowSvg.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the code layouts (v0.71), beside the classes: OodLayout~available finds them there
       for (const f of (await (await fetch('layouts.txt')).text()).split('\n').filter(Boolean)) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the Rexx Parser, which OodGraph.cls parses event code with, is part of

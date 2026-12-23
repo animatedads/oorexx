@@ -508,7 +508,34 @@ none:
   if to~dataType("W") = 0 then to = 0
   if to = 0 then to = n
   self~pageChanged~remove(key)             -- (the page draws it again after every button)
-  return to || "09"x || oodPageField(said)
+  out = to || "09"x || oodPageField(said)
+  sd = v~showDoc                           -- (v0.76) a place in the row's document to choose: TAB start TAB length
+  v~showDoc = .nil
+  if sd \== .nil then if sd[3] > 0 then out = out || "09"x || sd[2] || "09"x || sd[3]
+  return out
+::method pageGraphs private                -- (v0.76) key -> the graph last drawn on the page
+  expose pageGraphs
+  if \var("pageGraphs") then pageGraphs = .directory~new
+  return pageGraphs
+::method viewChart                         -- (v0.76) the view's chart for row n as SVG text, node picked marked; "" when it has none
+  expose svgClass
+  use strict arg key, n = 0, picked = ""
+  v = self~pageView(key)
+  self~pageGraphs~remove(key)
+  g = v~graph(n)
+  if g == .nil then return ""
+  if g~nodes~items = 0 then return ""
+  if \var("svgClass") then svgClass = .context~package~loadPackage("OodFlowSvg.cls")~findClass("OodFlowSvg")   -- (only a page that shows a chart needs it)
+  self~pageGraphs[key] = g
+  return svgClass~new~svg(g, picked)
+::method viewNode                          -- (v0.76) a click on the chart's node: the status line's text
+  use strict arg key, n, id
+  v = self~pageView(key)
+  g = self~pageGraphs[key]
+  if g == .nil then return ""
+  node = g~node(id)
+  if node == .nil then return ""
+  return oodPageField(v~graphEvent("CLICK", node, n))
 ::method viewRefresh
   use strict arg key
   self~pageView(key)~refresh
@@ -527,6 +554,7 @@ none:
   v = self~pageViews~remove(key)
   if v \== .nil then v~close
   self~pageChanged~remove(key)
+  self~pageGraphs~remove(key)
   return 0
 
 -- the ids of the enabled plugins that provide a word ("assist", "scm")

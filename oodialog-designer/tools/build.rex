@@ -110,7 +110,7 @@ call copy "src/OodUi.cls", "site/OodUi.cls"
 call copy "src/OodProject.cls", "site/OodProject.cls"
 call copy "src/OodLayout.cls", "site/OodLayout.cls"
 -- (v0.75) what a plugin with views requires (none has ooDialog code): read when such a plugin is switched on
-do f over .array~of("OodPluginViews.cls", "OodFlowModel.cls", "OodEditLang.cls", "OodEditAssist.cls", "OodEditModel.cls", "OodEditGuard.cls")
+do f over .array~of("OodPluginViews.cls", "OodFlowModel.cls", "OodFlowLayout.cls", "OodFlowView.cls", "OodFlowSvg.cls", "OodEditLang.cls", "OodEditAssist.cls", "OodEditModel.cls", "OodEditGuard.cls")
   call copy "src/"f, "site/"f
 end
 call SysFileTree "layouts/*.layout.txt", "lt.", "FO"

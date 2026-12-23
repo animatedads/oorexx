@@ -95,7 +95,7 @@
 ::resource strings.en
 -- the page
 ui.name = ooDialog Designer
-ui.footer = Architecture: Tom Dyer.  Designer code: Claude (Opus 5.5).  ooDialog/WASM: Claude (Fable 5.2).  ooRexx/WASM runtime and the Rexx Parser (graph view): Josep Maria Blasco.  ooDialog: the ooRexx project (CPL 1.0).
+ui.footer = Architecture: Tom Dyer.  Designer code: Claude (Opus 5.5, Fable 5.2, Opus 5.6).  ooDialog/WASM: Claude (Fable 5.2, Opus 5.5).  ooRexx/WASM runtime and the Rexx Parser (graph view): Josep Maria Blasco.  ooDialog: the ooRexx project (CPL 1.0).
 ui.lang.tip = The designer's own language
 ui.lang.now = The designer speaks %1 now.
 ex.tip = Start from
@@ -808,6 +808,7 @@ views.refresh = Refresh
 views.none = No row chosen
 views.doc = Editing %1
 views.empty = No enabled plugin offers a view.
+views.chart = Chart
 plug.err.scmOp = No source control operation %1
 plug.btn = Plugins…
 plug.btn.tip = Optional extras: switch them on here
@@ -1070,7 +1071,7 @@ lay.projectNone = The project has no layout of its own now: yours is used.
 -- Deutsch: übersetzt von Claude (Opus 5.5); bitte von einem Muttersprachler prüfen
 -- die Seite
 ui.name = ooDialog Designer
-ui.footer = Architektur: Tom Dyer.  Code des Designers: Claude (Opus 5.5).  ooDialog/WASM: Claude (Fable 5.2).  ooRexx/WASM-Laufzeit und der Rexx Parser (Graphansicht): Josep Maria Blasco.  ooDialog: das ooRexx-Projekt (CPL 1.0).
+ui.footer = Architektur: Tom Dyer.  Code des Designers: Claude (Opus 5.5, Fable 5.2, Opus 5.6).  ooDialog/WASM: Claude (Fable 5.2, Opus 5.5).  ooRexx/WASM-Laufzeit und der Rexx Parser (Graphansicht): Josep Maria Blasco.  ooDialog: das ooRexx-Projekt (CPL 1.0).
 ui.lang.tip = Die Sprache des Designers
 ui.lang.now = Der Designer spricht jetzt %1.
 ex.tip = Beginnen mit
@@ -1783,6 +1784,7 @@ views.refresh = Aktualisieren
 views.none = Keine Zeile gewählt
 views.doc = %1 wird bearbeitet
 views.empty = Kein eingeschaltetes Plugin bietet eine Ansicht.
+views.chart = Diagramm
 plug.err.scmOp = Keine Operation %1 der Versionsverwaltung
 plug.btn = Plugins…
 plug.btn.tip = Optionale Erweiterungen: hier einschalten

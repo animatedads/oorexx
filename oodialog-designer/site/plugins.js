@@ -464,7 +464,7 @@
     if (!cfg) return [];
     return lines(await call('return .oodPluginsHost~viewLines')).map((l) => { const [plugin, kind, label] = l.split('\t'); return { plugin, kind, label: unfield(label) }; });
   }
-  let vw = null, vKey = '', vRow = 0, vTimer = null, vDocTimer = null, vOpts = null;
+  let vw = null, vKey = '', vRow = 0, vNode = '', vTimer = null, vDocTimer = null, vOpts = null;
   function vData(text) {
     const d = { label: '', cue: '', cols: [], acts: [], rows: [], chosen: 0, detail: '', doc: null };
     for (const l of String(text).split('\n')) {
@@ -489,6 +489,29 @@
     ta.dataset.sent = ta.value;
     return String(await call('use arg k, n, t; return .oodPluginsHost~viewDocText(k, n, t)', vKey, vRow, ta.value)) === '1';
   }
+  async function vChart() {                       // (v0.76) the view's chart for its row: SVG text the host makes (OodFlowSvg.cls escapes every word in it)
+    const box = vw.querySelector('#pvChart');
+    const svg = String(await call('use arg k, n, p; return .oodPluginsHost~viewChart(k, n, p)', vKey, vRow, vNode));
+    const root = svg ? new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement : null;
+    const ok = root && root.nodeName === 'svg';
+    const at = [box.scrollLeft, box.scrollTop];
+    box.textContent = ''; box.hidden = !ok;
+    if (!ok) return;
+    root.setAttribute('role', 'group'); root.setAttribute('aria-label', T('views.chart'));
+    box.appendChild(D.importNode(root, true));
+    [box.scrollLeft, box.scrollTop] = at;
+    for (const g of box.querySelectorAll('.fnode')) {
+      g.setAttribute('tabindex', '0'); g.setAttribute('role', 'button');
+      const pick = () => vGuard(async () => {
+        vNode = g.dataset.node;
+        const said = unfield(await call('use arg k, n, i; return .oodPluginsHost~viewNode(k, n, i)', vKey, vRow, vNode));
+        await vChart(); vSay(said);
+        const again = [...box.querySelectorAll('.fnode')].find((x) => x.dataset.node === vNode); if (again) again.focus({ preventScroll: true });
+      });
+      g.addEventListener('click', pick);
+      g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+    }
+  }
   async function vDraw(keepDoc) {
     if (!vKey) return;
     const d = vData(await call('use arg k, n; return .oodPluginsHost~viewData(k, n)', vKey, vRow));
@@ -500,7 +523,7 @@
     d.rows.forEach((r, i) => {
       const tr = el('tr', { className: i + 1 === vRow ? 'on' : '' }); tr.dataset.row = String(i + 1);
       for (const c of r) tr.appendChild(el('td', { textContent: c }));
-      tr.onclick = () => vGuard(async () => { await vFlushDoc(); vRow = i + 1; await vDraw(); });
+      tr.onclick = () => vGuard(async () => { await vFlushDoc(); if (vRow !== i + 1) vNode = ''; vRow = i + 1; await vDraw(); });
       body.appendChild(tr);
     });
     table.appendChild(body);
@@ -511,6 +534,7 @@
       dn.textContent = T('views.doc', d.doc.name);
       if (!(keepDoc && D.activeElement === ta)) { ta.value = d.doc.text; ta.dataset.sent = d.doc.text; }   // (not under the person's typing)
     }
+    await vChart();
     const inp = vw.querySelector('#pvInput'); inp.placeholder = d.cue; inp.title = d.cue;
     const acts = vw.querySelector('#pvActs'); acts.textContent = '';
     for (const a of d.acts) {
@@ -520,7 +544,11 @@
         const out = String(await call('use arg k, a, n, i; return .oodPluginsHost~viewAct(k, a, n, i)', vKey, a.id, vRow, inp.value)).split('\t');
         vRow = Number(out[0]) || 0;
         await vDraw();
-        vSay(unfield(out.slice(1).join('\t')));
+        vSay(unfield(out[1]));
+        if (out.length > 3) {                      // (v0.76) a place in the row's document (Edit after a click on the chart)
+          const ta2 = vw.querySelector('#pvDoc'), from = Number(out[2]) - 1;
+          if (!ta2.hidden) { ta2.focus(); ta2.setSelectionRange(from, from + Number(out[3])); }
+        }
         if (vOpts && vOpts.changed) vOpts.changed();
       });
       acts.appendChild(b);
@@ -531,7 +559,7 @@
     vKey = String(await call(`use arg i, k, f; p = .local["OOD.PAGE.PROJECT"]; d = .nil
       if p \\== .nil then if f \\== "" then do; e = p~formNamed(f); if e \\== .nil then d = e~design; end
       return .oodPluginsHost~viewOpen(i, k, p, d)`, v.plugin, v.kind, (vOpts && vOpts.form && vOpts.form()) || ''));
-    vRow = 0; vw.querySelector('#pvInput').value = ''; vSay('');
+    vRow = 0; vNode = ''; vw.querySelector('#pvInput').value = ''; vSay('');
     await vDraw();
   }
   async function openViews(opts) {
@@ -540,7 +568,7 @@
       vw = el('div', { id: 'viewPanel', hidden: true });
       vw.innerHTML = '<div class="pv-box"><div class="pv-head"><strong data-nls="views.title"></strong><select id="pvView"></select>' +
         '<button id="pvRefresh" data-nls="views.refresh"></button><button id="pvClose" data-nls="btn.close"></button></div>' +
-        '<div class="pv-list"><table id="pvTable"></table></div><pre id="pvDetail"></pre>' +
+        '<div class="pv-list"><table id="pvTable"></table></div><div class="pv-mid"><pre id="pvDetail"></pre><div id="pvChart" hidden></div></div>' +
         '<div id="pvDocName" class="pv-sub" hidden></div><textarea id="pvDoc" spellcheck="false" hidden></textarea>' +
         '<div class="pv-foot"><input id="pvInput"><span id="pvActs"></span></div><div id="pvStatus" role="status"></div></div>';
       D.body.appendChild(vw);
