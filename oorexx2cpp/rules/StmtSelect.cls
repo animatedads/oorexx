@@ -74,6 +74,11 @@
       else whenTrace = ctx~traceClauseCode('traceClause', whenToken, s~previous, s~peek)
       condition = '([&]() -> bool { ' || whenTrace || ' return ' || condition || '; }())'
     end
+    /* (the WHEN is the clause running while it is tested: SIGL, POSITION) */
+    if ctx~hasMethod('CLAUSELINECODE') then do
+      lineCode = ctx~clauseLineCode(whenToken)
+      if lineCode \== '' then condition = '(' || lineCode~strip('T', ';') || ', ' || condition || ')'
+    end
     s~skipSeparators
     thenToken = s~peek
     s~expect('THEN')
@@ -122,7 +127,10 @@
     ctx~line(depth, 'else {')
     if traced & catchState == .nil then ctx~line(depth + 1, 'rx::traceUnindent();' self~endTrace(ctx))
     if traced & catchState \== .nil then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE*/')
-    ctx~line(depth + 1, 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
+    /* (raised from the END, or the CATCH or FINALLY clause ahead) */
+    lineCode = ''
+    if ctx~hasMethod('CLAUSELINECODE') then lineCode = ctx~clauseLineCode(s~peek)
+    ctx~line(depth + 1, lineCode 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
     ctx~line(depth, '}')
   end
   if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)

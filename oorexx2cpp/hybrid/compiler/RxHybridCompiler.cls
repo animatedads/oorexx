@@ -329,6 +329,17 @@
     if \.RxBuiltinRules~isBuiltinName(name) then names~append(name)
   end
   return names
+/* The line of a clause that is not a statement of its own (END, WHEN, the CATCH or FINALLY clause a body runs into): the
+   interpreter's current instruction while it runs, so SIGL and POSITION of an error in it - a loop's later tests run
+   from its END (RexxInstructionEnd::execute). '' in a body without traps, which keeps no line. */
+::method clauseLineCode
+  expose lineOffset
+  use arg token
+  if \self~current~hasMethod('TRAPPED') then return ''
+  if \self~current~trapped then return ''
+  offset = 0
+  if var('LINEOFFSET') then offset = lineOffset
+  return '_rxLine = ' || (token~line + offset) || ';'
 ::method emitStatement
   expose scopes lineOffset
   use arg depth
@@ -443,12 +454,16 @@
   self~traceBy(-1)
   self~leaveControl
   if stopAtCatch & s~atBlockClause then do
+    lineCode = self~clauseLineCode(s~peek)
+    if lineCode \== '' then self~current~addRaw(lineCode)
     /* (TRACE: the END when the body has run, as the block's clauses decide: RxCatchClauses~close) */
     if self~traced then self~current~addInstruction('/*RX2CPP:ENDTRACE-BODY*/')
     return 'CATCH'   /* the clauses and END are the block rule's (RxCatchClauses) */
   end
   endToken = s~peek
   s~expect('END')
+  lineCode = self~clauseLineCode(endToken)
+  if lineCode \== '' then self~current~addRaw(lineCode)
   if s~peek~kind == 'IDENT' then do
     suffix = s~next~text
     if expectedName == '' | suffix \= expectedName then s~fail('END control name mismatch: ' || suffix)
