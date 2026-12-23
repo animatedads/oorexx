@@ -642,7 +642,7 @@ def sc_bound(pg):
     fields = pg.locator('.ood-dlg input[type="text"], .ood-dlg input:not([type])')
     expect('the name, from per', fields.nth(0).input_value(), 'Tom Dyer')
     expect('the phone, from per_ext', fields.nth(1).input_value(), '0141 555 0100')
-    t = dlg_text(pg)
+    t = dlg_text(pg) + ' ' + pg.evaluate("[...document.querySelectorAll('.ood-dlg select')].flatMap((s) => [...s.selectedOptions].map((o) => o.textContent)).join(' ')")   # (inner_text has a drop-down's options in Chromium only)
     expect_in('the employer, through per_company', 'Anduin', t)
     expect_in('the addresses, through per_addr', 'Byres Road', t)
     expect_in('  both of them', 'Augasse 2-6', t)
@@ -741,7 +741,8 @@ def sc_labgraph(pg):
     pg.screenshot(path=str(SHOTS / 'lab_graph.png'))
     pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_graph_svg.png'))
     # the title: since the drag-to-connect (PR #3) a column row is a link target
-    pg.locator('#dbGraph .db-graph-table[data-table="addr"] text').first.click(); settle(pg, 1200)
+    at = pg.evaluate("(() => { const t = document.querySelector('#dbGraph .db-graph-table[data-table=\"addr\"] text'); t.scrollIntoView({ block: 'center' }); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+    pg.mouse.click(*at); settle(pg, 1200)          # (Playwright's own click misses a scaled SVG text in WebKit)
     expect('a box selects its table', pg.input_value('#dbTables'), 'addr')
     pg.fill('#dbObjectLines', 'OBJECT\tMINE\tENT.com'); pg.click('#dbClose'); settle(pg, 300)
     pg.click('#btnDatabaseLab'); settle(pg, 3000)
@@ -784,6 +785,7 @@ def sc_catch(pg):
     press(pg, 'C'); settle(pg, 800)
     expect('C still clears', pg.input_value('.ood-dlg input'), '0')
     expect_in('  and the FINALLY body ran', 'text', pg.inner_text('#out'))
+    expect('  (v0.77) the output can be seen: its pane keeps its height beside a long graph', pg.evaluate("document.getElementById('out').getBoundingClientRect().height") >= 90, True)
     pg.screenshot(path=str(SHOTS / 'catch_run.png'))
     press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
 
@@ -794,6 +796,7 @@ def sc_labdrag(pg):
     key dragged onto a column makes a real NoSQLServer foreign key; after the
     second, the link table is drawn as a junction; a drag from a column that
     is not a key makes nothing (silently: reported to ChatGPT)."""
+    pg.set_viewport_size({'width': 1280, 'height': 1300})   # (all three tables in view: Playwright does not scroll SVG in Firefox)
     ready(pg); open_example(pg, 'examples/Calculator.rex')
     pg.click('#btnDatabaseLab'); pg.wait_for_selector('#dbNew', state='visible', timeout=60000); settle(pg, 1500)
     pg.fill('#dbNew', 'shop'); pg.click('#dbCreate'); settle(pg, 2500)
@@ -1360,23 +1363,71 @@ def sc_pviews(pg):
     expect_in('  Group: the rule put in a group', 'eligible is in Finance/Credit', pg.inner_text('#pvStatus'))
     expect_in("  the engine's group graph on the chart", 'Credit', pg.evaluate("document.getElementById('pvChart').textContent"))
     pg.screenshot(path=str(SHOTS / 'pviews_groups.png'))
+    def mode(act):                                # (v0.77) Show until the mode that has this button (None: Languages, which has only Show)
+        for _ in range(6):
+            have = pg.evaluate("[...document.querySelectorAll('#pvActs button')].map((b) => b.dataset.act)")
+            if (act in have) if act else have == ['show']: return
+            pg.click('#pvActs button[data-act="show"]'); settle(pg, 1800)
+        raise AssertionError('no mode with ' + str(act))
+    def press(act, text, wait=2500):
+        pg.fill('#pvInput', text); pg.click('#pvActs button[data-act="%s"]' % act); settle(pg, wait)
+        return pg.inner_text('#pvStatus')
+    chart = lambda: pg.evaluate("document.getElementById('pvChart').textContent")
+    mode('kind')
+    expect_in('(v0.77) Kinds: Kind sets it', 'eligible is EligibilityRule', press('kind', 'eligible EligibilityRule'))
+    expect_in('  the kinds on the chart', 'EligibilityRule', chart())
+    mode('classes')
+    pg.set_input_files('#pvFileIn', files=[{'name': 'people.cls', 'mimeType': 'text/plain', 'buffer': b'::class Person public\n::attribute age\n::class Member public subclass Person\n'}]); settle(pg, 1200)
+    expect('Classes: a file added from the computer, its name in the input line', pg.input_value('#pvInput'), 'people.cls')
+    expect_in('  Classes file takes it', 'Classes from people.cls: 2 class', press('classes', 'people.cls'))
+    expect_in('  Associate', "eligible is Person's Age", press('associate', 'Person Age eligible'))
+    expect('  the class hierarchy on the chart', all(w in chart().upper() for w in ('PERSON', 'MEMBER')), True)
+    pg.screenshot(path=str(SHOTS / 'pviews_classes.png'))
+    mode('depend')
+    pg.select_option('#pvView', index=0); settle(pg, 2500)
+    press('new', 'offer'); pg.select_option('#pvView', index=1); settle(pg, 2500)
+    mode('depend')
+    expect_in('Dependencies: Depend, and the plan', 'offer needs eligible; the plan: eligible offer', press('depend', 'offer eligible'))
+    expect('  both on the chart', all(w in chart() for w in ('offer', 'eligible')), True)
+    mode(None)
+    expect_in('Languages: the one in use, with both rules', 'eligible offer', pg.inner_text('#pvTable tbody'))
     pg.select_option('#pvView', index=2); settle(pg, 2500)
     expect('another view chosen: its own buttons', pg.locator('#pvActs button[data-act="new"]').count(), 0)
     pg.select_option('#pvView', index=0); settle(pg, 2500)
-    expect('back: the rule and its document as left', pg.locator('#pvTable tbody tr').count(), 1)
+    expect('back: both rules as left', pg.locator('#pvTable tbody tr').count(), 2)
     pg.click('#pvClose'); settle(pg, 500)
     pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
     pg.uncheck('#pp-rules'); settle(pg, 1500); pg.click('#ppClose'); settle(pg, 600)
     expect('switched off: the Views button gone', pg.is_visible('#btnViews'), False)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews}
+def sc_treeclick(pg):
+    """(v0.77) Code typed, then a slow click on another event in the tree: the
+    code box is saved as it is left, and the tree must not be drawn again
+    under the pressed button, or the click is lost."""
+    ready(pg); drop_kind(pg, 'List box', 20, 20)
+    evs = pg.evaluate("[...document.querySelectorAll('#tree .ev')].map((e) => e.dataset.ev).filter((e) => !e.startsWith('form.') && !e.startsWith('MyDialog.'))")
+    name, first = evs[0].split('.'); want = evs[1]
+    pick_event(pg, name, first); pg.fill('#code', 'x = 1\n')
+    to = pg.locator(f'#tree .ev[data-ev="{want}"]'); to.scroll_into_view_if_needed(); b = to.bounding_box()
+    pg.evaluate("window.__was = document.querySelector('#tree .ev')")
+    pg.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(1500); pg.mouse.up(); settle(pg, 1000)
+    expect('the other event is chosen', pg.get_attribute('#tree .ev.cur', 'data-ev'), want)
+    expect('  the tree was drawn once the button was up', pg.evaluate("window.__was.isConnected"), False)
+    pick_event(pg, name, first)
+    expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
-    names = sys.argv[1:] or list(SCENARIOS)
+    global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER
+    args = sys.argv[1:]
+    if '--browser' in args: i = args.index('--browser'); BROWSER = args[i + 1]; del args[i:i + 2]
+    names = args or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.2); failed = []
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = getattr(p, BROWSER).launch(); log('browser', BROWSER, b.version)
             for n in names:
                 pg = b.new_page(viewport={'width': 1280, 'height': 900}, accept_downloads=True)
                 pg.on('pageerror', lambda e: log('PAGEERROR', e))

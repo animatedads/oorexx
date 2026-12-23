@@ -567,12 +567,21 @@
     if (!vw) {
       vw = el('div', { id: 'viewPanel', hidden: true });
       vw.innerHTML = '<div class="pv-box"><div class="pv-head"><strong data-nls="views.title"></strong><select id="pvView"></select>' +
-        '<button id="pvRefresh" data-nls="views.refresh"></button><button id="pvClose" data-nls="btn.close"></button></div>' +
+        '<button id="pvFile" data-nls="views.file" data-nls-title="views.file.tip"></button><input type="file" id="pvFileIn" hidden><button id="pvRefresh" data-nls="views.refresh"></button><button id="pvClose" data-nls="btn.close"></button></div>' +
         '<div class="pv-list"><table id="pvTable"></table></div><div class="pv-mid"><pre id="pvDetail"></pre><div id="pvChart" hidden></div></div>' +
         '<div id="pvDocName" class="pv-sub" hidden></div><textarea id="pvDoc" spellcheck="false" hidden></textarea>' +
         '<div class="pv-foot"><input id="pvInput"><span id="pvActs"></span></div><div id="pvStatus" role="status"></div></div>';
       D.body.appendChild(vw);
       vw.querySelector('#pvClose').onclick = () => vGuard(async () => { await vFlushDoc(); clearInterval(vTimer); vTimer = null; vw.hidden = true; });
+      const fi = vw.querySelector('#pvFileIn');     // (v0.77) a file from the person's computer, for a view that takes one
+      vw.querySelector('#pvFile').onclick = () => { if (vKey) fi.click(); };
+      fi.onchange = () => vGuard(async () => {
+        const f = fi.files[0]; if (!f) return;
+        const text = await f.text(); fi.value = '';
+        const [name, said] = String(await call('use arg k, n, t; return .oodPluginsHost~viewFile(k, n, t)', vKey, f.name, text)).split('\t');
+        if (name) { const i = vw.querySelector('#pvInput'); i.value = name; i.focus(); }
+        vSay(unfield(said));
+      });
       vw.querySelector('#pvRefresh').onclick = () => vGuard(async () => { await vFlushDoc(); await call('use arg k; return .oodPluginsHost~viewRefresh(k)', vKey); await vDraw(); });
       vw.querySelector('#pvView').onchange = (e) => vGuard(() => vShow(JSON.parse(e.target.value)));
       vw.querySelector('#pvDoc').addEventListener('input', () => {                // the view checks the text as it is typed

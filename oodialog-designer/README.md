@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.76.0
+# ooDialog Designer — v0.77.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,27 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-23, v0.77.0)
+
+v0.77: **the page designer on Safari's engine and Firefox.** Code: Claude
+(Opus 5.6).
+- **`tools/dztest.py --browser chromium|firefox|webkit`** (or
+  DZTEST_BROWSER). The first runs on WebKit and Firefox found faults in the
+  page, now fixed:
+  - the program's output pane was squeezed to 8 px beside a long graph
+    (WebKit); it has a height of its own, 96 px, and the code gets the rest;
+  - the first click after a drag and drop did nothing (WebKit sends it no
+    pointerdown);
+  - code typed, then a click or a drag in the tree: leaving the code box
+    drew the tree again under the pointer. Firefox cancelled the drag, and in
+    every browser a slow click was lost. Scenario `treeclick`.
+- **Plugin views: Add a file…** gives a view a file from the person's
+  computer. Without it the rule library's Classes could not be used on the
+  page.
+- The rule library's Classes, Kinds, Groups, Dependencies and Languages are
+  each tested in the browser (`pviews`).
+- WebKit here is Playwright's Linux build: Safari's engine, not Safari.
 
 ## State (2026-12-23, v0.76.0)
 

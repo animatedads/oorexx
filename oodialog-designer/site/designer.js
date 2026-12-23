@@ -724,7 +724,30 @@
     return k;
   }
   function openInTree(name) { st.open.add(name.toLowerCase()); }
+  /* (v0.77) While the pointer is down on the tree, or drags a control out of it, the tree is not
+     drawn again: leaving the code box saves it, and the redraw took the pressed line away, so the
+     click was lost and Firefox cancelled the drag.  It is drawn when the pointer is let go. */
+  let treeHeld = false, treeDue = false;
+  const treeLetGo = () => setTimeout(() => { if (!treeHeld) return; treeHeld = false; if (treeDue) { treeDue = false; drawTree(); } }, 0);   // (after the click)
+  $('tree').addEventListener('pointerdown', () => { treeHeld = true; }, true);
+  for (const t of ['dragend', 'pointerup']) D.addEventListener(t, treeLetGo, true);
+  D.addEventListener('pointercancel', () => setTimeout(() => { if (!dragging) treeLetGo(); }, 50), true);   // (a drag that starts cancels the pointer)
+  let dragging = false;
+  D.addEventListener('dragstart', () => { dragging = true; }, true);
+  D.addEventListener('dragend', () => { dragging = false; }, true);
+  /* (v0.77) WebKit sends no pointerdown for the first press after a drag and drop (only mousedown),
+     so the first click on the form or a control did nothing: it is given its pointerdown. */
+  let afterDrag = false;
+  D.addEventListener('dragend', () => { afterDrag = true; }, true);
+  D.addEventListener('pointerdown', () => { afterDrag = false; }, true);
+  D.addEventListener('mousedown', (e) => {
+    if (!afterDrag) return;
+    afterDrag = false;
+    e.target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, composed: true, view: window, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+      button: e.button, buttons: e.buttons, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey }));
+  }, true);
   function drawTree() {
+    if (treeHeld) { treeDue = true; return; }
     const box = $('tree'); box.textContent = '';
     const bar = D.createElement('div'); bar.className = 'treeBar';
     const mk = (id, key, fn) => { const b = D.createElement('button'); b.id = id; b.textContent = T(key); b.title = T(key + '.tip'); b.addEventListener('click', fn); bar.appendChild(b); return b; };

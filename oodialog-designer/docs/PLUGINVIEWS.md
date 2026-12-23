@@ -180,10 +180,16 @@ plugins, with no change to a plugin.
   Enter. `viewAct` adds a start and a length when the view shows a place in
   the row's document, and the page selects it. A node's body is not opened
   on the page.
+- **Add a file (v0.77).** A page has no folder of its own, so "Add a file…"
+  puts a file from the person's computer in the folder the views read
+  (`viewFile(key, name, text)`) and its name in the input line. The rule
+  library's Classes file takes one that way. A file of a plugin or a rule is
+  never written over; a name is letters, digits, spaces, dots, dashes and
+  underscores; at most 1,000,000 characters.
 - **Which views run on the page** depends on the plugin: the business rules
   views do (ChatGPT's engine runs under ooRexx/WASM); Storage Fabric says it
   needs native ooRexx.
 - A plugin that cannot be switched on now says why on the status line
   (before v0.75 it only said "switched off").
-- Tests: `tests/t40_page_views.rex` (32 checks, native and ooRexx/WASM);
+- Tests: `tests/t40_page_views.rex` (34 checks, native and ooRexx/WASM);
   browser scenario `pviews` in `tools/dztest.py`.
