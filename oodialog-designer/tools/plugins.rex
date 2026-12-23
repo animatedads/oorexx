@@ -48,7 +48,8 @@
      them all), or a folder of links to: oorexx_slam_bostoncrab_v0.26,
      alchemy_objects_v0.8, oorexx_crypto_v0.1, oorexx_secret_broker_v0.2,
      oorexx_ai_access_v0.6, oorexx_ai_provider_anthropic_v0.5,
-     oorexx_ai_provider_openai_compat_v0.6.
+     oorexx_ai_provider_openai_compat_v0.6, wire_direct_linux_v0.1-dev45,
+     oorexx_logging_v0.7 (the agent box's progress log, v0.49).
    Used by tools/build.rex (OUT_DIR site/plugins) and tests/run_all.rex. */
 parse arg root estate dst .
 if dst == "" then do
@@ -67,11 +68,57 @@ call SysFileTree src"/common/*.cls", "cm.", "FO"
 do i = 1 to cm.0
   call copy cm.i, dst"/common/"cm.i~substr(cm.i~lastPos("/") + 1)
 end
-do id over .array~of("assist", "git", "ssc")
+-- Muse's svn and cvs: one file each, needing only OodPlugins.cls (v0.46)
+do id over .array~of("svn", "cvs")
+  call SysMkDir dst"/"id
+  call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
+end
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe", "reader", "queues", "storage", "clouseau", "rules")
   call layoutPlugin id, estate
+end
+-- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
+-- require, so a Wire application can compose Wire's other classes (the
+-- MailReader composes WireMailReaderBehaviour and its projections) (v0.47)
+call layoutWhole "wire", estate, "wire_direct_linux_v0.1-dev45/rexx"
+-- the database plugin: the native lab's dialog too, which is loaded only when opened (v0.51)
+call layoutWhole "database", estate, "oorexx_oodialog_database_lab_native_v0.2/src"
+-- the components (v0.57): what their runtimes load when a program runs,
+-- from ESTATE_PACKAGES (on the page, the studio points it at plugins/estate)
+call layoutWhole "logon", estate, "oorexx_crypto_v0.1/src"
+call layoutWhole "mainframe", estate, "oorexx_crypto_v0.1/src"
+call layoutWhole "mainframe", estate, "alchemy_objects_v0.8/src"
+call layoutWhole "mainframe", estate, "oorexx_terminal_machine/src"
+do id over .array~of("queues", "storage")                 -- (v0.62) the fabrics' views load these by path
+  call layoutWhole id, estate, "oorexx_crypto_v0.1/src"
+  call layoutWhole id, estate, "alchemy_objects_v0.8/src"
+end
+call layoutWhole "queues", estate, "oorexx_queue_fabric_v0.9-dev10/src"
+call layoutWhole "storage", estate, "oorexx_storage_fabric_v0.1-dev24-zoning2/src"
+call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
+do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
+  if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
 call log "plugins: laid out in" dst
 return 0
+
+-- every .cls of an estate folder, laid out under estate/ and added to the
+-- plugin's files.txt
+layoutWhole: procedure expose dst
+  use arg lwId, estate, lwDir
+  call makeDirs dst"/estate/"lwDir
+  list = dst"/"lwId"/files.txt"
+  have = .stream~new(list)~arrayIn
+  added = 0
+  call SysFileTree estate"/"lwDir"/*.cls", "lw.", "FO"
+  do i = 1 to lw.0
+    rel = "estate/"lwDir"/"lw.i~substr(lw.i~lastPos("/") + 1)
+    if have~hasItem(rel) then iterate
+    call copy lw.i, dst"/"rel
+    have~append(rel); added += 1
+  end
+  call write list, have~makeString("L", "0a"x) || "0a"x
+  call log "plugins:" lwId"," added "more files of" lwDir
+  return
 
 -- one plugin that calls out: its folder's files, and the closure of its
 -- main file's ::requires (beside the requiring file, then plugins/common,
@@ -86,12 +133,22 @@ layoutPlugin: procedure expose src dst
     call copy own.i, dst"/"bpId"/"name
     listed~append(bpId"/"name)
   end
+  -- its data files (the agent box's agents.txt), files.txt being written here
+  call SysFileTree src"/"bpId"/*.txt", "own.", "FO"
+  do i = 1 to own.0
+    name = own.i~substr(own.i~lastPos("/") + 1)
+    if name == "files.txt" then iterate
+    call copy own.i, dst"/"bpId"/"name
+    listed~append(bpId"/"name)
+  end
   main = src"/"bpId"/"bpId~left(1)~upper || bpId~substr(2)"Plugin.cls"
   if bpId == "ssc" then main = src"/ssc/SscPlugin.cls"
   if \SysIsFile(main) then return                          -- not written yet
-  stack = .array~of("alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
-    "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src")
-  skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS"
+  stack = .array~of("wire_direct_linux_v0.1-dev45/rexx", "oorexx_oodialog_database_lab_native_v0.2/src", -
+    "oorexx_oodialog_database_lab_v0.1.3/src", "oorexx_mapped_objects_v0.1/src", "nosqlserver_v0.92-dev1/src", "alchemy_objects_v0.8/src", "oorexx_crypto_v0.1/src", "oorexx_secret_broker_v0.2/src", -
+    "oorexx_ai_access_v0.6/src", "oorexx_ai_provider_anthropic_v0.5/src", "oorexx_ai_provider_openai_compat_v0.6/src", -
+    "oorexx_logging_v0.7/src")
+  skip = "OODPLUGINS.CLS JSON.CLS FETCH.CLS CSVSTREAM.CLS YAML.CLS RXREGEXP.CLS OODIALOG.CLS"   -- (ooDialog.cls: the runner's own, v0.57)
   todo = .queue~new
   todo~queue(.array~of(src"/"bpId, main))
   seen = .set~new
@@ -102,8 +159,12 @@ layoutPlugin: procedure expose src dst
       if kind~caselessEquals("LIBRARY") | skip~wordPos(name~upper) > 0 then iterate
       found = ""; rel = ""
       if fromDir == src"/"bpId then do
-        if SysIsFile(fromDir"/"name) then iterate              -- its own, copied
+        if SysIsFile(fromDir"/"name) then do                   -- its own, copied: follow its ::requires too (v0.47)
+          if \seen~hasIndex("own:"name) then do; seen~put("own:"name); todo~queue(.array~of(fromDir, fromDir"/"name)); end
+          iterate
+        end
       end
+      if SysIsFile(src"/../src/"name) then iterate             -- the designer's own (v0.47: the wire plugin's OodWireRenderer.cls)
       else if fromDir~left(length(estate)) == estate then do  -- beside an estate file
         if SysIsFile(fromDir"/"name) then do; found = fromDir"/"name; rel = "estate/"found~substr(length(estate) + 2); end
       end

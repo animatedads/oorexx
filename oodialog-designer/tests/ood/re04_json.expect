@@ -1,0 +1,2 @@
+language: json
+text: { |   "name": "Ada", |   "age": 36, |   "admin": true, |   "name": null |   }

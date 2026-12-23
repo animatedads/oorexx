@@ -1,0 +1,6 @@
+code:
+if a = 1 then do
+  say 'one'
+end
+say 'end'
+st13 ended

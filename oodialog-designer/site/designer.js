@@ -133,6 +133,7 @@
       const f = fields(line);
       if (f['*'] === 'form') snap.form = f;
       else if (f['*'] === 'binding') snap.binding = f;
+      else if (f['*'] === 'residency') snap.residency = f.value;
       else if (f['*'] === 'var') snap.vars.push(f);
       else if (f['*'] === 'control') snap.controls.push(f);
       else if (f['*'] === 'event') snap.events.push(f);
@@ -153,7 +154,9 @@
       measure();
       st.rexx = await ooRexx.load();
       const files = {};
-      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      for (const f of ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodFlowModel.cls', 'OodFlowLayout.cls', 'OodFlowView.cls', 'OodFlowSvg.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls']) files['/home/rexx/' + f] = await (await fetch(f)).text();
+      // the code layouts (v0.71), beside the classes: OodLayout~available finds them there
+      for (const f of (await (await fetch('layouts.txt')).text()).split('\n').filter(Boolean)) files['/home/rexx/' + f] = await (await fetch(f)).text();
       // the Rexx Parser, which OodGraph.cls parses event code with, is part of
       // ooRexx since trunk r13591: parser.cls is in the runtime's own library (v0.25)
       const rexxPath = await OodPluginsPage.rexxPath();     // where plugins' estate files go, before it starts
@@ -161,16 +164,24 @@
       await st.sess.loadPackage('LibraryProviders.cls');   // with OodDesigner.cls and ObjectEditor.cls
       await st.sess.loadPackage('OodGraph.cls');           // with ooRexx's parser.cls
       await st.sess.loadPackage('OodPlugins.cls');         // the optional extras' host
+      await st.sess.loadPackage('OodProject.cls');         // the project and its tabs (v0.71)
+      await st.sess.loadPackage('OodLayout.cls');          // the code layouts (v0.71)
       let chosen = ''; try { chosen = localStorage.getItem('oodDesigner.ui') || ''; } catch (e) { /* storage may be off */ }
       await loadUi(chosen || navigator.language || '');
       OodDatabaseLabPage.setup(st.rexx);
       $('btnDatabaseLab')?.addEventListener('click', () => { fillObjectLines().catch((e) => status(errText(e), true)); });
       await OxLibraries.setup(st.sess);
-      await OodPluginsPage.setup(st.sess, { status, rx, onChange: () => { diagnoseSoon(0); askButton(); sourceButton(); } });   // plugins switched on before
+      await OodPluginsPage.setup(st.sess, { status, rx, onChange: () => { diagnoseSoon(0); askButton(); sourceButton(); viewsButton(); } });   // plugins switched on before
       OxGraph.attach({ sess: st.sess, rx, status, setCode, actionsMenu });
-      await sourceButton();
+      // components (v0.59): the plugins' prepackaged elements, their builders drawn from their descriptors
+      await OodComponentsPage.setup(st.sess, { rx, status, design: () => st.d, refresh: async (name) => { if (name) st.sel = String(name); await refresh(); } });
+      await sourceButton(); await viewsButton();
       await loadCatalog();
-      await newDesign();
+      // the project (v0.71): its forms and documentation pages on tabs, an OodProject in the session
+      await OodProjectPage.setup(st.sess, { rx, status, flushCode, openMenu,
+        useDesign: (d) => newDesign(d), redrawCode: async () => { await showCode(); await refresh(); } });
+      await OodProjectPage.start();
+      await newDesign(await OodProjectPage.formDesign());
       status(T('st.ready')); st.ready = true;             // (tests wait for st.ready)
     } catch (e) { status((NLS.has('st.noStart') ? T('st.noStart') : 'Could not start:') + ' ' + errText(e), true); console.error(e); }
   }
@@ -179,7 +190,7 @@
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       const f = fields(line);
-      if (f['*'] === 'kind') { st.kinds[f.type] = f; st.order.push(f.type); }
+      if (f['*'] === 'kind') { st.kinds[f.type] = f; if (f.palette !== '0') st.order.push(f.type); }
       if (f['*'] === 'form') st.formEvents = f.events.split(/\s+/);
     }
     const box = $('kinds'); box.textContent = '';
@@ -188,6 +199,24 @@
       div.dataset.kind = t; div.title = t;
       div.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-ood-kind', t); e.dataTransfer.effectAllowed = 'copy'; });
       div.addEventListener('click', () => addAt(t, null, null));
+      box.appendChild(div);
+    }
+    await drawComponents();
+  }
+  // the components the plugins offer, under the kinds (v0.59)
+  async function drawComponents() {
+    const box = $('kinds');
+    box.querySelectorAll('.compHead, [data-component]').forEach((d) => d.remove());
+    const comps = await OodComponentsPage.paletteEntries();
+    if (!comps.length) return;
+    const head = D.createElement('h3'); head.className = 'compHead'; head.textContent = T('comp.page.palette'); box.appendChild(head);
+    for (const c of comps) {
+      const div = D.createElement('div'); div.textContent = c.label; div.draggable = true; div.dataset.component = c.id; div.title = c.id;
+      div.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-ood-component', c.id); e.dataTransfer.effectAllowed = 'copy'; });
+      div.addEventListener('click', () => {      // clicked: below what the form already has, so its members don't land on another's
+        const y = st.snap.controls.filter((o) => !st.kinds[o.type] || st.kinds[o.type].nonvisual !== '1').reduce((m, o) => Math.max(m, Number(o.y) + Number(o.h)), 0);
+        OodComponentsPage.place(c.id, 8, y ? y + 8 : 8).catch((e) => status(errText(e), true));
+      });
       box.appendChild(div);
     }
   }
@@ -218,6 +247,7 @@
     drawForm(); drawProps(); drawVars(); drawLibs(); drawTree();
     markOverflow();
     autosave();
+    if (st.ready) await OodProjectPage.changed();   // (v0.71: a form renamed, its tab follows; the project kept)
   }
   /* ---- languages: the design drawn in st.lang ------------------------------
      The snapshot holds the base language's texts (they are the properties);
@@ -276,7 +306,8 @@
     for (const c of st.view.controls) {
       if (st.kinds[c.type].nonvisual === '1') {
         const chip = D.createElement('span'); chip.className = 'chip' + (st.sel === c.name ? ' sel' : '');
-        chip.textContent = c.type === 'TIMER' ? '⏱ ' + c.name + ' (' + c.interval + ' s)'
+        chip.textContent = c.type === 'COMPONENT' ? '◆ ' + c.name + ': ' + c.component
+          : c.type === 'TIMER' ? '⏱ ' + c.name + ' (' + c.interval + ' s)'
           : '☰ ' + c.name + ': ' + plainText(c.popup) + ' › ' + (c.text === '-' ? '———' : plainText(c.text));
         chip.dataset.name = c.name;
         codeMark(chip, c.name);
@@ -490,8 +521,15 @@
   }
 
   /* ---- adding: drop from the palette, or click it ------------------------ */
-  $('client').addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-ood-kind')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
+  $('client').addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-ood-kind') || e.dataTransfer.types.includes('text/x-ood-component')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   $('client').addEventListener('drop', (e) => {
+    const comp = e.dataTransfer.getData('text/x-ood-component');
+    if (comp) {                                   // a component: its members where it is dropped, then its builder
+      e.preventDefault();
+      const r = $('client').getBoundingClientRect();
+      OodComponentsPage.place(comp, Math.round((e.clientX - r.left) / st.fx / 2) * 2, Math.round((e.clientY - r.top) / st.fy / 2) * 2).catch((er) => status(errText(er), true));
+      return;
+    }
     const t = e.dataTransfer.getData('text/x-ood-kind'); if (!t) return;
     e.preventDefault();
     const r = $('client').getBoundingClientRect();
@@ -515,6 +553,11 @@
       const f = st.snap.form;
       for (const k of ['name', 'title', 'w', 'h']) box.appendChild(propInput('form', k, f[k]));
       box.appendChild(checkInput('form', 'resizable', String(f.resizable || '0')));
+      box.appendChild(propInput('form', 'residency', st.snap.residency || 'ANY'));   // where its data may go (v0.59)
+      if (st.snap.controls.some((o) => o.type === 'COMPONENT')) {
+        const map = D.createElement('button'); map.id = 'btnDataMap'; map.textContent = T('studio.dataMap').replace('&', '');
+        map.addEventListener('click', () => OodComponentsPage.dataMap()); box.appendChild(map);
+      }
       // the binding: the object this dialog edits (oorexx_mapped_objects)
       const b = st.snap.binding || {};
       const head = D.createElement('div'); head.className = 'hint bindHead'; head.textContent = T('prop.binding.hint'); box.appendChild(head);
@@ -547,6 +590,12 @@
         box.appendChild(l);
       }
       else box.appendChild(propInput(c.name, k, c[k]));
+    }
+    if (c.type === 'COMPONENT') {                // its builder and the data map (v0.59)
+      const set = D.createElement('button'); set.id = 'btnCompSetup'; set.textContent = T('comp.page.setupBtn');
+      set.addEventListener('click', () => OodComponentsPage.setUp(c.name)); box.appendChild(set);
+      const map = D.createElement('button'); map.id = 'btnCompMap'; map.textContent = T('studio.dataMap').replace('&', '');
+      map.addEventListener('click', () => OodComponentsPage.dataMap()); box.appendChild(map);
     }
     const del = D.createElement('button'); del.textContent = T('prop.remove', c.name); del.style.marginTop = '8px';
     del.addEventListener('click', removeSelected); box.appendChild(del);
@@ -722,7 +771,7 @@
       box.appendChild(o);
     };
     obj('form', st.snap.form.name, st.formEvents.filter((ev) => ev !== 'SAVED' || st.snap.binding));   // SAVED: after a bound dialog's commit
-    for (const c of st.snap.controls) obj(c.name, c.type, c.role ? [] : String(st.kinds[c.type].events || '').split(/\s+/).filter(Boolean));
+    for (const c of st.snap.controls) obj(c.name, c.type, c.role ? [] : String((c.type === 'COMPONENT' ? c.events : st.kinds[c.type].events) || '').split(/\s+/).filter(Boolean));   // a component's own events (v0.59)
     // the form's methods: DrDialog's global procedures
     const o = D.createElement('div'); o.className = 'obj';
     const n = D.createElement('span'); n.className = 'name'; n.textContent = T('tree.methods'); n.style.cursor = 'default';
@@ -911,16 +960,16 @@
   });
   async function openSource(text, label) {
     await flushCode();
-    const d = await rx(() => st.sess.eval('use arg t; return .OodDesign~fromSource(t)', text)).catch(() => null);
-    if (!d) return false;
-    await newDesign(d);
+    const ok = await OodProjectPage.place(text).then(() => true, () => false);   // (v0.71: a new tab, or the form of its name)
+    if (!ok) return false;
+    await newDesign(await OodProjectPage.formDesign());
     status(T('st.opened', label));
     return true;
   }
   st.openSource = openSource;
   $('example').addEventListener('change', async () => {
     const v = $('example').value;
-    if (!v) { await flushCode(); await newDesign(); status(T('st.new')); return; }
+    if (!v) { await flushCode(); await OodProjectPage.newForm(); status(T('st.new')); return; }   // (v0.71: a new form of the project)
     const text = await (await fetch(v)).text();
     await openSource(text, v.replace(/.*\//, ''));
   });
@@ -951,10 +1000,11 @@
         // the designer's own game pieces (OodGameRenderer, OodGameKeys, oodGameLoad), v0.30
         st.oodFiles['/home/rexx/OodGame.cls'] = await (await fetch('OodGame.cls')).text();
       }
-      const files = Object.assign({}, st.oodFiles, await OxLibraries.installedFiles(st.sess), st.snap.binding ? await dataFiles() : {}, { ['/home/rexx/' + name]: src });
+      const comps = await OodComponentsPage.runFiles();   // components: their runtimes, samples, estate files (v0.59)
+      const files = Object.assign({}, st.oodFiles, await OxLibraries.installedFiles(st.sess), st.snap.binding ? await dataFiles() : {}, comps.files, { ['/home/rexx/' + name]: src });
       const add = (t) => { $('out').textContent += t; $('out').scrollTop = $('out').scrollHeight; };
       status(T(verb, name));
-      st.run = st.rexx.run({ args: st.lang ? [name, st.lang] : [name], files, js: { page: true, worker: true }, onOut: add, onErr: add });
+      st.run = st.rexx.run({ args: st.lang ? [name, st.lang] : [name], files, env: comps.env, js: { page: true, worker: true }, onOut: add, onErr: add });
       window.oodDone = null; $('btnStop').disabled = false;
       const r = await st.run.done;
       window.oodDone = { rc: r.rc };
@@ -1127,6 +1177,8 @@
 
   // Repository…: shown when a source control plugin is on; the file is the program
   async function sourceButton() { $('btnScm').hidden = !(await OodPluginsPage.scmIds()).length; }
+  async function viewsButton() { $('btnViews').hidden = !(await OodPluginsPage.viewList()).length; }   // (v0.75) plugin views
+  $('btnViews').addEventListener('click', () => OodPluginsPage.views({ form: () => (OodProjectPage.at.kind === 'FORM' ? OodProjectPage.at.name : ''), changed: () => OodProjectPage.changed().catch(() => {}) }));
   $('btnScm').addEventListener('click', () => OodPluginsPage.source({
     name: () => st.snap.form.name + '.rex', text: program, open: (name, text) => openSource(text, name) }));
   st.sourceButton = sourceButton;
@@ -1164,7 +1216,8 @@
   });
   // everything drawn from the table again: the palette, panels, tree, code title
   async function relabel() {
-    D.querySelectorAll('#kinds div').forEach((d) => { d.textContent = kindLabel(d.dataset.kind); });
+    D.querySelectorAll('#kinds div[data-kind]').forEach((d) => { d.textContent = kindLabel(d.dataset.kind); });
+    drawComponents().catch(() => {});
     await OodPluginsPage.setLanguage(NLS.lang);
     OxGraph.relabel();
     await refresh();

@@ -268,3 +268,23 @@ footer{font-size:11px;color:#56606b;padding:4px 10px;background:#f7f9fb;border-t
    page; the other buttons stay under it while a program runs).  ooDialog/WASM
    v0.28.1 did the same for its own page (v0.29). */
 #btnStop { position: relative; z-index: 2147483000; }
+
+/* the project's tabs, its documentation pages and its overview (v0.71) */
+#tabs{display:flex;gap:2px;padding:4px 8px 0;background:#d5dde6;border-bottom:1px solid #b9c3ce;overflow-x:auto;flex:none}
+#tabs .tab{border:1px solid #b9c3ce;border-bottom:0;background:#eef2f6;padding:4px 10px;border-radius:5px 5px 0 0;cursor:pointer;white-space:nowrap;font:inherit}
+#tabs .tab.on{background:#fff;font-weight:600;position:relative;top:1px}
+#tabs .tab .x{margin-left:8px;color:#7a838d;font-weight:400}
+#tabs .tab .x:hover{color:#b00020}
+#docView{display:grid;grid-template-rows:auto 1fr;flex:1;min-height:340px;background:#fff}
+#docView[hidden],#overView[hidden]{display:none}
+#docHead{display:flex;gap:12px;align-items:center;padding:6px 10px;border-bottom:1px solid #e1e6eb}
+#docHead button.on{background:#1f3f66;color:#fff}
+#docText{border:0;padding:10px 14px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:none;min-height:0}
+#docPreview{padding:10px 18px;overflow:auto;max-width:58rem}
+#docPreview pre{background:#f4f6f8;padding:8px;overflow:auto}
+#overView{flex:1;overflow:auto;padding:10px 18px;background:#fff;min-height:340px}
+#overView table.ov{border-collapse:collapse;margin:8px 0}
+#overView table.ov th,#overView table.ov td{border:1px solid #d3d9e0;padding:4px 10px;text-align:left}
+#overView pre.mermaid-src{background:#f4f6f8;padding:8px;max-width:58rem;overflow:auto}
+#menu div.chosen{font-weight:600}
+#menu div.chosen::before{content:"✓ ";}

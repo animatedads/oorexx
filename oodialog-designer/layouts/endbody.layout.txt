@@ -1,0 +1,6 @@
+-- END with the block's body, not under its DO (the Whitesmiths way).
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = END with the body
+description = END indented with the block's body, three spaces a level, keywords as written.
+indent.width = 3
+indent.end = body

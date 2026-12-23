@@ -1,0 +1,7 @@
+lblName 8 10 40 10 [Name:]
+txtName 50 8 90 12 []
+chkGift 8 30 70 10 [Gift wrap]
+btnOk 72 72 50 14 [Go]
+grid: id=btnOk text=Go x=72 y=72 w=50 h=14
+split moved: 1
+ns01 ended

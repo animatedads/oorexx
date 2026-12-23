@@ -15,6 +15,16 @@ Parts made by others, under their own terms:
   tools/database.rex, and the package oorexx_oodialog_database_lab it
   stages): code by ChatGPT (GPT-6), architecture Tom Dyer.  Its terms are
   stated by that package.
+- JSON, XML and Markdown for the editor, and the svn and cvs source-control
+  plugins (src/OodEditJson.cls, src/OodEditXml.cls, src/OodEditMarkdown.cls,
+  plugins/svn/SvnPlugin.cls, plugins/cvs/CvsPlugin.cls, tests/t21_json_xml.rex,
+  tests/t23_markdown.rex, tests/t24_scm_plugins.rex, tests/fakesvn,
+  tests/fakecvs, and the parts of docs/JSONXML.md, docs/MARKDOWN.md and
+  docs/SCM_PLUGINS.md headed "Muse's README"): design and code by Muse
+  (Meta Muse), at Tom Dyer's invitation;
+  architecture Tom Dyer.  Under the Common Public License v1.0, copyright
+  Tom Dyer, as the rest of the designer (Tom Dyer's decision, 12 Dec 2026);
+  each carries the notice.
 - The ooRexx/WASM runtime the page is built with (site/: ooRexx.js,
   ooRexx-worker.js, rexx.js, rexx.wasm, rexx.data, js-realm.js,
   polygon-clipping.umd.min.js, serve.mjs): Josep Maria Blasco's port of
@@ -35,6 +45,19 @@ Parts made by others, under their own terms:
   code by Claude (Opus 5.5), architecture Tom Dyer; under the Common Public
   License v1.0 too, copyright Tom Dyer, since the Object Editor's v0.8.0
   (see its NOTICE).
+- Alchemy Wire (plugins/wire, examples/wire, docs/WIRE.md): Wire's ooRexx
+  runtime the wire plugin lays out (WireApplicationModel and the classes it
+  requires) and the MailReader definitions (examples/wire/mailreader/
+  mailreader.xml and mailreader.wire, copied unchanged) are ChatGPT's, from
+  the estate package wire_direct_linux_v0.1-dev45, architecture Tom Dyer,
+  under the terms of that package.  The ooDialog renderer, the definition
+  reader and loader, the plugin and the behaviours: Claude (Opus 5.5), under
+  the Common Public License v1.0, copyright Tom Dyer.
+- The database plugin's estate files (the native Database Lab and its model,
+  NoSQLServer: ChatGPT; mapped objects; Alchemy Objects and crypto): under
+  the terms of their own packages.  The plugin itself, the Wire table
+  source and examples/wire/people: Claude (Opus 5.5), under the Common
+  Public License v1.0, copyright Tom Dyer.
 - The plugins' estate files (Boston Crab's PitfallChecker.cls and the AI,
   secret broker, crypto and objects packages they require): under the terms
   of their own packages.

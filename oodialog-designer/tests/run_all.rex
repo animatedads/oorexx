@@ -49,7 +49,8 @@
      plugins laid out with the estate files they use: with ESTATE_PACKAGES
      set (the estate's packages/), tools/plugins.rex lays them out in the
      scratch directory (if that fails, they fail); else the built
-     site/plugins is used; else they are skipped, and say so.  For t07 to t09 this adds the plugin's paths (plugins/index.txt) to REXX_PATH, since ooRexx
+     site/plugins is used; else they are skipped, and say so.  So is t27
+     (the agent box, v0.49), which also needs a POSIX system.  For t07 to t09 this adds the plugin's paths (plugins/index.txt) to REXX_PATH, since ooRexx
      reads REXX_PATH only as it starts.
    Exit: the number of tests that failed.
 
@@ -78,7 +79,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design t29_database t30_portable t31_components t32_reader t33_project t34_views t35_layout t36_rules t37_rule_library t38_rule_dependencies t39_surface t40_page_views"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end
@@ -108,12 +109,18 @@ needs["T06_PLUGINS"] = plugins
 needs["T07_ASSIST"] = plugins
 needs["T08_GIT"] = plugins
 needs["T09_SSC"] = plugins
+needs["T24_SCM_PLUGINS"] = plugins
+needs["T25_SCM_REAL"] = plugins
+needs["T27_AGENTBOX"] = plugins
 -- REXX_PATH entries a test needs beyond the caller's
 paths = .directory~new
 if plugins \== "" & plugins \== "FAILED" then do
   paths["T07_ASSIST"] = pluginPaths(root, plugins, "assist")
   paths["T08_GIT"] = pluginPaths(root, plugins, "git")
   paths["T09_SSC"] = pluginPaths(root, plugins, "ssc")
+  paths["T24_SCM_PLUGINS"] = plugins"/svn" || .File~pathSeparator || plugins"/cvs"
+  paths["T25_SCM_REAL"] = paths["T24_SCM_PLUGINS"]
+  paths["T27_AGENTBOX"] = pluginPaths(root, plugins, "agentbox")
 end
 -- t11 (OodGame.cls) also runs against the game core, oorexx_game_core, when
 -- the estate has it (its newest version); without it those checks skip (v0.29)
@@ -128,6 +135,27 @@ if estate \== "" then do
     say "run_all: t11 runs against the game core in" newest
   end
 end
+-- t26 (Wire): the wire plugin, with Wire's own ooRexx runtime from the
+-- estate package wire_direct_linux, laid out by tools/plugins.rex (v0.47)
+needs["T26_WIRE"] = plugins
+needs["T28_WIRE_DESIGN"] = plugins
+needs["T29_DATABASE"] = plugins
+needs["T31_COMPONENTS"] = plugins                 -- the components (v0.57): logon, mainframe, their estate files
+needs["T32_READER"] = plugins                     -- the evidence reader (v0.58)
+needs["T34_VIEWS"] = plugins                      -- plugin views (v0.62): Queue Fabric, Storage Fabric, Inspector Clouseau
+needs["T36_RULES"] = plugins                      -- business rules (v0.64): ChatGPT's engine, laid out with the plugins
+needs["T40_PAGE_VIEWS"] = plugins                 -- (v0.75) plugin views on the page: the rules plugin through the host
+needs["T38_RULE_DEPENDENCIES"] = plugins          -- rule dependencies (v0.68): the engine's dev7 or later (else its checks skip, said)
+needs["T37_RULE_LIBRARY"] = plugins               -- the rule library (v0.65): the engine's dev6 or later (else its checks skip, said)
+-- t30 (portability, v0.52): the plugin's own folder, from the source; it needs nothing laid out
+paths["T30_PORTABLE"] = root"/plugins/portable"
+if plugins \== "" & plugins \== "FAILED" then do
+  paths["T26_WIRE"] = plugins"/wire" || .File~pathSeparator || pluginPaths(root, plugins, "wire") || .File~pathSeparator || root"/examples/wire/mailreader"
+  paths["T28_WIRE_DESIGN"] = paths["T26_WIRE"]
+  paths["T29_DATABASE"] = plugins"/database" || .File~pathSeparator || pluginPaths(root, plugins, "database") || .File~pathSeparator || paths["T26_WIRE"]
+  paths["T31_COMPONENTS"] = plugins"/logon" || .File~pathSeparator || plugins"/mainframe" || .File~pathSeparator || plugins"/estate/oorexx_crypto_v0.1/src"
+  paths["T32_READER"] = plugins"/reader"
+end
 skipped = .array~new
 failed = .array~new
 -- t02 (the graph) needs ooRexx's parser.cls, which uses THROW: an older
@@ -139,7 +167,7 @@ if hasParser then say "run_all: Rexx Parser" parserVersion "(ooRexx's parser.cls
 if \hasParser then say "run_all: this ooRexx has no parser.cls (the Rexx Parser, part of ooRexx since trunk r13591; ooRexx/WASM 0.2.5): t02 is skipped"
 -- t07 to t09 start their stand-in servers with a POSIX shell (node in the
 -- background, kill): on Windows they are skipped, and say so
-posixOnly = "T07_ASSIST T08_GIT T09_SSC"
+posixOnly = "T07_ASSIST T08_GIT T09_SSC T24_SCM_PLUGINS T25_SCM_REAL T27_AGENTBOX"
 onWindows = .RexxInfo~platform~caselessPos("WINDOWS") > 0
 do t over tests
   file = root"/tests/"t".rex"
@@ -227,3 +255,4 @@ pluginPaths: procedure
   end
   ppIn~close
   return ppOut
+

@@ -1,0 +1,12 @@
+# Code, Portability...: the program's report, read, closed.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Porta
+wait .ood-dlg >> text=Close
+sleep 800
+shot st08_report
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

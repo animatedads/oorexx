@@ -189,6 +189,7 @@
   use strict arg lineText
   base = self~indentAfter:super(lineText)
   code = lineText~strip
+  if code~words = 0 then return base       -- an empty line (word(0) is an error: Enter on a blank line, v0.50)
   w = code~word(1)~lower
   last = code~word(code~words)~lower
   if w == "do" | w == "loop" | w == "select" | last == "do" | last == "select" then return base"  "

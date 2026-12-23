@@ -1,0 +1,12 @@
+# Run a bound design: its database made, the person shown, cancelled.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=A person
+sleep 1500
+shot db02_person
+press Escape
+wait .ood-dlg >> text=ended
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

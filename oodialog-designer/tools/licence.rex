@@ -95,7 +95,7 @@ end
 files~append(root"/tests/qt/make.rex")
 -- site/ also holds what the build copies in (the runtime, the Object
 -- Editor's panel, ooDialog/WASM): only the page's own files are named
-do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css")
+do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css", "components.js", "components.css", "project.js", "studio.html", "index.html")
   files~append(root"/site/"f)
 end
 notOurs = "site/database-lab.css site/database-lab.js tools/database.rex"

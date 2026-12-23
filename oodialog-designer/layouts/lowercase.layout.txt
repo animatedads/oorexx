@@ -1,0 +1,8 @@
+-- Instruction keywords in small letters.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = Small letters
+description = Keywords in small letters, two spaces a level, one blank after each comma, one blank line at most.
+indent.width = 2
+keywords.case = lower
+space.after.comma = one
+blank.lines.max = 1

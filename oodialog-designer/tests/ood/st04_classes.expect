@@ -1,0 +1,8 @@
+chose group This form
+chose class Shop
+opened EVENT btn1 CLICKED
+chose Shop~on_btn1_clicked (METHOD)
+chose group ooDialog.cls
+chose class DlgUtil
+chose DlgUtil~screenSize (CLASS)
+st04 ended

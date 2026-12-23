@@ -1146,7 +1146,230 @@ def sc_cratecrasher(pg):
     expect('Crate Crasher runs and draws', full > 0, True)
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher}
+def comp_field(pg, key, value):
+    i = pg.locator(f'#compPanel [data-key="{key}"]')
+    if i.evaluate('e => e.tagName') == 'SELECT': i.select_option(value)
+    else: i.fill(value)
+def sc_components(pg):
+    """Components (v0.59): a logon panel and a 3270 mainframe screen from the palette, set up
+    in their page builders (a user added, its password not kept), the data map, then a run:
+    log on, the LOGGEDON code connects the screen, which signs on and reaches the account."""
+    ready(pg)
+    pg.wait_for_selector('#kinds [data-component="logon"]', timeout=30000)
+    expect('no COMPONENT kind in the palette', pg.locator('#kinds div[data-kind="COMPONENT"]').count(), 0)
+    set_prop(pg, 'w', 360); set_prop(pg, 'h', 300); set_prop(pg, 'residency', 'UK')
+    pg.drag_and_drop('#kinds [data-component="logon"]', '#client', target_position={'x': 20, 'y': 12})
+    pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    names = [c['name'] for c in snap(pg)['controls']]
+    expect_in('logon members placed', 'logon1User', names); expect_in('the component', 'logon1', names)
+    # a refused setting: LDAP without a directory
+    comp_field(pg, 'source', 'ldap'); comp_field(pg, 'endpoint', ''); pg.click('#cpOk'); settle(pg, 600)
+    expect('refused while LDAP has no directory', pg.locator('#compPanel .cp-note.bad').count(), 1)
+    comp_field(pg, 'source', 'file'); comp_field(pg, 'endpoint', 'file:users.txt')
+    pg.fill('#compPanel .cp-users input[type="text"]', 'TOM'); pg.fill('#compPanel .cp-users input[type="password"]', 'demo')
+    pg.click('#compPanel .cp-users button'); settle(pg, 1500)
+    expect('password field cleared', pg.input_value('#compPanel .cp-users input[type="password"]'), '')
+    users = pg.evaluate('window.OodComponentsPage.files["users.txt"] || ""')
+    expect("a users line made (" + pg.inner_text("#compPanel .cp-users .hint") + ")", users.startswith("TOM:1:"), True); expect('no password kept', 'demo' in users, False)
+    pg.screenshot(path=str(SHOTS / 'dz_components_builder.png'))
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    pg.click('#kinds [data-component="mainframe"]'); pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    comp_field(pg, 'signon', 'logon1')
+    comp_field(pg, 'navigate', 'wait:USERID|field:1=%u|field:2=%p|enter|wait:ACCOUNT SUMMARY')
+    comp_field(pg, 'fields', 'BALANCE@6,20,14')
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    mf = [c for c in snap(pg)['controls'] if c['name'] == 'mainframe1'][0]
+    expect_in('mainframe settings applied', 'signon=logon1', mf.get('settings', ''))
+    # the data map: both endpoints, neither refused
+    pg.click('#tree [data-ctl="form"]'); settle(pg)
+    pg.click('#btnDataMap'); pg.wait_for_selector('#cpMap'); settle(pg)
+    mp = pg.inner_text('#cpMap'); expect_in('users file in the map', 'file:users.txt', mp); expect_in('screens in the map', 'scripted:bank-screens.txt', mp)
+    expect_in('nothing refused', ', 0', pg.inner_text('#cpMapSummary'))
+    pg.screenshot(path=str(SHOTS / 'dz_components_map.png'))
+    pg.click('#cpClose'); settle(pg)
+    pick_event(pg, 'logon1', 'LOGGEDON'); type_code(pg, 'self~mainframe1~connect')
+    run(pg)
+    pg.locator('.ood-dlg input').nth(0).fill('TOM'); pg.locator('.ood-dlg input').nth(1).fill('demo')
+    press(pg, 'Log on')
+    pg.wait_for_function("document.querySelector('.ood-dlg') && document.querySelector('.ood-dlg').innerText.includes('ACCOUNT SUMMARY')", timeout=60000)
+    settle(pg, 500); pg.screenshot(path=str(SHOTS / 'dz_components_run.png'))
+    expect_in('signed on to the account screen', 'ACCOUNT SUMMARY', dlg_text(pg))
+
+def sc_studio(pg):
+    """The studio on the page (v0.66): studio.html loads ooDialog/WASM and the files
+    tools/wiretree.rex laid out (studio-files.json), and runs oodstudio.rex: the
+    designer written in ooDialog itself comes up, its menus answer."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('text=Choose a kind in the palette, then click on the form to place it.', timeout=120000)
+    settle(pg, 1500)
+    expect('the page is cross-origin isolated', pg.evaluate('crossOriginIsolated'), True)
+    n = pg.evaluate('fetch("studio-files.json").then(r => r.json()).then(l => l.length)')
+    expect('the studio has its files (' + str(n) + ')', n > 300, True)
+    pg.click('text=Tools'); settle(pg, 800)
+    expect('its Tools menu', pg.locator('text=Plugin views...').count() >= 1, True)
+    pg.screenshot(path=str(SHOTS / 'dz_studio.png'))
+    pg.keyboard.press('Escape'); settle(pg, 300)
+    pg.click('#tog'); settle(pg, 300)
+    expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
+
+def sc_tls(pg):
+    """oodserve.mjs --tls (v0.66): HTTPS with a self-signed certificate made at start, naming
+    localhost and --name; the page cross-origin isolated over it; --log writes a line a request."""
+    import ssl, socket
+    port = PORT + 7
+    srv = subprocess.Popen(['node', str(SITE / 'oodserve.mjs'), str(SITE), '--port', str(port), '--tls', '--name', 'demo.example', '--log'],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        time.sleep(1.5)
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        with socket.create_connection(('127.0.0.1', port)) as raw, ctx.wrap_socket(raw, server_hostname='localhost') as tls:
+            der = tls.getpeercert(binary_form=True)
+        names = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-noout', '-ext', 'subjectAltName'], input=der, capture_output=True).stdout.decode()
+        expect_in('the certificate names localhost', 'DNS:localhost', names); expect_in('and --name', 'DNS:demo.example', names)
+        expect_in('and 127.0.0.1', 'IP Address:127.0.0.1', names)
+        c = pg.context.browser.new_context(ignore_https_errors=True); p2 = c.new_page()
+        p2.goto(f'https://localhost:{port}/'); settle(p2, 500)
+        expect_in('the landing page', 'ooDialog Designer studio', p2.inner_text('body'))
+        p2.goto(f'https://localhost:{port}/designer.html'); settle(p2, 1500)
+        expect('isolated over https', p2.evaluate('crossOriginIsolated'), True)
+        enc = p2.evaluate("fetch('rexx.wasm').then(r => r.headers.get('content-encoding'))")
+        expect('the runtime comes gzipped (v0.69)', enc, 'gzip')
+        p2.goto(f'https://localhost:{port}/nothere.txt'); c.close()
+    finally:
+        srv.terminate(); out = srv.communicate(timeout=10)[0]
+    expect_in('it says where it serves', f'https://localhost:{port}/', out)
+    expect_in('a request logged', 'GET "/designer.html" 200', out); expect_in('a miss logged', 'GET "/nothere.txt" 404', out)
+    expect('no key in what it printed', 'PRIVATE KEY' in out, False)
+
+def sc_project(pg):
+    """The project on the page (v0.71): its forms and documentation pages on tabs, as the studio
+    has them (one OodProject in the session); a renamed form's tab follows; Code layout (the
+    model's OodLayout: this code, all the code, the person's and the project's choice); a page
+    written and previewed; the overview; an example opened onto a new tab; the project saved
+    as one file, a new one started, and the file opened back."""
+    ready(pg)
+    tabs = lambda: [t.inner_text().replace('×', '').strip() for t in pg.locator('#tabs .tab').all()]
+    on = lambda: pg.locator('#tabs .tab.on').inner_text().replace('×', '').strip()
+    def item(menu_button, iid):
+        pg.click(menu_button); settle(pg, 300); pg.click(f'#menu div[data-item="{iid}"]'); settle(pg, 1200)
+    expect('one tab, the first form', tabs(), ['MyDialog'])
+    item('#btnProject', 'newForm')
+    expect('New form: a second tab, shown', [len(tabs()), on()], [2, snap(pg)['form']['name']])
+    pg.click('#tabs .tab >> nth=0'); settle(pg, 1200)
+    expect('the first tab: its own design', snap(pg)['form']['name'], 'MyDialog')
+    set_prop(pg, 'name', 'Logon'); settle(pg, 1200)
+    expect("renamed: its tab follows", tabs()[0], 'Logon')
+    # layout
+    drop_kind(pg, 'Push button', 20, 20)
+    btn = [c['name'] for c in snap(pg)['controls']][0]
+    pick_event(pg, btn, 'CLICKED')
+    pg.fill('#code', 'if a = 1 then do\nsay a\nend'); pg.dispatch_event('#code', 'input'); settle(pg, 1200)
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in('the layout in force, said', 'designer', pg.inner_text('#menu .mh').lower())
+    pg.click('#menu div[data-item="this"]'); settle(pg, 1500)
+    expect('Lay out this code: indented', pg.input_value('#code'), 'if a = 1 then do\n  say a\nend')
+    item('#btnLayout', 'mine:oodialog')
+    item('#btnLayout', 'project')
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in("the project's layout now in force", "the project's", pg.inner_text('#menu .mh'))
+    pg.keyboard.press('Escape'); pg.mouse.click(5, 300); settle(pg, 300)
+    # a documentation page
+    item('#btnProject', 'docs')
+    expect('Documentation of this form: its page on a tab', [on(), pg.is_visible('#docView'), pg.is_visible('#work')], ['📄 Logon', True, False])
+    expect_in('the page starts with its title', '# ', pg.input_value('#docText'))
+    pg.fill('#docText', '# Log on\n\nWho may **use** it:\n\n- staff\n- <b>not</b> visitors'); pg.dispatch_event('#docText', 'input'); settle(pg, 1200)
+    pg.click('#docPreviewBtn'); settle(pg, 600)
+    expect('Preview: headings, emphasis, lists', [pg.locator('#docPreview h1').count(), pg.locator('#docPreview strong').count(), pg.locator('#docPreview li').count()], [1, 1, 2])
+    expect('  and nothing of the text taken as HTML', pg.locator('#docPreview li b').count(), 0)
+    pg.click('#docWrite'); settle(pg, 300)
+    # the overview
+    item('#btnProject', 'overview')
+    expect('the overview: a row a form', pg.locator('#overView table.ov tbody tr').count(), 2)
+    expect_in('  the form, with its documentation', 'Logon', pg.inner_text('#overView table.ov tbody tr >> nth=0'))
+    expect_in("  the project's layout", 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView table.ov a:text-is("Logon") >> nth=0'); settle(pg, 1200)
+    expect('a form clicked there: its tab', [on(), pg.is_visible('#work')], ['Logon', True])
+    # an example: a new tab
+    pg.select_option('#example', 'examples/Calculator.rex'); settle(pg, 2500)
+    forms = lambda: [t for t in tabs() if not t.startswith('📄') and t != 'Overview']
+    expect('an example opened onto a new tab (the page and overview tabs still open)', [len(forms()), len(tabs()), on()], [3, 5, snap(pg)['form']['name']])
+    # saved as one file, a new project, opened back
+    with pg.expect_download() as dl:
+        pg.click('#btnProject'); settle(pg, 300); pg.click('#menu div[data-item="save"]')
+    path = dl.value.path(); text = open(path, encoding='utf-8').read()
+    expect('Save project: one file, a bundle', text.splitlines()[0], '-- ooDialog Designer project bundle 1')
+    expect_in('  with the page as written', 'Who may **use** it', text)
+    item('#btnProject', 'new')
+    expect('New project: one form again', tabs(), ['MyDialog'])
+    pg.set_input_files('#projFile', path); settle(pg, 3000)
+    expect('Open project: its forms back, nothing else open', [len(forms()), len(tabs())], [3, 3])
+    expect_in('  said', 'Opened the project', status(pg))
+    item('#btnProject', 'overview')
+    expect_in('  its layout', 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView a:text-is("Logon") >> nth=1'); settle(pg, 1200)
+    expect_in('  its page as written', 'Who may **use** it', pg.input_value('#docText'))
+    pg.screenshot(path=str(SHOTS / 'dz_project.png'))
+
+def sc_pviews(pg):
+    """Plugin views on the page (v0.75): the rules plugin switched on, its
+    views offered by the Views button; a rule made with a button, its source
+    typed in the row's document and checked by the engine as typed; a second
+    view chosen; the button gone when the plugin is switched off."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    expect('no plugin with views: no Views button', pg.is_visible('#btnViews'), False)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-rules'); settle(pg, 4000); pg.click('#ppClose'); settle(pg, 600)
+    expect('the rules plugin on: the Views button', pg.is_visible('#btnViews'), True)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    expect('its three views offered', pg.locator('#pvView option').count(), 3)
+    expect('the first is shown: seven buttons', pg.locator('#pvActs button').count(), 7)
+    expect('no rules yet', pg.locator('#pvTable tbody tr').count(), 0)
+    pg.fill('#pvInput', 'eligible'); pg.click('#pvActs button[data-act="new"]'); settle(pg, 2500)
+    expect_in('New rule: said on the status line', 'Rule eligible made', pg.inner_text('#pvStatus'))
+    expect('the rule is a row, chosen', pg.locator('#pvTable tbody tr.on').count(), 1)
+    pg.fill('#pvInput', 'customer.age CUSTOMER age'); pg.click('#pvActs button[data-act="bind"]'); settle(pg, 2000)
+    expect_in('Bind: a path of the vocabulary', 'Bound customer.age', pg.inner_text('#pvStatus'))
+    pg.fill('#pvInput', ''); pg.click('#pvActs button[data-act="edit"]'); settle(pg, 2000)
+    expect("Edit: the rule's document under the detail", pg.is_visible('#pvDoc'), True)
+    pg.click('#pvDoc'); pg.keyboard.type('if customer.age >= 18 th'); settle(pg, 2500)
+    expect_in('typed: checked by the engine as typed, not valid yet', 'INVALID', pg.inner_text('#pvTable tbody tr.on').replace('INCOMPLETE', 'INVALID'))
+    expect('the text under the typing is kept', pg.input_value('#pvDoc'), 'if customer.age >= 18 th')
+    pg.keyboard.type('en "yes" else "no"'); settle(pg, 2500)
+    row = pg.inner_text('#pvTable tbody tr.on')
+    expect('typed on: VALID', 'VALID' in row and 'INVALID' not in row, True)
+    expect('(v0.76) its chart beside the detail: a node for each of the engine\'s', pg.locator('#pvChart .fnode').count(), 6)
+    expect('  no two edge labels run into each other', pg.evaluate("""(() => { const b = [...document.querySelectorAll('#pvChart svg > text')].map((t) => t.getBoundingClientRect());
+      return b.some((p, i) => b.some((q, k) => k > i && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom)); })()"""), False)
+    ids = pg.evaluate("[...document.querySelectorAll('#pvChart .fnode')].map((g) => g.dataset.node)")
+    texts = pg.evaluate("[...document.querySelectorAll('#pvChart .fnode')].map((g) => g.textContent.trim())")
+    i = next(k for k, t in enumerate(texts) if 'yes' in t)
+    pg.locator('#pvChart .fnode').nth(i).click(); settle(pg, 1500)
+    expect_in('a click on the node "yes": the status line names it', ids[i], pg.inner_text('#pvStatus'))
+    expect('  it is marked', pg.locator('#pvChart .fnode').nth(i).locator('[stroke="#285ad2"]').count(), 1)
+    pg.click('#pvActs button[data-act="edit"]'); settle(pg, 1500)
+    expect('  Edit: its place chosen in the source', pg.evaluate("(() => { const t = document.getElementById('pvDoc'); return t.value.slice(t.selectionStart, t.selectionEnd); })()"), '"yes"')
+    pg.screenshot(path=str(SHOTS / 'pviews_rules.png'))
+    pg.click('#pvActs button[data-act="draft"]'); settle(pg, 2000)
+    expect_in('Test draft answers (no tests yet)', 'test', pg.inner_text('#pvStatus').lower())
+    pg.select_option('#pvView', index=1); settle(pg, 3000)
+    expect_in('(v0.76) the Rule library view: its own buttons', 'show', pg.evaluate("[...document.querySelectorAll('#pvActs button')].map((b) => b.dataset.act).join(' ')"))
+    for _ in range(6):                             # Show steps through its modes, to Groups
+        if pg.locator('#pvActs button[data-act="group"]').count(): break
+        pg.click('#pvActs button[data-act="show"]'); settle(pg, 1800)
+    pg.fill('#pvInput', 'Finance/Credit eligible'); pg.click('#pvActs button[data-act="group"]'); settle(pg, 2500)
+    expect_in('  Group: the rule put in a group', 'eligible is in Finance/Credit', pg.inner_text('#pvStatus'))
+    expect_in("  the engine's group graph on the chart", 'Credit', pg.evaluate("document.getElementById('pvChart').textContent"))
+    pg.screenshot(path=str(SHOTS / 'pviews_groups.png'))
+    pg.select_option('#pvView', index=2); settle(pg, 2500)
+    expect('another view chosen: its own buttons', pg.locator('#pvActs button[data-act="new"]').count(), 0)
+    pg.select_option('#pvView', index=0); settle(pg, 2500)
+    expect('back: the rule and its document as left', pg.locator('#pvTable tbody tr').count(), 1)
+    pg.click('#pvClose'); settle(pg, 500)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.uncheck('#pp-rules'); settle(pg, 1500); pg.click('#ppClose'); settle(pg, 600)
+    expect('switched off: the Views button gone', pg.is_visible('#btnViews'), False)
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews}
 def main():
     names = sys.argv[1:] or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

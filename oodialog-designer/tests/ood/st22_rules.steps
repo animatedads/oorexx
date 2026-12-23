@@ -1,0 +1,49 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Business rules
+sleep 500
+mouse down .ood-dlg >> .ood-lv @ 40 30
+mouse up .ood-dlg >> .ood-lv @ 40 30
+sleep 1200
+shot st22_graph
+mouse down .ood-dlg >> button:text-is("documentation") @ 40 20
+mouse up .ood-dlg >> button:text-is("documentation") @ 40 20
+press Control+End
+type )
+sleep 1200
+shot st22_inline
+press Backspace
+sleep 500
+click .ood-dlg >> button:text-is("Run")
+wait .ood-dlg >> text=Run eligible: OK yes
+sleep 1200
+shot st22_run
+click .ood-dlg >> button:text-is("Run tests")
+wait .ood-dlg >> text=Tests: 1 passed, 1 failed
+sleep 800
+shot st22_tests
+click .ood-dlg >> button:text-is("Test draft")
+wait .ood-dlg >> text=Draft of eligible (revision
+sleep 800
+shot st22_draft
+click .ood-dlg >> button:text-is("Edit")
+wait .ood-dlg >> text=The source of eligible on its tab
+sleep 800
+shot st22_source
+mouse down .ood-dlg >> button:text-is("documentation") @ 40 20
+mouse up .ood-dlg >> button:text-is("documentation") @ 40 20
+press Control+End
+type )
+sleep 1200
+shot st22_check
+press Backspace
+sleep 500
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Rule runs
+sleep 800
+shot st22_runs
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

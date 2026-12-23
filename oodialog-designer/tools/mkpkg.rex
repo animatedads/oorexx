@@ -98,7 +98,7 @@ say "mkpkg: 2. updated" n "files"
 -- 3. new files of the source folders
 n = 0
 have = .set~new~union(files)
-do d over .array~of("src", "plugins", "tests", "tools", "data", "docs")
+do d over .array~of("src", "plugins", "tests", "tools", "data", "docs", "examples", "layouts")
   if \.File~new(work || sep || d)~isDirectory then iterate
   do f over treeOf(work || sep || d)
     rel = d || sep || f
@@ -108,6 +108,16 @@ do d over .array~of("src", "plugins", "tests", "tools", "data", "docs")
     say "mkpkg:    added" rel
     n += 1
   end
+end
+-- the page's own sources (site/ is otherwise what the build makes): the list
+-- tools/licence.rex keeps
+do f over .array~of("designer.html", "designer.js", "designer.css", "graph.js", "oodnls.js", "plugins.js", "plugins.css", "components.js", "components.css", "project.js", "studio.html", "index.html", "oodserve.mjs")
+  rel = "site" || sep || f
+  if have~hasIndex(rel) then iterate
+  if \SysFileExists(work || sep || rel) then iterate
+  call copyFile work || sep || rel, new || sep || rel
+  say "mkpkg:    added" rel
+  n += 1
 end
 do f over .array~of("CPLv1.0.txt", "NOTICE")
   if have~hasIndex(f) then iterate
