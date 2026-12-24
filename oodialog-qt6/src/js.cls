@@ -151,11 +151,12 @@
 ::method screen;     return oodqt_call("screen", "")
 ::method windowAt;   return self~send("windowAt", arg(1, "A"))     -- v0.21.0: the window at a point of the screen, "key id"
 ::method deliver;    return self~send("deliver", arg(1, "A"))      -- v0.20.0: a file handed to the user (name, mime, hex, title)
+::method clipboard;  return self~send("clipboard", arg(1, "A"))    -- v0.30.0: the system clipboard (get, set TEXT, empty, has), for winsystm.cls
 ::method keyDown;    return self~send("keyDown", arg(1, "A"))      -- v0.24.0: is this virtual key held down now, 1 or 0
 ::method topDialog;  return self~send("topDialog", arg(1, "A"))    -- v0.24.0: the key of the top-level dialog in front, "" for none
 ::method typeof                                                   -- what this renderer has: oodWeb asks before it uses a call that came later
   use strict arg name                                             -- (gdiBatch: oodialog-wasm v0.37.0; gdiShow and the drop calls: v0.38.0, v0.39.0)
-  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree"~caselessWordPos(name) > 0 then return "function"
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
 ::method gdiShow;    return oodqt_call("gdiShow", "")             -- v0.24.0 (the page's v0.39.0): what was drawn appears, every layer in one step
 ::method dropPath;   return self~send("dropPath", arg(1, "A"))    -- v0.24.0 (the page's v0.38.0): drop n's file i, its own name on disk
@@ -188,5 +189,6 @@
   end
   return out~makeString("L", self~FS)
 
+::requires "winrexxutil.cls"                                   -- v0.30.0: RexxUtil functions only Windows has (SysIni)
 ::routine oodqt_call public external "LIBRARY oodqt oodqt_call"
 ::routine oodqt_next public external "LIBRARY oodqt oodqt_next"
