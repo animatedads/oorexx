@@ -322,7 +322,7 @@ def main():
                                 sel, _, text = rest.partition(' => '); pg.select_option(sel, label=text, timeout=15000)
                             elif verb == 'press': pg.keyboard.press(rest)
                             elif verb == 'type': pg.keyboard.type(rest)      # into whatever has the focus
-                            elif verb == 'mouse':             # mouse move|down|up|wheel|click|rclick|dblclick: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
+                            elif verb == 'mouse':             # mouse move|glide|down|up|wheel|click|rclick|dblclick: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
                                 what, _, where = rest.partition(' ')
                                 sel, _, offs = where.rpartition(' @ ')
                                 if offs.startswith('='): offs = str(pg.evaluate(offs[1:]))   # "@ =JS": the offsets are worked out in the page
@@ -335,13 +335,19 @@ def main():
                                 if box is None: raise RuntimeError('no box for ' + sel)
                                 x = box['x'] + nums[0] + (box['width'] if offs.split()[0][0] in '-+' else 0)    # an offset with a sign is from the right or bottom edge: -4 inside, +30 outside
                                 y = box['y'] + nums[1] + (box['height'] if offs.split()[1][0] in '-+' else 0)
-                                if what == 'move': pg.mouse.move(x, y, steps=6)
+                                if what == 'glide':           # to the place at a set, slow pace: 4 pixels every 40 ms (0.1 pixel a millisecond).  Each move
+                                    x0, y0 = getattr(pg, '_ood_xy', (x, y))   # is further than 30 ms from the last, so the page sends every one of them; and the steps are
+                                    n = max(1, int(max(abs(x - x0), abs(y - y0)) // 4))   # short, so a program that times moves by their arrival still reads a slow hand when two arrive close together
+                                    for i in range(1, n + 1):
+                                        pg.mouse.move(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n); pg.wait_for_timeout(40)
+                                elif what == 'move': pg.mouse.move(x, y, steps=6)
                                 elif what == 'down': pg.mouse.move(x, y); pg.mouse.down()
                                 elif what == 'up': pg.mouse.move(x, y, steps=6); pg.mouse.up()
                                 elif what == 'wheel': pg.mouse.move(x, y); pg.mouse.wheel(0, nums[2])
                                 elif what == 'click': pg.mouse.click(x, y)
                                 elif what == 'rclick': pg.mouse.click(x, y, button='right')
                                 elif what == 'dblclick': pg.mouse.dblclick(x, y)
+                                pg._ood_xy = (x, y)
                             elif verb == 'sleep': time.sleep(int(rest) / 1000)
                             elif verb == 'eval': log('  eval ->', pg.evaluate(rest))
                             elif verb == 'expect':
