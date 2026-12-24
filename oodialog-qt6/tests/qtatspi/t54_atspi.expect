@@ -23,7 +23,7 @@ Upper case checked: 1
 edit now [ADA LOVELACE]
 manager menu command: 1
 sendKey: WindowObject~SendKey is part of Windows (window messages); AT-SPI has no equivalent.
-registry: WindowsRegistry is part of Windows (rxwinsys); on Linux winsystm.cls has WindowsClipboard only.
+registry: WindowsRegistry is part of Windows (rxwinsys); off Windows winsystm.cls has WindowsClipboard, and WindowsManager, WindowObject and MenuObject over AT-SPI.
 the target said:
    target: Upper case, name [ADA LOVELACE]
    target: Say hello
