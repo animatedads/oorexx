@@ -1,0 +1,12 @@
+quickShowAllMenus rc 0
+AT-SPI target (H)
+   0: [id: N] popup menu Tools
+     0: [id: N] menu item  Upper
+     1: [id: N] separator  -----
+     2: [id: N] menu item  Say h
+   1: [id: N] popup menu Help
+     0: [id: N] menu item  About
+
+
+Found 1 windows, of which 1 had menus.
+target ended: 1
