@@ -202,6 +202,11 @@ cv~redraw
 call check "painted: the title and the button's text", csf~said("Test") & csf~said("OK")
 call check "units to pixels: the button's box", cv~pixelRect(btn)~makeString("L", " ") == "290 230 100 28"
 cv~mouseDown(300, 235); cv~mouseUp(300, 235)
+shook = cv~selection[1]; was = shook~rect~toString("L", " ")
+shook~setRect(.array~of(shook~x + 1, shook~y + 1, shook~w, shook~h)); off = shook~rect~toString("L", " ")   -- off the grid of 4
+cv~mouseDown(300, 235); cv~mouseMove(302, 236, "", .true); cv~mouseUp(302, 236)
+call check "(v0.78) a click whose hand shook 2 pixels: a control off the grid stays where it is", shook~rect~toString("L", " ") == off & off \== was
+shook~setRect(.array~of(shook~x - 1, shook~y - 1, shook~w, shook~h))
 call check "a click selects the top item there; the listener told", cv~selection~items = 1 & cv~selection[1] == btn & clis~said == "selected btnOk"
 cv~mouseDown(300, 235)
 cv~mouseMove(300 - 13, 235 - 9, "", .true)    -- 6.5 and 4.5 units: snapped to the grid of 4

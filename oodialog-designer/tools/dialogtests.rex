@@ -50,6 +50,8 @@
      QT6_DIR: the Linux Qt6 renderer, built (build/, src/, tools/oodqt_test.rex)
      test: names in tests/ood (st01_studio or st01_studio.rex); none: all
    A test whose header says "Native only" is not run on the page.
+   The page's browser: OODTEST_BROWSER=chromium|firefox|webkit in the
+   environment (ooDialog/WASM's tools/oodtest.py, v0.43.0 or later).
    It answers the number of failures (0: all passed).                      */
 parse arg root estate wasm qt which names
 if qt == "" then do

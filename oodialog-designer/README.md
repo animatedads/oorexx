@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.77.0
+# ooDialog Designer — v0.78.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,24 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.78.0)
+
+v0.78: **a drag in the studio ends where the button is let go.** Code:
+Claude (Opus 5.6).
+- **A quick drag could end short, in any browser.** ooDialog/WASM passes on
+  one mouse move in 30 ms and may leave out the last; the studio's surfaces
+  ignored the place a release carries. Now a release away from the last move
+  told is a move first (`OodSurfaceLink~pointerUp`): the form canvas, the
+  property grid, the splitter and the editor. Found by ns01_shell on WebKit,
+  which failed about half its runs.
+- **A click whose hand shook** (under 4 pixels) no longer puts an off-grid
+  control on the grid: it is not a drag.
+- **The studio on WebKit and Firefox**: its dialog tests run on both
+  (OODTEST_BROWSER, with the port's v0.43.0 test runner), 32 of 33 on each,
+  as on Chromium (st08 as before).
+- OodFlowChart's own node drags have the same fault; they are the
+  ooDialog/WASM chat's, and reported.
 
 ## State (2026-12-23, v0.77.0)
 

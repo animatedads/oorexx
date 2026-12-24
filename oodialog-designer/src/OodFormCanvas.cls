@@ -478,9 +478,10 @@
   end
   return .nil
 ::method mouseDown unguarded
-  expose model selection mode band downX downY before handle
+  expose model selection mode band downX downY before handle started
   use strict arg x, y, keys = ""
   downX = x; downY = y
+  started = .false
   hit = self~chipAt(x, y)                  -- a tray chip or a code mark (v0.52); it ends a placing
   if hit \== .nil then do
       self~placeKind = ""
@@ -537,7 +538,7 @@
   before = .array~new
   do s over selection; before~append(s~rect); end
 ::method mouseMove unguarded
-  expose model selection mode band downX downY before handle captured
+  expose model selection mode band downX downY before handle captured started
   use strict arg x, y, keys = "", down = .false
   if mode == "NONE" then do
     if self~link == .nil then return
@@ -554,6 +555,11 @@
       end
     end
     return
+  end
+  if \var("STARTED") then started = .false
+  if \started then do                      -- (v0.78) a click whose hand shook is not a drag: it put a control on the grid
+    if abs(x - downX) < 4 & abs(y - downY) < 4 then return
+    started = .true
   end
   if \var("CAPTURED") then captured = .false
   if \captured & self~link \== .nil then do; self~link~capture; captured = .true; end
