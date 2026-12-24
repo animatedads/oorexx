@@ -17,7 +17,7 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch()
         for name, size in (('desktop', {'width': 1000, 'height': 700}), ('phone', {'width': 390, 'height': 800})):
-            pg = b.new_page(viewport=size)
+            pg = b.new_page(viewport=size, has_touch=(name == 'phone'))   # (a phone: the coarse pointer gives the larger sizing grip)
             pg.on('pageerror', lambda e: log('PAGEERROR', e))
             pg.goto('http://localhost:8019/oodialog.html')
             pg.select_option('#sample', label='Calculator (upstream sample, RcDialog)')
@@ -58,14 +58,25 @@ try:
             # the resizable dialog: grow it by its corner, the OK button follows
             pg.select_option('#sample', label='Resizable dialog (upstream sample, ResizingAdmin; drag the corner)')
             pg.click('#run'); pg.wait_for_selector('.ood-dlg button.ood-def', timeout=40000); time.sleep(0.5)
-            edge = "(() => { const c = [...document.querySelectorAll('.ood-dlg *')].find(x => x.style.resize === 'both').getBoundingClientRect(), b = document.querySelector('.ood-dlg button.ood-def').getBoundingClientRect(); return [c.right, c.bottom, Math.round(c.right - b.right), Math.round(c.bottom - b.bottom)]; })()"
+            edge = "(() => { const c = document.querySelector('.ood-dlg .ood-grip').parentElement.getBoundingClientRect(), b = document.querySelector('.ood-dlg button.ood-def').getBoundingClientRect(); return [c.right, c.bottom, Math.round(c.right - b.right), Math.round(c.bottom - b.bottom)]; })()"
             r0 = pg.evaluate(edge)
-            pg.mouse.move(r0[0] - 4, r0[1] - 4); pg.mouse.down(); pg.mouse.move(r0[0] + 40, r0[1] + 30, steps=5); pg.mouse.up(); time.sleep(0.5)
+            # first by a finger, straight down (a phone's window has no room to the right) (v0.43.0: the
+            # page's own sizing grip answers a touch; the browser's CSS resize corner did not).
+            # Touch events through the DevTools protocol.
+            cdp = pg.context.new_cdp_session(pg)
+            tp = lambda x, y: [{'x': x, 'y': y, 'id': 1}]
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': tp(r0[0] - 5, r0[1] - 5)})
+            for k in (1, 2, 3): cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': tp(r0[0] - 5, r0[1] - 5 + 8 * k)}); time.sleep(0.05)
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); time.sleep(0.5)
+            rt = pg.evaluate(edge)
+            touched = rt[1] - r0[1] > 15 and rt[2] == r0[2] and rt[3] == r0[3]
+            # then by the mouse, both ways
+            pg.mouse.move(rt[0] - 4, rt[1] - 4); pg.mouse.down(); pg.mouse.move(rt[0] + 40, rt[1] + 30, steps=5); pg.mouse.up(); time.sleep(0.5)
             r1 = pg.evaluate(edge)
-            grown = r1[0] - r0[0] > 20 and r1[1] - r0[1] > 15 and r1[2] == r0[2] and r1[3] == r0[3]
+            grown = touched and r1[0] - rt[0] > 20 and r1[1] - rt[1] > 15 and r1[2] == r0[2] and r1[3] == r0[3]
             pg.screenshot(path=str(ROOT / 'shots' / f'demo_resize_{name}.png'))
             pg.click('.ood-dlg button.ood-def'); pg.wait_for_function(ended, timeout=20000)
-            log(name, 'keys', keys, '| tip', repr(tip), '| corner dragged', [round(r1[0] - r0[0]), round(r1[1] - r0[1])], 'button kept its margins:', r1[2:] == r0[2:])
+            log(name, 'keys', keys, '| tip', repr(tip), '| corner by touch', [round(rt[0] - r0[0]), round(rt[1] - r0[1])], 'then by mouse', [round(r1[0] - rt[0]), round(r1[1] - rt[1])], 'button kept its margins:', r1[2:] == r0[2:])
             good = good and keys == '50' and tip == 'Press Test to execute a ToolTip test' and grown
             log(name, 'display', got, '| first run', state1, '| second run', pg.inner_text('#state'), '| dialog within the window:', fits, '->', 'PASS' if good else 'FAIL')
             ok = ok and good

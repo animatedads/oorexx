@@ -1,0 +1,8 @@
+set [] [] []
+get 120 40 [Courier New]
+missing key ERROR: missing app ERROR:
+change [] 300
+delete key [] ERROR:
+delete app [] ERROR:
+file: [Window] / left=300
+ALL: 98.900

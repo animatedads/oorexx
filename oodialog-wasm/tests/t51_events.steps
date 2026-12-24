@@ -17,7 +17,9 @@ mouse move .ood-dlg button >> text="Hover" @ 10 5
 sleep 300
 mouse move .ood-dlg button >> text="Clear" @ 10 5
 sleep 300
-click .ood-dlg select >> nth=0
+# the third item by name: a click on the list's middle lands on a different item in each engine
+select .ood-dlg select >> nth=0 => cherry
+eval (document.querySelector('.ood-dlg select').focus(), 'focus')
 sleep 200
 press b
 sleep 300

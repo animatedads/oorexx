@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.44",
+  "version": "0.45",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -527,7 +527,7 @@
       "topic": "seams",
       "article": "ref.oodialog-wasm.seams",
       "field": "invariants",
-      "rule": "winsystm.cls and OLE are Windows system libraries, not ooDialog. The port does not provide them. The sweep marks programs that need them as outside."
+      "rule": "winsystm.cls and OLE are Windows system libraries, not ooDialog. Since v0.43.0 the layer carries the ooDialog Qt6 chat's winsystm.cls (dist/winsystm.cls, byte for byte): WindowsClipboard works on the renderer's clipboard through one call, __ood.clipboard(op, text) (get answers the text, set and empty 0, has 1 or 0); the classes that drive Windows itself exist and raise 98.900 when made. RexxUtil's SysIni on .ini files is in dist/oodWeb.cls (the routines of the Qt6 chat's winrexxutil.cls, added by the build). OLE is not provided. The sweep marks programs that stop there as outside."
     },
     {
       "topic": "seams",
@@ -829,25 +829,25 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.41.1, 19 December 2026; generated from upstream trunk r14160."
+      "rule": "Version 0.43.0, 22 December 2026; generated from upstream trunk r14160."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,182 of 1,182 (v0.42.0 added none: it produces events and the Customize Toolbar dialog through natives already there; v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,182 of 1,182 (v0.43.0 added none: WindowsClipboard and SysIni are Rexx, and the other changes are in the page and the tests; v0.42.0 added none: it produces events and the Customize Toolbar dialog through natives already there; v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 105 of 105 pass in headless Chromium (tools/oodsuite.sh, 21 Dec 2026). 36 of them are upstream examples or the designer's programs, run unchanged."
+      "rule": "Tests: 110 of 110 pass on each of Chromium, Firefox 155 and WebKit 26.6 (tools/oodsuite.sh, 22 Dec 2026, Playwright's headless builds; Safari itself, Windows and a real phone are not tested). 42 of them (tests/up*, tests/designer) run upstream examples or the designer's programs unchanged."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Sweep of the 140 upstream examples at v0.36.0: 82 show their dialog (BinaryMenuBar.rex and TabOwnerDemo.rex flip by timing between shows and error), 7 run to the end, 8 show only a message box, none stops at a native not ported, 12 stop on an error (most wait for a reader of binary resources), 24 are components, 7 are outside ooDialog. Probe at v0.36.0 (the deeper probe), 90 examples: 86 clean, none with a fault of the port, 4 with a problem outside it (OLE; two components started alone; sample.rex starts AnimalGame.rex, whose .dll is built on Windows, and oovideo.rex, which is broken upstream)."
+      "rule": "Sweep of the 140 upstream examples at v0.43.0, in Chromium: 88 show their dialog (sysinfo.rex then reports an error), 8 show only a message box, 8 run to the end, 9 stop on an error (8 need a reader of binary Windows resources; AnimalGame.rex needs a DLL that is not in the source tree), 24 are components of the user guide's Order Manager, 3 are outside ooDialog (editrex.rex, ftyperex.rex and deskicon.rex need the Windows registry or the Program Manager). None stops at a native not ported."
     },
     {
       "topic": "state",
@@ -980,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.43.0 (coded by Claude (Fable 5.2); winsystm.cls, winrexxutil.cls, t53_clipboard and ooRexxTry_run are by Claude (Opus 5.5) in the Qt6 chat, taken unchanged): the test suite's first runs on Firefox and WebKit. Faults of the page found and fixed: a scroll bar's arrow keys followed the browser (they now send SB_LINEUP for Left and Up, SB_LINEDOWN for Right and Down, in every engine); the CSS resize corner did not answer the mouse in WebKit or a touch anywhere (the page now has its own sizing corner, .ood-grip, 28 px on a coarse pointer); canvas text measured twice its height in WebKit (a font is now measured from the alphabetic baseline). A fourth fault of the page was found on WebKit: mouse moves are thinned to one in 30 ms, and the first move made with the button down was dropped when it came within 30 ms of a hover move, so a fast drag was seen as a click (the flow chart's fc05_keys failed about once in six runs); a move whose buttons differ from the last one sent is now never dropped (tests/t55_fastdrag). One fault of a test: t43_oopaint_tools sent its strokes with no pause, and ooPaint takes pressure from the pointer's speed, so the result depended on the engine's speed; the strokes are now paced. The file dialog with MULTI raised error 41 on a second selected file (found by the ncurses chat, confirmed by the Java chat): fixed in OodFileDialog~onSelect. winsystm.cls (WindowsClipboard) and SysIni for .ini files come with the layer; the page offers clipboard(op, text). Upstream's ooRexxTry runs unchanged. 110 of 110 on each of Chromium, Firefox and WebKit."
     },
     {
       "topic": "state",

@@ -17,6 +17,15 @@
  * what is missing is always visible; .oodn~implemented lists what is here.
  */
 .local~oodn = .OodNative~new
+/* In the browser the page's part (window.__ood) is installed now, not at the first dialog
+   (v0.43.0): winsystm.cls's WindowsClipboard asks the page for it and may be used before any
+   dialog is made.  Only on ooRexx/WASM: another renderer's page is its own, and is there already. */
+if .rexxInfo~platform == "EMSCRIPTEN" then do
+  signal on syntax name oodPageLater             -- (a run without the page: the first dialog will say so)
+  .oodn~webRaw
+end
+oodPageLater:
+signal off syntax
 .local~constDirUsage = "use never"
 .local~systemErrorCode = 0
 
@@ -28,9 +37,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.42.1"
+  return "0.43.0"
 ::method module_lastChanged class
-  return "2026-12-21"
+  return "2026-12-22"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
