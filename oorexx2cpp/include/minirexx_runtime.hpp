@@ -487,7 +487,9 @@ inline std::optional<std::optional<Value>> (*&trappedSendHook())(void *, const s
 // A thread's activation state in one thread-local object: one lookup (a call into the TLS resolver, in a shared library)
 // where an activation saves and sets several of them.
 struct ActivationScope;
+struct CodeFrame;
 struct ThreadState {
+    CodeFrame *frames = nullptr;   // the running compiled code, innermost first (tracebacks)
     std::string pendingCallType;
     std::string trace = "N", address = "sh", alternate = "sh";
     // The trace indentation the running level began with (RexxActivation's settings.traceIndent): 0 in a method,
@@ -520,6 +522,46 @@ inline ThreadState &threadState() {
     static thread_local ThreadState *t = nullptr;
     if (__builtin_expect(t == nullptr, 0)) t = makeThreadState();
     return *t;
+}
+// ---- Tracebacks (RexxActivation::getTraceBack, PackageClass::traceBack) ----
+// A clause of a compiled body: its line, its depth in the body's blocks and its source text. Each body has a table of
+// them, and a frame that says which one runs; an entry from the interpreter is a frame with the entry's name.
+struct ClauseInfo { unsigned line; int depth; const char *text; };
+struct CodeFrame {
+    ThreadState &ts;
+    CodeFrame *up;
+    const ClauseInfo *table;
+    const char *entry;
+    unsigned at = 0;
+    int bias = 0;   // what the ends of loops took off the indentation (endLoop unindents once more after a second pass)
+    int base = 0;   // ThreadState::traceIndent of this level while it calls another
+    explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : ts(threadState()), up(ts.frames), table(t), entry(e) {
+        if (e && up) up->base = ts.traceIndent;
+        ts.frames = this;
+    }
+    ~CodeFrame() { ts.frames = up; }
+    CodeFrame(const CodeFrame &) = delete;
+    CodeFrame &operator=(const CodeFrame &) = delete;
+    // a loop of block depth `depth` ended by its own test: saved is the indentation it began with
+    void loopEnd(int saved, bool again, int depth) {
+        bias = saved;
+        if (again && ts.traceIndent + bias + depth > 0) --bias;
+    }
+};
+inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
+struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; };
+typedef std::vector<TraceFrame> TraceFrames;
+inline std::shared_ptr<TraceFrames> liveFrames() {
+    ThreadState &t = threadState();
+    if (!t.frames) return nullptr;
+    auto out = std::make_shared<TraceFrames>();
+    int base = t.traceIndent;
+    for (CodeFrame *f = t.frames; f; f = f->up) {
+        if (f->entry) out->push_back({nullptr, 0, f->entry});
+        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr});
+        if (f->up) base = f->up->base;
+    }
+    return out;
 }
 inline bool &noResultPending() { return threadState().noResultPending; }
 inline std::string &pendingCallType() { return threadState().pendingCallType; }
@@ -590,6 +632,7 @@ struct ActivationScope {
     }
     static void startSettings(ThreadState &t) { t.trace.assign(1, 'N'); t.address.assign("sh", 2); t.alternate.assign("sh", 2); }
     ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope), savedTraceIndent(std::exchange(t.traceIndent, 0)) {
+        if (t.frames) t.frames->base = savedTraceIndent;
         if (securityHook()) security = securityHook()();
         if (!t.pendingCallType.empty()) callType = std::exchange(t.pendingCallType, std::string());
         directCall = !callType.empty() || std::exchange(t.pendingDirectMethod, false);
@@ -667,6 +710,7 @@ struct InternalCallClock {
     InternalCallClock(ThreadState &t, int site) : saved(ActivationScope::clock()), savedTrace(t.trace), savedAddress(t.address),
                                                  savedAlternate(t.alternate), savedIndent(t.traceIndent) {
         ActivationScope::clock().valid = false;
+        if (t.frames) { t.frames->base = savedIndent; t.traceIndent += t.frames->bias; }
         t.traceIndent += site + 1;
     }
     ~InternalCallClock() {
@@ -1125,7 +1169,7 @@ template <typename F> void forEachVariable(const Variables &vars, F &&each) {
 inline std::string &traceSetting() { return threadState().trace; }
 // SIGNAL (the instruction or a trap) ends every block of the level and sets its trace indentation to 0
 // (RexxActivation::signalTo).
-inline void traceIndentReset() { threadState().traceIndent = 0; }
+inline void traceIndentReset() { ThreadState &t = threadState(); t.traceIndent = 0; if (t.frames) t.frames->bias = 0; }
 // A command clause as TRACE shows it when the command fails: its line, its text as written (ProgramSource::extract) and
 // its depth in the blocks of its code. Made at translation (HybridCommand, StmtAddress).
 struct CommandTrace {
@@ -1191,7 +1235,7 @@ inline std::string traceLineNumber(std::size_t line) {
     return std::string(6 - number.size(), ' ') + number;
 }
 inline void traceClauseLine(const CommandTrace &c) {
-    const int indent = std::min(20, std::max(0, threadState().traceIndent + c.depth));
+    const int indent = std::min(20, std::max(0, threadState().traceIndent + traceBias() + c.depth));
     traceOutput(traceLineNumber(c.line) + " *-* " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + c.text);
 }
 // RexxActivation::traceInstruction (TRACE A, R): the clause about to run; traceLabel (A, R, L): a label reached.
@@ -1201,14 +1245,14 @@ inline void traceLabel(const CommandTrace &c) { if (tracingLabels()) traceClause
 inline void traceCommand(const CommandTrace &c) { if (tracingCommands()) traceClauseLine(c); }
 // RexxActivation::traceValue: a result, at the clause's indentation (depth: the clause's in its code), not capped.
 inline void traceValueLine(const Value &v, int depth, const char *prefix = ">>>") {
-    const int indent = std::max(0, threadState().traceIndent + depth);
+    const int indent = std::max(0, threadState().traceIndent + traceBias() + depth);
     traceOutput(std::string("       ") + prefix + "   " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + traceString(v) + '"');
 }
 inline void traceResult(const Value &v, int depth) { if (tracingResults()) traceValueLine(v, depth); }
 // RexxActivation::traceTaggedValue for traceKeywordResult: >K>   "TO" => "10"
 inline void traceKeywordResult(const char *keyword, const Value &v, int depth) {
     if (!tracingResults()) return;
-    const int indent = std::max(0, threadState().traceIndent + depth);
+    const int indent = std::max(0, threadState().traceIndent + traceBias() + depth);
     traceOutput(std::string("       >K>   ") + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + keyword + "\" => \"" + traceString(v) + '"');
 }
 // The trace indentation of a body that can trace (rx2cpp: its clauses are compiled with depth 0) follows the
@@ -1550,8 +1594,11 @@ struct SyntaxCondition : std::runtime_error {
     bool ported = false;   // raised by a ported built-in with the interpreter's code and substitutions: not re-run there
     std::size_t line = 0;  // the line of the clause that raised it, when that is not where it is taken (a RAISE without
                            // RETURN in an internal routine: its POSITION is the RAISE's, trunk r13900, bug #2214)
+    std::shared_ptr<TraceFrames> frames;   // the compiled code running when it was raised, for its TRACEBACK
+    const void *leaving = nullptr;   // the top-level activation's MethodTraps it leaves untrapped (RAISE PROPAGATE below)
+    bool propagated = false;   // RAISE PROPAGATE: its POSITION is the clause's that takes it (Activity::reraiseException)
     SyntaxCondition(std::string c, const std::string &text, bool skip)
-        : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip) {}
+        : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip), frames(liveFrames()) {}
 };
 // Activity::checkStackSpace: error 11.1 when the C stack is down to errorRecoveryStack bytes above its base
 // (SysActivity::getStackBase: the thread's stack attributes, pthread_getattr_np), checked where the interpreter checks
@@ -1651,6 +1698,7 @@ struct RaiseToCaller {
     // an untrapped HALT / NOMETHOD that becomes its error (4.1, 97.1, 97.5) in the method, routine or program, once the
     // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
     bool becomesError = false;
+    std::shared_ptr<TraceFrames> frames = liveFrames();   // the compiled code running at the RAISE, for the TRACEBACK
 };
 // THROW of a condition other than SYNTAX (RFE #31, trunk r13547+), or one the interpreter threw: raised where it was
 // thrown, it goes from caller to caller until a CATCH clause or a SIGNAL ON trap takes it, as a SYNTAX error does

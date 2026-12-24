@@ -58,6 +58,14 @@
   suffix = ctx~label
   iterLabel = '_rx_iter_' || suffix
   exitLabel = '_rx_exit_' || suffix
+  /* An untraced body keeps only what the ends of loops take off the indentation (rx::CodeFrame::bias), for tracebacks
+     and traced commands: a loop, and a block or loop with one inside that sets its own indentation back */
+  biasVar = ''
+  if \traced & ctx~hasMethod('KEEPSFRAME') then if ctx~keepsFrame then do
+    biasVar = '_rxTB' || suffix
+    ctx~line(depth, 'const int ' || biasVar || ' = _rxCF.bias; (void)' || biasVar || ';')
+    biasFrom = ctx~current~instructions~items
+  end
   indentVar = ''
   if traced then do
     if catchState \== .nil then indentVar = catchState~indentVar
@@ -85,6 +93,7 @@
     ctx~line(depth + 1, '}')
     ctx~line(depth + 1, exitLabel || ':;')
     if traced & indentVar \== '' then ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');')
+    if biasVar \== '' & (label \== '' | catchState \== .nil) then if ctx~biasSince(biasFrom) then ctx~line(depth + 1, '_rxCF.bias = ' || biasVar || ';')
     ctx~line(depth, '}')
     if catchState \== .nil then .RxCatchClauses~close(ctx, depth, catchState, label, .false)
     return
@@ -206,6 +215,7 @@
     ctx~line(depth + 1, line)
   end
   if traced then ctx~line(depth + 1, 'rx::traceIndent(); bool _rxAgain' || suffix || ' = false;')
+  if biasVar \== '' then ctx~line(depth + 1, 'bool _rxAgain' || suffix || ' = false;')
   /* the pass count, only for a loop that reads it (DO n / FOR, COUNTER): set but never read it is a warning (g++ 16
      -Wunused-but-set-variable counts ++ as a set, and builds use -Werror) */
   needPass = hasFor | counter \== ''
@@ -215,6 +225,7 @@
   ctx~line(depth + 1, 'while (true) {')
   if needPass then ctx~line(depth + 2, '++_rxPass' || suffix || ';')
   if traced then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ') { _rxAgain' || suffix || ' = true; rx::traceIndentSet(' || indentVar || '); ' || doTrace || ' rx::traceIndent(); }')
+  if biasVar \== '' then ctx~line(depth + 2, '_rxAgain' || suffix || ' = !_rxFirst' || suffix || ';')
   /* UNTIL is tested (on every pass but the first) before the increment; WHILE after the other tests */
   if untilCond \== '' then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ' && ' || untilCond || ') break;')
   if increment~items > 0 then do
@@ -242,10 +253,18 @@
   ctx~popLoop
   ctx~line(depth + 2, '}')
   ctx~line(depth + 2, iterLabel || ':;')
+  inside = .false
+  if biasVar \== '' then inside = ctx~biasSince(biasFrom)
+  if inside then ctx~line(depth + 2, '_rxCF.bias = ' || biasVar || ';')
   ctx~line(depth + 1, '}')
   /* (the loop's own test ended it: endLoop; LEAVE goes to the exit, which sets the block's indentation back) */
   if traced then ctx~line(depth + 1, 'rx::traceLoopEnd(' || indentVar || ', _rxAgain' || suffix || '); goto _rx_done_' || suffix || ';')
+  if biasVar \== '' then do
+    ctx~line(depth + 1, '_rxCF.loopEnd(' || biasVar || ', _rxAgain' || suffix || ', ' || ctx~traceDepth || ');')
+    if inside then ctx~line(depth + 1, 'goto _rx_done_' || suffix || ';')
+  end
   ctx~line(depth + 1, exitLabel || ':;')
+  if inside then ctx~line(depth + 1, '_rxCF.bias = ' || biasVar || '; _rx_done_' || suffix || ':;')
   if traced then do
     ctx~line(depth + 1, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth + 1, '_rx_done_' || suffix || ':;')
