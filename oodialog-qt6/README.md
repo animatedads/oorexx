@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.31.0)
+# ooDialog on Linux: Qt6 renderer (v0.32.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## State on 24 Dec 2026 (v0.32.0): oodialog-wasm v0.43.0
+
+Coding: Claude (Opus 5.5).  Layer: oodialog-wasm v0.43.0 (`adeaa56`, PR #31).  v0.43.0 takes this renderer's winsystm.cls and SysIni into the layer (`dist/winsystm.cls`, and SysIni inside `dist/oodWeb.cls`), byte for byte from v0.30.0, adds tests t53_multifile (FileNameDialog with MULTI) and t55_fastdrag, and paces the strokes of t43_oopaint_tools.  On v0.31.0 the suite passed 114 of 117 offscreen and 115 of 117 on xcb.
+
+- **One copy of each file.** js.cls no longer requires winrexxutil.cls: the layer's oodWeb.cls now carries SysIni, and two copies loaded would hide which one runs. `src/winrexxutil.cls` stays the master the layer copies, and the kit's `rexx/` keeps it for programs that do not load ooDialog. `src/winsystm.cls` stays the master of winsystm.cls; the layer's v0.43.0 copy is v0.30.0's (no WindowsManager), so the test runner now puts the renderer's own beside each program, as the kit's `rexx/` does. The WASM chat is asked to take v0.31.0's.
+- **The player's `select` on a list box** takes `A | B`: several items, in a list box that takes several, as control clicks (the page's t53_multifile selects them with JavaScript).
+- **Qt dialects**: `t53_multifile.qt.steps`, `t55_fastdrag.qt.steps` (the page's single-task pointer burst, as four player mouse steps with no pause: the renderer has no throttle), `t43_oopaint_tools@wasm-0.43.qt.steps` (the v0.1 dialect with the page's new pauses).
+- **Checks**: suite 117 of 117 offscreen and 117 of 117 on xcb (with the flow chart's tests, fc09 on a SLAM store, and t54_atspi). One earlier full offscreen run lost fc02_flowdemo's wait ("Paused at Stock for all|Ended after") and it passed 3 of 3 alone and in the next full run: a timing margin under load, noted to the WASM chat. t55_fastdrag on xcb first saw "down drag drag up": the player's move is six moves, and how many reach the program as one MOUSEMOVE depends on speed; the dialect moves one pixel, one move. Sweep (`sweep/sweep-v0.32.0.md`, layer 0.43.0): 113 of 122, the same verdict for every program as v0.30.0.
 
 ## State on 22 Dec 2026 (v0.31.0): WindowsManager over AT-SPI, with the estate's D-Bus connector
 
