@@ -152,7 +152,8 @@ journalctl -u ooddemo --no-pager -n 8 -o cat
 ooDialog demo, on ooRexx/WASM (tools/demo.rex):
   - index.html      a landing page;
   - designer.html   the ooDialog Designer page;
-  - studio.html     the ooDialog Designer studio (oodstudio.rex), the designer
+  - studio.html     the ooDialog Designer studio (its users' files stay in
+                    their own browsers, never on this server), the designer
                     written in ooDialog itself, run by ooDialog/WASM;
   - samples/        ooDialog's upstream samples (ooDialog for ooRexx/WASM).
 

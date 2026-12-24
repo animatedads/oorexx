@@ -1241,6 +1241,95 @@ def sc_studio(pg):
     expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
 
 
+def sc_studiowork(pg):
+    """v0.81: the person's files of the studio on the page are kept: saved, the page
+    opened again, found again; downloaded, uploaded, deleted; unsaved work too."""
+    import io, zipfile
+    def start():
+        pg.goto(f'http://localhost:{PORT}/studio.html')
+        pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+    def files(): return pg.locator('#work .file b').all_inner_texts()
+    def status(): return pg.evaluate("[...document.querySelectorAll('.ood-dlg')][0].innerText")
+    def until(what, test, n=20):
+        for _ in range(n):
+            if test(): break
+            settle(pg, 500)
+        expect(what, test(), True)
+    start()
+    menu('File', 'Save as'); dlg = pg.locator('.ood-dlg').last
+    expect('the work folder is empty: none of the designer\'s own files', 'OodDesigner.cls' in dlg.inner_text(), False)
+    dlg.locator('input:not([readonly])').first.fill('mine.rex'); pg.keyboard.press('Enter'); settle(pg, 1500)
+    pg.click('#work-button'); until('saved: listed under Files', lambda: files() == ['mine.rex'])
+    with pg.expect_download() as d: pg.locator('#work .file button:text-is("Download")').first.click()
+    src = open(d.value.path(), encoding='utf-8').read(); expect_in('downloaded: the program', '::class MyDialog', src)
+    pg.set_input_files('#work input[type=file]', [{'name': 'sent in.rex', 'mimeType': 'text/plain', 'buffer': src.replace('My Dialog', 'Sent in').encode()}])
+    until('uploaded: listed too', lambda: files() == ['mine.rex', 'sent in.rex'])
+    with pg.expect_download() as d: pg.click('#work button:text-is("Download all (.zip)")')
+    z = zipfile.ZipFile(io.BytesIO(open(d.value.path(), 'rb').read()))
+    expect('the .zip is whole', (z.testzip(), sorted(z.namelist()), z.read('mine.rex').decode() == src), (None, ['mine.rex', 'sent in.rex'], True))
+    pg.screenshot(path=str(SHOTS / 'dz_studiowork.png'))
+    start()                                                  # the page opened again
+    expect('opened again: the button counts them', pg.inner_text('#work-button'), 'Files (2)')
+    menu('File', 'Open...'); dlg = pg.locator('.ood-dlg').last
+    expect_in('File > Open... has it', 'sent in.rex', dlg.inner_text() + ' '.join(dlg.locator('option').all_inner_texts()))
+    dlg.locator('input:not([readonly])').first.fill('sent in.rex'); pg.keyboard.press('Enter'); settle(pg, 2500)
+    expect_in('the uploaded form is open', 'sent in.rex', status())
+    pg.locator('.ood-menubar >> text=Run').first.click(); settle(pg, 300); pg.locator('.ood-menu >> text=/^Run/').first.click()
+    until('and it runs from there', lambda: pg.locator('.ood-title:has-text("Sent in")').count() > 0 and pg.locator('.ood-dlg').count() > 1)
+    pg.keyboard.press('Escape'); settle(pg, 1200)
+    menu('File', 'New'); settle(pg, 800)                      # unsaved work on a form with no file
+    pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400)
+    c = pg.locator('.ood-dlg >> button:text-is("canvas")').first; c.click(position={'x': 100, 'y': 100}); settle(pg, 5000)
+    start()
+    expect_in('left unsaved: said when it opens again', 'File > Recover unsaved work', status())
+    menu('File', 'Recover'); expect_in('and brought back', 'btn1', status())
+    pg.click('#work-button'); b = pg.locator('#work .file').first.locator('button').last
+    b.click(); expect('deleting asks first', b.inner_text(), 'Really delete?'); b.click()
+    until('deleted', lambda: files() == ['sent in.rex'])
+    start(); expect('and it stays deleted', pg.inner_text('#work-button'), 'Files (1)')
+
+def sc_studioexamples(pg):
+    """v0.81: every example of the studio's own list opens and runs on the page (before,
+    none opened: the folder was a variable never set)."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    says = {'Calculator': 'Enter', 'Threads': 'Start work', 'Tabs': 'Mike Cowlishaw', 'Contacts': 'Mike Cowlishaw', 'Tree view': 'Read the level', 'A person': 'Glasgow', 'A box': 'arrows move the box', 'Platformer': 'game core'}
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1000)
+    for i in range(8):
+        menu('File', 'Open an example'); d = pg.locator('.ood-dlg').last; box = d.locator('select').first
+        name = box.locator('option').nth(i).inner_text(); box.select_option(index=i); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+        want = [v for k, v in says.items() if name.startswith(k)][0]
+        menu('Run', '/^Run/'); t = ''
+        for _ in range(40):
+            t = ' '.join(pg.locator('.ood-dlg').all_inner_texts()[1:]) + ' '.join(pg.locator('.ood-dlg:not(:first-of-type) input').evaluate_all('l => l.map(e => e.value)'))
+            if want in t: break
+            settle(pg, 500)
+        expect('runs: ' + name, want in t, True)
+        pg.screenshot(path=str(SHOTS / ('studio_example%d.png' % (i + 1))))
+        for _ in range(8):                                    # closed again: its message boxes, then itself
+            if pg.locator('.ood-dlg').count() < 2: break
+            last = pg.locator('.ood-dlg').last; ok = last.locator('button:text-is("OK")')
+            if last.locator('.ood-x').count(): last.locator('.ood-x').first.click()
+            elif ok.count(): ok.first.click()
+            else: pg.keyboard.press('Escape')
+            settle(pg, 700)
+        expect('  and ends', pg.locator('.ood-dlg').count(), 1)
+    # the bound form's database: a change saved, the page opened again, the change there
+    def person():
+        menu('File', 'Open an example'); d = pg.locator('.ood-dlg').last; d.locator('select').first.select_option(index=5); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+        menu('Run', '/^Run/'); pg.wait_for_selector('.ood-title:has-text("A person")', timeout=60000); settle(pg, 1500)
+        return pg.locator('.ood-dlg').last
+    d = person(); d.locator('input').nth(1).fill('0141 555 0199'); d.locator('button:text-is("Save")').click(); settle(pg, 5000)
+    pg.click('#work-button'); rows = pg.locator('#work .file b').all_inner_texts()
+    expect('the database is one row under Files', rows.count('ent/'), 1); pg.screenshot(path=str(SHOTS / 'dz_studiofiles.png'))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    d = person(); expect('the page opened again: the database has the change', d.locator('input').nth(1).input_value(), '0141 555 0199')
+
 def sc_studioplugins(pg):
     """v0.80: the studio page finds its plugins as a user gets it: Code, Portability...
     opens its report (before, its status line said PLUGINHOST where there was none)."""
@@ -1473,7 +1562,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

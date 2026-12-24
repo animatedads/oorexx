@@ -133,11 +133,7 @@
 
 -- .true in the page (the plugins came over http): no programs to run there
 ::method onPage unguarded                   -- in a browser: no program can be started
-  -- (v0.80) the studio page has its plugins as files, not over http; ooRexx in
-  -- WebAssembly under Node has the computer's shell, in a browser it has none
-  if .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0, \SysFileExists("/bin/sh") then return .true
-  if \self~host~isA(.OodPluginHost) then return .false
-  return self~host~base~left(4)~caselessEquals("http")
+  return self~inBrowser
 
 -- the folder this file is in
 ::method folder unguarded

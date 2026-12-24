@@ -10,12 +10,7 @@ b = d~addControl("PUSHBUTTON", 20, 20)
 d~setEventCode(b, "CLICKED", "say 'rang'")
 s = .stream~new("st05_till.rex")
 s~open("WRITE REPLACE"); s~charOut(d~generate); s~close
-ex = .OodDesign~new("Calc")                -- the example the test offers (the page's tree has no site/)
-ex~addControl("EDIT", 10, 10)
-s = .stream~new("Calculator.rex")
-s~open("WRITE REPLACE"); s~charOut(ex~generate); s~close
 studio = .TestStudio~new("st05_till.rex")
-studio~exampleFolder = ""
 studio~execute("SHOWTOP")
 say "st05 ended"
 return 0

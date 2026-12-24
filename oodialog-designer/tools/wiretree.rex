@@ -72,6 +72,14 @@ do f over .array~of("LibraryProviders.cls", "ObjectEditor.cls", "OxUi.cls")   --
 end
 call SysMkDir dst"/examples"                      -- the components' example screens (v0.57)
 call SysMkDir dst"/examples/components"
+call SysFileTree root"/site/examples/*.rex", "f.", "FO"   -- File, Open an example (v0.81: before, none could be opened)
+do i = 1 to f.0
+  if SysFileCopy(f.i, dst"/examples/"filespec("name", f.i)) = 0 then n += 1
+end
+call SysFileTree root"/data/*", "f.", "FO"                 -- what the bound example runs with
+do i = 1 to f.0
+  if SysFileCopy(f.i, dst"/examples/"filespec("name", f.i)) = 0 then n += 1
+end
 if SysFileCopy(root"/examples/components/bank-screens.txt", dst"/examples/components/bank-screens.txt") = 0 then n += 1
 call SysMkDir dst"/catalogue"                     -- the Alchemy catalogue's index, for the shelf (v0.56)
 if SysFileCopy(root"/site/catalogue/alchemy.idx", dst"/catalogue/alchemy.idx") = 0 then n += 1

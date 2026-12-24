@@ -3,8 +3,8 @@
    chosen; text put on it; the program run in the studio puts a package on
    the same manager (.local["OOD.QUEUE.MANAGER"]) and the tab shows it; then
    the Storage Fabric's tab (a file added to a test catalogue) and Inspector
-   Clouseau's (a snapshot of the design).  Native only (the Storage Fabric's
-   SHA-256 is the system's); on the Linux Qt6 renderer.  The view is chosen
+   Clouseau's (a snapshot of the design).  On the page and the Linux Qt6
+   renderer (on the page since v0.81).  The view is chosen
    without the list's window (TestStudio): the offscreen platform does not
    make the studio active again when a modal window closes.
    Architecture: Tom Dyer.  Queue and Storage Fabric: ChatGPT.  Code: Claude

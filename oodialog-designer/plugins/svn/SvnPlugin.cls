@@ -132,6 +132,7 @@
 ::method init
   expose plugin dir url
   use strict arg plugin
+  if plugin~inBrowser then plugin~refuse("err.noSvnHere")   -- said first: no setting would help (v0.81)
   dir = plugin~setting("workdir")~strip
   url = ""
   if dir == "" then plugin~refuse("err.noWorkdir")

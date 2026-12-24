@@ -135,6 +135,7 @@
 ::method init
   expose plugin dir
   use strict arg plugin
+  if plugin~inBrowser then plugin~refuse("err.noCvsHere")   -- said first: no setting would help (v0.81)
   dir = plugin~setting("workdir")~strip
   if dir == "" then plugin~refuse("err.noWorkdir")
   if \SysIsFileDirectory(dir"/CVS") then plugin~refuse("err.notRepo", dir)

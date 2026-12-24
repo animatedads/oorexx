@@ -6,6 +6,9 @@
    One set of steps for ooDialog/WASM and the Linux Qt6 renderer.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                         */
 .OodUi~use("")
+-- unsaved work another test left would be the first thing the studio says (v0.81)
+tmp = value("TMPDIR", , "ENVIRONMENT"); if tmp == "" then tmp = "/tmp"
+call SysFileDelete tmp"/ood-designer-untitled.recovery"
 nl = "0a"x
 call SysMkDir "plugins/fakescm"
 s = .stream~new("plugins/fakescm/FakeScmPlugin.cls"); s~open("WRITE REPLACE")

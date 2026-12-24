@@ -77,6 +77,12 @@
 ::method module_lastChanged
   return "2026-11-15"
 
+-- .true where no program can be started: a browser (v0.81).  Its plugins may have come over
+-- http, or as files; ooRexx in WebAssembly under Node has the computer's shell, in a browser none.
+::method inBrowser unguarded
+  if self~host~isA(.OodPluginHost) then if self~host~base~left(4)~caselessEquals("http") then return .true
+  return .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0 & \SysFileExists("/bin/sh")
+
 ::attribute id get
 ::attribute host
 ::attribute settings get
