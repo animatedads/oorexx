@@ -35,7 +35,7 @@
 /* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
-/* winsystm.cls for ooDialog on Qt6 (Linux).
+/* winsystm.cls for ooDialog off Windows: the Qt6 renderer on Linux, and the other renderers that carry it (the page).
  *
  * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-12-22.
  *
@@ -133,13 +133,13 @@
   use arg codepage
   if codepage == "" then return
   if "UTF8 UTF-8 65001"~caselessWordPos(codepage) > 0 then return
-  raise syntax 98.900 array("WindowsClipboard: code page" codepage "is not supported on Linux; text is UTF-8")
+  raise syntax 98.900 array("WindowsClipboard: code page" codepage "is not supported off Windows; text is UTF-8")
 
 -- The classes of winsystm.cls that drive Windows itself.  Each is here so a program that names it loads;
 -- making one says plainly why it cannot work.
 ::class 'WindowsOnly' mixinclass Object
 ::method init
-  raise syntax 98.900 array(self~class~id "is part of Windows (rxwinsys); on Linux winsystm.cls has WindowsClipboard only")
+  raise syntax 98.900 array(self~class~id "is part of Windows (rxwinsys); off Windows winsystm.cls has WindowsClipboard, and WindowsManager, WindowObject and MenuObject over AT-SPI")
 
 ::class 'WindowsRegistry'       public inherit WindowsOnly
 ::class 'WindowsProgramManager' public inherit WindowsOnly
@@ -158,7 +158,7 @@
   if dbus == .nil then signal noConnector
   return dbus
 noConnector:
-  raise syntax 98.900 array("WindowsManager on Linux needs the estate's D-Bus connector: dbus.cls on REXX_PATH and libdbusoorexx.so on LD_LIBRARY_PATH")
+  raise syntax 98.900 array("WindowsManager off Windows works over AT-SPI on D-Bus (Linux desktops) and needs the estate's D-Bus connector: dbus.cls on REXX_PATH and libdbusoorexx.so on LD_LIBRARY_PATH")
 
 ::method open class                                     -- run a block with connections open, then close them
   return self~new(self~load)
@@ -167,7 +167,7 @@ noConnector:
   expose bus abus
   use arg dbus
   address = value("DBUS_SESSION_BUS_ADDRESS", , "ENVIRONMENT")
-  if address == "" then raise syntax 98.900 array("WindowsManager on Linux needs a D-Bus session bus (DBUS_SESSION_BUS_ADDRESS is not set)")
+  if address == "" then raise syntax 98.900 array("WindowsManager off Windows works over AT-SPI on D-Bus (Linux desktops) and needs a D-Bus session bus (DBUS_SESSION_BUS_ADDRESS is not set)")
   bus = dbus~new(address)                               -- private connections, each registered with Hello
   self~hello(bus)
   signal on syntax name noBus
@@ -177,7 +177,7 @@ noConnector:
   return
 noBus:
   bus~close
-  raise syntax 98.900 array("WindowsManager on Linux needs the accessibility bus (at-spi2-core): org.a11y.Bus does not answer")
+  raise syntax 98.900 array("WindowsManager off Windows works over AT-SPI on D-Bus (Linux desktops) and needs the accessibility bus (at-spi2-core): org.a11y.Bus does not answer")
 
 ::method hello private
   use arg connection
@@ -408,9 +408,9 @@ failed:
   if w == .nil then return 0
   return w~sendWith("PROCESSMENUCOMMAND", arg(2, "A"))
 ::method ConsoleTitle
-  raise syntax 98.900 array("WindowsManager~ConsoleTitle is part of Windows: a Linux terminal's title is not on AT-SPI")
+  raise syntax 98.900 array("WindowsManager~ConsoleTitle is part of Windows: a terminal's title is not on AT-SPI")
 ::method "ConsoleTitle="
-  raise syntax 98.900 array("WindowsManager~ConsoleTitle= is part of Windows: a Linux terminal's title is not on AT-SPI")
+  raise syntax 98.900 array("WindowsManager~ConsoleTitle= is part of Windows: a terminal's title is not on AT-SPI")
 ::method BroadcastSettingChanged
   raise syntax 98.900 array("WindowsManager~BroadcastSettingChanged is part of Windows (WM_SETTINGCHANGE)")
 
@@ -433,7 +433,7 @@ failed:
 ::method setTitleIn
   use arg a, text
   if wordpos(a~role(self~hwnd), "text entry") = 0 then
-    raise syntax 98.900 array("WindowObject~Title= on Linux sets an edit's text only: AT-SPI cannot retitle a" a~role(self~hwnd))
+    raise syntax 98.900 array("WindowObject~Title= off Windows sets an edit's text only: AT-SPI cannot retitle a" a~role(self~hwnd))
   return \a~call(self~hwnd, "org.a11y.atspi.EditableText", "SetTextContents", "b", "s", text)
 ::method WClass
   if self~hwnd == self~DESKTOP then return "#32769"
@@ -573,30 +573,30 @@ failed:
   if id == 0 then return 0
   sub~ProcessItem(id)
   return 1
-::method notOnLinux
+::method offWindows
   raise syntax 98.900 array("WindowObject~"arg(1) "is part of Windows (window messages); AT-SPI has no equivalent")
-::method SendMessage;       self~notOnLinux("SendMessage")
-::method SendCommand;       self~notOnLinux("SendCommand")
-::method SendMenuCommand;   self~notOnLinux("SendMenuCommand")
-::method SendSysCommand;    self~notOnLinux("SendSysCommand")
-::method SendMouseClick;    self~notOnLinux("SendMouseClick")
-::method SendKey;           self~notOnLinux("SendKey")
-::method SendChar;          self~notOnLinux("SendChar")
-::method SendKeyDown;       self~notOnLinux("SendKeyDown")
-::method SendKeyUp;         self~notOnLinux("SendKeyUp")
-::method Restore;           self~notOnLinux("Restore")
-::method Hide;              self~notOnLinux("Hide")
-::method Minimize;          self~notOnLinux("Minimize")
-::method Maximize;          self~notOnLinux("Maximize")
-::method Enable;            self~notOnLinux("Enable")
-::method Disable;           self~notOnLinux("Disable")
-::method MoveTo;            self~notOnLinux("MoveTo")
-::method Resize;            self~notOnLinux("Resize")
-::method FocusItem;         self~notOnLinux("FocusItem")
-::method FocusNextItem;     self~notOnLinux("FocusNextItem")
-::method FocusPreviousItem; self~notOnLinux("FocusPreviousItem")
-::method SystemMenu;        self~notOnLinux("SystemMenu")
-::method AssocWindow;       self~notOnLinux("AssocWindow")
+::method SendMessage;       self~offWindows("SendMessage")
+::method SendCommand;       self~offWindows("SendCommand")
+::method SendMenuCommand;   self~offWindows("SendMenuCommand")
+::method SendSysCommand;    self~offWindows("SendSysCommand")
+::method SendMouseClick;    self~offWindows("SendMouseClick")
+::method SendKey;           self~offWindows("SendKey")
+::method SendChar;          self~offWindows("SendChar")
+::method SendKeyDown;       self~offWindows("SendKeyDown")
+::method SendKeyUp;         self~offWindows("SendKeyUp")
+::method Restore;           self~offWindows("Restore")
+::method Hide;              self~offWindows("Hide")
+::method Minimize;          self~offWindows("Minimize")
+::method Maximize;          self~offWindows("Maximize")
+::method Enable;            self~offWindows("Enable")
+::method Disable;           self~offWindows("Disable")
+::method MoveTo;            self~offWindows("MoveTo")
+::method Resize;            self~offWindows("Resize")
+::method FocusItem;         self~offWindows("FocusItem")
+::method FocusNextItem;     self~offWindows("FocusNextItem")
+::method FocusPreviousItem; self~offWindows("FocusPreviousItem")
+::method SystemMenu;        self~offWindows("SystemMenu")
+::method AssocWindow;       self~offWindows("AssocWindow")
 
 ::class 'MenuObject' subclass WindowObject public
 ::attribute MainWnd

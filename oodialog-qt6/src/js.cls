@@ -189,6 +189,8 @@
   end
   return out~makeString("L", self~FS)
 
-::requires "winrexxutil.cls"                                   -- v0.30.0: RexxUtil functions only Windows has (SysIni)
+-- SysIni: from ooDialog/WASM v0.43.0 the layer's oodWeb.cls carries the routines of src/winrexxutil.cls (copied byte
+-- for byte), so js.cls no longer requires it (v0.32.0): one copy loaded, not two.  src/winrexxutil.cls stays the
+-- master the layer copies, and the kit's rexx/ has it for programs that do not load ooDialog.
 ::routine oodqt_call public external "LIBRARY oodqt oodqt_call"
 ::routine oodqt_next public external "LIBRARY oodqt oodqt_next"

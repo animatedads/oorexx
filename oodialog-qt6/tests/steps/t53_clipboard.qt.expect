@@ -1,0 +1,9 @@
+copy 0 available 1 paste [Grüße xxx] same 1
+utf8 copy 0 paste [one]
+makeArray 0 2 b
+edit pasted [into the edit]
+edit copied [from the edit]
+empty 0 available 0 paste [] locale [] initCode 0
+code page 1252: 98.900
+registry: 98.900 WindowsRegistry is part of Windows (rxwinsys); off Windows winsystm.cls has WindowsClipboard, and WindowsManager, WindowObject and MenuObject over AT-SPI.
+t53 ended

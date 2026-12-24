@@ -7302,7 +7302,13 @@ void stepTick() {
                 const int i = value.startsWith('#') ? value.mid(1).toInt() : c->findText(value);
                 c->setCurrentIndex(i); emit c->activated(i);
             }
-            if (auto *l = qobject_cast<QListWidget *>(o)) { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            if (auto *l = qobject_cast<QListWidget *>(o)) {
+                const QStringList names = value.split(" | ");  // A | B: several, in a list box that takes several, as control clicks (v0.32.0)
+                if (names.size() > 1 && l->selectionMode() != QAbstractItemView::SingleSelection) {
+                    l->clearSelection();
+                    for (const QString &n : names) { auto f = l->findItems(n, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0], QItemSelectionModel::Select); }
+                } else { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            }
         }
         done(); return;
     }
@@ -7748,7 +7754,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.31.0",
+    "0.32.1",
     NULL,
     oodqt_unload,
     oodqt_routines,

@@ -395,3 +395,7 @@ The renderer answers the messages and sends the notices oodialog-wasm v0.40.1, v
 ## Other programs' windows (added 22 Dec 2026, v0.31.0)
 
 Nothing new in the renderer itself: Qt's own AT-SPI bridge exposes every ooDialog control (dialogs as "dialog", push buttons, check boxes, edits as "text", labels, the menu bar and its popup menus with their items, checked state and separators). winsystm.cls's WindowsManager reads and drives them, and any other AT-SPI program, through the estate's D-Bus connector. Qt 6.4 publishes no control ids on AT-SPI, so WindowObject~Id is 0.
+
+## oodialog-wasm v0.43.0 (added 24 Dec 2026, v0.32.0)
+
+Nothing new between the layer and the renderer: v0.43.0's layer changes are its own, plus winsystm.cls and SysIni, which it carries from this renderer (see above). The player's `select SELECTOR => A | B` selects several items in a list box that takes several (MULTI file dialogs), each as a control click; one name keeps the old meaning.

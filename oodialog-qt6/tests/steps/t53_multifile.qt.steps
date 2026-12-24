@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# page steps: sha256 a72bdafca43d9e896454637f291d0da7431bc8a855744c22351bf9e0afa779f6 (oodialog-wasm v0.43.0 adeaa56)
+# Qt dialect of oodialog-wasm tests/t53_multifile.steps (v0.32.0): the page selects two files with JavaScript on its
+# select element; here the player's select picks both in the list box (A | B: as control clicks).
+wait .ood-dlg >> text=Pick two files
+expect listItems ==> [..]|alpha.txt|beta.txt|gamma.txt
+select .ood-dlg select[size] => alpha.txt | gamma.txt
+sleep 400
+expect value .ood-dlg input >> nth=1 ==> "alpha.txt" "gamma.txt"
+click .ood-dlg >> text=Open
+wait .ood-dlg >> text=Pick one of several
+select .ood-dlg select[size] => beta.txt
+sleep 400
+click .ood-dlg >> text=Open
