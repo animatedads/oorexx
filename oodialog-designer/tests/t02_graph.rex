@@ -161,6 +161,26 @@ call check "  inside a DO: two further in, END and CATCH with DO", -
   t2 == 'do' || nl || '  say 1' || nl || '  do' || nl || '    nop' || nl || '  catch co = syntax' || nl || '    say co~message' || nl || '  end' || nl || 'end'
 call check "a bad parse is reported", .OodGraph~new("if then")~error \== ""
 
+-- a refusal's text is made before its RAISE (v0.84): ooRexx/WASM 0.2.5 loses the error's
+-- number when a collection comes while ARRAY's items are evaluated
+parse source . . me
+top = me~left(me~lastPos("tests") - 1)
+late = ""
+files = 0
+do dir over .array~of("src", "plugins")
+  call SysFileTree top || dir"/*.cls", "found.", "FOS"
+  do i = 1 to found.0
+    if found.i~pos("plugins/estate") > 0 then iterate
+    files += 1
+    code = .stream~new(found.i)~~open("read")~arrayIn
+    do j = 1 to code~items
+      l = code[j]~lower
+      if l~pos("raise syntax") > 0 then if l~pos("array(oodt(") > 0 | l~pos("array(self~nls(") > 0 | l~pos("array(.oodui~") > 0 then late = late found.i":"j
+    end
+  end
+end
+call check "every refusal's text is made before its RAISE ("files "files)" late, files > 40 & late == ""
+
 say "t02_graph:" checks - fails "of" checks "checks passed"
 if fails > 0 then return 1
 return 0

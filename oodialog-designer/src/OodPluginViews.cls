@@ -131,12 +131,12 @@ skip:
     p = ""
     if pluginsDir \== "" then if SysIsFileDirectory(pluginsDir"/estate/"d) then p = pluginsDir"/estate/"d
     if p == "", e \== "" then if SysIsFileDirectory(e"/"d) then p = e"/"d
-    if p == "" then raise syntax 93.900 array(oodT("view.err.noEstate", d))
+    if p == "" then call oodRefuse oodT("view.err.noEstate", d)
     old = value("REXX_PATH", , "ENVIRONMENT")
     if (sep || old || sep)~pos(sep || p || sep) = 0 then call value "REXX_PATH", p || sep || old, "ENVIRONMENT"
     if SysIsFile(p"/"file) then found = p"/"file
   end
-  if found == "" then raise syntax 93.900 array(oodT("view.err.noEstate", file))
+  if found == "" then call oodRefuse oodT("view.err.noEstate", file)
   return found
 
 ::requires "OodUi.cls"

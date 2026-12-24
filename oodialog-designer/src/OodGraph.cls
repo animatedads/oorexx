@@ -272,7 +272,7 @@ parseFailed:
   expose lines nodes
   use strict arg parent, slot, index, text
   if \self~isBody(parent, slot) then
-    raise syntax 93.900 array(oodT("err.graph.oneInstruction"))
+    call oodRefuse oodT("err.graph.oneInstruction")
   kids = self~children(parent, slot)
   if index < 1 then index = 1
   if index > kids~items + 1 then index = kids~items + 1
@@ -418,7 +418,7 @@ parseFailed:
 
 ::method insertCode
   use strict arg parent, slot, index, text
-  if text~strip == "" then raise syntax 93.900 array(oodT("err.graph.nothing"))
+  if text~strip == "" then call oodRefuse oodT("err.graph.nothing")
   return self~applyEdits(.array~of(self~insertEdit(parent, slot, index, text)))
 
 ::method deleteCode
@@ -426,7 +426,7 @@ parseFailed:
   use strict arg id
   self~checkId(id)
   if nodes[id]["KIND"] == "when", self~children(nodes[id]["PARENT"], "when")~items = 1 then
-    raise syntax 93.900 array(oodT("err.graph.lastWhen"))
+    call oodRefuse oodT("err.graph.lastWhen")
   return self~applyEdits(.array~of(self~deleteEdit(id)))
 
 -- move node id to index in parent's slot: one deletion and one insertion,
@@ -436,11 +436,11 @@ parseFailed:
   use strict arg id, parent, slot, index
   self~checkId(id)
   if wordpos(nodes[id]["KIND"], "when otherwise catch finally") > 0 then
-    raise syntax 93.900 array(oodT("err.graph.clause", nodes[id]["KIND"]~upper))
+    call oodRefuse oodT("err.graph.clause", nodes[id]["KIND"]~upper)
   -- not into itself
   p = parent
   do while p > 0
-    if p = id then raise syntax 93.900 array(oodT("err.graph.itself"))
+    if p = id then call oodRefuse oodT("err.graph.itself")
     p = nodes[p]["PARENT"]
   end
   text = self~nodeText(id)
@@ -466,7 +466,7 @@ parseFailed:
   use strict arg id, text
   self~checkId(id)
   n = nodes[id]
-  if text~strip == "" then raise syntax 93.900 array(oodT("err.graph.empty"))
+  if text~strip == "" then call oodRefuse oodT("err.graph.empty")
   -- keep the blanks the header ended with (before THEN, say)
   old = self~headerText(id)
   trail = old~substr(old~strip("T")~length + 1)
@@ -485,8 +485,8 @@ parseFailed:
 ::method checkId
   expose nodes
   use strict arg id
-  if \datatype(id, "W") then raise syntax 93.900 array(oodT("err.graph.noBlock", id))
-  if id < 1 | id > nodes~items then raise syntax 93.900 array(oodT("err.graph.noBlock", id))
+  if \datatype(id, "W") then call oodRefuse oodT("err.graph.noBlock", id)
+  if id < 1 | id > nodes~items then call oodRefuse oodT("err.graph.noBlock", id)
   return 0
 
 /* ---- the trace run ------------------------------------------------------------ */

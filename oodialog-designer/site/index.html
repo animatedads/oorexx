@@ -34,13 +34,13 @@
    SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 -->
 <html lang="en"><head><meta charset="utf-8"><title>ooDialog Designer</title>
-<style>body{font:16px system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#222}a{display:block;margin:.6rem 0;font-size:1.15rem}small{color:#666}</style></head>
+<style>body{font:16px system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#222}a{display:block;margin:.6rem 0;font-size:1.15rem}small{color:#666}[hidden]{display:none!important}</style></head>
 <body>
 <h1>ooDialog on ooRexx/WASM</h1>
 <p>Upstream ooDialog's own Rexx, unchanged, running in the browser on Josep Maria Blasco's ooRexx/WASM. The same programs run on Linux Qt6.</p>
-<a href="designer.html">ooDialog Designer (page)</a><small>Drag-and-drop form designer; examples in its menu (Calculator, Contacts in English and German, People over five tables, Mover, Platformer).</small>
+<a href="designer.html">ooDialog Designer (page)</a><small>Drag-and-drop form designer; examples in its menu (Calculator, Contacts in English and German, People over five tables, Mover, Platformer). Your work is kept in your browser for the next visit.</small>
 <a href="studio.html">ooDialog Designer studio</a><small>The designer written in ooDialog itself (tabs, code and documentation editors, flow chart, plugins, business rules), run here by ooDialog for ooRexx/WASM: the same Rexx as on Linux Qt6. It takes a few seconds to load. What you save is kept in your browser, and you can download it.</small>
 <a id="samples" href="samples/oodialog.html" hidden>ooDialog samples</a><small id="samplesNote" hidden>ooDialog's upstream samples (calculator, controls, list and tree views, menus, property sheets...) chosen from the list at the top.</small>
-<p><small>Architecture: Tom Dyer. Code: Claude (Fable 5.2, Opus 5.5) and ChatGPT. Runtime: ooRexx/WASM, Josep Maria Blasco.</small></p>
+<p><small>Architecture: Tom Dyer. Code: Claude (Fable 5.2, Opus 5.5, Opus 5.6) and ChatGPT. Runtime: ooRexx/WASM, Josep Maria Blasco.</small></p>
 <script>fetch('samples/oodialog.html', { method: 'HEAD' }).then((r) => { if (r.ok) { samples.hidden = false; samplesNote.hidden = false; } }).catch(() => {});</script>
 </body></html>

@@ -1317,6 +1317,54 @@ def sc_studiowork(pg):
     until('deleted', lambda: files() == ['sent in.rex'])
     start(); expect('and it stays deleted', pg.inner_text('#work-button'), 'Files (1)')
 
+def sc_undo(pg):
+    """v0.84: Undo and Redo on the page designer: a control removed with its code comes back
+    with it; buttons and keys; a text field keeps its own Ctrl+Z; quick steps in order."""
+    ready(pg)
+    expect('nothing to undo at first', (pg.is_disabled('#btnUndo'), pg.is_disabled('#btnRedo')), (True, True))
+    expect('Run is on the toolbar\'s first row', pg.evaluate("document.getElementById('btnRun').offsetTop - document.getElementById('btnOpen').offsetTop"), 0)
+    drop_kind(pg, 'Push button', 40, 30); pick_event(pg, 'btn1', 'CLICKED')
+    pg.fill('#code', 'say "precious"'); pg.click('#formTitle'); settle(pg, 900); before = program_text(pg)
+    expect_in('Undo says what', 'the code of BTN1.CLICKED', pg.get_attribute('#btnUndo', 'title'))
+    pg.locator('#client .dz[data-name="btn1"]').click(); pg.keyboard.press('Delete'); settle(pg, 900)
+    expect('removed', len(snap(pg)['controls']), 0)
+    pg.keyboard.press('Control+z'); settle(pg, 1200)
+    expect('Ctrl+Z: back', [c['name'] for c in snap(pg)['controls']], ['btn1']); expect('  with its code, the program as it was', program_text(pg) == before, True)
+    expect_in('  and said', 'Undone: btn1 removed', pg.inner_text('#status'))
+    pg.click('#btnRedo'); settle(pg, 1000); expect('Redo: removed again', len(snap(pg)['controls']), 0)
+    for _ in range(3): pg.click('#btnUndo'); settle(pg, 900)
+    expect('undone to the start', (len(snap(pg)['controls']), pg.is_disabled('#btnUndo')), (0, True))
+    for _ in range(2): pg.locator('#formTitle').click(); pg.keyboard.press('Control+Shift+z'); settle(pg, 900)
+    expect('Ctrl+Shift+Z twice: the button and its code', program_text(pg) == before, True)
+    pick_event(pg, 'btn1', 'CLICKED'); pg.click('#code'); pg.keyboard.press('End'); pg.keyboard.type(' more'); n = len(snap(pg)['controls'])
+    pg.keyboard.press('Control+z'); settle(pg, 900)
+    expect('Ctrl+Z in the code is the text\'s own', (len(snap(pg)['controls']), 'precious' in pg.input_value('#code')), (n, True))
+    pg.screenshot(path=str(SHOTS / 'dz_undo.png'))
+    name = snap(pg)['controls'][0]['name']; pg.locator('#client .dz[data-name="' + name + '"]').click(); set_prop(pg, 'text', 'Kept')
+    pg.wait_for_timeout(2500)                              # kept in the browser, 1.5 s after a change
+    pg.goto(f'http://localhost:{PORT}/designer.html'); pg.wait_for_function('window.oodDesigner && window.oodDesigner.ready===true', timeout=120000); settle(pg, 1500)
+    expect('the page opened again: the work is there', [c['text'] for c in snap(pg)['controls']], ['Kept'])
+    expect_in('  and said', 'Your work from last time', pg.inner_text('#status'))
+    def project(item): pg.click('#btnProject'); settle(pg, 500); pg.locator('text="' + item + '"').first.click(); settle(pg, 1500)
+    project('New project'); expect('New project: empty', len(snap(pg)['controls']), 0)
+    project('The project before this one'); expect('  and the one before it back', [c['text'] for c in snap(pg)['controls']], ['Kept'])
+    pg.evaluate("localStorage.setItem('oodDesigner.project', 'not a project')")
+    pg.goto(f'http://localhost:{PORT}/designer.html'); pg.wait_for_function('window.oodDesigner && window.oodDesigner.ready===true', timeout=120000)
+    expect('a kept project that cannot be read: a new one, no failure', len(snap(pg)['controls']), 0)
+
+def sc_studioundo(pg):
+    """v0.84: Undo and Redo in the studio: Edit's items and the form's keys."""
+    studio_start(pg)
+    top = pg.locator('.ood-dlg').first; canvas = pg.locator('.ood-dlg >> button:text-is("canvas")').first
+    pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400); canvas.click(position={'x': 100, 'y': 100}); settle(pg, 1200)
+    expect_in('a button is added', 'btn1', top.inner_text())
+    canvas.click(position={'x': 110, 'y': 106}); settle(pg, 600); pg.keyboard.press('Delete'); settle(pg, 1200); expect('deleted', 'btn1' in top.inner_text().replace('Deleted', ''), False)
+    pg.keyboard.press('Control+z'); settle(pg, 1500); expect_in('Ctrl+Z on the form', 'Undone: btn1 removed', top.inner_text()); expect_in('  it is back', 'btn1 (Push button)', top.inner_text())
+    studio_menu(pg, 'Edit', 'Undo'); expect_in('Edit, Undo', 'Undone: btn1 added', top.inner_text())
+    studio_menu(pg, 'Edit', 'Undo'); expect_in('  no further', 'Nothing to undo.', top.inner_text())
+    studio_menu(pg, 'Edit', 'Redo'); expect_in('Edit, Redo', 'Done again: btn1 added', top.inner_text())
+    pg.screenshot(path=str(SHOTS / 'dz_studioundo.png'))
+
 def studio_start(pg):
     pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
 def studio_menu(pg, top, item):
@@ -1697,7 +1745,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

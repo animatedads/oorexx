@@ -56,6 +56,7 @@
   const D = document, $ = (id) => D.getElementById(id);
   const T = (...a) => window.OodT(...a);
   const P = '.local["OOD.PAGE.PROJECT"]';
+  const OPENING = '.local["OOD.PAGE.PROJECT.OPENING"]';
   const KEEP = 'oodDesigner.project', MINE = 'oodDesigner.layout';
   let sess = null, h = null;
   const at = { kind: 'FORM', name: '' };        // the tab shown: FORM name, DOC name, or OVERVIEW
@@ -65,7 +66,10 @@
 
   const ev = (code, ...a) => h.rx(() => sess.eval(code, ...a));
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const kept = () => { try { return localStorage.getItem(KEEP) || ''; } catch (e) { return ''; } };
+  const kept = (key = KEEP) => { try { return localStorage.getItem(key) || ''; } catch (e) { return ''; } };
+  const BEFORE = KEEP + '.before';               // (v0.84) the project that was open before this one, one click away in the menu
+  async function putAside() { await flushAll(); try { localStorage.setItem(BEFORE, String(await sess.eval(`return ${P}~bundle`))); } catch (e) { /* storage may be off */ } }
+  const flushAll = async () => { await h.flushCode(); await flushDoc(); };
   const mine = () => { try { return localStorage.getItem(MINE) || ''; } catch (e) { return ''; } };
 
   async function summary() {
@@ -237,7 +241,7 @@
       { id: 'save', label: T('proj.save'), go: save },
       { id: 'open', label: T('proj.open'), go: () => $('projFile').click() },
       { id: 'new', label: T('proj.new'), go: fresh },
-      ...(kept() ? [{ id: 'restore', label: T('proj.restore'), go: () => openBundle(kept(), T('proj.restore.name')) }] : []),
+      ...(kept(BEFORE) ? [{ id: 'restore', label: T('proj.restore'), go: () => openBundle(kept(BEFORE), T('proj.restore.name')) }] : []),
     ]);
   }
   async function newForm() {
@@ -279,8 +283,9 @@
     h.status(T('proj.saved', name));
   }
   async function openBundle(text, label) {
-    await h.flushCode(); await flushDoc();
-    await ev(`use arg t; ${P} = .OodProject~fromBundle(t); return ""`, text);
+    await ev(`use arg t; ${OPENING} = .OodProject~fromBundle(t); return ""`, text);   // (refused here if it is not one: nothing is put aside)
+    await putAside();
+    await ev(`${P} = ${OPENING}; return ""`);
     open.length = 0;
     const s = await summary();
     await show('FORM', s.forms[0].name);
@@ -288,19 +293,21 @@
     return true;
   }
   async function fresh() {
-    await h.flushCode(); await flushDoc();
+    await putAside();
     await ev(`p = .OodProject~new("MyProject"); p~addForm(.OodDesign~new("MyDialog")); ${P} = p; return ""`);
     open.length = 0;
     const s = await summary();
     await show('FORM', s.forms[0].name);
     h.status(T('proj.started')); keepSoon();
   }
-  let keepTimer = null;
+  let keepTimer = null, keepFailed = false;
   function keepSoon() {                          // the project kept in the browser, for the next visit
     clearTimeout(keepTimer);
     keepTimer = setTimeout(async () => {
-      try { localStorage.setItem(KEEP, String(await sess.eval(`return ${P}~bundle`))); } catch (e) { /* storage may be off */ }
-    }, 1500);
+      let text = '';
+      try { text = String(await sess.eval(`return ${P}~bundle`)); localStorage.setItem(KEEP, text); keepFailed = false; }
+      catch (e) { if (text && !keepFailed) { keepFailed = true; h.status(T('proj.notKept'), true); } }   // said once: storage off or full
+    }, 800);
   }
 
   /* ---- the code layout ---- */
@@ -360,18 +367,26 @@
       $('docWrite').addEventListener('click', () => { docMode = 'write'; drawDoc(); });
       $('docPreviewBtn').addEventListener('click', async () => { await flushDoc(); docMode = 'preview'; drawDoc(); });
     },
-    async start() {                              // a new project with one form; the one kept in the browser is offered in the Project menu
-      await ev(`p = .OodProject~new("MyProject"); p~addForm(.OodDesign~new("MyDialog")); ${P} = p; return ""`);
+    // what was being worked on, kept in this browser (v0.84: before, only offered in the menu, and written over by the
+    // first change); else a new project with one form.  Answers .true when it is the kept one.
+    async start() {
+      let back = false;
+      if (kept()) back = await sess.eval(`use arg t; ${P} = .OodProject~fromBundle(t); return ${P}~forms~items`, kept()).then((n) => Number(n) > 0, () => {
+        try { localStorage.setItem(BEFORE, kept()); } catch (e) { /* kept as it is */ } return false; });
+      if (!back) await ev(`p = .OodProject~new("MyProject"); p~addForm(.OodDesign~new("MyDialog")); ${P} = p; return ""`);
       const s = await summary();
+      back = back && (s.forms.length > 1 || s.docs.length > 0 || Number(await sess.eval(`d = ${P}~forms[1]~design; return d~controls~items + d~events~items + d~methods~items`)) > 0);
       at.kind = 'FORM'; at.name = s.forms[0].name;
       panes('FORM');
       drawTabs();
+      return back;
     },
     async formDesign() { return ev(`use arg n; return ${P}~formNamed(n)~design`, at.name); },
     async place(source) {                        // a program opened (a file, an example): its design on a new tab, or in place of the form of its name
       const r = String(await ev(`use arg t; d = .OodDesign~fromSource(t); p = ${P}; e = p~formNamed(d~getProp("form", "name"))
         if e == .nil then do; e = p~addForm(d); return "ADDED" || "09"x || e~name; end
-        e~replaceDesign(d); return "REPLACED" || "09"x || e~name`, source)).split('\t');
+        e~design~history; e~design~takeState(d~state); e~replaceDesign(e~design)   -- in place: Undo brings back the form it replaced (v0.84)
+        return "REPLACED" || "09"x || e~name`, source)).split('\t');
       at.kind = 'FORM'; at.name = r[1];
       panes('FORM');
       await summary(); drawTabs();

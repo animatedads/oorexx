@@ -98,7 +98,7 @@
   expose forms
   use strict arg design, file = ""
   n = design~getProp("form", "name")
-  if self~formNamed(n) \== .nil then raise syntax 93.900 array(oodT("project.err.formTwice", n))
+  if self~formNamed(n) \== .nil then call oodRefuse oodT("project.err.formTwice", n)
   if file == "" then file = n".rex"
   f = .OodProjectForm~new(self, design, file)
   forms~append(f)
@@ -134,7 +134,7 @@
 ::method addDoc
   expose docs
   use strict arg name, file = "", text = ""
-  if self~docNamed(name) \== .nil then raise syntax 93.900 array(oodT("project.err.docTwice", name))
+  if self~docNamed(name) \== .nil then call oodRefuse oodT("project.err.docTwice", name)
   if file == "" then file = name".md"
   d = .OodProjectDoc~new(self, name, file, text)
   docs~append(d)
@@ -242,7 +242,7 @@ failed:
 ::method read class                        -- a project from its file; a form whose program cannot be read is refused, and why
   use strict arg p
   s = .stream~new(p)
-  if s~query("exists") == "" then raise syntax 93.900 array(oodT("project.err.noFile", p))
+  if s~query("exists") == "" then call oodRefuse oodT("project.err.noFile", p)
   s~open("READ"); lines = s~charIn(1, s~chars)~makeArray("0a"x); s~close
   return self~assemble(lines, .nil, .File~new(p)~absolutePath)
 
@@ -276,8 +276,8 @@ failed:
   use strict arg text
   nl = "0a"x
   at = text~pos(nl)
-  if at = 0 then raise syntax 93.900 array(oodT("project.err.notBundle"))
-  if text~left(at - 1)~strip("T", "0d"x) \== self~bundleHead then raise syntax 93.900 array(oodT("project.err.notBundle"))
+  if at = 0 then call oodRefuse oodT("project.err.notBundle")
+  if text~left(at - 1)~strip("T", "0d"x) \== self~bundleHead then call oodRefuse oodT("project.err.notBundle")
   at = at + 1
   files = .directory~new
   project = .nil
@@ -289,8 +289,8 @@ failed:
     if head~strip == "" then iterate
     parse var head "==" kind "CHARS" n rest
     kind = kind~strip
-    if \n~datatype("W") | (kind \== "PROJECT" & kind \== "FILE") then raise syntax 93.900 array(oodT("project.err.badBundle", head))
-    if at + n - 1 > text~length then raise syntax 93.900 array(oodT("project.err.shortBundle", head))
+    if \n~datatype("W") | (kind \== "PROJECT" & kind \== "FILE") then call oodRefuse oodT("project.err.badBundle", head)
+    if at + n - 1 > text~length then call oodRefuse oodT("project.err.shortBundle", head)
     body = text~substr(at, n)
     at = at + n + 1                        -- (and its line end)
     if kind == "PROJECT" then project = body
@@ -299,7 +299,7 @@ failed:
       files[name~strip] = body
     end
   end
-  if project == .nil then raise syntax 93.900 array(oodT("project.err.badBundle", self~bundleHead))
+  if project == .nil then call oodRefuse oodT("project.err.badBundle", self~bundleHead)
   return self~assemble(project~makeArray(nl), files, "")
 ::method assemble class private            -- a project from its file's lines; each file from files (a bundle) or, with .nil, from the disk
   use strict arg lines, files, path
@@ -317,7 +317,7 @@ failed:
         file = oodAt(f, "FILE")
         if files == .nil then t = oodProjectReadText(pr~fileOf(file))
         else t = files[file]
-        if t == .nil then raise syntax 93.900 array(oodT("project.err.noForm", file))
+        if t == .nil then call oodRefuse oodT("project.err.noForm", file)
         e = pr~addForm(.OodDesign~fromSource(t), file)
         e~dirty = .false
         if oodAt(f, "DOC") \== "" then docOf[e~name~upper] = oodAt(f, "DOC")

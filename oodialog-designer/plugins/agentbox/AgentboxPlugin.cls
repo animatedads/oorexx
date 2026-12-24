@@ -152,10 +152,10 @@
   a = adapters[agentId~upper]
   if a \== .nil then return a
   e = self~registry[agentId~upper]
-  if e == .nil then raise syntax 93.900 array(self~nls("err.noAgent", agentId))
+  if e == .nil then do; refusal = self~nls("err.noAgent", agentId); raise syntax 93.900 array(refusal); end
   pkg = .context~package~loadPackage(self~folder || e["FILE"])
   cls = pkg~findClass(e["CLASS"])
-  if cls == .nil then raise syntax 93.900 array(self~nls("err.noAgent", agentId))
+  if cls == .nil then do; refusal = self~nls("err.noAgent", agentId); raise syntax 93.900 array(refusal); end
   a = cls~new(self, e)
   adapters[agentId~upper] = a
   return a
@@ -263,7 +263,7 @@
   chosen = self~adapter(agentId)
   why = .AgentManners~mayStart(running, job, chosen)
   if why == "man.unavailable" then raise syntax 93.900 array(chosen~unavailable)
-  if why \== "" then raise syntax 93.900 array(self~nls(why))
+  if why \== "" then do; refusal = self~nls(why); raise syntax 93.900 array(refusal); end
   self~progressTarget~clear
   running = .AgentRun~new(self, job, self~agentsFor(job, agentId), listener)
   running~launch

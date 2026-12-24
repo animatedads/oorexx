@@ -137,7 +137,7 @@
 
 ::method refuse
   use strict arg key, a1 = "", a2 = ""
-  raise syntax 93.900 array(self~nls(key, a1, a2))
+  do; refusal = self~nls(key, a1, a2); raise syntax 93.900 array(refusal); end
 
 
 /* GitHub's REST API, by ADDRESS FETCH. */

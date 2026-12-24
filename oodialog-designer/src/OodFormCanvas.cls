@@ -61,6 +61,7 @@
      canvasSelected(canvas, selection)        selection: .array of items
      canvasOpen(canvas, item)                 a double click
      canvasDelete(canvas, items)              Delete pressed: the listener removes them
+     canvasUndo(canvas, "UNDO" | "REDO")      Ctrl+Z; Ctrl+Y or Ctrl+Shift+Z
      canvasMenu(canvas, item, x, y)           the right button (item may be .nil)
      canvasDrop(canvas, kind, x, y)           dropKind: a new control wanted at (x, y) units
 
@@ -780,6 +781,8 @@
       self~tell("canvasDelete", selection~copy)
     end
     when code = 65 & control then self~selectAll
+    when code = 90 & control & \shift then self~tell("canvasUndo", "UNDO")   -- (v0.84)
+    when code = 89 & control | (code = 90 & control) then self~tell("canvasUndo", "REDO")
     when code = 9 then do                   -- Tab, Shift+Tab: the next or previous item
       n = model~items~items
       if n = 0 then return .false

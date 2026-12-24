@@ -92,6 +92,20 @@
   use strict arg key, ...
   return .OodUi~sendWith("TEXT", arg(1, "A"))
 
+/* .true on ooRexx in WebAssembly (v0.84).  Its .RexxInfo~platform is EMSCRIPTEN up to
+   0.2.5, and NODE or BROWSER from 0.3.0. */
+::routine oodOnWasm public
+  return wordPos(.RexxInfo~platform~upper, "EMSCRIPTEN NODE BROWSER") > 0
+
+/* A refusal in the designer's words: raises SYNTAX 93.900 in the caller, with text (v0.84).
+   Not RAISE ... ARRAY(oodT(...)): ooRexx/WASM 0.2.5 does not keep the error's number from
+   the garbage collector while ARRAY's items are evaluated, and a collection there made it
+   "Unknown error number", with a number from elsewhere.  Mended in 0.4.1.  Here the
+   text is made before the RAISE begins. */
+::routine oodRefuse public
+  use strict arg text
+  raise syntax 93.900 array(text)
+
 ::resource strings.en
 -- the page
 ui.name = ooDialog Designer
@@ -245,6 +259,25 @@ st.ready = Ready.  Drag a control onto the form.
 st.noStart = Could not start:
 st.added = Added %1.  Rename it in Properties; its events are in the list below.
 st.removed = Removed %1 and its events.
+undo.btn = Undo
+undo.btn.tip = Undo (Ctrl+Z on the form): %1
+undo.redo = Redo
+undo.redo.tip = Redo (Ctrl+Y on the form): %1
+undo.none = Nothing to undo.
+undo.noneRedo = Nothing to redo.
+undo.undone = Undone: %1.
+undo.redone = Done again: %1.
+undo.added = %1 added
+undo.removed = %1 removed
+undo.renamed = %1 renamed %2
+undo.changed = %1 changed
+undo.code = the code of %1 changed
+undo.methods = a method changed
+undo.form = the form changed
+undo.texts = the texts changed
+undo.lists = variables, shared values or libraries changed
+studio.undo = &Undo
+studio.redo = &Redo
 st.copied = Copied.
 st.saved = Saved %1: the program, with its design inside.
 st.opened = Opened %1.
@@ -1036,8 +1069,10 @@ proj.overview = Overview
 proj.save = Save project
 proj.open = Open project…
 proj.new = New project
-proj.restore = The project kept in this browser
-proj.restore.name = the project kept in this browser
+proj.restore = The project before this one
+proj.restore.name = the project before this one
+proj.back = Your work from last time, kept in this browser. Project… > New project starts afresh.
+proj.notKept = This browser does not keep the project (storage off or full): save it before you close the page.
 proj.layout = Code layout…
 proj.tab.overview = Overview
 proj.tab.close = Close this tab
@@ -1231,6 +1266,25 @@ st.ready = Bereit.  Ein Steuerelement auf das Formular ziehen.
 st.noStart = Start nicht möglich:
 st.added = %1 hinzugefügt.  Unter Eigenschaften umbenennen; seine Ereignisse stehen in der Liste unten.
 st.removed = %1 und seine Ereignisse entfernt.
+undo.btn = Rückgängig
+undo.btn.tip = Rückgängig (Strg+Z auf dem Formular): %1
+undo.redo = Wiederholen
+undo.redo.tip = Wiederholen (Strg+Y auf dem Formular): %1
+undo.none = Nichts rückgängig zu machen.
+undo.noneRedo = Nichts zu wiederholen.
+undo.undone = Rückgängig: %1.
+undo.redone = Wiederholt: %1.
+undo.added = %1 hinzugefügt
+undo.removed = %1 entfernt
+undo.renamed = %1 in %2 umbenannt
+undo.changed = %1 geändert
+undo.code = der Code von %1 geändert
+undo.methods = eine Methode geändert
+undo.form = das Formular geändert
+undo.texts = die Texte geändert
+undo.lists = Variablen, gemeinsame Werte oder Bibliotheken geändert
+studio.undo = &Rückgängig
+studio.redo = &Wiederholen
 st.copied = Kopiert.
 st.saved = %1 gespeichert: das Programm, mit seinem Entwurf darin.
 st.opened = %1 geöffnet.
@@ -2022,8 +2076,10 @@ proj.overview = Übersicht
 proj.save = Projekt speichern
 proj.open = Projekt öffnen…
 proj.new = Neues Projekt
-proj.restore = Das in diesem Browser aufbewahrte Projekt
-proj.restore.name = das in diesem Browser aufbewahrte Projekt
+proj.restore = Das Projekt vor diesem
+proj.restore.name = das Projekt vor diesem
+proj.back = Ihre Arbeit vom letzten Mal, in diesem Browser aufbewahrt. Projekt… > Neues Projekt beginnt neu.
+proj.notKept = Dieser Browser bewahrt das Projekt nicht auf (Speicher aus oder voll): speichern Sie es, bevor Sie die Seite schließen.
 proj.layout = Code-Layout…
 proj.tab.overview = Übersicht
 proj.tab.close = Diese Karte schließen

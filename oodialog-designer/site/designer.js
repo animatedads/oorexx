@@ -183,9 +183,9 @@
       // the project (v0.71): its forms and documentation pages on tabs, an OodProject in the session
       await OodProjectPage.setup(st.sess, { rx, status, flushCode, openMenu,
         useDesign: (d) => newDesign(d), redrawCode: async () => { await showCode(); await refresh(); } });
-      await OodProjectPage.start();
+      const back = await OodProjectPage.start();
       await newDesign(await OodProjectPage.formDesign());
-      status(T('st.ready')); st.ready = true;             // (tests wait for st.ready)
+      status(T(back ? 'proj.back' : 'st.ready')); st.ready = true;             // (tests wait for st.ready)
     } catch (e) { status((NLS.has('st.noStart') ? T('st.noStart') : 'Could not start:') + ' ' + errText(e), true); console.error(e); }
   }
   async function loadCatalog() {
@@ -249,9 +249,41 @@
     await makeView();
     drawForm(); drawProps(); drawVars(); drawLibs(); drawTree();
     markOverflow();
+    showHistory(String(await rx(() => st.d.noteChange()).catch(() => '\t')));   // a change is a step for Undo (v0.84)
     autosave();
     if (st.ready) await OodProjectPage.changed();   // (v0.71: a form renamed, its tab follows; the project kept)
   }
+  /* ---- undo: the design keeps its own history (OodHistory); Ctrl+Z and Ctrl+Y
+     are the form's unless a text field has them -------------------------------- */
+  function showHistory(next) {
+    const [undo, redo] = next.split('\t');
+    $('btnUndo').disabled = !undo; $('btnUndo').title = undo ? T('undo.btn.tip', undo) : T('undo.none');
+    $('btnRedo').disabled = !redo; $('btnRedo').title = redo ? T('undo.redo.tip', redo) : T('undo.noneRedo');
+  }
+  let stepping = false;
+  async function historyStep(way) {
+    if (stepping || !st.d) return;
+    stepping = true;
+    try {
+      await flushCode();
+      const what = String(await rx(() => (way === 'UNDO' ? st.d.undo() : st.d.redo())));
+      if (!what) { status(T(way === 'UNDO' ? 'undo.none' : 'undo.noneRedo')); return; }
+      await refresh();
+      if (st.cur && st.cur.type === 'event' && st.cur.ctl !== 'form' && !findCtl(st.cur.ctl)) st.cur = null;
+      if (st.cur && st.cur.type === 'method') st.cur.fresh = false;
+      await showCode();
+      status(T(way === 'UNDO' ? 'undo.undone' : 'undo.redone', what));
+    } catch (e) { status(errText(e), true); } finally { stepping = false; }
+  }
+  $('btnUndo').addEventListener('click', () => historyStep('UNDO'));
+  $('btnRedo').addEventListener('click', () => historyStep('REDO'));
+  D.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.defaultPrevented) return;
+    const k = e.key.toLowerCase(), way = k === 'z' ? (e.shiftKey ? 'REDO' : 'UNDO') : k === 'y' ? 'REDO' : '';
+    const f = D.activeElement;
+    if (!way || (f && (f.isContentEditable || f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && !/^(checkbox|radio|button)$/.test(f.type)))) || D.querySelector('.ood-dlg')) return;
+    e.preventDefault(); historyStep(way);
+  });
   /* ---- languages: the design drawn in st.lang ------------------------------
      The snapshot holds the base language's texts (they are the properties);
      the form is drawn from a copy with st.lang's texts put in, so a German

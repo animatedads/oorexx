@@ -81,7 +81,7 @@
 -- http, or as files; ooRexx in WebAssembly under Node has the computer's shell, in a browser none.
 ::method inBrowser unguarded
   if self~host~isA(.OodPluginHost) then if self~host~base~left(4)~caselessEquals("http") then return .true
-  return .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0 & \SysFileExists("/bin/sh")
+  return oodOnWasm() & \SysFileExists("/bin/sh")
 
 ::attribute id get
 ::attribute host
@@ -187,7 +187,7 @@
   expose values
   use strict arg reference
   v = values[reference~upper]
-  if v == .nil then raise syntax 93.900 array(oodT("plug.err.noSecret", reference))
+  if v == .nil then call oodRefuse oodT("plug.err.noSecret", reference)
   return v
 -- what the page may see: the names set, never the values
 ::method referenceLines
@@ -256,11 +256,11 @@
     end
     address fetch "TIMEOUT 30"
     address fetch "GET" where "INTO body"
-    if rc \= 0 then raise syntax 93.900 array(oodT("plug.err.read", where, rc))
+    if rc \= 0 then call oodRefuse oodT("plug.err.read", where, rc)
     return body
   end
   s = .stream~new(where)
-  if s~query("exists") == "" then raise syntax 93.900 array(oodT("plug.err.read", where, "-"))
+  if s~query("exists") == "" then call oodRefuse oodT("plug.err.read", where, "-")
   s~open("read")
   t = s~charIn(1, s~chars)
   s~close
@@ -291,7 +291,7 @@
   expose catalogue loaded base lang
   use strict arg id
   e = catalogue[id~upper]
-  if e == .nil then raise syntax 93.900 array(oodT("plug.err.none", id))
+  if e == .nil then call oodRefuse oodT("plug.err.none", id)
   if loaded~hasIndex(id~upper) then return loaded[id~upper]
   main = oodAt2(e, "MAIN")
   files = oodAt2(e, "FILES")
@@ -318,7 +318,7 @@
   pkg = .context~package~loadPackage(path)
   signal off syntax
   cls = pkg~findClass(oodAt2(e, "CLASS"))
-  if cls == .nil then raise syntax 93.900 array(oodT("plug.err.class", oodAt2(e, "CLASS"), main))
+  if cls == .nil then call oodRefuse oodT("plug.err.class", oodAt2(e, "CLASS"), main)
   p = cls~new(id)
   p~host = self
   p~language(lang)
@@ -330,7 +330,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
   if missing == "" then raise propagate
   text = why~message
   if text == .nil then text = why~errorText
-  raise syntax 93.900 array(oodT("plug.err.paths", id, text, missing))
+  call oodRefuse oodT("plug.err.paths", id, text, missing)
 
 -- the folders a plugin needs (index.txt: paths) that REXX_PATH did not have when ooRexx started
 ::method missingPaths private
@@ -353,7 +353,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
   expose loaded
   use strict arg id
   p = loaded[id~upper]
-  if p == .nil then raise syntax 93.900 array(oodT("plug.err.off", id))
+  if p == .nil then call oodRefuse oodT("plug.err.off", id)
   return p
 
 -- the enabled plugins, in the index's order
@@ -405,7 +405,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
 ::method assist
   use strict arg id, task, code, context = "", kind = "BODY"
   p = self~plugin(id)
-  if p~provides~wordpos("assist") = 0 then raise syntax 93.900 array(oodT("plug.err.notAssist", id))
+  if p~provides~wordpos("assist") = 0 then call oodRefuse oodT("plug.err.notAssist", id)
   if kind~caselessEquals("BODY") then r = p~propose(task, code, context)
   else r = p~propose(task, code, context, kind)
   out = .array~new
@@ -428,7 +428,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
 ::method scm
   use strict arg id, op, a1 = "", a2 = "", a3 = "", a4 = ""
   p = self~plugin(id)
-  if p~provides~wordpos("scm") = 0 then raise syntax 93.900 array(oodT("plug.err.notScm", id))
+  if p~provides~wordpos("scm") = 0 then call oodRefuse oodT("plug.err.notScm", id)
   select
     when op~caselessEquals("LIST") then return p~scmList
     when op~caselessEquals("OPEN") then return p~scmOpen(a1)
@@ -436,7 +436,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
     when op~caselessEquals("COMMIT") then return p~scmCommit(a1, a2, a3, a4)
     when op~caselessEquals("HISTORY") then return p~scmHistory(a1)
     when op~caselessEquals("AT") then return p~scmAt(a1, a2)
-    otherwise raise syntax 93.900 array(oodT("plug.err.scmOp", op))
+    otherwise call oodRefuse oodT("plug.err.scmOp", op)
   end
 
 /* ---- (v0.75) plugin views on the page: a view's data as text for the page
@@ -469,7 +469,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
   views = self~pageViews
   if views~hasIndex(key) then return key
   p = self~plugin(id)
-  if p~provides~wordpos("view") = 0 then raise syntax 93.900 array(oodT("plug.err.notView", id))
+  if p~provides~wordpos("view") = 0 then call oodRefuse oodT("plug.err.notView", id)
   v = p~openView(kind, .OodPageViewContext~new(self, project, design))
   v~listener = self
   views[key] = v
@@ -477,7 +477,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
 ::method pageView private
   use strict arg key
   v = self~pageViews[key]
-  if v == .nil then raise syntax 93.900 array(oodT("plug.err.viewClosed", key))
+  if v == .nil then call oodRefuse oodT("plug.err.viewClosed", key)
   return v
 ::method pluginViewChanged unguarded       -- (a view) its data changed on its own: the page asks viewChanged
   use strict arg view

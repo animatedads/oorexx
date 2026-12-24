@@ -61,7 +61,7 @@ call check "  missingOn: a Unix item lacks Windows and the page", map~missingOn(
 say "the map against this ooRexx (" || .RexxInfo~platform || ")"
 here = "windows"
 if .RexxInfo~platform~caselessPos("WINDOWS") = 0 then here = "unix"
-page = .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0   -- ooRexx in WebAssembly: the map's wasm, not its unix (v0.80)
+page = wordPos(.RexxInfo~platform~upper, "EMSCRIPTEN NODE BROWSER") > 0   -- ooRexx in WebAssembly: the map's wasm, not its unix (v0.80)
 if here == "unix" then ok = .context~package~loadLibrary("rxunixsys")
 wrong = ""
 do e over map~entries

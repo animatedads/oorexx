@@ -105,7 +105,7 @@
 ::method fromFile class                    -- a layout from its file
   use strict arg f
   s = .stream~new(f)
-  if s~query("exists") == "" then raise syntax 93.900 array(oodT("layout.err.noFile", f))
+  if s~query("exists") == "" then call oodRefuse oodT("layout.err.noFile", f)
   s~open("READ"); t = s~charIn(1, s~chars); s~close
   l = self~new(t)
   l~source = f
@@ -121,15 +121,15 @@
     if l == "" | l~left(2) == "--" then iterate
     parse var l key "=" value
     key = key~strip~upper; value = value~strip
-    if \k~hasIndex(key) then raise syntax 93.900 array(oodT("layout.err.rule", n, key~lower))
+    if \k~hasIndex(key) then call oodRefuse oodT("layout.err.rule", n, key~lower)
     allowed = k[key]
     select
       when allowed == "*" then nop
-      when allowed == "#" then if \value~dataType("W") | value < 0 then raise syntax 93.900 array(oodT("layout.err.value", n, key~lower, value, "0, 1, 2 ..."))
-      when allowed == "-#" then if \value~dataType("W") | value < -1 then raise syntax 93.900 array(oodT("layout.err.value", n, key~lower, value, "-1, 0, 1 ..."))
+      when allowed == "#" then if \value~dataType("W") | value < 0 then call oodRefuse oodT("layout.err.value", n, key~lower, value, "0, 1, 2 ...")
+      when allowed == "-#" then if \value~dataType("W") | value < -1 then call oodRefuse oodT("layout.err.value", n, key~lower, value, "-1, 0, 1 ...")
       otherwise do
         value = value~lower
-        if wordPos(value, allowed) = 0 then raise syntax 93.900 array(oodT("layout.err.value", n, key~lower, value, allowed))
+        if wordPos(value, allowed) = 0 then call oodRefuse oodT("layout.err.value", n, key~lower, value, allowed)
       end
     end
     rules[key] = value
@@ -181,7 +181,7 @@
   do a over self~available
     if a[1]~caselessEquals(which) then return self~fromFile(a[3])
   end
-  raise syntax 93.900 array(oodT("layout.err.noFile", which))
+  call oodRefuse oodT("layout.err.noFile", which)
 ::method mine class                        -- the person's choice: OOD_LAYOUT, else the first line of ~/.ood-layout ("" none)
   v = value("OOD_LAYOUT", , "ENVIRONMENT")
   if v \== "" then return v~strip
@@ -241,7 +241,7 @@ notMine:
   out = self~layOut(text~changeStr("0d0a"x, "0a"x)~makeArray("0a"x))
   result = out~makeString("L", nl)
   if text~right(nl~length) == nl then result = result || nl
-  if oodLayoutSignature(text) \== oodLayoutSignature(result) then raise syntax 93.900 array(oodT("layout.err.meaning"))
+  if oodLayoutSignature(text) \== oodLayoutSignature(result) then call oodRefuse oodT("layout.err.meaning")
   return result
 ::method layOut private
   use strict arg lines
