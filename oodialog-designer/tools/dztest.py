@@ -1240,6 +1240,38 @@ def sc_studio(pg):
     pg.click('#tog'); settle(pg, 300)
     expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
 
+
+def sc_studioplugins(pg):
+    """v0.80: the studio page finds its plugins as a user gets it: Code, Portability...
+    opens its report (before, its status line said PLUGINHOST where there was none)."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-dlg', timeout=120000); pg.wait_for_selector('.ood-menubar', timeout=60000); settle(pg, 3000)
+    pg.locator('.ood-menubar >> text=Code').first.click(); settle(pg, 400)
+    pg.locator('.ood-menu >> text=Porta').first.click(); settle(pg, 4000)
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+    t = pg.inner_text('body')
+    expect('no name of a variable for a reason', 'PLUGINHOST' in t, False)
+    expect('the report is open', pg.locator('.ood-dlg >> text=Close').count() > 0, True)
+    pg.locator('.ood-dlg >> button:text-is("Close")').last.click(); settle(pg, 600)
+    pg.locator('.ood-menubar >> text=Tools').first.click(); settle(pg, 400)
+    pg.locator('.ood-menu >> text=Plugins...').first.click(); settle(pg, 2000)
+    dlg = pg.locator('.ood-dlg').last; box = dlg.locator('select').first
+    n = box.locator('option').count(); expect('its plugins are listed (' + str(n) + ')', n >= 10, True)
+    off = []
+    for i in range(n):                                       # each switched on, as a person would
+        title = box.locator('option').nth(i).inner_text()
+        if title.endswith('(on)'): continue
+        box.select_option(index=i); settle(pg, 400)
+        dlg.locator('button', has_text='Switch').first.click(); settle(pg, 2500)
+        now = box.locator('option').nth(i).inner_text()
+        if now == title: off.append(title + ' :: ' + ' | '.join(dlg.inner_text().split('\n'))[-260:])
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+    for o in off: log('  not on:', o)
+    expect('every plugin can be switched on', len(off), 0)
+    dlg.locator('button:text-is("Close")').click(); settle(pg, 800)
+    body = pg.evaluate("[...document.querySelectorAll('.ood-dlg option')].map(o => o.text).join(' ')"); expect('the agent box says it cannot run agents in a browser', 'not in a browser' in body, True)
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+
 def sc_tls(pg):
     """oodserve.mjs --tls (v0.66): HTTPS with a self-signed certificate made at start, naming
     localhost and --name; the page cross-origin isolated over it; --log writes a line a request."""
@@ -1441,7 +1473,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

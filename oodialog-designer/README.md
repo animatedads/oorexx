@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.79.0
+# ooDialog Designer — v0.80.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,32 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.80.0)
+
+v0.80: **the three tests that always failed, looked into: the studio page had
+no plugins.** Code: Claude (Opus 5.6). st08, t27 and t30 had been carried from
+release to release as "as before".
+
+- **st08: no plugin worked in the studio on the page** (`studio.html`, the
+  demo too). The studio looked for `../plugins`; the page has them in
+  `plugins` beside it. Four of the 17 also need folders on REXX_PATH, which
+  `studio.html` did not give. All 17 can now be switched on. Code,
+  Portability... gives its report, and where there is no plugin the reason,
+  not the word PLUGINHOST.
+- **t27: Stop did not stop an agent when the designer runs on the npm
+  ooRexx (WebAssembly under Node).** SysKill does nothing there and answers
+  -1, which was not looked at: the box said stopped, the agent went on. The
+  system's `kill` is now used where SysKill fails; the time limit too.
+- **t30: the test was wrong, not the map.** It held the page to the map's
+  Unix routines; the map promises none of them on the page.
+- **Run, Stop could seem to hang** (st09, about 1 run in 18, v0.79 too): the
+  run could end before "Stopping the run..." was written, which then covered
+  "was stopped". It is written first now.
+- A plugin whose folders are not on REXX_PATH says which folders.
+- In a browser the agent box says at once that agents cannot run there.
+- Tests: the page scenario `studioplugins` switches on every plugin as a
+  person would; t06 has the REXX_PATH message.
 
 ## State (2026-12-24, v0.79.0)
 

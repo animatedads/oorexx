@@ -32,6 +32,8 @@ click .ood-menu >> text=Run
 sleep 2000
 click .ood-menubar >> text=Run
 click .ood-menu >> text=Stop
+# its last word, not one in passing (v0.80: "Stopping" could be written over it)
+sleep 1000
 wait .ood-dlg >> text=was stopped
 click .ood-menubar >> text=Run
 click .ood-menu >> text=Trace

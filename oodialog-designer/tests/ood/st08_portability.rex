@@ -1,8 +1,8 @@
 /* st08_portability.rex -- Code, Portability... in the native designer: a
    design whose event uses the Windows clipboard and the Windows version,
    and the report that says what Linux and the page have instead.  One set
-   of steps for ooDialog/WASM and the Linux Qt6 renderer.  OOD_PLUGINS (or
-   .local['OOD.PLUGINS']): a plugins folder with portable/ in it.
+   of steps for ooDialog/WASM and the Linux Qt6 renderer.  The plugins (v0.80): OOD_PLUGINS, or
+   plugins/ beside the studio, as on the page a user has.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).                        */
 .OodUi~use("")
 d = .OodDesign~new("Clip")

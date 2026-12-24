@@ -637,15 +637,24 @@ broken:
   use strict arg marker
   pids = self~find(marker)
   if pids~items = 0 then return 0
-  if \self~signals then return 0
   do pid over pids
-    call SysKill pid, 15
+    self~signal(pid, 15)
   end
   call SysSleep 1
   do pid over self~find(marker)
-    call SysKill pid, 9
+    self~signal(pid, 9)
   end
   return pids~items
+
+-- one signal to one process: SysKill, or the system's kill where SysKill is
+-- not there or does nothing (ooRexx in WebAssembly under Node answers -1: before
+-- v0.80 Stop said it had stopped, and the agent went on)
+::method signal class private
+  use strict arg pid, n
+  if self~signals then if SysKill(pid, n) = 0 then return .true
+  o. = ""; e. = ""
+  address system "kill -"n pid with output stem o. error stem e.
+  return rc = 0
 
 -- rxunixsys (SysKill) loaded once; .false where it does not exist
 ::method signals class
