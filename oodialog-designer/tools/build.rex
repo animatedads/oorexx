@@ -132,6 +132,21 @@ call copy objEd"/site/libraries.js", "site/libraries.js"
 call copy objEd"/site/libraries.css", "site/libraries.css"
 call SysMkDir "site/catalogue"
 call copy objEd"/catalogue/alchemy.idx", "site/catalogue/alchemy.idx"
+-- (v0.83) that index is as old as the day it was made; the estate is here, so it is made again
+-- (tools/libindex.rex, the Object Editor's).  Without its clone beside packages/, the old one stays, said.
+clone = estate~strip~strip("T", "/")
+if clone~right(9) == "/packages" then clone = clone~left(clone~length - 9)
+ed = .File~new(objEd)~absolutePath
+oldPath = value("REXX_PATH", ed"/src" || .File~pathSeparator || .File~new("src")~absolutePath || .File~pathSeparator || value("REXX_PATH", , "ENVIRONMENT"), "ENVIRONMENT")
+address system 'rexx "'ed'/tools/libindex.rex" "'clone'" packages/ alchemy site/catalogue/alchemy.new' with output stem said.
+made = rc = 0 & SysIsFile("site/catalogue/alchemy.new")
+call value "REXX_PATH", oldPath, "ENVIRONMENT"
+if made then do
+  call SysFileDelete "site/catalogue/alchemy.idx"
+  call SysFileMove "site/catalogue/alchemy.new", "site/catalogue/alchemy.idx"
+  call log "build: the library index made from the estate --" said.[said.0]
+end
+else call log "build: the library index is the Object Editor's own, not made from the estate (libindex.rex:" rc")"
 call SysMkDir "site" || sep || "examples"
 call write "site/examples/Calculator.rex", .calcDesign~build~generate
 call write "site/examples/Threads.rex", .threadsDesign~build~generate

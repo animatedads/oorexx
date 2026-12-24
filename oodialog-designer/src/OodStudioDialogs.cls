@@ -924,7 +924,9 @@ refused:
   self~createEdit(101, 264, 5, 90, 12, "AUTOSCROLLH")
   self~createPushButton(102, 358, 4, 56, 14, "", .OodUi~text("libs.find"), "onFind")
   self~createListBox(103, 6, 22, 200, 196, "VSCROLL NOTIFY")
-  self~createEdit(104, 212, 22, 202, 196, "MULTILINE READONLY VSCROLL")
+  self~createEdit(104, 212, 22, 202, 92, "MULTILINE READONLY VSCROLL")
+  self~createStaticText(-1, 212, 118, 202, 10, "", .OodUi~text("libs.file"))
+  self~createListBox(111, 212, 130, 202, 88, "VSCROLL")      -- the file to install, the library's main one chosen (v0.83)
   self~createPushButton(105, 6, 222, 90, 14, "", .OodUi~text("libs.install"), "onInstall")
   self~createPushButton(106, 100, 222, 110, 14, "", .OodUi~text("libs.use"), "onUse")
   self~createPushButton(108, 254, 222, 160, 14, "", .OodUi~text("libs.refresh"), "onRefresh")
@@ -1026,28 +1028,41 @@ refused:
   if i < 1 | i > libIds~items then return ""
   return libIds[i]
 ::method onPick unguarded
-  expose shelf
+  expose shelf files
+  files = .array~new
+  lb = self~newListBox(111); lb~deleteAll
   id = self~chosenLib
   if id == "" then return 0
   signal on syntax name refused
-  out = .array~new
+  out = .array~new; main = ""; dir = ""
   do l over shelf~details(id)~makeArray("0a"x)
     parse var l k "09"x v
     if k == "" then iterate
-    out~append(k":" v)
+    if k == "main" then main = v
+    if k == "dir" then dir = v
+    if k == "file" then files~append(v)
+    else out~append(k":" v)
   end
   self~newEdit(104)~setText(out~makeString("L", "0d0a"x))
+  do f over files                          -- shown from the library's folder on
+    if dir \== "" & f~pos(dir"/") = 1 then f = f~substr(dir~length + 2)
+    lb~add(f)
+  end
+  at = files~index(main)
+  if at == .nil then at = 1
+  if files~items > 0 then lb~selectIndex(at)
   return 0
 refused:
   self~note(dlgRefusal(condition("O")))
   return 0
-::method installChosen private               -- the chosen library installed: its path, or "" (and why)
-  expose shelf
+::method installChosen private               -- the chosen file of the chosen library installed: its path, or "" (and why)
+  expose shelf files
   id = self~chosenLib
   if id == "" then do; self~note(.OodUi~text("libs.none")); return ""; end
   signal on syntax name refused
-  path = shelf~install(id)
-  return path
+  i = self~newListBox(111)~selectedIndex
+  if i >= 1 & i <= files~items then return shelf~install(id, files[i])
+  return shelf~install(id)
 refused:
   self~note(dlgRefusal(condition("O")))
   return ""
