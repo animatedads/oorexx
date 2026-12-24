@@ -277,6 +277,13 @@ changed layer and the layers above it are worked again.
 
 ## Tests
 
+On port v0.43.0 (24 Dec 2026) the six tests pass in each of Chromium, Firefox 155 and WebKit
+26.6 (Playwright's builds, headless; `OODTEST_BROWSER=firefox` or `webkit` picks the engine), the
+JavaScript kernels and the worker's JPEG and PNG decoding included. The mixing check in t43
+counted 53 to 566 green pixels for pigment over 11 runs on the three engines, and 0 for light
+every time: how much wet yellow the brush carries down varies with the pace of the events, so
+the check asks for more than 20 and for light to show less than a quarter of that.
+
 | | |
 |---|---|
 | `tests/t42_oopaint.rex` | the demo picture, a stroke from the pointer, undo |

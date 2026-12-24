@@ -48,9 +48,13 @@ sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 700
 sleep 800
-eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 8 && d[i + 1] > d[i + 2] + 8) n++; return n; }, 'ready'
+# A pixel is green when its green is 10% above its red and its blue and it is darker than the paper: the blue
+# brush carries wet yellow down as a dark green, which a fixed margin of 8 levels missed (54 counted in Chromium).
+eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] * 1.1 && d[i + 1] > d[i + 2] * 1.1 && d[i] + d[i + 1] + d[i + 2] < 600) n++; return n; }, 'ready'
 eval 'green pixels where blue crossed wet yellow: pigment ' + window.oopaintGreen(160, 100) + ', light ' + window.oopaintGreen(450, 100)
-expect window.oopaintGreen(160, 100) > 40 ==> True
+# Measured on port v0.43.0, 11 runs over Chromium, Firefox 155 and WebKit 26.6: pigment 53 to 566, light 0 every time.
+# How much yellow the brush carries down varies with the pace of the events; that light mixing makes no green does not.
+expect window.oopaintGreen(160, 100) > 20 ==> True
 expect window.oopaintGreen(450, 100) < window.oopaintGreen(160, 100) / 4 ==> True
 shot t43_mixing
 # watercolour, round brush, the canvas tilted
