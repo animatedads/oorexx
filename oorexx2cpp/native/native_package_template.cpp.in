@@ -570,9 +570,13 @@ std::optional<rx::Value> interpreterSend(const std::shared_ptr<InstanceState> &s
     static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
     if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
     void *h = materializeState(st, &hold);
+    // an operator (.Object's || and the like ask for its string): NOSTRING raised in it goes to this activation's trap
+    if (!selector.empty() && !std::isalpha(static_cast<unsigned char>(selector[0])) && rx::trappedSendHook())
+        if (auto trapped = rx::trappedSendHook()(h, selector, args)) return *trapped;
     std::vector<rxobj::Arg> in; rx::EnvObject::convert(args, in);
     rxobj::Result r; std::string code, text;
     if (!rxobj::send(h, selector, in, r, code, text)) {
+        if (code.compare(0, 3, "97.") == 0) rx::raiseNoMethod(h, selector, args, code);
         if (code == "97.1") {
             rx::NoMethod missing(text);
             for (const std::string &a : rxobj::lastAdditional()) missing.substitutions.push_back(rx::Value::string(a));
