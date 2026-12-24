@@ -37,9 +37,9 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.43.0"
+  return "0.43.1"
 ::method module_lastChanged class
-  return "2026-12-22"
+  return "2026-12-24"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded

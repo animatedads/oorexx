@@ -1,0 +1,12 @@
+wait .ood-dlg >> text=waiting
+sleep 400
+eval (() => { const e = document.querySelector('.ood-dlg'); window.w0 = e.offsetWidth; window.h0 = e.offsetHeight; return 'size noted'; })()
+# the corner goes 440 pixels left and 100 up in one step, with the button held: the client area is then far narrower than the title bar
+eval (() => { const g = document.querySelector('.ood-dlg .ood-grip'), r = g.getBoundingClientRect(); const ev = (type, dx, dy, buttons, button) => { const o = { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: r.right - 3 + dx, clientY: r.bottom - 3 + dy, buttons, button }; g.dispatchEvent(new PointerEvent(type, o)); document.dispatchEvent(new PointerEvent(type, o)); }; window.t58 = ev; ev('pointerdown', 0, 0, 1, 0); ev('pointermove', -440, -100, 1, -1); const c = document.querySelector('.ood-dlg .ood-client'), d = document.querySelector('.ood-dlg'); return 'dialog wider than its client area plus 40: ' + (d.offsetWidth > c.offsetWidth + 40); })()
+wait .ood-dlg >> text=/asked \d/
+sleep 400
+eval (t58('pointerup', -440, -100, 0, 0), 'released')
+sleep 600
+expect (() => { const e = document.querySelector('.ood-dlg'); return (e.offsetWidth - window.w0) + ' ' + (e.offsetHeight - window.h0); })() ==> 0 0
+expect (window.oodOut.join('').match(/(native function \w+|Error \d+\.\d+[^\n]*|error in event[^\n]*)/g) || []).length ==> 0
+click .ood-dlg >> text=Close

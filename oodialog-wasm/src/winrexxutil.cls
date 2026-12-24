@@ -35,7 +35,7 @@
 /* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
-/* winrexxutil.cls for ooDialog on Qt6 (Linux).
+/* winrexxutil.cls for ooDialog off Windows: the Qt6 renderer on Linux, and the other renderers that carry it (the page).
  *
  * Architecture: Tom Dyer.  Coding: Claude (Opus 5.5), 2026-12-22.
  *
@@ -58,7 +58,7 @@
   use arg file = "WIN.INI", app = "", key = "", value = .nil
   if file == "" then file = "WIN.INI"
   if app~caselessEquals("ALL:") | key~caselessEquals("ALL:") then
-    raise syntax 98.900 array("SysIni ALL: is not provided on Linux (it fills the caller's stem)")
+    raise syntax 98.900 array("SysIni ALL: is not provided off Windows (it fills the caller's stem)")
   lines = iniRead(file)
   first = 0; last = 0                                -- the section's header line and its last line
   do i = 1 to lines~items

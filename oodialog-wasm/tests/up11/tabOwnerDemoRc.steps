@@ -9,7 +9,9 @@ expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e 
 expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); const t = v.find(e => e.querySelector('.ood-tv')); return t.querySelectorAll('.ood-tv .ood-icon').length > 3 && t.querySelector('.ood-tv .ood-icon').offsetWidth === 32; })() ==> True
 shot tabownerdemo_tree
 click .ood-tabbtn >> text=Progress Bar
-sleep 900
+# (v0.43.1) wait for the page's fifth progress bar, then a short pause: a fixed 900 ms was once too short in a full run on WebKit
+wait .ood-child .ood-progress >> nth=4
+sleep 300
 expect (() => { const v = [...document.querySelectorAll('.ood-child')].filter(e => e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); return v.some(e => e.querySelectorAll('.ood-progress').length === 5); })() ==> True
 click .ood-tabbtn >> text=Track Bar
 sleep 900
