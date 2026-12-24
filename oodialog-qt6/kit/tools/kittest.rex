@@ -45,7 +45,7 @@
  *
  * --suite runs, in place of the groups below, the renderer's whole suite (ooDialog/WASM's tests and upstream's
  * samples, in suite/): what the renderer is qualified with before a release, here on your computer.
- * --only WORD runs only the suite's tests whose file name holds WORD (as --only oopaint: ooPaint's two).
+ * --only WORD runs only the suite's tests whose file name holds WORD (as --only oopaint: ooPaint's tests).
  *
  * Offscreen by default (no windows); --desktop runs every program on your desktop through X (xcb;
  * XWayland on a Wayland desktop), where you see each dialog open, worked by its steps, and close.
