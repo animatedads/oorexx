@@ -1,18 +1,19 @@
 # Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
 # Made available under the terms of the Common Public License v1.0
 # (CPLv1.0.txt; https://www.oorexx.org/license.html).
-# Qt dialect of oodialog-wasm tests/t46_oopaint_sketch.steps (ooPaint v0.5.0, 99933d4; v0.3.0's is @oopaint-0.3): a line drawing traced into
+# Qt dialect of oodialog-wasm tests/t54_oopaint_sketch.steps (was t46 until ooPaint v0.8.0 reached main, 66b5ce6): a line drawing traced into
 # the sketch layer, which stays in sight over new paint, hides and shows; saved and opened again.  The page's
 # JavaScript checks are the words checks, listItems, listSel, comboSel and canvasCount sketch (the page's
 # oopaintSketchy: x 110-490, y 235-265).  Ultramarine is clicked at the palette's Qt centre, 176.
 # Qt (12 Dec 2026), Claude (Opus 5.5).
 # Qt (19 Dec 2026, v0.25.0): the two new checks of v0.5.0's steps, with ooRexx in place of JavaScript.
-# page steps: sha256 5f7f0263de9cb9ef4a8470d5a5231da594f8dcd2bbdb79b6091adce56ae28b59
+# v0.36.0: renamed with the page's test; File > New... now asks for the picture's size (ooPaint v0.8.0), as on the page.
+# page steps: sha256 7da33789025bf59714765e45091c0c6f32bc39c0c5b40668148623074002dc0c (main 66b5ce6)
 wait .ood-dlg >> text=Paint the demo
 sleep 1500
 expect checks ==> Tilt the canvas (watercolour runs)=false, Show the sketch=false
 click .ood-menubar >> text=Layer
-shot t46_layer_menu
+shot t54_layer_menu
 click .ood-menu >> text=Import sketch picture
 wait .ood-dlg >> text=Import a sketch picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => sketch.bmp
@@ -25,7 +26,7 @@ wait .ood-dlg >> text=/Sketch traced from sketch.bmp \(\d+ lines, \d+ hatching s
 expect listItems ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 expect listSel ==> [x] Paint - 100%
 expect checks ==> Tilt the canvas (watercolour runs)=false, Show the sketch=true
-shot t46_sketch
+shot t54_sketch
 mouse down .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse up .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 100 250
@@ -34,7 +35,7 @@ mouse move .ood-dlg .ood-c >> nth=0 @ 360 248
 mouse up .ood-dlg .ood-c >> nth=0 @ 500 250
 sleep 1500
 expect canvasCount sketch 110,235 490,265 ==> >20
-shot t46_painted_under
+shot t54_painted_under
 click .ood-dlg >> text=Show the sketch
 wait .ood-dlg >> text=/Sketch hidden: repainted/
 expect canvasCount sketch 110,235 490,265 ==> 0
@@ -56,8 +57,10 @@ wait .ood-deliver
 click .ood-deliver >> text=Close
 wait .ood-dlg >> text=/Saved the record of \d+ commands to .*traced.oop/
 click .ood-menubar >> text=File
-click .ood-menu >> text=New
-wait .ood-dlg >> text=/Repainted 0 commands/
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 1200 x 800 pixels.
 expect listItems ==> [x] Paint - 100%|[x] Ground - 100%
 click .ood-menubar >> text=File
 click .ood-menu >> text=Open
@@ -67,7 +70,7 @@ click .ood-dlg >> nth=1 >> button.ood-def
 wait .ood-dlg >> text=/Repainted [1-9]\d* commands/
 expect listItems ==> [x] sketch.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 expect canvasCount sketch 110,235 490,265 ==> >20
-shot t46_reopened
+shot t54_reopened
 click .ood-menubar >> text=Help
 click .ood-menu >> text=About ooPaint
 wait .ood-msgbox >> text=Raster kernels here: ooRexx

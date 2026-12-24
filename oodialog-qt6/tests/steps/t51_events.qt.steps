@@ -5,7 +5,8 @@
 # the same actions with the player's selectors (a list-view row by its text, a list box item chosen by
 # select, the track bar focused by the player in place of the page's JavaScript).
 # Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
-# page steps: sha256 792acd3259d902240d98ccc22fb17dddad1a85d166a36f32ebc701f7e2340dde
+# v0.36.0: the page's steps of v0.43.0 (1b30108) choose the list box's third item by name, as this dialect always did.
+# page steps: sha256 f3f6e107fdc70e28ffa87f59500f037abc42a2dc3ec6ef56bd2a961aa4ce9e0d (v0.43.0 1b30108 to main 66b5ce6)
 wait .ood-dlg >> text="Hover"
 sleep 400
 click .ood-lv >> text="one"

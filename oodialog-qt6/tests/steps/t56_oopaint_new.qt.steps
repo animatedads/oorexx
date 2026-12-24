@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t56_oopaint_new.steps (ooPaint v0.8.0, main 66b5ce6): File, New... asks the
+# picture's size.  The page's JavaScript checks are words: comboSel 0 and editValues 0 2 (the size dialog is the top
+# dialog), title, dialogs (the page's count of .ood-dlg), statics, canvasCount blue40 (the page's oopaintBlue: blue
+# 40 above red and green; the box as X0,Y0 X1,Y1) and deliveredLine (the saved record's SIZE line, from the file).
+# Qt (24 Dec 2026, v0.36.0), Claude (Opus 5.5).
+# page steps: sha256 c2b6811360b09388aef6b4165f8521b83a57285377d657b844142cdfd5b4b2e3 (main 66b5ce6)
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+# a size from the list
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+expect comboSel 0 ==> Landscape, 1200 x 800
+expect editValues 0 2 ==> 1200 800
+select .ood-dlg >> nth=1 >> select => Portrait, 800 x 1200
+sleep 800
+expect editValues 0 2 ==> 800 1200
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 800 x 1200 pixels.
+expect title ==> ooPaint - untitled
+shot t56_portrait
+# a size typed in, then the dialog starts at the current picture's size
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+expect editValues 0 2 ==> 800 1200
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 640
+fill .ood-dlg >> nth=1 >> input >> nth=1 => 480
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 640 x 480 pixels.
+# too small: refused, and the dialog stays
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 50
+click .ood-dlg button >> text=Make it
+wait .ood-msgbox >> text=A picture is 200 to 4000 pixels wide and high.
+click .ood-msgbox button >> text=OK
+expect dialogs ==> 2
+# Cancel changes nothing
+click .ood-dlg button >> text=Cancel
+sleep 500
+expect dialogs ==> 1
+expect statics A new picture ==> A new picture, 640 x 480 pixels.
+# a picture smaller than the view: a stroke carried off the paper shows only on the paper
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 300
+fill .ood-dlg >> nth=1 >> input >> nth=1 => 300
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 300 x 300 pixels.
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 250 150
+mouse move .ood-dlg .ood-c >> nth=0 @ 400 200
+mouse move .ood-dlg .ood-c >> nth=0 @ 520 380
+mouse up .ood-dlg .ood-c >> nth=0 @ 540 400
+sleep 1500
+expect canvasCount blue40 0,0 300,300 ==> >100
+expect canvasCount blue40 302,0 572,420 ==> 0
+expect canvasCount blue40 0,302 300,412 ==> 0
+shot t56_small
+# the size is the picture's: a saved record says so
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => small
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+expect deliveredLine 0 SIZE ==> SIZE 300 300
+click .ood-deliver >> text=Close
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -5488,6 +5488,10 @@ struct Steps {
     qint64 sleepUntil = -1;
     QString shots;
     QTimer timer;
+    QTimer glide;                                         // v0.36.0: mouse glide, one move every 40 ms (oodialog-wasm v0.43.1's oodtest.py)
+    QPointer<QWidget> glideTarget;
+    QPoint glideFrom, glideTo;
+    int glideN = 0, glideK = 0;
 } *steps = nullptr;
 
 QWidget *topDialog() {
@@ -6302,7 +6306,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "tipShown", "tipText", "tipTitle", "tipLines", "tipWidthSet", "tipBesideItem", "tipAtClient",
                                       "pages", "pagesSame", "pageDelta", "pageInTab", "pageCtlDelta",
                                       "inTab", "width", "lvColumn", "lvHeaders", "tabsWide", "tabCurrent", "disabled", "hasFocus",
-                                      "delivered", "deliveredItem", "deliverActions", "deliverPanels",
+                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "deliverActions", "deliverPanels",
                                       "lvRows", "lvFirsts", "stbDocked", "stbText", "stbPartWidths", "stbPartText", "stbPartTip",
                                       "clientBg", "buttonTexts", "counts", "lvColors",
                                       "tbDocked", "tbButtons", "tbPushed", "tbDisabled", "lvCd", "tvCd", "tvKids", "lvCount",
@@ -6379,7 +6383,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         QWidget *top = topDialog(); *got = top ? top->windowTitle() : QString("no dialog"); *ok = *got == want; return true;
     }
     if (what == "canvasCount") {                          // CANVASCOUNT KIND X0,Y0 X1,Y1: on the top dialog's tallest drawing layer 300 pixels high or more (ooPaint's
-        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);   // canvas), the pixels of the box that are KIND: green (t43), blue (t45) or sketch (t46),
+        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);   // canvas), the pixels of the box that are KIND: green or darkgreen (t43), blue (t45) or sketch (t46),
         QWidget *top = topDialog(); GdiLayer *g = nullptr;          // as the page's tests count them; X may be R+N: N from the view's right, 1200 - its width (t45)
         if (top) for (QWidget *w : top->findChildren<QWidget *>("ood-gdi")) if (w->height() >= 300 && (!g || w->height() > g->height())) g = static_cast<GdiLayer *>(w);
         if (!g || p.size() < 3) { *got = "no drawing layer"; *ok = false; return true; }
@@ -6390,7 +6394,9 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             if (!g->img.rect().contains(x, y)) continue;
             const QColor c = g->img.pixelColor(x, y);
             const int r = c.red(), gr = c.green(), b = c.blue();
-            if (p[0] == "green" ? gr > r + 8 && gr > b + 8 : p[0] == "blue" ? b > r + 60 && b > gr + 40 : r > b + 10 && r > 70 && r < 200) ++n;
+            if (p[0] == "darkgreen" ? gr * 10 > r * 11 && gr * 10 > b * 11 && r + gr + b < 600 :   // v0.36.0: t43 on port v0.43.1 (ooPaint v0.8.0): 10% above red and blue, darker than the paper
+                p[0] == "blue40" ? b > r + 40 && b > gr + 40 :   // v0.36.0: t56's oopaintBlue
+                p[0] == "green" ? gr > r + 8 && gr > b + 8 : p[0] == "blue" ? b > r + 60 && b > gr + 40 : r > b + 10 && r > 70 && r < 200) ++n;
         }
         *got = QString::number(n);
         *ok = want.startsWith('>') ? n > want.mid(1).toInt() : want.startsWith('<') ? n < want.mid(1).toInt() : *got == want;
@@ -6590,10 +6596,20 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             if (deliverPanel) for (auto *b : deliverPanel->findChildren<QPushButton *>("ood-deliveract")) v << b->text();
             *got = v.join(' '); *ok = *got == want; return true;
         }
-        const size_t k = arg.toUInt();                    // deliveredItem K ==> name|mime|title|magic
+        const size_t k = arg.section(' ', 0, 0).toUInt();   // deliveredItem K ==> name|mime|title|magic
         if (k >= delivered.size()) { *got = "nothing delivered as " + arg; *ok = false; return true; }
         const Delivered &f = delivered[k];
+        if (what == "deliveredLine") {                    // v0.36.0: deliveredLine K PREFIX: the first line of the Kth file delivered that starts with PREFIX (t56: SIZE)
+            QFile in(f.path); const QString prefix = arg.section(' ', 1);
+            *got = "no line " + prefix;
+            if (in.open(QIODevice::ReadOnly)) for (const QString &l : QString::fromUtf8(in.readAll()).split('\n')) if (l.startsWith(prefix)) { *got = QString(l).remove('\r'); break; }
+            *ok = *got == want; return true;
+        }
         *got = f.name + "|" + f.mime + "|" + f.title + "|" + f.magic; *ok = *got == want; return true;
+    }
+    if (what == "dialogs") {                              // v0.36.0: the dialogs shown, as the page's count of .ood-dlg (t56)
+        int n = 0; for (auto &kv : dialogs) if (kv.second->win->isVisible() && kv.second->win->isWindow()) ++n;
+        *got = QString::number(n); *ok = *got == want; return true;
     }
     if (what == "dlgReach") {                             // v0.23.0: "in" (all of the dialog in the free area), "top-left" (larger than it: its top left in it), "out"
         QWidget *top = topDialog();
@@ -7200,6 +7216,7 @@ void stepFailed(const QString &line, const QString &why) {
 
 void stepTick() {
     if (!steps || steps->at >= steps->lines.size()) { if (steps) steps->timer.stop(); return; }
+    if (steps->glide.isActive()) return;                  // v0.36.0: a glide in progress; its own timer ends the step
     if (steps->sleepUntil >= 0) {
         if (steps->since.elapsed() < steps->sleepUntil) return;
         steps->sleepUntil = -1; steps->at++; steps->since.restart(); return;
@@ -7238,6 +7255,7 @@ void stepTick() {
             const QString want = rest.section(" ==> ", 1);    // v0.34.0: ==> /RE/ matches the answer as a regular expression, as text=/RE/
             if (!ok && want.size() > 2 && want.startsWith('/') && want.endsWith('/'))
                 ok = QRegularExpression(want.mid(1, want.size() - 2)).match(got).hasMatch();
+            if (ok && got != want) fprintf(stderr, "oodqt: step %d got %s\n", steps->at + 1, qPrintable(got.left(200)));   // v0.36.0: a measure (>N, <N, /RE/) is logged, as the page's eval logs
             if (ok) { done(); return; }
             if (steps->since.elapsed() > 5000) stepFailed(line, "got " + got);
             return;
@@ -7465,6 +7483,35 @@ void stepTick() {
             ev.setTimestamp(++stamp);
             QApplication::sendEvent(under, &ev);
         };
+        if (what == "glide") {                            // v0.36.0: to the place at a set pace, as oodtest.py's glide: 4 pixels every 40 ms.  Each move is
+            const QPoint from = at.isNull() ? to : at;     // sent by the glide timer; stepTick waits until the last one is sent, then the step is done
+            const QPoint d = to - from;
+            steps->glideTarget = target; steps->glideFrom = from; steps->glideTo = to;
+            steps->glideN = std::max(1, std::max(std::abs(d.x()), std::abs(d.y())) / 4); steps->glideK = 0;
+            const int stepNo = steps->at + 1; const QString text = line;
+            steps->glide.disconnect();
+            QObject::connect(&steps->glide, &QTimer::timeout, [stepNo, text] {
+                if (!steps) return;
+                const int k = ++steps->glideK;
+                const QPoint g = steps->glideFrom + (steps->glideTo - steps->glideFrom) * k / steps->glideN;
+                if (QWidget *t = steps->glideTarget) {
+                    QWidget *under = QApplication::widgetAt(g);
+                    if (!under || under->window() != t->window()) under = t->childAt(t->mapFromGlobal(g));
+                    if (!under) under = t;
+                    QCursor::setPos(g);
+                    QMouseEvent ev(QEvent::MouseMove, QPointF(under->mapFromGlobal(g)), QPointF(g), Qt::NoButton, playerButtons, Qt::NoModifier);
+                    ev.setTimestamp(QDateTime::currentMSecsSinceEpoch() & 0x7fffffff);
+                    QApplication::sendEvent(under, &ev);
+                }
+                if (k >= steps->glideN) {
+                    steps->glide.stop();
+                    fprintf(stderr, "oodqt: step %d ok: %s\n", stepNo, qPrintable(text)); steps->at++; steps->since.restart();
+                }
+            });
+            steps->glide.start(40);
+            at = to;
+            return;
+        }
         if (what == "move" || what == "up" || what == "rup") {   // six steps from where the pointer was, as steps=6
             const QPoint from = at.isNull() ? to : at;
             for (int k = 1; k <= 6; ++k) send(QEvent::MouseMove, from + (to - from) * k / 6, Qt::NoButton);
@@ -7502,7 +7549,7 @@ void stepTick() {
             }
             lastDown.invalidate();
         }
-        if (!QStringList{"move", "down", "up", "wheel", "rdown", "rup", "rclick", "click", "dblclick"}.contains(what))
+        if (!QStringList{"move", "glide", "down", "up", "wheel", "rdown", "rup", "rclick", "click", "dblclick"}.contains(what))
             stepFailed(line, "the player has no mouse " + what);   // v0.25.0: was taken as a move
         if (what == "wheel") {                            // Playwright's deltaY: down is positive; Qt's angle: up is positive
             QWidget *under = target->childAt(target->mapFromGlobal(to));
@@ -7791,7 +7838,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.35.0",
+    "0.36.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
