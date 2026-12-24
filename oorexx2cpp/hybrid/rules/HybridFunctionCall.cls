@@ -132,6 +132,8 @@
     code = code || 'static const rx::ExposeTable _rxProcExposed{' || names || '}; rx::Variables _rxProcVars(vars, _rxProcExposed); '
     /* (its own frame: the body's variables, the exposed ones the caller's) */
     code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+    /* (messages that take the sender's NUMERIC settings read them through rx::currentNumeric: this routine's own) */
+    code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
     target = '_rxProcVars'
   end
   /* the routine starts with this activation's trap settings and condition (MethodTraps::inheritNext); a RAISE ... RETURN

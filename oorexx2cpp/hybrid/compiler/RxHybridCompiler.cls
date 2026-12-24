@@ -281,6 +281,7 @@
       end
       code = code || 'rx::Variables _rxProcVars(vars, std::vector<std::string>{' || names || '}); '
       code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+      code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
       target = '_rxProcVars'
     end
     code = code || '{ rx::FlagScope _rxFs(_rxExitByReturn, false); (void)_rxBody(' || entry || ', _rxQa, ' || target || ', true); } break; } '

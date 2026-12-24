@@ -479,6 +479,9 @@ struct NotReadyCondition : std::runtime_error {
 };
 // A message send to an interpreter object while the running compiled activation traps conditions the interpreter
 // raises (see rx_object_bridge.hpp trappedSend); nullopt: send it the ordinary way.
+inline void (*&noMethodHook())(void *, const std::string &, const std::vector<Value> &, const std::string &) {
+    static void (*hook)(void *, const std::string &, const std::vector<Value> &, const std::string &) = nullptr; return hook;
+}
 inline std::optional<std::optional<Value>> (*&trappedSendHook())(void *, const std::string &, const std::vector<Value> &) {
     static std::optional<std::optional<Value>> (*hook)(void *, const std::string &, const std::vector<Value> &) = nullptr;
     return hook;
@@ -507,6 +510,7 @@ struct ThreadState {
     void *currentSender = nullptr;
     void *currentState = nullptr;
     bool noResultPending = false;
+    bool askingString = false;    // MAKESTRING is asked for by the runtime (requestString), not by the program: no NOMETHOD
     bool pendingDirectMethod = false;   // compiled code calls a compiled method directly (ActivationScope::directCall)
     // Argument vectors of native method calls (native_package_template.cpp.in PooledArgs), kept empty for reuse.
     std::vector<std::vector<std::optional<Value>>> argPool;
@@ -535,6 +539,7 @@ struct CodeFrame {
     unsigned at = 0;
     int bias = 0;   // what the ends of loops took off the indentation (endLoop unindents once more after a second pass)
     int base = 0;   // ThreadState::traceIndent of this level while it calls another
+    bool forwards = false;   // a FORWARD's message is running (it is sent by SENDWITH, which the interpreter's FORWARD is not)
     explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : ts(threadState()), up(ts.frames), table(t), entry(e) {
         if (e && up) up->base = ts.traceIndent;
         ts.frames = this;
@@ -549,7 +554,7 @@ struct CodeFrame {
     }
 };
 inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
-struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; };
+struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; };
 typedef std::vector<TraceFrame> TraceFrames;
 inline std::shared_ptr<TraceFrames> liveFrames() {
     ThreadState &t = threadState();
@@ -557,12 +562,17 @@ inline std::shared_ptr<TraceFrames> liveFrames() {
     auto out = std::make_shared<TraceFrames>();
     int base = t.traceIndent;
     for (CodeFrame *f = t.frames; f; f = f->up) {
-        if (f->entry) out->push_back({nullptr, 0, f->entry});
-        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr});
+        if (f->entry) out->push_back({nullptr, 0, f->entry, false});
+        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards});
         if (f->up) base = f->up->base;
     }
     return out;
 }
+struct AskingString {
+    ThreadState &t = threadState();
+    AskingString() { t.askingString = true; }
+    ~AskingString() { t.askingString = false; }
+};
 inline bool &noResultPending() { return threadState().noResultPending; }
 inline std::string &pendingCallType() { return threadState().pendingCallType; }
 // The clock of an activation (RexxActivation::getTime / getElapsed): one time stamp per clause, read at the first
@@ -612,6 +622,7 @@ struct ActivationScope {
     // The caller is compiled code that called this method or routine directly: its activation is `saved` (a RAISE asks
     // whether it traps the condition: rx::raiseBecomesError). Not so when the interpreter called it.
     bool directCall = false;
+    bool forwarding = false;        // a FORWARD ends this activation: its caller's traps are asked (RexxActivation isForwarded)
     bool programMain = false;       // a compiled program's main code (RX2CPP_MAIN): its launcher traps nothing
     std::unique_ptr<std::unordered_map<std::string, Value>> table;
     bool seeded = false;
@@ -695,6 +706,23 @@ struct ActivationScope {
         if (!s->seeded) { s->seed = activitySeed(); s->seeded = true; }
         return s->seed;
     }
+};
+// FORWARD, while its message runs. ends: without CONTINUE, the activation is no longer there for its conditions.
+struct Forwarding {
+    ActivationScope *scope;
+    CodeFrame *frame = threadState().frames;
+    const int exceptions = std::uncaught_exceptions();
+    explicit Forwarding(bool ends = true) : scope(ends ? ActivationScope::current() : nullptr) {
+        if (scope) scope->forwarding = true;
+        if (frame) frame->forwards = true;
+    }
+    // (left by an error: it stays so, and the activation's own traps, CATCH and FINALLY clauses do not see the error)
+    ~Forwarding() {
+        if (scope && std::uncaught_exceptions() == exceptions) scope->forwarding = false;
+        if (frame) frame->forwards = false;
+    }
+    Forwarding(const Forwarding &) = delete;
+    Forwarding &operator=(const Forwarding &) = delete;
 };
 using StreamScope = ActivationScope;
 // An internal routine call works on a copy of its caller's clock (RexxActivation settings are copied for INTERNALCALL):
@@ -2212,7 +2240,7 @@ inline Value requestString(const Value &v) {
     }
     else if (viaString) r = v.object->sendMessage("STRING", {});
     else {
-        try { r = v.object->sendMessage("MAKESTRING", {}); }
+        try { const AskingString asking; r = v.object->sendMessage("MAKESTRING", {}); }
         catch (const NoMethod &) { r = v.object->sendMessage("STRING", {}); viaString = true; }
         if (!viaString && (!r || r->isObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
@@ -2550,7 +2578,7 @@ inline void say(const std::vector<Value> &items) {
         for (const auto &item : items) {
             if (!first) line += ' ';
             first = false;
-            line += item.isObject() ? item.object->display() : item.bytes.str();
+            line += item.isObject() ? requestString(item).bytes.str() : item.bytes.str();   // (NOSTRING: evaluateStringExpression)
         }
         sayHook()(line);
         return;
@@ -2571,7 +2599,7 @@ inline void sayTraced(const std::vector<Value> &items, int depth) {
     for (const auto &item : items) {
         if (!first) line += ' ';
         first = false;
-        line += item.isObject() ? item.object->display() : item.bytes.str();
+        line += sayHook() && item.isObject() ? requestString(item).bytes.str() : item.isObject() ? item.object->display() : item.bytes.str();
     }
     const Value said = Value::string(line);
     traceValueLine(said, depth);
