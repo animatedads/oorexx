@@ -124,5 +124,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-24, 81849f2, **Release interpreter** trunk r14244 | Claude | 3 passes 36.2 s | 3 passes 30.5 s (1.19x) | merge gate; Release interpreter for both columns; unsteady machine |
 | 2026-12-24, 5b459c2 (wip; NOMETHOD, trunk r14327) | Claude | dump pass 44.7 s; 3 passes 146.5 s | dump pass 14.5 s; 3 passes 35.8 s (4.09x) | dumps identical over 162,260 elements; Debug r14327; alternated with 81849f2: 40.5 / 42.5 s against 36.2 / 43.9 s |
 | 2026-12-24, 5b459c2, **Release interpreter** trunk r14327 | Claude | 3 passes 45.7 s | 3 passes 36.6 s (1.25x) | Release interpreter for both columns; unsteady machine |
+| 2026-12-24, 940b575 (main, merge of 5b459c2; oorexx2cpp/ identical to 5b459c2) | Claude | dump pass 46.6 s; 3 passes 159.9 s | dump pass 14.2 s; 3 passes 40.5 s (3.94x) | merge gate; Debug r14327; dumps identical over 162,260 elements; +0.3% instructions against 81849f2 |
+| 2026-12-24, 940b575, **Release interpreter** trunk r14327 | Claude | 3 x 3 passes 41.7 / 41.0 / 63.7 s | 3 x 3 passes 30.4 / 40.6 / 37.1 s (1.35x of the sums) | merge gate, alternated; the first single run was 34.5 s interpreted against 46.1 s compiled (0.75x): noise, see HANDOFF |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
