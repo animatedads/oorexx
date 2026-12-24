@@ -1801,17 +1801,22 @@
 /* Draws on an ooDialog device context with GDI's own calls.  GDI has no
    alpha: transparency, glazing and soft edges are computed by the media and
    arrive here as plain colours.  Brushes and pens are made once a colour and
-   kept until release, which puts the DC's own objects back. */
-::constant module_version "0.2.0"
-::constant module_lastChanged "2026-12-11"
+   kept until release, which puts the DC's own objects back.  Where the view
+   reaches past the paper (a picture smaller than the window), release lays
+   the desk over everything right of and below the paper, so a stroke carried
+   off the edge shows only on the paper. */
+::constant module_version "0.3.0"
+::constant module_lastChanged "2026-12-24"
 ::attribute draws get
 ::method init
-  expose win dc brushes pens nullPen curBrush curPen oldBrush oldPen draws ox oy vw vh
+  expose win dc brushes pens nullPen curBrush curPen oldBrush oldPen draws ox oy vw vh paperW paperH
   use strict arg win, dc
   ox = 0                                                 -- the view: what part of the document the window shows
   oy = 0
   vw = 100000
   vh = 100000
+  paperW = .nil                                          -- no desk until view gives the paper's size
+  paperH = .nil
   brushes = .table~new
   pens = .table~new
   nullPen = win~createPen(1, "NULL", 0)
@@ -1820,9 +1825,15 @@
   curBrush = .nil
   oldBrush = .nil
   draws = 0
-::method view                      -- the window shows the document from ox, oy, vw by vh pixels
-  expose ox oy vw vh
-  use strict arg ox, oy, vw, vh
+::method view                      -- the window shows the document from ox, oy, vw by vh pixels; the paper is paperW by paperH
+  expose ox oy vw vh paperW paperH
+  use strict arg ox, oy, vw, vh, paperW = .nil, paperH = .nil
+::method desk                      -- the desk beside and below the paper, where the view shows it
+  expose ox oy vw vh paperW paperH
+  if paperW == .nil then return
+  grey = .PaintColour~new(118, 118, 124)
+  if ox + vw > paperW then self~box(paperW, oy, ox + vw, oy + vh, grey)
+  if oy + vh > paperH then self~box(ox, paperH, min(paperW, ox + vw), oy + vh, grey)
 ::method outside                   -- is a box wholly outside the view?
   expose ox oy vw vh
   use arg x1, y1, x2, y2
@@ -1932,6 +1943,7 @@
   win~writeDirect(dc, x~format(, 0), y~format(, 0), text)
 ::method release
   expose win dc brushes pens nullPen oldBrush oldPen curBrush curPen
+  self~desk
   if oldBrush \== .nil then win~objectToDC(dc, oldBrush)
   win~objectToDC(dc, oldPen)
   do b over brushes~allItems
@@ -2069,10 +2081,10 @@
   use strict arg y
   return y + oy
 ::method renderer                  -- a DC renderer on dc for this view
-  expose ox oy viewWidth viewHeight
+  expose ox oy viewWidth viewHeight document
   use strict arg drawWin, dc
   r = .DCRenderer~new(drawWin, dc)
-  r~view(ox, oy, viewWidth, viewHeight)
+  r~view(ox, oy, viewWidth, viewHeight, document~width, document~height)
   return r
 ::method beginStroke               -- x, y in the window; answers .false when the active layer is hidden
   expose win document stroke ctx dc renderer start

@@ -1,4 +1,4 @@
-ooPaint test release (ooPaint v0.7.0, ooDialog for ooRexx/WASM v0.42.1)
+ooPaint test release (ooPaint v0.8.0, ooDialog for ooRexx/WASM v0.42.1)
 =====================================================================
 
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  This note written by Claude (Opus 5.5).
@@ -39,7 +39,8 @@ TRY THIS
 5. Help, Paint the demo: a sample picture painted from its record.
 6. File, Save, or File, Export SVG: a panel shows the file; its Save button downloads it
    to your computer.
-7. Drag a file from your computer onto ooPaint's window: a picture you saved (.oop) opens;
+7. File, New...: choose the picture's size (landscape, portrait, square, screen, A4) or type it.
+8. Drag a file from your computer onto ooPaint's window: a picture you saved (.oop) opens;
    a photo or drawing (JPEG, PNG, GIF, WebP, BMP) is traced onto a sketch layer.
 
 Also there: test-drawing.bmp (a clean line drawing) and test-drawing-photo.bmp (the same

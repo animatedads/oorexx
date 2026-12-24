@@ -20,8 +20,10 @@ expect fetch([...document.querySelectorAll('.ood-deliver a.ood-deliveract')].fin
 click .ood-deliver >> text=Close
 wait .ood-dlg >> text=/Saved the record of \d+ commands to .*dropped.oop/
 click .ood-menubar >> text=File
-click .ood-menu >> text=New
-wait .ood-dlg >> text=/Repainted 0 commands/
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 1200 x 800 pixels.
 expect window.oopaintRows() ==> [x] Paint - 100%|[x] Ground - 100%
 # the saved picture dropped on the window is opened, its sketch with it
 expect window.__drop(window.__canvas(), [new File([window.__oop], 'dropped.oop')], 200, 150) ==> taken taken

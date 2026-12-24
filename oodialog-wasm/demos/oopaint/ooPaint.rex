@@ -39,7 +39,7 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.7.0"
+::constant module_version "0.8.0"
 ::constant module_lastChanged "2026-12-24"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
@@ -173,7 +173,8 @@ return 0
               "On the palette: left loads a paint, right mixes it into the brush.")
 
 ::method newDocument               -- an empty picture: a ground and a paint layer
-  doc = .PaintDocument~new(self~CANVAS_WIDTH, self~CANVAS_HEIGHT)
+  use strict arg width = (self~CANVAS_WIDTH), height = (self~CANVAS_HEIGHT)
+  doc = .PaintDocument~new(width, height)
   doc~addLayer("Ground")
   doc~addLayer("Paint")
   doc~changed = .false
@@ -186,7 +187,7 @@ return 0
    appears in both. */
   m = .UserMenuBar~new(500, , , .false)
   m~addPopup(501, "&File")
-  m~addItem(601, "&New", , onFileNew)
+  m~addItem(601, "&New...", , onFileNew)
   m~addItem(602, "&Open...", , onFileOpen)
   m~addItem(603, "&Save", , onFileSave)
   m~addItem(604, "Save &as...", , onFileSaveAs)
@@ -730,9 +731,15 @@ return 0
   self~showTitle
   self~repaint
 
-::method onFileNew unguarded
+::method onFileNew unguarded       -- the size first (Cancel costs nothing), then the question about unsaved work
+  doc = self~canvas~document
+  d = .NewPictureDialog~new(doc~width doc~height)
+  d~execute("SHOWTOP")
+  if d~size == "" then return
   if \self~mayDiscard then return
-  self~useDocument(self~newDocument, "")
+  parse value d~size with w h
+  self~useDocument(self~newDocument(w, h), "")
+  self~status("A new picture," w "x" h "pixels.")
 
 ::method onFileOpen unguarded
   if \self~mayDiscard then return
@@ -892,3 +899,69 @@ return 0
   expose dlg
   use strict arg text
   dlg~status(text)
+
+-- ---------------------------------------------------------------- File, New: the picture's size
+::class NewPictureDialog subclass UserDialog
+/* Asks the size of a new picture: a list of common sizes, and the width and
+   height, which follow the list and can be typed.  After execute, size is
+   "width height", or "" when the dialog was cancelled.  A picture is 200 to
+   4000 pixels each way: smaller is no room to paint; larger takes a grid of
+   1.8 million cells a layer and slow repaints. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-24"
+::constant MIN 200
+::constant MAX 4000
+::attribute size get
+::method sizes class               -- the list: label, width, height
+  return .array~of(.array~of("Landscape, 1200 x 800", 1200, 800), -
+                   .array~of("Portrait, 800 x 1200", 800, 1200), -
+                   .array~of("Square, 1000 x 1000", 1000, 1000), -
+                   .array~of("Screen, 1920 x 1080", 1920, 1080), -
+                   .array~of("A4 portrait at 150 dpi, 1240 x 1754", 1240, 1754), -
+                   .array~of("A4 landscape at 150 dpi, 1754 x 1240", 1754, 1240))
+::method init
+  expose size first
+  use strict arg first = "1200 800"                       -- the size the dialog starts at: the current picture's
+  size = ""
+  parse var first data.11 data.12                        -- the boxes' first values, as dialog data: set in initDialog
+  forward class (super) array (data.) continue           -- they do not reach the page on ooDialog/WASM
+  self~create(40, 30, 220, 92, "New picture", "CENTER")
+::method defineDialog
+  self~createStaticText(-1, 8, 9, 50, 10, , "Size")
+  self~createComboBox(10, 60, 7, 152, 80, "LIST")
+  self~createStaticText(-1, 8, 29, 50, 10, , "Width (pixels)")
+  self~createEdit(11, 60, 27, 50, 12, "NUMBER")
+  self~createStaticText(-1, 8, 47, 50, 10, , "Height (pixels)")
+  self~createEdit(12, 60, 45, 50, 12, "NUMBER")
+  self~createStaticText(-1, 116, 29, 100, 30, , "200 to 4000 each way")
+  self~createPushButton(IDOK, 106, 70, 50, 14, "DEFAULT", "Make it")
+  self~createPushButton(IDCANCEL, 162, 70, 50, 14, , "Cancel")
+  self~connectComboBoxEvent(10, "SELCHANGE", onSizeChosen)
+::method initDialog
+  expose first
+  combo = self~newComboBox(10)
+  pick = 0
+  do entry over self~class~sizes
+    combo~add(entry[1])
+    if entry[2] entry[3] == first then pick = combo~items
+  end
+  if pick > 0 then combo~selectIndex(pick)
+::method onSizeChosen unguarded    -- a size from the list fills the two boxes
+  k = self~newComboBox(10)~selectedIndex
+  if k < 1 then return 0
+  entry = self~class~sizes[k]
+  self~newEdit(11)~setText(entry[2])
+  self~newEdit(12)~setText(entry[3])
+  return 0
+::method ok unguarded
+  expose size
+  w = self~newEdit(11)~getText~strip
+  h = self~newEdit(12)~getText~strip
+  if \w~dataType("W") | \h~dataType("W") then bad = .true
+  else bad = w < self~MIN | w > self~MAX | h < self~MIN | h > self~MAX
+  if bad then do
+    call MessageDialog "A picture is" self~MIN "to" self~MAX "pixels wide and high.", self~hwnd, "New picture", "OK", "WARNING"
+    return 0
+  end
+  size = (w + 0) (h + 0)
+  return self~ok:super

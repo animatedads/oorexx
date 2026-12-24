@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.7.0)
+# ooPaint: natural-media painting in ooDialog (v0.8.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -26,11 +26,20 @@ than the window; the scroll bars and the mouse wheel (with Shift: sideways) move
 
 | Menu | |
 |---|---|
-| File | New, Open..., Save, Save as..., Export SVG..., Exit |
+| File | New..., Open..., Save, Save as..., Export SVG..., Exit |
 | Edit | Undo, Dry all layers, Clear layer |
 | Layer | New paint layer, New sketch layer, Import sketch picture..., Delete layer, Move up, Move down, Show or hide, Show the sketch |
 | Brush, Medium, Mixing | made from the registry, as the combo boxes are; the two stay in step |
 | Help | Paint the demo, About ooPaint |
+
+**File, New... (v0.8.0)** asks the picture's size: a list (landscape 1200 x 800, the first
+picture's size; portrait; square; screen 1920 x 1080; A4 portrait and landscape at 150 dpi) fills
+the width and height, which can be typed; 200 to 4000 pixels each way (larger is a grid of 1.8
+million cells a layer). The dialog starts at the current picture's size; Cancel changes
+nothing, and the question about unsaved work comes after the size. The size is saved in the
+`.oop` file (`SIZE`). A picture smaller than the window lies at the top left on a grey desk:
+the renderer lays the desk beside and below the paper when it is done (`DCRenderer~desk`), so
+a stroke carried off the paper shows only on the paper.
 
 The title bar names the file. New, Open, Exit, Close and Escape ask before work that is not
 saved is lost (MessageDialog, Yes / No / Cancel). A picture is saved as its record (`.oop`,
@@ -274,9 +283,10 @@ changed layer and the layers above it are worked again.
 | `tests/t54_oopaint_sketch.rex` | the menu bar; a picture (`t54_oopaint_sketch.files/sketch.bmp`, an original test drawing in a black letterbox) traced to a sketch layer, with the JavaScript kernels in the browser's worker (status and About say so); paint under the sketch with the sketch still over it (its pixels counted in the paint); the sketch hidden and shown; the Brush menu in step with its combo box; Save as, New, Open (the sketch comes back); About; Exit |
 | `tests/t53_oopaint_view.rex` | the window made larger (canvas, scroll bars and panel follow; the bars' ranges fit the view), End on the horizontal bar, one wheel notch, a stroke in the scrolled view found at its picture position, undo |
 | `tests/t55_oopaint_drop.rex` | files dropped on the window: a BMP made in the page (a house) traced to a sketch layer, the view moved to it; saved, the `.oop` taken back from the delivery panel, a new picture, the `.oop` dropped and opened with its sketch and the title; a PNG with a transparent background and a JPEG, made in the page, each traced to clean lines (5 to 9 lines, no hatching); a text file named in the status line, nothing changed |
+| `tests/t56_oopaint_new.rex` | File, New...: the dialog starts at 1200 x 800, a size from the list fills the boxes, Portrait made; 640 x 480 typed; 50 refused with a warning and the dialog kept; Cancel; a 300 x 300 picture with a stroke carried off the paper (blue on the paper, none on the desk); Save as writes `SIZE 300 300` |
 | `tests/t43_oopaint_tools.rex` | palette, bristle oil mixed as pigment and as light (green pixels counted on the canvas), watercolour with drips, a new layer in chalk, show/hide, opacity, eraser, palette knife, undo, save and open through the file dialog, SVG export |
 
-    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t53_oopaint_view.rex tests/t54_oopaint_sketch.rex tests/t55_oopaint_drop.rex
+    python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t53_oopaint_view.rex tests/t54_oopaint_sketch.rex tests/t55_oopaint_drop.rex tests/t56_oopaint_new.rex
 
 The view and sketch tests were t45 and t46 on the branch oodialog-wasm; on main those numbers
 are the port's own (`t45_dropfiles`, `t46_scaledrect`).
@@ -333,7 +343,9 @@ reason they send no window message (status text is set only from button and list
 - **A dropped file opens at the top left of the picture,** as File, Open does; an import is
   centred.
 - **No native kernels on Windows or Qt yet.** There the tracer uses `RexxKernels`.
-- **The picture is a fixed 1200 x 800.** A document's size is chosen when it is made (`SIZE` in
-  the `.oop` file); there is no control for it yet.
+- **A picture's size is chosen when it is made** (File, New...); it cannot be changed after.
+- **Edit boxes filled in initDialog are empty on ooDialog/WASM,** as check boxes are (the combo
+  box's selection does arrive). The New picture dialog gives the boxes their first values as
+  dialog data (the stem given to `UserDialog~new`) instead. Reported to the port.
 - **An object variable that was never set answers its own name, not `.nil`.** Every attribute
   that is tested against `.nil` is set in its class's `init`. That trap cost a test run in v0.2.0.
