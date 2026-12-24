@@ -532,6 +532,8 @@
     ly = self~py(p[2] + (p[4] - p[2]) * 0.62 - 6)
     if p[3] - p[1] < -1 then lx = lx - 5 - win~getTextExtent(dc, e~label)~width
     else lx = lx + 5
+    if abs(p[4] - p[2]) * 4 < abs(p[3] - p[1]) then     -- a level segment: the label stands on it, not across it
+      ly = self~py(p[2] + (p[4] - p[2]) * 0.62) - 2 - win~getTextExtent(dc, e~label)~height
     win~fontColor(style~labelColour, dc)
     win~writeDirect(dc, lx~trunc, ly~trunc, e~label)
   end

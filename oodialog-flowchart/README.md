@@ -13,6 +13,7 @@
 ## New in v0.6.1: edge labels that do not run into each other
 
 - An edge's label is now 0.62 along its first segment, on its outer side: left of a segment that goes left, else right. It was at the middle, always to the right, so the labels of two edges out of one decision could overlap ("condition" and "true" did).
+- A label on a level segment stands above the line; the line ran through it.
 - `fit` leaves room for a label that reaches past the chart's side.
 - Found, and the placement worked out, by Claude (Opus 5.6) in the designer chat, for its `OodFlowSvg`.
 - Test: `tests/labels.rex`, native, no window needed. The old placement fails 2 of its 3 overlap checks.

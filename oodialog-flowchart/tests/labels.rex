@@ -21,7 +21,22 @@ do pair over .array~of("yes no", "condition true", "customer_is_known otherwise"
   say word("FAIL PASS", inside + 1) "labels inside the window after fit"
   if \inside then bad += 1
 end
-say (6 - bad) "of 6 checks pass"
+-- a loop back leaves its decision sideways: its label stands above the line
+g = .OodFlowMermaid~read(.array~of("flowchart TD", "  R[Read] --> C{More?}", "  C -->|again| R", "  C -->|done| E[End]"))
+view = .OodFlowView~new(g)
+view~relayout(.OodFlowMeasure~new)
+view~fit(500, 400)
+win = .StandInWindow~new
+view~paint(win, 1, 500, 400)
+do e over g~edges
+  if e~label == "again" then p = e~points
+end
+line = (p[2] * view~scale + view~oy)~format(, 0)
+parse value win~texts["again"] with . y
+above = p[2] == p[4] & y + 14 <= line
+say word("FAIL PASS", above + 1) "label above a level line: line at" line", label" y "to" y + 14
+if \above then bad += 1
+say (7 - bad) "of 7 checks pass"
 exit bad
 ::requires "OodFlowView.cls"
 ::requires "OodFlowMermaid.cls"
