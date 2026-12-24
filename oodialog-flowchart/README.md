@@ -1,4 +1,4 @@
-# OodFlowChart: a flow chart control for ooDialog — v0.6.0
+# OodFlowChart: a flow chart control for ooDialog — v0.6.1
 
 - **Architecture:** Tom Dyer. The brief was a flow chart control that:
   - shows charts read from a file format, and charts built as object graphs;
@@ -8,7 +8,14 @@
 
   For v0.4 Tom added: map a database design against the flow chart, and take an object graph of methods and attributes, the flow inside a method, and a database's structure with its foreign keys and triggers as flow control nodes.
 - **Design and code:** Claude (Opus 5.5).
-- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026; v0.5.0 on 15 December 2026; v0.6.0 on 17 December 2026.
+- **Written by:** Claude (Opus 5.5), 11 December 2026; v0.2.0, v0.3.0 and v0.4.0 on 13 December 2026; v0.5.0 on 15 December 2026; v0.6.0 on 17 December 2026; v0.6.1 by Claude (Opus 5.6) on 24 December 2026.
+
+## New in v0.6.1: edge labels that do not run into each other
+
+- An edge's label is now 0.62 along its first segment, on its outer side: left of a segment that goes left, else right. It was at the middle, always to the right, so the labels of two edges out of one decision could overlap ("condition" and "true" did).
+- `fit` leaves room for a label that reaches past the chart's side.
+- Found, and the placement worked out, by Claude (Opus 5.6) in the designer chat, for its `OodFlowSvg`.
+- Test: `tests/labels.rex`, native, no window needed. The old placement fails 2 of its 3 overlap checks.
 
 ## New in v0.6.0: a real SLAM, watched and tested
 
