@@ -146,7 +146,7 @@ oodrun does the same and more: the fresh folder, the Windows file names, the Des
 - A file a program hands to the user (the standby printer) opens in a window with Print, Open, Save and Close.
 - The system's images (message box icons, `.Image~getImage` of IDI_ and OBM_ numbers) are KDE Breeze icons, as in the page. They are SVG, which Qt draws only with its svg image plugin (Debian/Ubuntu: `libqt6svg6`). Without the plugin a message box shows Qt's own icon, and a system image is empty; `tools/kitcheck.rex` says which you have.
 - `rexx/winsystm.cls` stands in for ooRexx for Windows' own class file of that name. WindowsClipboard works on the system clipboard. WindowsManager, WindowObject and MenuObject drive other programs' windows through AT-SPI, the desktop's accessibility service, with the D-Bus connector the kit carries (`rexx/dbus.cls`, `lib/libdbusoorexx.so`): find a window by its title, walk its controls, read and set an edit's text, press buttons, read and run its menus. Qt, GTK, Firefox and LibreOffice programs answer, on X11 and Wayland. What Windows does with window messages (sending keys and mouse clicks, moving, hiding, minimising another program's window) raises an error that names the method, as do the registry, the event log and the Program Manager. The list is at the top of `rexx/winsystm.cls`.
-- `SysIni` (RexxUtil's, which only ooRexx for Windows has) reads and writes `.ini` files.
+- `SysIni` (RexxUtil's, which only ooRexx for Windows has) reads and writes `.ini` files; it comes with `ooDialog.cls`.
 - Everything the Qt6 renderer does, message by message, is in `renderer-src/RENDERER_CONTRACT.md`.
 
 ## If something fails
@@ -163,7 +163,7 @@ The kit's own files are under the Common Public License v1.0, the licence of ooD
 |---|---|
 | `designer/` | The Designer page, built, with `serve.mjs`, the examples (`designer/examples`) and their database (`designer/data`) |
 | `lib/` | `liboodqt.so`: the Qt6 renderer; `libdbusoorexx.so`: the D-Bus connector |
-| `rexx/` | `ooDialog.cls`, `ooShapes.cls`, `oodPrint.cls` and `ood/oodWeb.cls` with its icons (ooDialog/WASM's, unchanged); `js.cls` and `oodWeb.cls` (the renderer's side: the second requires `ood/oodWeb.cls` and plugs in the resource reader); `winsystm.cls` and `winrexxutil.cls` (Windows' own classes and SysIni, for Linux); `dbus.cls` (the D-Bus connector's classes) |
+| `rexx/` | `ooDialog.cls`, `ooShapes.cls`, `oodPrint.cls` and `ood/oodWeb.cls` with its icons (ooDialog/WASM's, unchanged); `js.cls` and `oodWeb.cls` (the renderer's side: the second requires `ood/oodWeb.cls` and plugs in the resource reader); `winsystm.cls` (Windows' own classes off Windows; ooDialog/WASM's, which carries the only copy; SysIni comes inside `ood/oodWeb.cls`); `dbus.cls` (the D-Bus connector's classes) |
 | `tools/` | `kitcheck.rex`, `kittest.rex`, `oodrun.rex` and `buildlib.rex`, and the test runner they use |
 | `tests/` | `kit/`, `designer-qt/` and `designer-gen/`: programs, their `.steps` and their `.expect`; `steps/`: the suite's steps for Qt |
 | `suite/` | The whole suite's programs: `oodialog-wasm/tests`, upstream's `samples`, and `pdfkit` for the print test |

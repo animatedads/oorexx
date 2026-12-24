@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# page steps: sha256 68a3d7b8450b755cf5f992371f0d3acea52cca169cf9d62be61319a1171ea4f1 (oodialog-wasm v0.43.1 2695b0e)
+# Qt dialect of t58_sizingmin (v0.35.0): the page drags its own sizing corner with JavaScript, 440 by 100 pixels in.
+# Here the player sizes the dialog as the user does (RESIZING), by as much, and the program answers with its
+# minimum size, pixelCX x pixelCY: the client area it was made with (455 x 210 here).  What must hold: after
+# RESIZING is answered, the dialog has exactly the rectangle the program gave.  RESIZING's rectangle is the whole
+# window, frame included, as on Windows, so the whole window ends at 455 x 210 and the client area inside it is
+# smaller by the frame: the page's dialog element has no frame of its own, so there the two sizes are the same.
+wait .ood-dlg >> text=waiting
+sleep 400
+resize .ood-dlg => -440 -100
+wait .ood-dlg >> text=/asked \d/
+sleep 600
+expect frameSize ==> 455 210
+click .ood-dlg >> text=Close
