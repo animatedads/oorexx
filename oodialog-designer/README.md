@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.78.0
+# ooDialog Designer — v0.79.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,27 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.79.0)
+
+v0.79: **the month calendar's default size, and the form drawn at the size it
+runs at.** Reported by Tom Dyer. Code: Claude (Opus 5.6).
+
+- **The default is 148 x 100 dialog units** (150 x 110 before). Measured, in
+  units: ooDialog/WASM's page needs 87 x 97 (Chromium, WebKit and Firefox
+  the same), the Qt6 renderer 136 x 98. Upstream's own sample says 147 x 105
+  and then asks the control (`getMinRect`) and resizes it. Windows was not
+  measured: no Windows here. Saved designs keep the size they were saved with.
+- **A new action, "Give it the size it needs",** writes upstream's
+  `getMinRect` and `resizeTo` for the calendar; use it in INIT.
+- **The page designer drew every form 12.5% too tall.** It measured a
+  dialog unit with its own page's line height (1.35), the running dialog uses
+  the font's own: 2.25 pixels a unit down instead of 2.00. Drawn and run
+  sizes are now the same, pixel for pixel, on the three browser engines.
+- The page designer draws the calendar by the same rules as the running one;
+  the studio's canvas draws the month's days, not an empty box.
+- Tests: the page scenario `calsize` (failed before, 540 x 450 drawn and
+  540 x 400 run) and the dialog test `ns02_calendar` (page and Qt6).
 
 ## State (2026-12-24, v0.78.0)
 
@@ -2125,7 +2146,8 @@ Autobuild but was not published: its publish path still named v0.14).
   (from oodialog-qt6, with its README's environment). The first run found
   that the month calendar's default 120x96 DU was too small for Qt's
   calendar, which then cut off Saturday and took no clicks; upstream's own
-  sample uses 147x105. The default is 150x110 from v0.18.
+  sample uses 147x105. The default was 150x110 from v0.18 and is 148x100
+  from v0.79.
 - `tests/catchcheck.rex` (v0.13) checks that an ooRexx runs CATCH as the
   graph and the guard expect: a SYNTAX condition caught with its object, the
   matching CATCH chosen, an unnamed condition going out; it reports what a

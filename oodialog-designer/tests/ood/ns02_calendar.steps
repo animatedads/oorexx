@@ -1,0 +1,5 @@
+# The month calendar at the size the designer gives it, on the page and Qt.
+wait .ood-dlg >> text=OK
+sleep 800
+shot ns02_calendar
+click .ood-dlg >> text=OK

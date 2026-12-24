@@ -158,7 +158,7 @@ call check "actions name the control", acts~pos("self~lcd~setText(") > 0
 call check "list actions for a list only", acts~pos("~add(") == 0
 
 -- 8. versions
-call check "module_version", .OodDesign~module_version == "0.78.0" & d~module_version == "0.78.0"
+call check "module_version", .OodDesign~module_version == "0.79.0" & d~module_version == "0.79.0"
 
 -- CATCH and FINALLY: found in the code, guarded in the program, refused on an older ooRexx
 k = .calcDesign~build
@@ -249,6 +249,8 @@ g~setProp(u, "min", 1); g~setProp(u, "max", 9); g~setProp(u, "pos", 3)
 g~setEventCode(u, "DELTAPOS", "say pos delta")
 cal = g~addControl("MONTHCALENDAR", 110, 120)
 g~setEventCode(cal, "SELECT", "say startDate~standardDate")
+call check "a month calendar's first size: 148 x 100 units (v0.79: what the page and Qt need, and upstream's sample's width)", g~getProp(cal, "w") == 148 & g~getProp(cal, "h") == 100
+call check "  an action gives it the size it needs when it runs, as upstream's sample does", g~actionsFor(cal)~pos("self~"cal"~getMinRect(r); self~"cal"~resizeTo(") > 0
 g~setEventCode("trkLevel", "DRAG", "say .DlgUtil~hiWord(info)")
 g~setProp(e, "tip", "How many, 1 to 9")
 g~setProp("trkLevel", "tip", 'Drag me, or use the "arrow" keys')
