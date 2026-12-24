@@ -76,6 +76,10 @@ if [[ -n "${RX2CPP_COMPILER_LIB:-}" ]]; then
     [[ -f "$RX2CPP_COMPILER_LIB/librx2cppc.so" ]] || { echo "rx2cpp: no librx2cppc.so in $RX2CPP_COMPILER_LIB" >&2; exit 66; }
     { sed -e "/^::requires '/d" "$ROOT/rx2cpp_native_library.rex"; echo "::requires 'rx2cppc' library"; } > "$TMP/rx2cpp_driver.rex"
     (cd "$ROOT" && LD_LIBRARY_PATH="$RX2CPP_COMPILER_LIB:$LD_LIBRARY_PATH" "$REXX_BIN" "$TMP/rx2cpp_driver.rex" "$SOURCE" "$TMP/generated" "$PACKAGE")
+elif [[ -n "${RX2CPP_GENERATED_COPY:-}" ]]; then
+    # (native/build_self.sh: the generator's files and output as they are, for the fixed point)
+    (cd "$ROOT" && "$REXX_BIN" rx2cpp_native_library.rex "$SOURCE" "$TMP/generated" "$PACKAGE") 2>&1 | tee "$RX2CPP_GENERATED_COPY.log"
+    mkdir -p "$RX2CPP_GENERATED_COPY"; cp "$TMP"/generated* "$RX2CPP_GENERATED_COPY/"
 else
     (cd "$ROOT" && "$REXX_BIN" rx2cpp_native_library.rex "$SOURCE" "$TMP/generated" "$PACKAGE")
 fi

@@ -4,6 +4,8 @@
 // Copyright (c) 2026. SPDX-License-Identifier: MIT
 // NOT the ooRexx runtime, nor an implementation of the complete Rexx semantics.
 #include <pthread.h>
+#include <cstdio>
+#include <unistd.h>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <algorithm>
 #include <array>
@@ -61,13 +63,33 @@ struct NativeRefBase;
 // Interpreter memory pressure. Compiled strings live outside the interpreter's heap, so a compiled loop that churns
 // large strings would never let the interpreter collect garbage (weak references, UNINIT): each string above the
 // inline limit is counted, and every pressureLimit bytes the interpreter is asked to collect (see the object bridge).
+// A collection marks and sweeps everything alive, so the limit grows with the process (its memory now, over what it had
+// at the first count), as the interpreter's own heap does: the collections stay a fixed share of the work. With a fixed
+// 8 MB, a program appending to a 4 MB string collected at every second append (the compiler itself: 9 of 10 minutes).
 inline void (*&collectHook())() { static void (*hook)() = nullptr; return hook; }
+inline std::size_t residentBytes() {   // (0: not known)
+#if defined(__linux__)
+    std::size_t total = 0, resident = 0;
+    if (std::FILE *f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%zu %zu", &total, &resident) != 2) resident = 0;
+        std::fclose(f);
+    }
+    return resident * static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+#else
+    return 0;
+#endif
+}
 inline void notePressure(std::size_t bytes) {
-    static constexpr std::size_t pressureLimit = std::size_t(8) << 20;
-    static thread_local std::size_t pending = 0;
+    static constexpr std::size_t leastLimit = std::size_t(8) << 20;
+    static thread_local std::size_t pending = 0, pressureLimit = leastLimit, atStart = 0;
     if (!collectHook()) return;
+    if (atStart == 0) atStart = residentBytes() + 1;
     pending += bytes;
-    if (pending >= pressureLimit) { pending = 0; collectHook()(); }
+    if (pending < pressureLimit) return;
+    pending = 0;
+    collectHook()();
+    const std::size_t now = residentBytes();
+    pressureLimit = leastLimit + (now > atStart ? now - atStart : 0);
 }
 // The numeric form of a string, kept with it as RexxString keeps its NumberString (RexxString::numberString): parsed
 // once, then every arithmetic operation, comparison and whole-number conversion on the same value (a variable, an array
@@ -221,6 +243,7 @@ public:
         release(); setEmpty(); num_.reset(); put(std::move(s));
         return *this;
     }
+    bool sameBuffer(const RxStr &o) const { return onHeap() && o.onHeap() && block() == o.block(); }
     bool shared() const { return onHeap() && block()->refs.load(std::memory_order_relaxed) > 1; }
     size_type size() const { return view().size(); }
     size_type length() const { return view().size(); }
@@ -2569,6 +2592,31 @@ inline bool within(std::int64_t current, std::int64_t limit, std::int64_t step) 
     if (step == 0) throw std::runtime_error("DO BY 0 unsupported");
     return step > 0 ? current <= limit : current >= limit;
 }
+// X = X || a || b (rules/StmtAssign.cls): the same evaluation, order and result as the || messages, but when nobody else
+// holds X's string the pieces are appended to it where it is, so a string built piece by piece is not copied for each.
+// left holds the string meanwhile: a piece that changes X, or takes a copy of it, sees and keeps what it should.
+class Append {
+    Value left;
+    std::string tail;
+    const ActivationNumeric &numeric;
+public:
+    Append(const Value &x, const ActivationNumeric &n) : left(x), numeric(n) {}
+    void add(const Value &piece) {
+        if (left.isObject()) { const Value receiver = left; left = sendBinary(receiver, "||", piece, numeric); return; }
+        if (!piece.isObject()) { tail.append(piece.bytes.view()); return; }
+        const Value held = piece;
+        tail.append(requestString(held).bytes.view());
+    }
+    Value take(const Value *variable) {
+        if (tail.empty()) return std::move(left);
+        if (variable && !variable->isObject() && left.bytes.sameBuffer(variable->bytes)) {
+            left = Value::string(std::string());
+            left = variable->bytes.shared() ? *variable : std::move(const_cast<Value &>(*variable));
+        }
+        left.bytes += tail;
+        return std::move(left);
+    }
+};
 // SAY output: standard output, or (in a native library) the interpreter's .OUTPUT, as Activity::sayOutput does.
 inline void (*&sayHook())(const std::string &) { static void (*hook)(const std::string &) = nullptr; return hook; }
 inline void say(const std::vector<Value> &items) {

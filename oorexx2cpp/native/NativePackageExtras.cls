@@ -69,7 +69,7 @@
   do line over kept
     masked = masked || line || '0a'x
   end
-  tokens = .RxLexer~new(masked)~scan
+  tokens = .RxLexer~tokensOf(masked)
   removable = .directory~new
   previous = 'SEP'
   i = 1
