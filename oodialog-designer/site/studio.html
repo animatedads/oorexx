@@ -50,7 +50,7 @@ body{margin:0;font:14px system-ui,sans-serif;background:#3a6ea5}
 // The ooDialog Designer's studio (oodstudio.rex): the designer written in ooDialog itself,
 // run by ooDialog for ooRexx/WASM, the same Rexx as on the Linux Qt6 renderer.
 // The files: ood/ (ooDialog/WASM), and studio/ (tools/wiretree.rex: the designer's classes, its
-// plugins and the estate files they need), listed in studio-files.json; all put in the interpreter's
+// plugins and the estate files they need), packed in studio-files.data; all put in the interpreter's
 // file system under /home/rexx/studio; studiopage.rex runs in /home/rexx/work.  (v0.66, v0.81)
 // Architecture: Tom Dyer.  Written by Claude (Opus 5.5).
 (async () => {
@@ -59,13 +59,15 @@ body{margin:0;font:14px system-ui,sans-serif;background:#3a6ea5}
   const add = (t) => { out.textContent += t; out.scrollTop = out.scrollHeight; };
   const cwd = '/home/rexx/studio';
   const files = {};
-  const get = async (url) => new Uint8Array(await (await fetch(url)).arrayBuffer());
-  for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt']) {
-    const b = await get('ood/' + f); files['/home/rexx/' + f] = b; files[cwd + '/' + f] = b;
-  }
-  const list = await (await fetch('studio-files.json')).json();
-  let n = 0;
-  await Promise.all(list.map(async (p) => { files[cwd + '/' + p] = await get('studio/' + p); state.textContent = ' ' + (++n) + ' of ' + list.length + ' files'; }));
+  const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(url + ': ' + r.status + ' ' + r.statusText); return new Uint8Array(await r.arrayBuffer()); };
+  // all asked for at once, the studio's own files as one (v0.82: they were some 350 requests, one waiting on another)
+  const loaded = ooRexx.load(); loaded.catch(() => {});          // (its failure is told where it is awaited)
+  const own = ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt'];
+  const [all, ...oods] = await Promise.all([get('studio-files.data'), ...own.map((f) => get('ood/' + f))]);
+  own.forEach((f, i) => { files['/home/rexx/' + f] = files[cwd + '/' + f] = oods[i]; });
+  let at = all.indexOf(10) + 1;                                   // a line of JSON, [[name, bytes], ...], then the bytes (tools/build.rex)
+  for (const [p, size] of JSON.parse(new TextDecoder().decode(all.subarray(0, at)))) { files[cwd + '/' + p] = all.slice(at, at + size); at += size; }
+  if (at !== all.length) throw new Error('studio-files.data is not whole');
   if (window.oodFiles) window.oodAliases = oodFiles.windowsNames(files);   // "Support\\View.rex" as Windows programs write it
   // the folders the plugins' own classes are found in (index.txt: paths): ooRexx reads REXX_PATH only as it starts (v0.80)
   const dirs = [];
@@ -80,7 +82,7 @@ body{margin:0;font:14px system-ui,sans-serif;background:#3a6ea5}
   files['/home/rexx/work.times'] = OodStudioWork.times();
   OodStudioWork.bar(document.getElementById('tog'));
   const env = { REXX_PATH: [cwd, ...dirs, '/usr/lib/ooRexx'].join(':') };
-  const rexx = await ooRexx.load();
+  const rexx = await loaded;
   document.getElementById('loading').remove();
   state.textContent = ' running the studio';
   const run = rexx.run({ args: [cwd + '/studiopage.rex', work, '/home/rexx/work.times'], files, cwd: work, env, js: { page: true, worker: true }, onOut: add, onErr: add });

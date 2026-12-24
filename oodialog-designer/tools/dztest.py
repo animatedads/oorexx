@@ -1241,6 +1241,32 @@ def sc_studio(pg):
     expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
 
 
+def sc_loading(pg):
+    """v0.82: the pages load in few requests, and opened again download only what changed
+    (oodserve.mjs's ETags); a file that is missing is an error said, not a Rexx file."""
+    import urllib.request, urllib.error, tempfile, shutil
+    asked = []; pg.on('request', lambda r: asked.append(r.url))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000)
+    expect('the studio in few requests (' + str(len(asked)) + ')', len(asked) < 40, True)
+    pg.route('**/studio-files.data', lambda r: r.fulfill(status=404, body='Not Found'))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); settle(pg, 2500)
+    expect_in('a file missing: said', 'The studio could not start: Error: studio-files.data: 404', pg.inner_text('#loading'))
+    pg.unroute('**/studio-files.data')
+    d = pathlib.Path(tempfile.mkdtemp()); (d / 'a.cls').write_text('say 1' * 400); port = PORT + 9
+    srv = subprocess.Popen(['node', str(SITE / 'oodserve.mjs'), str(d), '--port', str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def get(tag=None, gz=False):
+        q = urllib.request.Request(f'http://127.0.0.1:{port}/a.cls', headers={**({'If-None-Match': tag} if tag else {}), **({'Accept-Encoding': 'gzip'} if gz else {})})
+        try:
+            with urllib.request.urlopen(q) as r: return r.status, r.headers['ETag'], len(r.read())
+        except urllib.error.HTTPError as e: return e.code, e.headers['ETag'], len(e.read())
+    try:
+        time.sleep(1.2); st, tag, n = get()
+        expect('a file: with its tag', (st, bool(tag), n), (200, True, 2000)); expect('  packed: the same tag', get(gz=True)[:2], (200, tag))
+        expect('  asked again with the tag: 304, nothing sent', get(tag), (304, tag, 0)); expect('  among others', get('"x", ' + tag)[0], 304)
+        (d / 'a.cls').write_text('say 2' * 401)
+        st, new, n = get(tag); expect('changed: sent again, with a new tag', (st, new != tag, n), (200, True, 2005))
+    finally: srv.terminate(); shutil.rmtree(d)
+
 def sc_studiowork(pg):
     """v0.81: the person's files of the studio on the page are kept: saved, the page
     opened again, found again; downloaded, uploaded, deleted; unsaved work too."""
@@ -1290,6 +1316,36 @@ def sc_studiowork(pg):
     b.click(); expect('deleting asks first', b.inner_text(), 'Really delete?'); b.click()
     until('deleted', lambda: files() == ['sent in.rex'])
     start(); expect('and it stays deleted', pg.inner_text('#work-button'), 'Files (1)')
+
+def sc_studioproject(pg):
+    """v0.82: a project of two forms and a page of documentation, saved in the studio on the
+    page, is whole when the page is opened again; the file dialogs list what they say."""
+    def start():
+        pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+    def text(): return pg.locator('.ood-dlg').first.inner_text()
+    def until(what, test):
+        for _ in range(30):
+            if test(): break
+            settle(pg, 500)
+        expect(what, test(), True)
+    def lists(): return [o.strip() for o in pg.locator('.ood-dlg').last.locator('option').all_inner_texts()]
+    start()
+    menu('Project', 'New form'); menu('View', 'The form with its documentation')
+    menu('File', 'Save project'); d = pg.locator('.ood-dlg').last
+    expect('Files of type: one kind, named', 'ooDialog projects (*.oodproj)' in lists(), True)
+    d.locator('input:not([readonly])').first.fill('shop.oodproj'); pg.keyboard.press('Enter')
+    until('saved: two forms and a document', lambda: '2 form(s), 1 document(s)' in text())
+    until('its four files kept', lambda: pg.inner_text('#work-button') == 'Files (4)')
+    start()
+    menu('File', 'Open project'); names = lists()
+    expect('Open project lists projects only', ('shop.oodproj' in names, 'Form2.rex' in names), (True, False))
+    pg.locator('.ood-dlg').last.locator('input:not([readonly])').first.fill('shop.oodproj'); pg.keyboard.press('Enter')
+    until('opened again: whole', lambda: 'shop.oodproj opened: 2 form(s), 1 document(s)' in text())
+    menu('File', 'Open...'); names = lists()
+    expect('Open lists programs only', ('Form2.rex' in names, 'MyDialog.rex' in names, 'shop.oodproj' in names, 'Form2.md' in names), (True, True, False, False))
 
 def sc_studioexamples(pg):
     """v0.81: every example of the studio's own list opens and runs on the page (before,
@@ -1562,7 +1618,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'loading': sc_loading, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

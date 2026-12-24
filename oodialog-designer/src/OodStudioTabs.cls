@@ -754,7 +754,7 @@ skip:
   self~commitCode
   p = self~project~path
   if p == "" then do
-    p = fileNameDialog(self~project~name".oodproj", self~hwnd, "ooDialog projects (*.oodproj)'0'*.oodproj'0'", "SAVE")
+    p = fileNameDialog(self~project~name".oodproj", self~hwnd, "ooDialog projects (*.oodproj)"'0'x"*.oodproj"'0'x, "SAVE")
     if p == "" | p == 0 then return .false
   end
   return self~saveProjectTo(p)
@@ -774,7 +774,7 @@ skip:
   self~status(.OodUi~text("tabs.projectSaved", p, self~project~forms~items, self~project~docs~items))
   return .true
 ::method onOpenProject unguarded
-  f = fileNameDialog("*.oodproj", self~hwnd, "ooDialog projects (*.oodproj)'0'*.oodproj'0'All files'0'*.*'0'", "LOAD")
+  f = fileNameDialog("*.oodproj", self~hwnd, "ooDialog projects (*.oodproj)"'0'x"*.oodproj"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
   self~openProject(f)
 ::method openProject unguarded              -- a project in place of this one; its first form on a tab

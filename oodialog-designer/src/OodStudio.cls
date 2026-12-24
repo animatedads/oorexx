@@ -893,7 +893,7 @@ refused:
     self~fillClasses
   end
 ::method onWire unguarded                 -- a Wire application, in the Wire studio (the wire plugin)
-  f = fileNameDialog("*.wire", self~hwnd, "Wire definitions (*.wire;*.xml)'0'*.wire;*.xml'0'All files'0'*.*'0'", "LOAD")
+  f = fileNameDialog("*.wire", self~hwnd, "Wire definitions (*.wire;*.xml)"'0'x"*.wire;*.xml"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
   self~openWire(f)
 ::method openWire unguarded               -- the Wire studio's class is loaded only now: the designer needs no Wire to start
@@ -1871,7 +1871,7 @@ gone:
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
 ::method onOpen unguarded
-  f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)'0'*.rex'0'All files'0'*.*'0'", "LOAD")
+  f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
   self~openFile(f)
 ::method openFile unguarded
@@ -1889,7 +1889,7 @@ gone:
   return self~saveTo(self~path)
 ::method onSaveAs unguarded
   self~commitCode
-  f = fileNameDialog(self~design~getProp("form", "name")".rex", self~hwnd, "Rexx programs (*.rex)'0'*.rex'0'", "SAVE")
+  f = fileNameDialog(self~design~getProp("form", "name")".rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x, "SAVE")
   if f == "" | f == 0 then return .false
   return self~saveTo(f)
 ::method saveTo unguarded

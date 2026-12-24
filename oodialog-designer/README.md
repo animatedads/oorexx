@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.81.0
+# ooDialog Designer — v0.82.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,26 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.82.0)
+
+v0.82: **the pages load faster.** Code: Claude (Opus 5.6). Measured with 90 ms
+of latency and 3 MB a second, as across the Atlantic (Chromium):
+
+| Page | First visit | Opened again |
+|---|---|---|
+| studio.html | 9.7 s, now 3.6 s | 9.6 s, now 2.5 s |
+| designer.html | 5.1 s, now 2.4 s | 4.9 s, now 2.0 s |
+
+- The studio's files are one file, `site/studio-files.data` (made by
+  `tools/build.rex`), not some 350 requests; both pages ask for everything
+  they need at once, not one file after another.
+- `oodserve.mjs` gives each file an ETag and answers 304 when the browser has
+  it: before, a page opened again downloaded everything again.
+- **The studio's file dialogs filter.** Their "Files of type" had the text
+  '0' where the byte '0'x belongs, so every file was listed, on any platform.
+- A file that cannot be fetched is said by name; before, the server's "Not
+  Found" was taken for the file.
 
 ## State (2026-12-24, v0.81.0)
 
