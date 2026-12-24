@@ -12,6 +12,7 @@ What is inside, and from which commits: `VERSIONS.txt`.
 - The Qt 6 runtime, version 6.4 or later: Widgets and PrintSupport. Most desktops have it already.
 - Node.js 18 or later, and Chrome, Edge or Firefox, for the Designer page.
 - Optional: `lp`, `xdg-open` and `pdftoppm`, used by the standby printer's Print, Open and PDF view.
+- Optional, for `winsystm.cls`'s WindowsManager (other programs' windows) and its test: the accessibility bus, `at-spi2-core` (a desktop runs it already), and the D-Bus library `libdbus-1` (every desktop has it). The test also uses `dbus-run-session` and `xvfb-run`.
 
 The library in `lib/` was built on Ubuntu 24.04 (Qt 6.4.2). It needs glibc 2.34 or later and the C++ library of GCC 12 or later, so it runs on Debian 12, Ubuntu 22.10 or later, Fedora 36 or later and similar. On other systems, step 2 tells you to build it, which takes one command.
 
@@ -144,6 +145,8 @@ oodrun does the same and more: the fresh folder, the Windows file names, the Des
 - A re-bar's bands cannot be dragged.
 - A file a program hands to the user (the standby printer) opens in a window with Print, Open, Save and Close.
 - The system's images (message box icons, `.Image~getImage` of IDI_ and OBM_ numbers) are KDE Breeze icons, as in the page. They are SVG, which Qt draws only with its svg image plugin (Debian/Ubuntu: `libqt6svg6`). Without the plugin a message box shows Qt's own icon, and a system image is empty; `tools/kitcheck.rex` says which you have.
+- `rexx/winsystm.cls` stands in for ooRexx for Windows' own class file of that name. WindowsClipboard works on the system clipboard. WindowsManager, WindowObject and MenuObject drive other programs' windows through AT-SPI, the desktop's accessibility service, with the D-Bus connector the kit carries (`rexx/dbus.cls`, `lib/libdbusoorexx.so`): find a window by its title, walk its controls, read and set an edit's text, press buttons, read and run its menus. Qt, GTK, Firefox and LibreOffice programs answer, on X11 and Wayland. What Windows does with window messages (sending keys and mouse clicks, moving, hiding, minimising another program's window) raises an error that names the method, as do the registry, the event log and the Program Manager. The list is at the top of `rexx/winsystm.cls`.
+- `SysIni` (RexxUtil's, which only ooRexx for Windows has) reads and writes `.ini` files.
 - Everything the Qt6 renderer does, message by message, is in `renderer-src/RENDERER_CONTRACT.md`.
 
 ## If something fails
@@ -159,12 +162,12 @@ The kit's own files are under the Common Public License v1.0, the licence of ooD
 | Folder | What it holds |
 |---|---|
 | `designer/` | The Designer page, built, with `serve.mjs`, the examples (`designer/examples`) and their database (`designer/data`) |
-| `lib/` | `liboodqt.so`: the Qt6 renderer |
-| `rexx/` | `ooDialog.cls`, `ooShapes.cls`, `oodPrint.cls` and `ood/oodWeb.cls` with its icons (ooDialog/WASM's, unchanged); `js.cls` and `oodWeb.cls` (the renderer's side: the second requires `ood/oodWeb.cls` and plugs in the resource reader) |
+| `lib/` | `liboodqt.so`: the Qt6 renderer; `libdbusoorexx.so`: the D-Bus connector |
+| `rexx/` | `ooDialog.cls`, `ooShapes.cls`, `oodPrint.cls` and `ood/oodWeb.cls` with its icons (ooDialog/WASM's, unchanged); `js.cls` and `oodWeb.cls` (the renderer's side: the second requires `ood/oodWeb.cls` and plugs in the resource reader); `winsystm.cls` and `winrexxutil.cls` (Windows' own classes and SysIni, for Linux); `dbus.cls` (the D-Bus connector's classes) |
 | `tools/` | `kitcheck.rex`, `kittest.rex`, `oodrun.rex` and `buildlib.rex`, and the test runner they use |
 | `tests/` | `kit/`, `designer-qt/` and `designer-gen/`: programs, their `.steps` and their `.expect`; `steps/`: the suite's steps for Qt |
 | `suite/` | The whole suite's programs: `oodialog-wasm/tests`, upstream's `samples`, and `pdfkit` for the print test |
-| `packages/` | The Alchemy logging that the tools log through, and the resource reader for `.res`/`.dll` |
+| `packages/` | The Alchemy logging that the tools log through, the resource reader for `.res`/`.dll`, and the D-Bus connector's source (`build.sh` rebuilds `libdbusoorexx.so` on another system; it needs `libdbus-1-dev`) |
 | `renderer-src/` | The renderer's source (`oodqt.cpp`, `CMakeLists.txt`), its contract and its README |
 | `MANIFEST.sha256` | A checksum of every file: `sha256sum -c MANIFEST.sha256` |
 | `CPLv1.0.txt`, `NOTICE.txt` | The licence of the kit, and the licences of what it carries |

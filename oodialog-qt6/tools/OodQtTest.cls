@@ -82,6 +82,14 @@
     path = work"/"name
     env = env 'OODQT_HOME="'work'" OODQT_DELIVER="'work'/.deliver"'
     command = 'cd "'work'" &&' env 'timeout -k 5 90 rexx "'path'" > "'out'" 2> "'err'"'
+    -- a NAME.bus file: the test drives another program's windows over AT-SPI (v0.31.0).  It runs in its own X
+    -- display, D-Bus session and accessibility bus, on xcb (Qt's offscreen platform has no AT-SPI bridge)
+    if sysFileExists(dir || base".bus") then do
+      session = filespec("location", .context~package~name)"atspi_session.sh"
+      env = env~changeStr("QT_QPA_PLATFORM="platform, "QT_QPA_PLATFORM=xcb")
+      command = 'cd "'work'" &&' env 'timeout -k 5 120 xvfb-run -a -s "-screen 0 1280x800x24"' -
+                'dbus-run-session -- sh "'session'" "'out'" "'err'" rexx "'path'" > /dev/null 2>&1'
+    end
     address system command
     code = rc
     output = self~readFile(out)~changeStr(work, "/home/rexx")

@@ -112,6 +112,10 @@ if opts~hasIndex("FLOWCHART") then do                                           
   else noSlamDb = .true
   groups~append(.array~of(opts["FLOWCHART"], fc))
 end
+-- tests that drive another program's windows over AT-SPI (v0.31.0): only where the estate's D-Bus connector
+-- (dbus.cls on REXX_PATH), at-spi2-core, dbus-run-session and xvfb-run are all here
+atspiWhy = atspiMissing()
+if atspiWhy == "" then groups~append(.array~of("", files(filespec("location", .context~package~name)"../tests/qtatspi/*.rex")))
 groups~append(.array~of(s"/ooRexxTry", files(filespec("location", .context~package~name)"../tests/qtsamples/ooRexxTry*.rex")))   -- upstream's ooRexxTry, unchanged (v0.30.0)
 own = filespec("location", .context~package~name)"../tests/qt"   -- the renderer's own tests (v0.23.0); t49 needs the Fira Code font
 fira = .array~new
@@ -142,6 +146,7 @@ do g over groups
   total += tests~items
   do f over runner~failed; failed~append(f); end
 end
+if atspiWhy \== "" then log~log(.Log~WARN, "tests/qtatspi (AT-SPI) not run, missing:" atspiWhy)
 if var("NOFIRA") then log~log(.Log~WARN, "the renderer's own tests (tests/qt) not run: the Fira Code font is not installed (fc-list)")
 log~log(.Log~INFO, "suite on" opts["PLATFORM"]":" passed "of" total "passed")
 if failed~items > 0 then log~log(.Log~WARN, "failed:" failed~makeString("L", " "))
@@ -159,3 +164,18 @@ files: procedure                      -- the matching files, each followed by a 
 
 ::requires "OodQtTest.cls"
 ::requires "LogStreamTarget.cls"
+
+::routine atspiMissing                                  -- what the AT-SPI tests need and this machine lacks
+  why = ""
+  if SysSearchPath("REXX_PATH", "dbus.cls") == "" then why = why "dbus.cls (the D-Bus connector) on REXX_PATH;"
+  do tool over .array~of("dbus-run-session", "xvfb-run", "dbus-send")
+    address system "command -v" tool "> /dev/null 2>&1"
+    if rc \= 0 then why = why tool";"
+  end
+  found = .false
+  do l over .array~of("/usr/libexec/at-spi-bus-launcher", "/usr/lib/at-spi2-core/at-spi-bus-launcher", -
+                      "/usr/lib/at-spi2/at-spi-bus-launcher", "/usr/lib/x86_64-linux-gnu/at-spi-bus-launcher")
+    if SysIsFile(l) then found = .true
+  end
+  if \found then why = why "at-spi-bus-launcher (at-spi2-core);"
+  return why~strip

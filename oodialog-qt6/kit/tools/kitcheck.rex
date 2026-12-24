@@ -127,6 +127,23 @@ do tool over .array~of("lp", "xdg-open", "pdftoppm")
   else call warn tool "not found", "only the standby printer's" word("Print Open PDF-pages", wordpos(tool, "lp xdg-open pdftoppm")) "needs it"
 end
 
+-- 8. other programs' windows (winsystm.cls's WindowsManager, v0.31.0; optional): the D-Bus connector the kit
+-- carries, and the accessibility bus
+dlib = kit"/lib/libdbusoorexx.so"
+if \sysFileExists(dlib) then call warn "no lib/libdbusoorexx.so (the D-Bus connector)", "WindowsManager on Linux will say it needs it"
+else do
+  out = kit"/.kitcheck.ldd"
+  address system 'ldd "'dlib'" > "'out'" 2>&1'
+  text = runner~readFile(out)
+  call sysFileDelete out
+  if text~pos("not found") = 0 then call pass "the D-Bus connector loads (WindowsManager, other programs' windows)"
+  else call warn "the D-Bus connector cannot load:" text~strip, "install libdbus-1 (Debian/Ubuntu: sudo apt install libdbus-1-3), or rebuild it: sh packages/oorexx_dbus_native_connector_v0.1-dev1/build.sh (needs libdbus-1-dev)"
+end
+address system 'sh -c "for f in /usr/libexec/at-spi-bus-launcher /usr/lib/at-spi2-core/at-spi-bus-launcher /usr/lib/at-spi2/at-spi-bus-launcher;' -
+  'do [ -x \$f ] && exit 0; done; exit 1"'
+if rc == 0 then call pass "the accessibility bus (at-spi2-core): WindowsManager can reach other programs' windows"
+else call warn "at-spi2-core not found", "only winsystm.cls's WindowsManager needs it (Debian/Ubuntu: sudo apt install at-spi2-core)"
+
 log~log(.Log~INFO, "checked:" fails "failed," warns "warnings")
 if fails > 0 then exit 1
 exit 0
