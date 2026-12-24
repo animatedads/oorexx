@@ -549,6 +549,21 @@ none:
   d~setText(text, self)                    -- (by the page: the view itself is told, and checks its rule again)
   self~pageChanged~remove(key)
   return 1
+::method viewFile                          -- (v0.77) a file the person gives a view (a page has no folder of its own): put in the
+  expose viewFiles                         -- folder its views read; its name TAB the status text ("" for the name: not taken)
+  use strict arg key, name, text
+  v = self~pageView(key)
+  if \var("viewFiles") then viewFiles = .set~new
+  tab = "09"x
+  if name == "" | name~left(1) == "." | name~length > 100 | name~verify(xrange("ALNUM") || "._- ") > 0 then return tab || oodPageField(oodT("views.file.name", name))
+  if text~length > 1000000 then return tab || oodPageField(oodT("views.file.big", name))
+  path = v~context~runFolder"/"name
+  if \viewFiles~hasIndex(name) then if SysFileExists(path) then return tab || oodPageField(oodT("views.file.taken", name))   -- (never a plugin's file or a rule's)
+  st = .stream~new(path)
+  if st~open("write replace")~word(1) \== "READY:" then return tab || oodPageField(oodT("views.file.write", name))
+  st~charOut(text); st~close
+  viewFiles~put(name)
+  return name || tab || oodPageField(oodT("views.file.added", name))
 ::method viewClose
   use strict arg key
   v = self~pageViews~remove(key)

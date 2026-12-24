@@ -114,6 +114,11 @@ k2 = host~viewOpen("rules", "rulemonitor", pr)
 call check "a second view beside it, with its own data", k2 == "rules/rulemonitor" & oodT40Data(host~viewData(k2, 0))["label"] \== "Business rules"
 ctx = .OodPageViewContext~new(host, pr)
 call check "the page's context: the project, its first form's design, no running dialog, the language", ctx~project == pr & ctx~design == pr~forms[1]~design & ctx~runDialog == .nil & ctx~language == "en" & ctx~runFolder == host~folder
+had = SysFileExists(host~folder"/index.txt")
+call check "(v0.77) a file for a view: a plugins file is never written over; a path or a hidden file refused", had & host~viewFile(k2, "index.txt", "x")~left(1) == tab & host~viewFile(k2, "../a.cls", "x")~left(1) == tab & host~viewFile(k2, ".a", "x")~left(1) == tab & host~viewFile(k2, "", "x")~left(1) == tab & .stream~new(host~folder"/index.txt")~chars > 1
+r = host~viewFile(k2, "t40 file.cls", "::class A40" || lf)
+call check "  taken: its name, what is said; given again, replaced", r~makeArray(tab)[1] == "t40 file.cls" & host~viewFile(k2, "t40 file.cls", "::class B40")~pos("t40 file.cls") = 1 & .stream~new(host~folder"/t40 file.cls")~chars = 11
+call SysFileDelete host~folder"/t40 file.cls"
 host~viewClose(key)
 call oodT40Refused host, key
 call check "closed: asked for again, refused with its key", result~pos(key) > 0

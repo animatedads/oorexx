@@ -136,7 +136,11 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#56606b;ma
 #allCode pre{margin:0;padding:4px 8px;background:#f6f8fa;border-left:3px solid #2f6fb3;white-space:pre-wrap;font:12px/1.4 ui-monospace,Consolas,monospace}
 #tree .newm{display:flex;gap:4px;margin:4px 0 0 14px}
 #tree .newm input{width:120px;padding:1px 4px;border:1px solid #b7c0ca}
-#codeSide{display:grid;grid-template-rows:auto auto 1fr auto 74px;min-width:0;min-height:0}
+/* (v0.77) a column, not grid rows: hidden parts took no row, so the output had the row meant for the code, and none of it in WebKit */
+#codeSide{display:flex;flex-direction:column;min-width:0;min-height:0}
+#codeSide>*{flex:none}
+#codeSide>#codeBody,#codeSide>#allCode{flex:1 1 0;min-height:0}
+#codeSide>#out{flex:0 0 96px;box-sizing:border-box}
 #codeHead{display:flex;gap:10px;align-items:center;padding:5px 8px;border-bottom:1px solid #e1e6eb;flex-wrap:wrap}
 #codeTitle{font-weight:600}
 #btnInsert{margin-left:auto}
@@ -222,7 +226,7 @@ footer{font-size:11px;color:#56606b;padding:4px 10px;background:#f7f9fb;border-t
 #tVars th{text-align:left;font:600 11px system-ui,sans-serif;padding:1px 8px 1px 0}
 #tVars td{padding:0 12px 0 0;vertical-align:top}
 #tVars tr.changed td{background:#fff0a8}
-@media (max-width:860px){#codeBody{grid-template-columns:1fr}#work{grid-template-columns:1fr}#events{grid-template-columns:1fr;height:auto}#tree{max-height:180px}#code{min-height:160px}}
+@media (max-width:860px){#codeSide>#codeBody,#codeSide>#allCode{flex:1 1 auto}#codeBody{grid-template-columns:1fr}#work{grid-template-columns:1fr}#events{grid-template-columns:1fr;height:auto}#tree{max-height:180px}#code{min-height:160px}}
 #propTitle{text-transform:none;letter-spacing:0;font-size:13px;color:#1b1f24}
 #formMenu{display:flex;background:#fff;border-bottom:1px solid #e5e5e5;padding:0 2px}
 #formMenu span{padding:.15em .6em}
