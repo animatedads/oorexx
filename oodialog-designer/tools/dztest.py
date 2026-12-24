@@ -1317,6 +1317,85 @@ def sc_studiowork(pg):
     until('deleted', lambda: files() == ['sent in.rex'])
     start(); expect('and it stays deleted', pg.inner_text('#work-button'), 'Files (1)')
 
+def studio_start(pg):
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+def studio_menu(pg, top, item):
+    pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+    pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+def studio_until(pg, what, test, n=60):
+    for _ in range(n):
+        if test(): break
+        settle(pg, 500)
+    expect(what, test(), True)
+
+def sc_studiolibs(pg):
+    """v0.83: the platformer example as its own words say: Tools, Libraries, the game core
+    found, Input.cls installed with what it requires, then Run. GitHub is stood in for by the
+    estate on this computer (ESTATE_PACKAGES); without it, said and skipped."""
+    import os
+    est = pathlib.Path(os.environ.get('ESTATE_PACKAGES', '/nowhere')); asked = []
+    if not list(est.glob('oorexx_game_core_v*')): log('  SKIP: no oorexx_game_core in ESTATE_PACKAGES'); return
+    def github(r):
+        m = re.match(r'https://raw.githubusercontent.com/animatedads/alchemy/[^/]+/packages/(.*)', r.request.url); f = est / m.group(1) if m else None; asked.append(r.request.url)
+        h = {'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin'}
+        if f and f.is_file(): r.fulfill(status=200, body=f.read_bytes(), headers=h)
+        else: r.fulfill(status=404, body='404', headers=h)
+    pg.context.route(re.compile('githubusercontent|api.github'), github)
+    studio_start(pg)
+    studio_menu(pg, 'File', 'Open an example'); d = pg.locator('.ood-dlg').last; d.locator('select').first.select_option(index=7); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+    studio_menu(pg, 'Tools', 'Libraries from'); d = pg.locator('.ood-dlg').last
+    d.locator('select').first.select_option(index=1); studio_until(pg, 'the Alchemy estate is a provider', lambda: 'Libraries found: ' in d.inner_text() and d.locator('select').nth(1).locator('option').count() > 100)
+    d.locator('input:not([readonly])').first.fill('game_core'); d.locator('button:text-is("Find")').click()
+    studio_until(pg, 'the index has the game core', lambda: 'Libraries found: 1' in d.inner_text())
+    d.locator('select').nth(2).select_option(label='Input.cls'); d.locator('button:text-is("Install")').click()
+    studio_until(pg, 'Input.cls installed', lambda: 'Installed ' in d.inner_text() and 'Input.cls.' in d.inner_text())
+    expect('  with what it requires', sorted(u.rsplit('/', 1)[1] for u in asked), ['GameCore.cls', 'Input.cls', 'Platform.cls'])
+    d.locator('button:text-is("Close")').click(); settle(pg, 600)
+    studio_menu(pg, 'Run', '/^Run/'); studio_until(pg, 'the game runs', lambda: 'Coins: 0' in pg.locator('.ood-dlg').last.inner_text())
+    settle(pg, 1500); pg.keyboard.down('ArrowRight'); settle(pg, 800); pg.keyboard.up('ArrowRight'); pg.screenshot(path=str(SHOTS / 'dz_studiogame.png'))
+
+def sc_studioassist(pg):
+    """v0.83: code assistance in the studio on the page, with a stand-in for the provider: the
+    key given in Plugins..., Ask..., a proposal applied, one with a pitfall refused; the key
+    in no page, no storage and no kept file."""
+    mock = subprocess.Popen(['node', str(ROOT / 'tests' / 'fixtures' / 'assist_mock_server.mjs'), str(MOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8); KEY = 'FAKE-ANTHROPIC-KEY-51'
+    def last(): return pg.locator('.ood-dlg').last
+    def setting(name, value, secret=False):
+        d = last(); box = d.locator('select').nth(1); k = [i for i, t in enumerate(box.locator('option').all_inner_texts()) if name in t][0]
+        box.select_option(index=k); settle(pg, 500)
+        d.locator('input[type=password]:visible' if secret else 'input:visible:not([type=password])').first.fill(value); d.locator('button:text-is("Set")').click(); settle(pg, 1200)
+    try:
+        studio_start(pg)
+        pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400)      # a push button, its Click opened
+        pg.locator('.ood-dlg >> button:text-is("canvas")').first.click(position={'x': 100, 'y': 100}); settle(pg, 1000)
+        studio_menu(pg, 'Tools', 'Plugins...'); d = last(); box = d.locator('select').first
+        box.select_option(index=[i for i, t in enumerate(box.locator('option').all_inner_texts()) if t.startswith('Code assistance')][0]); settle(pg, 500)
+        d.locator('button', has_text='Switch').first.click(); studio_until(pg, 'code assistance is on', lambda: 'assist is on' in last().inner_text())
+        log('  settings', last().locator('select').nth(1).locator('option').all_inner_texts())
+        setting('address', f'http://127.0.0.1:{MOCK}'); setting('key', KEY, True)
+        expect('the key field is empty again', last().locator('input[type=password]').first.input_value(), '')
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist_key.png'))
+        last().locator('button:text-is("Close")').click(); settle(pg, 800)
+        pg.locator('.ood-dlg >> text=btn1 (Push button)').first.dblclick(); settle(pg, 800)
+        pg.locator('.ood-dlg >> text=/^Click/').first.click(); settle(pg, 800); pg.locator('.ood-dlg >> text=/^Click/').first.dblclick(); settle(pg, 1200)
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist_open.png'))
+        studio_menu(pg, 'Code', 'Ask'); d = last(); expect_in('Ask is open', 'Ask for a proposal', d.inner_text())
+        d.locator('input').first.fill('GOOD: add up 1 to 10 and show it'); d.locator('button:text-is("Propose")').click()
+        studio_until(pg, 'a proposal that passes', lambda: 'total = total + i' in ' '.join(t.input_value() for t in d.locator('textarea').all()))
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist.png'))
+        d.locator('button', has_text='Apply').click(); settle(pg, 1500)
+        studio_menu(pg, 'Code', 'Ask'); d = last(); d.locator('input').first.fill('TRAP'); d.locator('button:text-is("Propose")').click()
+        studio_until(pg, 'one with a pitfall: refused, the reason shown', lambda: 'Boston Crab: P1' in ' '.join(d.locator('option').all_inner_texts()))
+        expect('  Apply cannot be pressed', d.locator('button', has_text='Apply').is_enabled(), False)
+        settle(pg, 4000)                                     # what is kept, told
+        kept = pg.evaluate("""async () => { const db = await new Promise((y) => { const r = indexedDB.open('oodStudioWork', 1); r.onsuccess = () => y(r.result); });
+          const all = await new Promise((y) => { const r = db.transaction('files').objectStore('files').getAll(); r.onsuccess = () => y(r.result); });
+          return [all.length, all.map((f) => new TextDecoder().decode(f.data)).join(' ') + JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage))]; }""")
+        expect('the good proposal was applied: it is in the form as it is kept', 'total = total + i' in kept[1], True)
+        expect('the key is in no kept file or storage', KEY in kept[1], False); expect('  nor in the page', KEY in pg.content(), False)
+    finally: mock.terminate()
+
 def sc_studioproject(pg):
     """v0.82: a project of two forms and a page of documentation, saved in the studio on the
     page, is whole when the page is opened again; the file dialogs list what they say."""
@@ -1618,7 +1697,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'loading': sc_loading, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

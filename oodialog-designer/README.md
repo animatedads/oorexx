@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.82.0
+# ooDialog Designer — v0.83.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,24 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.83.0)
+
+v0.83: **libraries: the ones there are, and the file you want.** Code: Claude
+(Opus 5.6). Found by doing what the platformer example says.
+
+- **The Alchemy index is made at each build** (`tools/build.rex`, with the
+  Object Editor's `libindex.rex`), from the estate it is built against: 381
+  libraries. The one shipped was made on 2026-11-14 and had 242; the game
+  core was not in it. For the page designer and the studio.
+- **Tools, Libraries in the studio lists a library's files** and installs the
+  one chosen, with what it requires. Before, only its main file.
+- A game program not saved yet finds the core in `lib/` of the folder it runs
+  in; before, `/lib` was searched.
+- Checked in the studio on the page: code assistance, with a stand-in for the
+  provider: a proposal applied, one refused, the key kept nowhere.
+- Tests: the page scenarios `studiolibs` (needs ESTATE_PACKAGES) and
+  `studioassist`.
 
 ## State (2026-12-24, v0.82.0)
 
