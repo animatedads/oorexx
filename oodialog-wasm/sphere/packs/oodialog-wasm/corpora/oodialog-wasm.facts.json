@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.45",
+  "version": "0.46",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -527,7 +527,7 @@
       "topic": "seams",
       "article": "ref.oodialog-wasm.seams",
       "field": "invariants",
-      "rule": "winsystm.cls and OLE are Windows system libraries, not ooDialog. Since v0.43.0 the layer carries the ooDialog Qt6 chat's winsystm.cls (dist/winsystm.cls, byte for byte): WindowsClipboard works on the renderer's clipboard through one call, __ood.clipboard(op, text) (get answers the text, set and empty 0, has 1 or 0); the classes that drive Windows itself exist and raise 98.900 when made. RexxUtil's SysIni on .ini files is in dist/oodWeb.cls (the routines of the Qt6 chat's winrexxutil.cls, added by the build). OLE is not provided. The sweep marks programs that stop there as outside."
+      "rule": "winsystm.cls and OLE are Windows system libraries, not ooDialog. Since v0.43.0 the layer carries the ooDialog Qt6 chat's winsystm.cls (dist/winsystm.cls, byte for byte): WindowsClipboard works on the renderer's clipboard through one call, __ood.clipboard(op, text) (get answers the text, set and empty 0, has 1 or 0); WindowsRegistry, WindowsProgramManager and WindowsEventLog are Windows itself: they exist and raise 98.900 when made. Since v0.43.1 WindowsManager, WindowObject and MenuObject work over AT-SPI on D-Bus on a Linux desktop with the estate's D-Bus connector; on the page making a WindowsManager raises 98.900 naming what it needs. RexxUtil's SysIni on .ini files is in dist/oodWeb.cls (the routines of the Qt6 chat's winrexxutil.cls, added by the build). OLE is not provided. The sweep marks programs that stop there as outside."
     },
     {
       "topic": "seams",
@@ -829,19 +829,19 @@
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Version 0.43.0, 22 December 2026; generated from upstream trunk r14160."
+      "rule": "Version 0.43.1, 24 December 2026; generated from upstream trunk r14160."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Natives ported: 1,182 of 1,182 (v0.43.0 added none: WindowsClipboard and SysIni are Rexx, and the other changes are in the page and the tests; v0.42.0 added none: it produces events and the Customize Toolbar dialog through natives already there; v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
+      "rule": "Natives ported: 1,182 of 1,182 (v0.43.1 added none: its changes are JavaScript, two Rexx files from the Qt6 chat, and tests; v0.43.0 added none: WindowsClipboard and SysIni are Rexx, and the other changes are in the page and the tests; v0.42.0 added none: it produces events and the Customize Toolbar dialog through natives already there; v0.41.1 added none: r14160 brought no new external; v0.41.0 added none: it produces events through natives already there; v0.40.1 added none: it answers the Win32 messages upstream's Rexx classes send through natives already there; 16 added in v0.40.0: the 4 of the deprecated CategoryDialog and the 12 debugging hooks; 1,166 at v0.39.0; v0.39.0 added none, it changes when drawing is shown: one paint in one step; v0.38.2 added none, it fixes clientRect, screen2client and client2screen on a dialog scaled down to fit the window; v0.38.1 added none, it moves upstream to r13953; v0.38.0 added none, its two methods are additions upstream does not have; v0.37.0 added none, it batches drawing calls; v0.36.0 added none, it is a pass of real use over the upstream examples; v0.35.0 added none, it produces the dialog's HELP, ACTIVATE, RESIZING and POSCHANGED and finishes image lists; no event a program can connect is left unproduced; v0.34.0 added none, it draws the date and time picker and produces its events; v0.33.0 added none, it produces list-view and tree-view events that were connected and never sent; v0.32.0 added none: the 16 missing are not planned or have no defined behaviour; 7 added in v0.31.0: ResourceImage; v0.30.0 added none, it draws the pictures of image lists; 2 added in v0.29.0: MonthCalendar getGridInfo and dimBitmap; 28 added in v0.28.0: the program's own controls in a file dialog; 11 added in v0.27.0: the tab owner dialog; v0.26.0 added none, it is the release of the KDE system images; 1,098 at v0.24.0; 20 added in v0.25.0: user messages, generic notifications, up-down reply, buttons from a stem, bars made later, .Window, public routines; 65 added in v0.24.0: scroll bar, property sheet pages, date-time picker, 30 scattered; 78 added in v0.23.0: the re-bar; 74 added in v0.22.0: tool bar and custom draw; 192 added in v0.21.0; 26 of those accept their call and do nothing, 18 system metrics are fixed values). 12 of the 43 added in v0.18.0 accept their call and do nothing."
     },
     {
       "topic": "state",
       "article": "ref.oodialog-wasm.state",
       "field": "snapshot",
-      "rule": "Tests: 110 of 110 pass on each of Chromium, Firefox 155 and WebKit 26.6 (tools/oodsuite.sh, 22 Dec 2026, Playwright's headless builds; Safari itself, Windows and a real phone are not tested). 42 of them (tests/up*, tests/designer) run upstream examples or the designer's programs unchanged."
+      "rule": "Tests: 113 of 113 pass on each of Chromium, Firefox 155 and WebKit 26.6 (tools/oodsuite.sh, 24 Dec 2026, Playwright's headless builds; Safari itself, Windows and a real phone are not tested). 42 of them (tests/up*, tests/designer) run upstream examples or the designer's programs unchanged."
     },
     {
       "topic": "state",
@@ -980,6 +980,12 @@
       "article": "ref.oodialog-wasm.state",
       "field": "done",
       "rule": "v0.35.1 (coded by Claude (Opus 5.5) in the Linux renderer's chat, from its sweep of upstream's samples): BinaryMenuBar~new(.nil, id) makes an empty bar without a reader of binary resources; a command of IDOK, IDCANCEL or IDHELP connected to a method the dialog has not runs the default ok, cancel or help; an image list's handle is computed with numeric digits 20; LB_SETITEMHEIGHT and LB_GETITEMHEIGHT are answered; the reader contract takes TOOLBAR, STATUSBAR and REBAR kinds. Two chats now push to the branch oodialog-wasm: fetch and rebase before every push, never force."
+    },
+    {
+      "topic": "state",
+      "article": "ref.oodialog-wasm.state",
+      "field": "done",
+      "rule": "v0.43.1 (coded by Claude (Fable 5.2); winsystm.cls and winrexxutil.cls are by Claude (Opus 5.5) in the Qt6 chat, taken unchanged from oodialog-qt6-v0.32, 1f64d1a): three answers to other chats and one fault of the page. The last move of a quick drag was dropped by the 30 ms thinning of mouse moves (found by the designer chat, Claude (Opus 5.6), on WebKit); a move held back is now sent when its 30 ms are up, or before the next button event (tests/t56_lastmove). A scroll bar key at the end of the range now sends its code, as Wine's scroll bar and the Qt6 renderer do (tests/t57_sbarend); Windows itself has not been checked. winsystm.cls is the Qt6 chat's v0.32.1 file, with WindowsManager, WindowObject and MenuObject over AT-SPI on a Linux desktop; on the page making a WindowsManager raises 98.900. A fault of the page found by this release's own runs on WebKit: the program's answer to RESIZING was applied in one step, which left the dialog narrower than asked when the corner had been dragged in under the width the title bar needs (upstream's dlgAreaUDemoThree, about one run in ten); the page now measures again and corrects (tests/t58_sizingmin). 113 of 113 on each of Chromium, Firefox 155 and WebKit 26.6."
     },
     {
       "topic": "state",

@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.seams",
-  "version": "0.45",
+  "version": "0.46",
   "sphere": "oodialog-wasm",
   "title": "Seams: the places where other work plugs in",
   "summary": "Four seams let other tasks build on the port without editing it: a resource provider for binary Windows resources, the list of live dialogs for system classes, the Windows file-name helper for loaders, and the file dialog class.",
@@ -23,45 +23,45 @@
     "The browser clipboard is reached through .js~page of the runtime's js.cls. The port itself does not use it."
   ],
   "invariants": [
-    "winsystm.cls and OLE are Windows system libraries, not ooDialog. Since v0.43.0 the layer carries the ooDialog Qt6 chat's winsystm.cls (dist/winsystm.cls, byte for byte): WindowsClipboard works on the renderer's clipboard through one call, __ood.clipboard(op, text) (get answers the text, set and empty 0, has 1 or 0); the classes that drive Windows itself exist and raise 98.900 when made. RexxUtil's SysIni on .ini files is in dist/oodWeb.cls (the routines of the Qt6 chat's winrexxutil.cls, added by the build). OLE is not provided. The sweep marks programs that stop there as outside.",
+    "winsystm.cls and OLE are Windows system libraries, not ooDialog. Since v0.43.0 the layer carries the ooDialog Qt6 chat's winsystm.cls (dist/winsystm.cls, byte for byte): WindowsClipboard works on the renderer's clipboard through one call, __ood.clipboard(op, text) (get answers the text, set and empty 0, has 1 or 0); WindowsRegistry, WindowsProgramManager and WindowsEventLog are Windows itself: they exist and raise 98.900 when made. Since v0.43.1 WindowsManager, WindowObject and MenuObject work over AT-SPI on D-Bus on a Linux desktop with the estate's D-Bus connector; on the page making a WindowsManager raises 98.900 naming what it needs. RexxUtil's SysIni on .ini files is in dist/oodWeb.cls (the routines of the Qt6 chat's winrexxutil.cls, added by the build). OLE is not provided. The sweep marks programs that stop there as outside.",
     "The designer and the Qt6 renderer are other tasks' work. Their programs in tests/designer are copies kept as a contract test; they are not edited here."
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bb9263d.zip",
+      "sha256": "b7fc08cc0c477f1901c62e7e2cb998518ff238b8d8760f3189e1d548825b6b5e",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 3004,
       "line_end": 3004,
       "claim": "The resourceProvider attribute; the shapes are in the comment above it.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bb9263d (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bb9263d.zip",
+      "sha256": "b7fc08cc0c477f1901c62e7e2cb998518ff238b8d8760f3189e1d548825b6b5e",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 746,
       "line_end": 755,
       "claim": ".oodn~windows answers the live dialogs, oldest first.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bb9263d (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bb9263d.zip",
+      "sha256": "b7fc08cc0c477f1901c62e7e2cb998518ff238b8d8760f3189e1d548825b6b5e",
       "member": "oodialog-wasm/site/oodfiles.js",
       "line_start": 1,
       "line_end": 17,
       "claim": "windowsNames(files) and its rules.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bb9263d (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bb9263d.zip",
+      "sha256": "b7fc08cc0c477f1901c62e7e2cb998518ff238b8d8760f3189e1d548825b6b5e",
       "member": "oodialog-wasm/src/oodWeb.cls",
       "line_start": 960,
       "line_end": 975,
       "claim": "srcDir is taken from the bottom frame of the call stack.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bb9263d (branch oodialog-wasm)"
     }
   ]
 }
