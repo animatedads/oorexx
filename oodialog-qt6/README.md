@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.32.1)
+# ooDialog on Linux: Qt6 renderer (v0.33.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.33.0 (24 Dec 2026): a multi-line edit's NOBORDER and NOWANTRETURN
+
+Coding: Claude (Opus 5.5).  From the cornerman-teach chat's defect report (REQ-00014341), whose desktop app runs on this renderer and on the page.
+
+- **`MULTILINE NOBORDER`**: the frame is gone, as it was for a one-line edit.
+- **`MULTILINE NOWANTRETURN`**: upstream's createEdit gives a multi-line edit ES_WANTRETURN unless NOWANTRETURN (oodUser.cpp). Without it, Enter is the dialog's (its default button) and Ctrl+Enter puts in a new line, as on Windows; the page does the same. Before, Enter always put in a new line.
+- **Overlapping controls** (the same report, point 3): on Windows the control made first is on top (a new child window goes to the bottom of its siblings: Wine's win32u/window.c, "insert_after = ... WS_CHILD ? HWND_BOTTOM"); in Qt and on the page the one made last is. Not changed: putting first-made controls on top would put group boxes and labels, usually made first, over the controls inside them, and Qt has no equivalent of Windows' transparent hit-testing for them. Written into RENDERER_CONTRACT.md.
+- Player: `expect editFrames` (each edit of the top dialog, frame or none). Test `tests/qt/t56_editstyles`.
 
 ## v0.32.1 (24 Dec 2026): winsystm.cls says "off Windows"
 
