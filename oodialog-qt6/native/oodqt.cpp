@@ -433,7 +433,7 @@ protected:
         }
         if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
             QWidget *f = focusWidget();
-            if (qobject_cast<QPlainTextEdit *>(f)) return;
+            if (qobject_cast<QPlainTextEdit *>(f) && !f->property("oodNoReturn").toBool()) return;   // v0.33.0: NOWANTRETURN comes here
             if (auto *b = qobject_cast<QPushButton *>(f)) { b->click(); return; }
             auto it = d->ctrls.find(d->defId);
             if (it != d->ctrls.end() && it->second.kind == "BUTTON") {
@@ -655,6 +655,27 @@ public:
         for (auto &kv : d->d->ctrls) if (kv.first > 0 && kv.second.el && first && (kv.second.el == first || kv.second.el->isAncestorOf(first))) fc = kv.first;
         fire(d->d->key, "KEY", QString::number(vk), mods, QString::number(fc));
         return false;
+    }
+};
+
+/* A multi-line edit without ES_WANTRETURN (v0.33.0; the cornerman-teach chat, REQ-00014341): Enter is the
+ * dialog's (its default button), as on Windows; Ctrl+Enter still puts in a new line.  The page does the same. */
+class NoReturn : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type() != QEvent::KeyPress) return false;
+        auto *k = static_cast<QKeyEvent *>(e);
+        if (k->key() != Qt::Key_Return && k->key() != Qt::Key_Enter) return false;
+        if (k->modifiers() & Qt::ControlModifier) {          // Qt's edit ignores Ctrl+Enter; Windows' puts in a new line
+            if (auto *t = qobject_cast<QPlainTextEdit *>(o); t && !t->isReadOnly()) { t->textCursor().insertText("\n"); return true; }
+            return false;
+        }
+        auto *w = qobject_cast<QWidget *>(o);
+        if (!w || !w->window()) return false;
+        QKeyEvent copy(QEvent::KeyPress, k->key(), k->modifiers());
+        QCoreApplication::sendEvent(w->window(), &copy);
+        return true;
     }
 };
 
@@ -3297,6 +3318,8 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         if (has(c.opts, "MULTILINE")) {
             auto *t = new QPlainTextEdit(text, parent);
             editReadOnly(t, has(c.opts, "READONLY"));
+            if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
+            if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
         } else {
@@ -6289,7 +6312,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "lvIcons", "tvIcons", "tabIcons", "tbIcons", "stbIcon", "lvIconImage", "dlgImages", "bmpPixels",
                                       "childVisible", "childKinds", "childLvRows", "childLvIcons", "childTvIcons", "childGeom",
                                       "lvMask", "lvLayout", "lvChecks", "tvStates", "labelEditing", "tvDrop", "tvRows",
-                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels", "fontFamily"};
+                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "editFrames", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels", "fontFamily"};
     if (!words.contains(what)) return false;
     if (what == "gdiPixels") {                            // v0.21.0: GDIPIXELS X,Y ...: "r,g,b" of each point of the drawing layer of the top dialog's first control that has one
         Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;
@@ -6441,6 +6464,17 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         const QRect f = top->frameGeometry();
         *got = QString::number(f.width()) + " " + QString::number(f.height());
         *ok = want.section(' ', 1) == "*" ? got->section(' ', 0, 0) == want.section(' ', 0, 0) : *got == want; return true;
+    }
+    if (what == "editFrames") {                           // v0.33.0: the top dialog's edits in control order, each "frame" or "none"
+        Dlg *d = dialogOf(topDialog());
+        if (!d) { *got = "no dialog"; *ok = false; return true; }
+        QStringList v;
+        for (int id : d->order) {
+            QWidget *w = d->ctrls[id].main;
+            if (auto *e = qobject_cast<QLineEdit *>(w)) v << (e->hasFrame() ? "frame" : "none");
+            else if (auto *t = qobject_cast<QPlainTextEdit *>(w)) v << (t->frameShape() == QFrame::NoFrame ? "none" : "frame");
+        }
+        *got = v.join(" "); *ok = *got == want; return true;
     }
     if (what == "editValues" || what == "dlgHas") {       // v0.19.0: the top dialog's edits' texts, in control order; does any of its texts hold this
         QWidget *top = topDialog(); Dlg *d = dialogOf(top);
@@ -7754,7 +7788,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.32.1",
+    "0.33.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

@@ -399,3 +399,8 @@ Nothing new in the renderer itself: Qt's own AT-SPI bridge exposes every ooDialo
 ## oodialog-wasm v0.43.0 (added 24 Dec 2026, v0.32.0)
 
 Nothing new between the layer and the renderer: v0.43.0's layer changes are its own, plus winsystm.cls and SysIni, which it carries from this renderer (see above). The player's `select SELECTOR => A | B` selects several items in a list box that takes several (MULTI file dialogs), each as a control click; one name keeps the old meaning.
+
+## Edits and overlapping controls (added 24 Dec 2026, v0.33.0)
+
+- A MULTILINE edit honours NOBORDER (no frame) and NOWANTRETURN (Enter is the dialog's: its default button; Ctrl+Enter puts in a new line), as the page does and as upstream's createEdit means them (ES_WANTRETURN unless NOWANTRETURN).
+- Overlapping controls: on Windows the control made first is on top of the ones made after it (new child windows go to the bottom of the Z order). On this renderer, as on the page, the control made last is on top. A program that lays one control over another sees the other order here; make the control that must be on top last, or do not overlap them.
