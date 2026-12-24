@@ -230,7 +230,7 @@
   // Windows' dialog base units for the dialog font, as the ooDialog/WASM page does
   function measure() {
     const s = D.createElement('span');
-    s.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font-family:"Segoe UI",Tahoma,"DejaVu Sans",Arial,sans-serif';
+    s.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;line-height:normal;font-family:"Segoe UI",Tahoma,"DejaVu Sans",Arial,sans-serif';
     s.style.fontSize = (Math.round(8 * 96 / 72 * 1.25 * 100) / 100) + 'px';
     s.textContent = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
     D.body.appendChild(s); const r = s.getBoundingClientRect(); D.body.removeChild(s);
@@ -416,7 +416,7 @@
         body.className = 'dz-cal';
         const now = new Date(), y = now.getFullYear(), m = now.getMonth();
         const head = D.createElement('div'); head.className = 'dz-cal-head';
-        head.textContent = '\u2039  ' + now.toLocaleString('en-US', { month: 'long' }) + ' ' + y + '  \u203A';
+        head.append(...['\u2039', now.toLocaleString('en-US', { month: 'long' }) + ' ' + y, '\u203A'].map((t, k) => Object.assign(D.createElement(k === 1 ? 'span' : 'i'), { textContent: t })));
         const grid = D.createElement('div'); grid.className = 'dz-cal-grid';
         for (const w of ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']) grid.appendChild(Object.assign(D.createElement('span'), { className: 'wd', textContent: w }));
         // six weeks, as the running calendar shows them: the days around the month greyed

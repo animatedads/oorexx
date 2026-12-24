@@ -154,7 +154,7 @@
   link = self~oodsfByMouse(mouse)
   if link == .nil then return 0
   link~focus                              -- (no capture here: a control takes the mouse when a drag starts, link~capture)
-  .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseDown(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold
+  .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~pointerDown(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold
   return 0
 oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
   .OodSurfaceLink~unhold
@@ -162,7 +162,7 @@ oodsfEnd:                                 -- (the event failed: its paints are s
 ::method oodsf_move unguarded
   use arg state, pt, mouse
   link = self~oodsfByMouse(mouse)
-  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseMove(pt~x, pt~y, self~oodsfKeys(state), state~caselessPos("lbutton") > 0); .OodSurfaceLink~unhold; end
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~pointerMove(pt~x, pt~y, self~oodsfKeys(state), state~caselessPos("lbutton") > 0); .OodSurfaceLink~unhold; end
   return 0
 oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
   .OodSurfaceLink~unhold
@@ -171,7 +171,7 @@ oodsfEnd:                                 -- (the event failed: its paints are s
   use arg state, pt, mouse
   link = self~oodsfByMouse(mouse)
   mouse~releaseCapture
-  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~mouseUp(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
+  if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~pointerUp(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
 oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)
   .OodSurfaceLink~unhold

@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.77.0"
+  return "0.79.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.77.0"
+  return "0.79.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -3038,7 +3038,7 @@ kind type=TREEVIEW label="Tree view" prefix=tv create=createTreeView access=newT
 kind type=TRACKBAR label="Track bar" prefix=trk create=createTrackBar access=newTrackBar args="" w=100 h=16 events="DRAG ENDTRACK" connect=connectTrackBarEvent opts="HORIZONTAL VERTICAL AUTOTICKS NOTICKS BOTH TOP BOTTOM GROUP NOTAB DISABLED HIDDEN" defopts="HORIZONTAL AUTOTICKS" props="min max pos opts tip anchor"
 kind type=DATETIME label="Date picker" prefix=dtp create=createDateTimePicker access=newDateTimePicker args="" w=80 h=12 events=DATETIMECHANGE connect=connectDateTimePickerEvent opts="SHORT LONG TIME SHOWNONE UPDOWN GROUP NOTAB DISABLED HIDDEN" defopts=SHORT props="opts tip anchor"
 kind type=UPDOWN label="Up-down" prefix=ud create=createUpDown access=newUpDown args="" w=10 h=12 events=DELTAPOS connect=connectUpDownEvent opts="SETBUDDYINT ARROWKEYS WRAP NOTHOUSANDS AUTOBUDDY RIGHT LEFT DISABLED HIDDEN" defopts="SETBUDDYINT ARROWKEYS" props="min max pos buddy opts tip anchor"
-kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=150 h=110 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
+kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=148 h=100 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
 kind type=MENUITEM label="Menu item" prefix=mnu nonvisual=1 events=CLICKED props="popup text checked grayed"
 kind type=TIMER label="Timer thread" prefix=tmr nonvisual=1 events=TICK props="interval enabled"
 kind type=COMPONENT label="Component" prefix=cmp nonvisual=1 palette=0 events="" props="component class file events handles members settings flows"
@@ -3093,6 +3093,7 @@ action types=UPDOWN label="Set its position" code="self~%n~setPosition(1)"
 action types=UPDOWN label="Set its range" code="self~%n~setRange(0, 100)"
 action types=MONTHCALENDAR label="The selected date" code="day = self~%n~date"
 action types=MONTHCALENDAR label="Select today" code="self~%n~date = .DateTime~today"
+action types=MONTHCALENDAR label="Give it the size it needs" code="r = .Rect~new; self~%n~getMinRect(r); self~%n~resizeTo(max(r~right, self~%n~getMaxTodayWidth), r~bottom)"
 action types=MONTHCALENDAR label="Limit the dates" code="self~%n~setRange(.array~of(.DateTime~fromStandardDate(""20260101""), .DateTime~fromStandardDate(""20261231"")))"
 action types=DATETIME label="Its date and time" code="dt = self~%n~getDateTime"
 action types=DATETIME label="Set it to now" code="self~%n~setDateTime(.DateTime~new)"

@@ -214,7 +214,9 @@
     when item~kind == "MONTHCALENDAR" then do
       g~box(x, y, w, h, white, dark)
       g~fill(x + 1, y + 1, w - 2, min(16, h - 2), .OodGfx~rgb(235, 240, 250))
+      if t == "" then t = .DateTime~today~monthName .DateTime~today~year   -- (a calendar has no text of its own)
       g~textIn(t, x + 3, y + 1, w - 6, min(16, h - 2), black, "CENTRE")
+      self~monthDays(g, x + 3, y + 18, w - 6, h - 20)
     end
     when item~kind == "DRAWAREA" then do
       g~box(x, y, w, h, white, dark)
@@ -222,6 +224,30 @@
       g~line(x, y + h, x + w, y, .OodGfx~rgb(225, 225, 225))
     end
     otherwise self~paint:super(canvas, g, item, x, y, w, h)
+  end
+::method monthDays private unguarded                -- (v0.79) this month's days: a row of day names and six weeks, Sunday first
+  use strict arg g, x, y, w, h
+  if w < 70 | h < 56 then return                    -- too small to read
+  today = .DateTime~today
+  first = .DateTime~new(today~year, today~month, 1)
+  first = first~addDays(-(first~weekDay // 7))      -- (weekDay: Monday 1 to Sunday 7)
+  grey = .OodGfx~rgb(150, 150, 150)
+  cw = w / 7; rh = h / 7
+  names = "Su Mo Tu We Th Fr Sa"
+  do c = 0 to 6
+    g~textIn(names~word(c + 1), x + c * cw, y, cw, rh, .OodGfx~rgb(85, 85, 85), "CENTRE")
+  end
+  g~line(x, y + rh, x + w, y + rh, .OodGfx~rgb(208, 208, 208))
+  do k = 0 to 41
+    day = first~addDays(k)
+    cx = x + (k // 7) * cw; cy = y + (k % 7 + 1) * rh
+    ink = 0
+    if day~month \== today~month then ink = grey
+    if day = today then do
+      g~fill(cx + 1, cy + 1, cw - 2, rh - 1, .OodGfx~rgb(0, 120, 215))
+      ink = .OodGfx~rgb(255, 255, 255)
+    end
+    g~textIn(day~day, cx, cy, cw, rh, ink, "CENTRE")
   end
 ::method dropButton private unguarded
   use strict arg g, x, y, w, h
@@ -478,9 +504,10 @@
   end
   return .nil
 ::method mouseDown unguarded
-  expose model selection mode band downX downY before handle
+  expose model selection mode band downX downY before handle started
   use strict arg x, y, keys = ""
   downX = x; downY = y
+  started = .false
   hit = self~chipAt(x, y)                  -- a tray chip or a code mark (v0.52); it ends a placing
   if hit \== .nil then do
       self~placeKind = ""
@@ -537,7 +564,7 @@
   before = .array~new
   do s over selection; before~append(s~rect); end
 ::method mouseMove unguarded
-  expose model selection mode band downX downY before handle captured
+  expose model selection mode band downX downY before handle captured started
   use strict arg x, y, keys = "", down = .false
   if mode == "NONE" then do
     if self~link == .nil then return
@@ -554,6 +581,11 @@
       end
     end
     return
+  end
+  if \var("STARTED") then started = .false
+  if \started then do                      -- (v0.78) a click whose hand shook is not a drag: it put a control on the grid
+    if abs(x - downX) < 4 & abs(y - downY) < 4 then return
+    started = .true
   end
   if \var("CAPTURED") then captured = .false
   if \captured & self~link \== .nil then do; self~link~capture; captured = .true; end

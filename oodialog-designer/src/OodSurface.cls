@@ -255,6 +255,27 @@
   if dc == 0 | dc == .nil then return
   self~paintInto(dc)
   surface~freeDC(dc)
+/* (v0.78) The mouse, given to the control.  A release carries its own place,
+   and a host may leave out moves (the page sends one in 30 ms), the last one
+   too: a quick drag then ended short of where the button was let go.  So a
+   release away from the last place the control was told of is a move first. */
+::method pointerDown unguarded
+  expose lastX lastY pressed
+  use strict arg x, y, keys
+  lastX = x; lastY = y; pressed = .true
+  self~control~mouseDown(x, y, keys)
+::method pointerMove unguarded
+  expose lastX lastY
+  use strict arg x, y, keys, down
+  lastX = x; lastY = y
+  self~control~mouseMove(x, y, keys, down)
+::method pointerUp unguarded
+  expose lastX lastY pressed
+  use strict arg x, y, keys
+  if \var("PRESSED") then pressed = .false
+  was = pressed; pressed = .false
+  if was then if x \= lastX | y \= lastY then self~control~mouseMove(x, y, keys, .true)
+  self~control~mouseUp(x, y, keys)
 /* (v0.70) One event, one paint.  A click made a surface paint itself three or
    four times over (the focus, the selection, the studio's answer), each a
    full erase and redraw; on the page, where every drawing call is a message

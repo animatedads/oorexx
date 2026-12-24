@@ -826,6 +826,31 @@ def sc_labdrag(pg):
     pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_drag.png'))
 
 
+def sc_calsize(pg):
+    """v0.79 (Tom's report): a new month calendar has the size a calendar needs,
+    and every control is drawn on the form at the size it has when it runs."""
+    ready(pg)
+    set_prop(pg, 'w', 270); set_prop(pg, 'h', 200)
+    drop_kind(pg, 'Month calendar', 20, 20); set_prop(pg, 'name', 'calDay')
+    drop_kind(pg, 'Push button', 400, 300); set_prop(pg, 'text', 'OK'); pg.select_option('#props [data-prop="role"]', 'OK'); settle(pg)
+    drawn = pg.evaluate("""(() => { const q = (s) => { const e = document.querySelector(s); return [e.offsetWidth, e.offsetHeight]; };
+      return { cal: q('#client .dz[data-name="calDay"]'), form: q('#client'), foot: (() => {
+        const a = document.querySelector('.dz-cal').getBoundingClientRect(), b = document.querySelector('.dz-cal-foot').getBoundingClientRect(); return Math.round(b.bottom - a.top); })() } })()""")
+    pg.locator('#client').screenshot(path=str(SHOTS / 'calsize_design.png'))
+    run(pg)
+    ran = pg.evaluate("""(() => { const e = document.querySelector('.ood-mc'), f = document.querySelector('.ood-client');
+      const a = e.getBoundingClientRect(), b = e.querySelector('.ood-mc-foot').getBoundingClientRect();
+      const o = { cal: [e.offsetWidth, e.offsetHeight], form: [f.offsetWidth, f.offsetHeight], foot: Math.round(b.bottom - a.top) };
+      const w = e.style.width, h = e.style.height; e.style.width = e.style.height = 'max-content'; o.need = [e.offsetWidth, e.offsetHeight]; e.style.width = w; e.style.height = h; return o; })()""")
+    pg.locator('.ood-dlg').screenshot(path=str(SHOTS / 'calsize_run.png'))
+    log('  drawn', drawn, 'ran', ran)
+    expect('the form is drawn at the size it runs at', drawn['form'], ran['form'])
+    expect('the calendar is drawn at the size it runs at', drawn['cal'], ran['cal'])
+    expect('all of the calendar fits', ran['cal'][0] >= ran['need'][0] and ran['cal'][1] >= ran['need'][1], True)
+    expect('no empty band under it (10 pixels at most)', ran['cal'][1] - ran['need'][1] <= 10, True)
+    expect('its last line is drawn where it runs (2 pixels)', abs(drawn['foot'] - ran['foot']) <= 2, True)
+    press(pg, 'OK'); expect('ended with OK', wait_end(pg)['rc'], 1)
+
 def sc_newkinds(pg):
     """v0.16, on ooDialog/WASM v0.21: an up-down dropped after an entry field
     takes it as buddy; a month calendar; a tool tip; the track bar's DRAG. Run:
@@ -1416,7 +1441,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

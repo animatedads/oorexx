@@ -96,6 +96,17 @@ g2 = .OodGfx~new(fs, 8, g~cache)
 call check "  the next paint (its own DC, the same cache): nothing measured", g2~textSize("Push button")[1] == 66 & g2~fitText("Push button", 200) == "Push button" & fs~measured == 3
 g~cache~defineFont("NORMAL", "Arial", 10)
 call check "  a font changed: measured again", g~textSize("Push button")[1] == 66 & fs~measured == 4
+-- (v0.78) a release away from the last move told: a move there first
+rec = .FakeMouse~new
+lk = .OodSurfaceLink~new(.FakeSurface~new, rec)
+lk~pointerDown(10, 10, ""); lk~pointerMove(20, 10, "", .true); lk~pointerUp(60, 40, "")
+call check "a drag whose last moves were left out: the release's place is a move first", rec~said == "D10,10 M20,10,1 M60,40,1 U60,40"
+rec~said = ""; lk~pointerDown(5, 5, ""); lk~pointerUp(5, 5, "")
+call check "  a click: no move made up", rec~said == "D5,5 U5,5"
+rec~said = ""; lk~pointerDown(5, 5, ""); lk~pointerMove(9, 9, "", .true); lk~pointerUp(9, 9, "")
+call check "  a drag told to its end: no move twice", rec~said == "D5,5 M9,9,1 U9,9"
+rec~said = ""; lk~pointerUp(50, 50, "")
+call check "  a release with no press here (a drag from elsewhere): no move", rec~said == "U50,50"
 say "t39_surface:" checks - fails "of" checks "checks passed"
 if fails > 0 then return 1
 return 0
@@ -106,6 +117,12 @@ check:
   else do; say "  FAIL" label; fails += 1; end
   return
 
+::class FakeMouse                          -- writes down what the mouse told it
+::attribute said
+::method init; self~said = ""
+::method mouseDown; use arg x, y; self~said = (self~said "D" || x || "," || y)~strip
+::method mouseMove; use arg x, y, k, d; self~said = (self~said "M" || x || "," || y || "," || d)~strip
+::method mouseUp; use arg x, y; self~said = (self~said "U" || x || "," || y)~strip
 ::class FakeSurface                        -- what OodSurfaceLink asks of the owner-drawn button
 ::attribute measured
 ::method init; self~measured = 0

@@ -1,4 +1,4 @@
-/* NewKinds.rex -- an ooDialog program made with the ooDialog Designer 0.29.0
+/* NewKinds.rex -- an ooDialog program made with the ooDialog Designer 0.79.0
    Design: the ::RESOURCE oodDesign at the end.  The designer writes this
    whole file; what you type is the body of each event method.
    ooDialog Designer -- architecture: Tom Dyer; code: Claude (Opus 5.5). */
@@ -20,7 +20,7 @@ return dlg~execute("SHOWTOP")
   self~createEdit(100, 10, 10, 80, 12, "", "txtCount_data")
   self~createUpDown(101, 92, 10, 10, 12, "SETBUDDYINT ARROWKEYS")
   self~createTrackBar(102, 120, 10, 100, 16, "HORIZONTAL AUTOTICKS")
-  self~createMonthCalendar(103, 10, 34, 150, 110, "")
+  self~createMonthCalendar(103, 10, 34, 148, 100, "")
   self~createPushButton(IDOK, 180, 145, 50, 14, "DEFAULT", "OK")
   self~connectUpDownEvent(101, "DELTAPOS", "on_ud1_deltapos")
   self~connectTrackBarEvent(102, "DRAG", "on_trkLevel_drag")
@@ -63,12 +63,12 @@ return dlg~execute("SHOWTOP")
   say "select" startDate~day
 
 ::resource oodDesign
-designer version=0.29.0
+designer version=0.79.0
 form name=NewKinds title="My Dialog" w=240 h=170 style=CENTER
 control type=EDIT name=txtCount id=100 x=10 y=10 w=80 h=12 text="" opts="" tip="How many, 1 to 9" anchor="LEFT TOP"
 control type=UPDOWN name=ud1 id=101 x=92 y=10 w=10 h=12 min=1 max=9 pos=3 buddy=txtCount opts="SETBUDDYINT ARROWKEYS" tip="" anchor="LEFT TOP"
 control type=TRACKBAR name=trkLevel id=102 x=120 y=10 w=100 h=16 min=0 max=100 pos=0 opts="HORIZONTAL AUTOTICKS" tip="" anchor="LEFT TOP"
-control type=MONTHCALENDAR name=calDay id=103 x=10 y=34 w=150 h=110 opts="" tip="" anchor="LEFT TOP"
+control type=MONTHCALENDAR name=calDay id=103 x=10 y=34 w=148 h=100 opts="" tip="" anchor="LEFT TOP"
 control type=PUSHBUTTON name=btn1 id=104 x=180 y=145 w=50 h=14 text=OK role=OK opts="" tip="" anchor="LEFT TOP"
 event control=ud1 event=DELTAPOS thread=ui
 event control=trkLevel event=DRAG thread=ui

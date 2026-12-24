@@ -68,7 +68,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#56606b;ma
 #kinds div:hover{border-color:#2f6fb3}
 #stage{overflow:auto;padding:24px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 #form{position:relative;background:#f0f0f0;border:1px solid #6b6b6b;box-shadow:0 6px 18px rgba(0,0,0,.25);outline:none;
-  font-family:"Segoe UI",Tahoma,"DejaVu Sans",Arial,sans-serif;color:#000}
+  font-family:"Segoe UI",Tahoma,"DejaVu Sans",Arial,sans-serif;line-height:normal;color:#000}   /* (v0.79) the running dialog's line height, not this page's: the form is drawn at the size it runs at */
 #form.sel{box-shadow:0 0 0 2px #2f6fb3,0 6px 18px rgba(0,0,0,.25)}
 #formTitle{height:1.9em;line-height:1.9em;padding-left:.5em;background:#fff;border-bottom:1px solid #d0d0d0;cursor:default;user-select:none}
 #client{position:relative;overflow:hidden;
@@ -246,13 +246,16 @@ footer{font-size:11px;color:#56606b;padding:4px 10px;background:#f7f9fb;border-t
 .dz-ud{display:flex;flex-direction:column;border:1px solid #9aa4ae;background:#f3f3f3;font-size:7px;line-height:1}
 .dz-ud span{flex:1;display:flex;align-items:center;justify-content:center;border-bottom:1px solid #c9cfd5}
 .dz-ud span:last-child{border-bottom:0}
-.dz-cal{display:flex;flex-direction:column;border:1px solid #9aa4ae;background:#fff;font-size:9px;overflow:hidden}
-.dz-cal-head{text-align:center;padding:1px 0;background:#eef3f8;white-space:nowrap}
-.dz-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:auto;grid-auto-rows:1fr;flex:1;align-items:center;text-align:center}
+/* (v0.79) the month calendar as ooDialog/WASM's page draws it (its .ood-mc rules), so its size can be judged here */
+.dz-cal{border:1px solid #7a7a7a;background:#fff;box-sizing:border-box;padding:4px 6px;overflow:hidden}
+.dz-cal-head{display:flex;align-items:center;justify-content:space-between;padding:2px 0 4px;white-space:nowrap}
+.dz-cal-head i{font-style:normal;font-size:15px;line-height:1;padding:0 6px}
+.dz-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(22px,1fr));text-align:center}
+.dz-cal-grid span{padding:1px 2px;border:1px solid transparent}
+.dz-cal-grid .wd{color:#555;border:0;border-bottom:1px solid #d0d0d0;padding:1px 0;margin-bottom:2px}
 .dz-cal-grid .other{color:#9a9a9a}
-.dz-cal-grid .wd{color:#555;border-bottom:1px solid #d0d0d0}
-.dz-cal-grid .today{outline:1px solid #0078d7}
-.dz-cal-foot{text-align:center;color:#666;border-top:1px solid #e1e5ea}
+.dz-cal-grid .today{background:#0078d7;border-color:#0078d7;color:#fff}
+.dz-cal-foot{padding-top:4px;white-space:nowrap}
 .dz-code.dz-code-out{right:auto;left:calc(100% + 2px)}
 .dz.dz-narrow{overflow:visible}
 #form.dz-resizable::after{content:"";position:absolute;right:1px;bottom:1px;width:11px;height:11px;pointer-events:none;
