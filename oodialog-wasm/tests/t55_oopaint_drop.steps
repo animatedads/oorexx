@@ -1,0 +1,50 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+eval window.oopaintRows = () => [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join('|'), window.oopaintRows()
+eval window.__drop = (el, files, dx, dy) => { const dt = new DataTransfer(); for (const f of files) dt.items.add(f); const r = el.getBoundingClientRect(); const o = { bubbles: true, cancelable: true, clientX: r.left + dx, clientY: r.top + dy, dataTransfer: dt }; const over = new DragEvent('dragover', o); el.dispatchEvent(over); const drop = new DragEvent('drop', o); el.dispatchEvent(drop); return (over.defaultPrevented ? 'taken' : 'left') + ' ' + (drop.defaultPrevented ? 'taken' : 'left'); }; 'ready'
+eval window.__canvas = () => [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); window.__canvas().height >= 300
+eval window.__house = () => { const W = 300, H = 200, c = new OffscreenCanvas(W, H), g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeRect(80, 90, 140, 90); g.beginPath(); g.moveTo(70, 92); g.lineTo(150, 30); g.lineTo(230, 92); g.stroke(); g.strokeRect(135, 130, 30, 50); const px = g.getImageData(0, 0, W, H).data, row = (W * 3 + 3) & ~3, size = 54 + row * H, b = new Uint8Array(size), v = new DataView(b.buffer); b[0] = 66; b[1] = 77; v.setUint32(2, size, true); v.setUint32(10, 54, true); v.setUint32(14, 40, true); v.setInt32(18, W, true); v.setInt32(22, H, true); v.setUint16(26, 1, true); v.setUint16(28, 24, true); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = ((H - 1 - y) * W + x) * 4, d = 54 + y * row + x * 3; b[d] = px[s + 2]; b[d + 1] = px[s + 1]; b[d + 2] = px[s]; } return new File([b], 'house.bmp'); }; 'ready'
+# a picture dropped on the canvas is traced onto a new sketch layer
+expect window.__drop(window.__canvas(), [window.__house()], 120, 120) ==> taken taken
+wait .ood-dlg >> text=/Sketch traced from house.bmp \(\d+ lines/
+expect window.oopaintRows() ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+shot t55_dropped_picture
+# save it and take the saved picture back from the delivery panel
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => dropped
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+expect fetch([...document.querySelectorAll('.ood-deliver a.ood-deliveract')].find(a => a.textContent.trim() == 'Save').href).then(r => r.blob()).then(b => { window.__oop = b; return b.size > 1000; }) ==> True
+click .ood-deliver >> text=Close
+wait .ood-dlg >> text=/Saved the record of \d+ commands to .*dropped.oop/
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 1200 x 800 pixels.
+expect window.oopaintRows() ==> [x] Paint - 100%|[x] Ground - 100%
+# the saved picture dropped on the window is opened, its sketch with it
+expect window.__drop(window.__canvas(), [new File([window.__oop], 'dropped.oop')], 200, 150) ==> taken taken
+wait .ood-dlg >> text=/Opened dropped.oop, dropped on the window/
+expect window.oopaintRows() ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect document.querySelector('.ood-dlg .ood-title span').textContent ==> ooPaint - dropped.oop
+shot t55_dropped_record
+# a PNG with a transparent background and a JPEG, decoded by the browser
+eval window.__houseIn = async (type) => { const W = 300, H = 200, c = new OffscreenCanvas(W, H), g = c.getContext('2d'); if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); } g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeRect(80, 90, 140, 90); g.beginPath(); g.moveTo(70, 92); g.lineTo(150, 30); g.lineTo(230, 92); g.stroke(); return await c.convertToBlob({ type, quality: 0.9 }); }; 'ready'
+expect window.__houseIn('image/png').then(b => window.__drop(window.__canvas(), [new File([b], 'house.png')], 120, 120)) ==> taken taken
+wait .ood-dlg >> text=/Sketch traced from house.png \([5-9] lines, 0 hatching strokes/
+expect window.oopaintRows() ==> [x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect window.__houseIn('image/jpeg').then(b => window.__drop(window.__canvas(), [new File([b], 'house.jpg')], 120, 120)) ==> taken taken
+wait .ood-dlg >> text=/Sketch traced from house.jpg \([5-9] lines, 0 hatching strokes/
+expect window.oopaintRows() ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+shot t55_dropped_png_jpeg
+# a file of another kind is named, and nothing changes
+expect window.__drop(window.__canvas(), [new File(['just notes'], 'notes.txt')], 200, 150) ==> taken taken
+wait .ood-dlg >> text=/notes.txt is not a picture ooPaint can read/
+expect window.oopaintRows() ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-msgbox >> text=No
+click .ood-msgbox button >> text="No"

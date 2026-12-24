@@ -23,7 +23,7 @@ group() {   # group NAME TREE TESTS...
   echo "oodsuite: $name: $(grep -a 'summary:' "$LOG" | tail -1 | sed 's/.*summary: //')"
 }
 group "own tests and upstream samples" $E $(ls tests/t*.rex | grep -v _oopaint) tests/up/*.rex tests/designer/*.rex
-group "ooPaint demo" demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex
+group "ooPaint demo" demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t53_oopaint_view.rex tests/t54_oopaint_sketch.rex tests/t55_oopaint_drop.rex tests/t56_oopaint_new.rex
 group "games: the game core in a dialog" ../oodialog-games ../oodialog-games/tests/ood/cc01_frame.rex ../oodialog-games/tests/ood/cc02_play.rex
 group "flow chart control" ../oodialog-flowchart ../oodialog-flowchart/tests/ood/fc01_chart.rex ../oodialog-flowchart/tests/ood/fc02_flowdemo.rex ../oodialog-flowchart/tests/ood/fc03_slamwatch.rex ../oodialog-flowchart/tests/ood/fc04_edit.rex ../oodialog-flowchart/tests/ood/fc05_keys.rex ../oodialog-flowchart/tests/ood/fc06_db.rex ../oodialog-flowchart/tests/ood/fc07_dbdemo.rex ../oodialog-flowchart/tests/ood/fc08_watch.rex
 group "tutorial" $E/tutorial tests/up2/*.rex
