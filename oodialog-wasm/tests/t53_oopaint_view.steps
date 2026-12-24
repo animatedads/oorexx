@@ -1,4 +1,6 @@
 wait .ood-dlg >> text=Paint the demo
+# The window is made larger as tests/t13_resize does: the size of its client area (.ood-client) is set,
+# which is what the page's sizing corner (.ood-grip, since port v0.43.0) does; CSS resize is no longer used.
 sleep 12000
 eval window.oopaintStatus = () => [...document.querySelectorAll('.ood-dlg .ood-static')].map(e => e.textContent).find(t => /^(Picture|View from|Left button)/.test(t)), window.oopaintStatus()
 eval window.oopaintCanvas = () => [...document.querySelectorAll('.ood-dlg .ood-c')][0], window.oopaintCanvas().offsetWidth + 'x' + window.oopaintCanvas().offsetHeight
@@ -7,7 +9,7 @@ eval window.oopaintBarsFit = () => { const w = window.oopaintCanvas().offsetWidt
 eval window.oopaintWait = (pred) => new Promise(done => { const t0 = Date.now(); const tick = () => { let ok = false; try { ok = pred(); } catch (e) {} if (ok || Date.now() - t0 > 20000) done(ok ? 'ok' : 'timed out: ' + window.oopaintStatus()); else setTimeout(tick, 100); }; tick(); }), 'ready'
 shot t53_view_start
 # the window made larger: the canvas, its scroll bars and the palette follow; the panel keeps to the right
-eval (() => { const d = document.querySelector('.ood-dlg'); window.__cl = [...d.querySelectorAll('*')].find(x => x.style.resize === 'both'); window.__w = window.__cl.clientWidth; window.__h = window.__cl.clientHeight; window.__cw = window.oopaintCanvas().offsetWidth; window.__ch = window.oopaintCanvas().offsetHeight; window.__cl.style.width = (window.__w + 300) + 'px'; window.__cl.style.height = (window.__h + 200) + 'px'; return window.__w + 'x' + window.__h; })()
+eval (() => { const d = document.querySelector('.ood-dlg'); window.__cl = d.querySelector('.ood-client'); window.__w = window.__cl.clientWidth; window.__h = window.__cl.clientHeight; window.__cw = window.oopaintCanvas().offsetWidth; window.__ch = window.oopaintCanvas().offsetHeight; window.__cl.style.width = (window.__w + 300) + 'px'; window.__cl.style.height = (window.__h + 200) + 'px'; return window.__w + 'x' + window.__h; })()
 expect window.oopaintWait(() => { const v = window.oopaintView(); return window.oopaintCanvas().offsetWidth - window.__cw === 300 && v && v[0] === window.oopaintCanvas().offsetWidth && v[1] === window.oopaintCanvas().offsetHeight; }) ==> ok
 eval window.oopaintStatus()
 expect window.oopaintCanvas().offsetWidth - window.__cw + ' ' + (window.oopaintCanvas().offsetHeight - window.__ch) ==> 300 200
