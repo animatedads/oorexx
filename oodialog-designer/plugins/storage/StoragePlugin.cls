@@ -51,7 +51,7 @@
    Unpublish removes one virtual path; it never deletes a file or a copy.
    Storage Fabric: oorexx_storage_fabric_v0.1-dev24-zoning2 (ChatGPT), with
    Alchemy Objects v0.8 and crypto v0.1.  Its SHA-256 is the system's
-   (sha256sum): native ooRexx only.
+   (sha256sum), or takes it in ooRexx where there is none (v0.81).
    Architecture: Tom Dyer.  Storage Fabric: ChatGPT.  This plugin: Claude
    (Opus 5.5).                                                              */
 
@@ -79,13 +79,32 @@
   if self~host \== .nil then dir = self~host~folder
   signal on syntax name refused
   f = oodEstateUse(dir, .array~of("oorexx_crypto_v0.1/src", "alchemy_objects_v0.8/src", "oorexx_storage_fabric_v0.1-dev24-zoning2/src"), "StorageCommand.cls")
-  .context~package~loadPackage(f)
+  pkg = .context~package~loadPackage(f)
+  -- (v0.81) the Fabric takes a file's digest with /usr/bin/sha256sum; where there is none (a
+  -- browser, macOS) its verifier's digestFile is given here, in ooRexx.  Its files are not changed.
+  if \SysFileExists("/usr/bin/sha256sum") then do
+    v = pkg~findClass("StoragePosixSha256Verifier")
+    if v \== .nil then v~define("DIGESTFILE", .OodSha256~method("FILE"))
+  end
   loaded = .true
   return ""
 refused:
   c = condition("O")
   if c["ADDITIONAL"] \== .nil then if c["ADDITIONAL"]~items > 0 then return c["ADDITIONAL"][1]
   return c["MESSAGE"]
+
+/* SHA-256 in ooRexx (FIPS 180-4), for where the system has no sha256sum.  Slow
+   beside it: about a second for each 20 to 100 KB, by the machine. */
+::class OodSha256 public
+::method file                              -- a file's digest, 64 lower-case hex digits; "" when it cannot be read
+  use arg path
+  s = .stream~new(path~string)
+  if s~query("exists") == "" then return ""
+  s~open("READ")
+  data = ""
+  if s~chars > 0 then data = s~charIn(1, s~chars)
+  s~close
+  return sha256Of(data)
 
 ::class StorageFabricView public subclass OodPluginView
 ::attribute plugin
@@ -220,6 +239,53 @@ refused:
     end
     otherwise return ""
   end
+
+::routine sha256Of public
+  use strict arg data
+  numeric digits 24
+  w32 = 4294967296
+  k = .array~new
+  do x over ("428a2f98 71374491 b5c0fbcf e9b5dba5 3956c25b 59f111f1 923f82a4 ab1c5ed5 d807aa98 12835b01 243185be 550c7dc3 72be5d74 80deb1fe 9bdc06a7 c19bf174" -
+    "e49b69c1 efbe4786 0fc19dc6 240ca1cc 2de92c6f 4a7484aa 5cb0a9dc 76f988da 983e5152 a831c66d b00327c8 bf597fc7 c6e00bf3 d5a79147 06ca6351 14292967" -
+    "27b70a85 2e1b2138 4d2c6dfc 53380d13 650a7354 766a0abb 81c2c92e 92722c85 a2bfe8a1 a81a664b c24b8b70 c76c51a3 d192e819 d6990624 f40e3585 106aa070" -
+    "19a4c116 1e376c08 2748774c 34b0bcb5 391c0cb3 4ed8aa4a 5b9cca4f 682e6ff3 748f82ee 78a5636f 84c87814 8cc70208 90befffa a4506ceb bef9a3f7 c67178f2")~makeArray(" ")
+    k~append(x2d(x))
+  end
+  parse value "6a09e667 bb67ae85 3c6ef372 a54ff53a 510e527f 9b05688c 1f83d9ab 5be0cd19" with h1 h2 h3 h4 h5 h6 h7 h8
+  h = .array~of(x2d(h1), x2d(h2), x2d(h3), x2d(h4), x2d(h5), x2d(h6), x2d(h7), x2d(h8))
+  size = data~length
+  data = data || "80"x
+  data = data || copies("00"x, (56 - data~length // 64 + 64) // 64) || d2c(size * 8, 8)
+  w = .array~new(64)
+  do at = 1 to data~length by 64
+    do t = 1 to 16; w[t] = c2d(data~substr(at + t * 4 - 4, 4)); end
+    do t = 17 to 64
+      x = w[t - 15]; xx = x * w32 + x
+      s0 = c2d(d2c(xx % 128 // w32, 4)~bitXor(d2c(xx % 262144 // w32, 4))~bitXor(d2c(x % 8, 4)))
+      x = w[t - 2]; xx = x * w32 + x
+      s1 = c2d(d2c(xx % 131072 // w32, 4)~bitXor(d2c(xx % 524288 // w32, 4))~bitXor(d2c(x % 1024, 4)))
+      w[t] = (w[t - 16] + s0 + w[t - 7] + s1) // w32
+    end
+    a = h[1]; b = h[2]; c = h[3]; d = h[4]; e = h[5]; f = h[6]; g = h[7]; z = h[8]
+    do t = 1 to 64
+      ee = e * w32 + e
+      s1 = c2d(d2c(ee % 64 // w32, 4)~bitXor(d2c(ee % 2048 // w32, 4))~bitXor(d2c(ee % 33554432 // w32, 4)))
+      ec = d2c(e, 4); gc = d2c(g, 4)
+      ch = c2d(d2c(f, 4)~bitXor(gc)~bitAnd(ec)~bitXor(gc))
+      t1 = z + s1 + ch + k[t] + w[t]
+      aa = a * w32 + a
+      s0 = c2d(d2c(aa % 4 // w32, 4)~bitXor(d2c(aa % 8192 // w32, 4))~bitXor(d2c(aa % 4194304 // w32, 4)))
+      ac = d2c(a, 4); bc = d2c(b, 4)
+      maj = c2d(ac~bitAnd(bc)~bitOr(ac~bitOr(bc)~bitAnd(d2c(c, 4))))
+      z = g; g = f; f = e; e = (d + t1) // w32
+      d = c; c = b; b = a; a = (t1 + s0 + maj) // w32
+    end
+    h[1] = (h[1] + a) // w32; h[2] = (h[2] + b) // w32; h[3] = (h[3] + c) // w32; h[4] = (h[4] + d) // w32
+    h[5] = (h[5] + e) // w32; h[6] = (h[6] + f) // w32; h[7] = (h[7] + g) // w32; h[8] = (h[8] + z) // w32
+  end
+  out = ""
+  do x over h; out ||= d2x(x, 8); end
+  return out~lower
 
 ::resource strings.en
 s.label = Storage Fabric

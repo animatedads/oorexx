@@ -13,6 +13,7 @@
 //                  status); under systemd it goes to the journal.
 //   (always)     gzip for Rexx, script, text and wasm files, to a browser that
 //                  takes it: a studio of 12 MB goes over the wire as about 2 MB.
+//   (always)     ETags: a page opened again downloads only what changed (v0.82).
 // Everything else is serve.mjs's: the isolation headers, the types, GET and
 // HEAD only, no path out of DIR.
 //
@@ -153,6 +154,13 @@ const handler = (req, res) => {
     return fail(res, 404, 'Not Found');
   }
   if (!st.isFile()) return fail(res, 404, 'Not Found');
+  // (v0.82) no-cache means "ask each time", not "send each time": a browser that has this very file
+  // (its size and time) is told so, 304, and downloads nothing.
+  const ETag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  if ((req.headers['if-none-match'] || '').split(/\s*,\s*/).includes(ETag)) {
+    res.writeHead(304, { ...ISOLATION, ETag, Vary: 'Accept-Encoding' });
+    return res.end();
+  }
   // (v0.69) gzip for what compresses (Rexx, script, text, wasm), to a browser that takes it:
   // each file packed once and kept while its size and time stand.
   if (SQUEEZE.has(extname(file).toLowerCase()) && st.size >= 1024 && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
@@ -164,7 +172,7 @@ const handler = (req, res) => {
     res.writeHead(200, {
       ...ISOLATION,
       'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
-      'Content-Encoding': 'gzip', Vary: 'Accept-Encoding',
+      'Content-Encoding': 'gzip', Vary: 'Accept-Encoding', ETag,
       'Content-Length': z.body.length,
     });
     return res.end(req.method === 'HEAD' ? undefined : z.body);
@@ -172,7 +180,7 @@ const handler = (req, res) => {
   res.writeHead(200, {
     ...ISOLATION,
     'Content-Type': TYPES[extname(file).toLowerCase()] || 'application/octet-stream',
-    'Content-Length': st.size,
+    'Content-Length': st.size, ETag,
   });
   if (req.method === 'HEAD') return res.end();
   createReadStream(file).on('error', () => res.destroy()).pipe(res);

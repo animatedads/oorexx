@@ -10,6 +10,8 @@ sleep 1200
 shot st22_graph
 mouse down .ood-dlg >> button:text-is("documentation") @ 40 20
 mouse up .ood-dlg >> button:text-is("documentation") @ 40 20
+# WebKit gives a clicked button no focus: the editor asks for it, a moment later
+sleep 500
 press Control+End
 type )
 sleep 1200
@@ -34,6 +36,8 @@ sleep 800
 shot st22_source
 mouse down .ood-dlg >> button:text-is("documentation") @ 40 20
 mouse up .ood-dlg >> button:text-is("documentation") @ 40 20
+# WebKit gives a clicked button no focus: the editor asks for it, a moment later
+sleep 500
 press Control+End
 type )
 sleep 1200

@@ -169,6 +169,7 @@ done:
   use strict arg path = ""
   forward class (super) arguments (.array~new) continue
   self~path = path; self~dirty = .false
+  self~pluginHost = .nil; self~exampleFolder = .nil
   d = .nil                                 -- (an attribute never set answers its own name, not .nil: started with no file, v0.50)
   if path \== "" then d = self~readDesign(path)
   if d == .nil then do; d = .OodDesign~new; self~path = ""; end
@@ -316,6 +317,10 @@ noDialogLib:
     r = self~recoveryFile
     if SysFileExists(r) then if .File~new(r)~lastModified > .File~new(self~path)~lastModified then
       self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
+  end
+  else do                                  -- a form never saved: the same, when it was left unsaved (v0.81)
+    r = self~recoveryFile
+    if SysFileExists(r) then self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
   end
 ::method placeStatus private              -- the status line along the bottom, the step buttons at its right; the tabs along the top
   r = self~clientRect
@@ -888,7 +893,7 @@ refused:
     self~fillClasses
   end
 ::method onWire unguarded                 -- a Wire application, in the Wire studio (the wire plugin)
-  f = fileNameDialog("*.wire", self~hwnd, "Wire definitions (*.wire;*.xml)'0'*.wire;*.xml'0'All files'0'*.*'0'", "LOAD")
+  f = fileNameDialog("*.wire", self~hwnd, "Wire definitions (*.wire;*.xml)"'0'x"*.wire;*.xml"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
   self~openWire(f)
 ::method openWire unguarded               -- the Wire studio's class is loaded only now: the designer needs no Wire to start
@@ -919,13 +924,39 @@ noWire:
   i = dlg~chosen
   if i = 0 then return
   folder = self~exampleFolder
-  if folder == .nil then folder = filespec("location", .context~package~name)"../site/examples/"
+  if folder == .nil then do                -- beside the studio (as the page has them), else the site's (the source)
+    here = filespec("location", .context~package~name)
+    folder = here"examples/"
+    if \SysFileExists(folder || names[i]".rex") then folder = here"../site/examples/"
+  end
   f = folder || names[i]".rex"
   if \self~openFile(f) then return
   self~path = ""
   self~dirty = .true
   self~showTitle
-  self~status(.OodUi~text("studio.exampleOpened", labels[i]))
+  with = self~exampleFiles(folder)
+  if with == "" then self~status(.OodUi~text("studio.exampleOpened", labels[i]))
+  else self~status(.OodUi~text("studio.exampleFiles", labels[i], with, self~runFolder))
+-- what an example runs with (a bound form's class, the SQL its database is made
+-- from) put where it will run, never over a file that is there; the names put (v0.81)
+::method exampleFiles unguarded private
+  use strict arg folder
+  need = .array~new
+  of = self~design~getProp("form", "objectfile")
+  if of \== "" then need~append(of)
+  do spec over self~design~getProp("form", "databases")~space~makeArray(" ")
+    parse var spec "=" path
+    if path~pos("/") = 0 & path~pos("\") = 0 & path~pos(":") = 0 then need~append(path".sql")
+  end
+  out = .array~new
+  dir = self~runFolder
+  do f over need
+    if SysFileExists(dir || f) then iterate
+    from = folder || f
+    if \SysFileExists(from) then from = folder"../../data/"f    -- (the source: its data/)
+    if SysFileExists(from) then if SysFileCopy(from, dir || f) = 0 then out~append(f)
+  end
+  return out~makeString("L", ", ")
 
 /* ---- the class explorer ---- */
 ::method fillClasses unguarded private    -- every group: this form's classes, each library's, ooRexx's
@@ -1840,7 +1871,7 @@ gone:
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
 ::method onOpen unguarded
-  f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)'0'*.rex'0'All files'0'*.*'0'", "LOAD")
+  f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
   self~openFile(f)
 ::method openFile unguarded
@@ -1858,7 +1889,7 @@ gone:
   return self~saveTo(self~path)
 ::method onSaveAs unguarded
   self~commitCode
-  f = fileNameDialog(self~design~getProp("form", "name")".rex", self~hwnd, "Rexx programs (*.rex)'0'*.rex'0'", "SAVE")
+  f = fileNameDialog(self~design~getProp("form", "name")".rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x, "SAVE")
   if f == "" | f == 0 then return .false
   return self~saveTo(f)
 ::method saveTo unguarded

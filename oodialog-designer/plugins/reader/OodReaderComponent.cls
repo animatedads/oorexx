@@ -154,6 +154,7 @@ failed:
 ::method byCommand private                -- the model command: the question on standard input, the answer on standard output
   use strict arg doc, q, choices
   cmd = self~setting("command")
+  self~needsPrograms
   if cmd == "" then raise syntax 93.900 array("no model command is set")
   prompt = .array~new
   prompt~append("Answer the question from the document only.")
@@ -172,10 +173,16 @@ failed:
   if rc \= 0 then raise syntax 93.900 array("the model command ended with" rc":" err~makeString("L", " / ")~left(200))
   return out~makeString("L", "0a"x)~strip
 
+::method needsPrograms private              -- (v0.81) in a browser there are none: said, not a missing setting
+  if .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0 then if \SysFileExists("/bin/sh") then -
+    raise syntax 93.900 array("the reader runs a program on this computer, which a browser does not allow: run the form outside a browser")
+  return
+
 ::method estate private
   use strict arg pkg
   return self~estateRoot"/packages/"pkg
 ::method estateRoot private               -- the estate checkout (ESTATE_PACKAGES is its packages folder)
+  self~needsPrograms
   e = value("ESTATE_PACKAGES", , "ENVIRONMENT")
   if e == "" then raise syntax 93.900 array("ESTATE_PACKAGES is not set: the SLAM reader is needed")
   e = e~strip("T", "/")

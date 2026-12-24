@@ -5,10 +5,8 @@
    graph; Run tests: one passes, one fails as it should; Edit: the source on
    its own tab, highlighted by the FEEL plugin, and marked where the plugin
    says when it is made wrong; then the Rule runs tab, the engine's monitor.
-   Native only, as st20: the page's studio runner has no plugins laid out
-   (t36_rules runs the plugin itself under ooRexx/WASM).  On the Linux Qt6
-   renderer.  The view is chosen without the list's window (TestStudio), as
-   st20 does.
+   On the page and the Linux Qt6 renderer (on the page since v0.81).  The
+   view is chosen without the list's window (TestStudio), as st20 does.
    Architecture: Tom Dyer.  Business rules engine: ChatGPT.  Code: Claude
    (Opus 5.5).                                                              */
 .OodUi~use("")

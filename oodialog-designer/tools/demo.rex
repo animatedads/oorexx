@@ -74,7 +74,7 @@ return .Demo~new(root, estate, wasm, out)~make
 ::method make
   expose root wasm out log
   site = root"/site"
-  do f over .array~of("studio.html", "studio-files.json", "oodserve.mjs", "designer.html", "rexx.wasm")
+  do f over .array~of("studio.html", "studio-files.json", "studio-files.data", "oodserve.mjs", "designer.html", "rexx.wasm")
     if \SysFileExists(site"/"f) then do; log~log(.Log~ERROR, "the site has no" f": run tools/make.sh first"); return 1; end
   end
   do f over .array~of("oodialog.html", "ooRexx.js", "rexx.wasm", "ooDialog.cls")   -- (a built ooDialog/WASM: its build puts the runtime and ooDialog.cls in site/)
@@ -152,7 +152,8 @@ journalctl -u ooddemo --no-pager -n 8 -o cat
 ooDialog demo, on ooRexx/WASM (tools/demo.rex):
   - index.html      a landing page;
   - designer.html   the ooDialog Designer page;
-  - studio.html     the ooDialog Designer studio (oodstudio.rex), the designer
+  - studio.html     the ooDialog Designer studio (its users' files stay in
+                    their own browsers, never on this server), the designer
                     written in ooDialog itself, run by ooDialog/WASM;
   - samples/        ooDialog's upstream samples (ooDialog for ooRexx/WASM).
 

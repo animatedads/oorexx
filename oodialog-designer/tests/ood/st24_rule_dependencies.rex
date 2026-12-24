@@ -2,8 +2,8 @@
    the Rule library on a rule set made here (three rules in FEEL, Datalog and
    FEEL, each needing the one before, and one apart); Show to Dependencies;
    final chosen: the engine's plan, its dependency graph on the chart; Run
-   plan on the objects typed: the results in order.  Native only, as st20.
-   On the Linux Qt6 renderer, with the engine's dev7 or later in the estate.
+   plan on the objects typed: the results in order.  On the page and
+   the Linux Qt6 renderer, with the engine's dev7 or later in the estate.
    Architecture: Tom Dyer.  Business rules engine: ChatGPT.  Code: Claude
    (Fable 5.2).                                                             */
 .OodUi~use("")

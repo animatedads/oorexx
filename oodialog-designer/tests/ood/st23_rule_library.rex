@@ -3,9 +3,8 @@
    classes in a classes file, three rules with their rule classes, their
    associations and groups); PremiumCustomer chosen: the rules that apply,
    each slot's candidates and why, the class hierarchy on the chart; Run
-   object; then Kinds and Groups with their charts.  Native only, as st20:
-   the page's studio runner has no plugins laid out (t37_rule_library runs
-   the view itself).  On the Linux Qt6 renderer, with the engine's dev6 or
+   object; then Kinds and Groups with their charts.  On the page and the
+   Linux Qt6 renderer (on the page since v0.81), with the engine's dev6 or
    later in the estate.  The view is chosen without the list's window
    (TestStudio), as st20 does.
    Architecture: Tom Dyer.  Business rules engine: ChatGPT.  Code: Claude

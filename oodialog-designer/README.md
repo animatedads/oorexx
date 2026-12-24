@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.80.0
+# ooDialog Designer — v0.82.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,54 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.82.0)
+
+v0.82: **the pages load faster.** Code: Claude (Opus 5.6). Measured with 90 ms
+of latency and 3 MB a second, as across the Atlantic (Chromium):
+
+| Page | First visit | Opened again |
+|---|---|---|
+| studio.html | 9.7 s, now 3.6 s | 9.6 s, now 2.5 s |
+| designer.html | 5.1 s, now 2.4 s | 4.9 s, now 2.0 s |
+
+- The studio's files are one file, `site/studio-files.data` (made by
+  `tools/build.rex`), not some 350 requests; both pages ask for everything
+  they need at once, not one file after another.
+- `oodserve.mjs` gives each file an ETag and answers 304 when the browser has
+  it: before, a page opened again downloaded everything again.
+- **The studio's file dialogs filter.** Their "Files of type" had the text
+  '0' where the byte '0'x belongs, so every file was listed, on any platform.
+- A file that cannot be fetched is said by name; before, the server's "Not
+  Found" was taken for the file.
+
+## State (2026-12-24, v0.81.0)
+
+v0.81: **the studio on the page keeps your work, opens its examples, and its
+plugins work there, not only switch on.** Code: Claude (Opus 5.6).
+
+- **Files are kept.** Before, whatever was saved in `studio.html` was in
+  memory and gone with the page. The studio now runs in a work folder of its
+  own; each file made, changed or deleted there is kept in the browser
+  (IndexedDB), also what a program run in the studio writes, and unsaved
+  work. Files, in the bar: download one or all (.zip), upload, delete.
+  Nothing leaves the browser. A file over 25 MB is not kept, and it says so.
+  `src/OodPageFiles.cls` (the watch), `src/studiopage.rex`,
+  `site/studio-work.js`.
+- **File, Open an example... opened none**, on any platform: its folder was
+  an attribute never set. All eight open and run. The bound one (People)
+  brings its class and its database's SQL; a change saved in its database is
+  there when the page is opened again. The platformer asks for the game core
+  (Tools, Libraries), as before.
+- **Storage Fabric in a browser**, and on macOS: it takes its digest with
+  /usr/bin/sha256sum; where there is none the plugin gives it one in ooRexx.
+- In a browser svn, cvs, git's command and the evidence reader say that they
+  cannot run there, not that a setting is missing (`OodPlugin~inBrowser`).
+- A form never saved and left unsaved is mentioned when the studio opens.
+- Tests: st20, st22, st23 and st24 were marked "Native only" for no reason
+  but the plugins' folder; they run on the page now. New: t41, the page
+  scenarios `studiowork` and `studioexamples`. st05 opens a real example.
+- Two tabs of the studio at once share the files: the last one saved stays.
 
 ## State (2026-12-24, v0.80.0)
 

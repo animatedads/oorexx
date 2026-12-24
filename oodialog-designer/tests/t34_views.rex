@@ -44,7 +44,8 @@
    snapshot of the design and of an object in .local, an object's class and
    methods.  Run with the plugins laid out (tools/plugins.rex): the views load
    the estate's packages from there.  The Storage Fabric's SHA-256 is the
-   system's: under ooRexx/WASM its checks are skipped and said so.
+   system's, or the plugin's own where there is none (v0.81): checked here
+   against the standard's examples.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
 
    usage: rexx t34_views.rex PLUGINS_LAID_OUT                               */
@@ -88,21 +89,24 @@ call check "  Delete queue with a package in it: refused, said why", q~act("dele
 call check "  Get the program's; then Delete queue", q~act("get", 1, "")~pos("from the program") > 0 & q~act("delete", 1, "") == "Queue WORK deleted." & q~rows~items == 0
 
 -- the Storage Fabric
-if \SysFileExists("/home/rexx") then do
-  call value "STORAGE_CLI_STATE_ROOT", dir"/storage", "ENVIRONMENT"
-  s = host~enable("storage")~openView("storage", ctx)
-  call check "the storage view: its service, in .local for a program", s~why == "" & s~service \== .nil & .local["OOD.STORAGE.SERVICE"] == s~service & SysIsFileDirectory(dir"/storage")
-  f = dir"/clip.txt"
-  call charout f, "a test clip"; call charout f
-  call check "  Add a file needs one", s~act("add", 0, dir"/none.txt")~pos("There is no file") > 0
-  call check "  Add a file: at /designer/clip.txt", s~act("add", 0, f) == "clip.txt added, at /designer/clip.txt."
-  rows = s~rows
-  call check "  its row: name, size, path, one copy", rows~items == 1 & rows[1][1] == "clip.txt" & rows[1][2] == 11 & rows[1][3] == "media:/designer/clip.txt" & rows[1][4] == 1
-  call check "  its detail: digest and copy", s~detail(1)~pos("sha256:") > 0 & s~detail(1)~pos("DISPOSABLE") > 0
-  call check "  Find: none for other words, one for its name", s~act("find", 0, "nothing-like-it")~pos("0 object") = 1 & s~act("find", 0, "clip")~pos("1 object") = 1
-  call check "  Unpublish: the path gone, the object kept", s~act("unpublish", 1, "")~pos("unpublished") > 0 & s~rows~items == 1 & s~rows[1][3] == ""
+call value "STORAGE_CLI_STATE_ROOT", dir"/storage", "ENVIRONMENT"
+s = host~enable("storage")~openView("storage", ctx)
+call check "the storage view: its service, in .local for a program", s~why == "" & s~service \== .nil & .local["OOD.STORAGE.SERVICE"] == s~service & SysIsFileDirectory(dir"/storage")
+f = dir"/clip.txt"
+call charout f, "a test clip"; call charout f
+call check "  Add a file needs one", s~act("add", 0, dir"/none.txt")~pos("There is no file") > 0
+call check "  Add a file: at /designer/clip.txt", s~act("add", 0, f) == "clip.txt added, at /designer/clip.txt."
+rows = s~rows
+call check "  its row: name, size, path, one copy", rows~items == 1 & rows[1][1] == "clip.txt" & rows[1][2] == 11 & rows[1][3] == "media:/designer/clip.txt" & rows[1][4] == 1
+call check "  its detail: digest and copy", s~detail(1)~pos("sha256:") > 0 & s~detail(1)~pos("DISPOSABLE") > 0
+call check "  Find: none for other words, one for its name", s~act("find", 0, "nothing-like-it")~pos("0 object") = 1 & s~act("find", 0, "clip")~pos("1 object") = 1
+call check "  Unpublish: the path gone, the object kept", s~act("unpublish", 1, "")~pos("unpublished") > 0 & s~rows~items == 1 & s~rows[1][3] == ""
+sha = .context~package~loadPackage(host~folder"/storage/StoragePlugin.cls")~findClass("OodSha256")~new
+do v over .array~of(.array~of("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"), .array~of("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), -
+    .array~of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"))
+  t = .stream~new(dir"/sha.txt"); t~open("WRITE REPLACE"); t~charOut(v[1]); t~close
+  call check "the plugin's own SHA-256, of" v[1]~length "bytes", sha~file(dir"/sha.txt") == v[2]
 end
-else do; skipped += 6; say "  skip the Storage Fabric's checks (6): its SHA-256 is the system's, not here"; end
 
 -- Inspector Clouseau
 c = host~enable("clouseau")~openView("clouseau", ctx)

@@ -162,8 +162,8 @@ plugin storage
   provides = view
   title.en = Storage Fabric (a tab)
   title.de = Storage Fabric (eine Karte)
-  summary.en = The Alchemy Storage Fabric's catalogue on a tab of the studio, through its own command service: objects, virtual paths, metadata and copies; add a file, find, unpublish.  A test catalogue in the run folder unless STORAGE_CLI_STATE_ROOT names another; a program run in the studio finds the same service in .local["OOD.STORAGE.SERVICE"].  Native ooRexx only.
-  summary.de = Der Katalog der Alchemy Storage Fabric auf einer Karte des Studios, über ihren eigenen Befehlsdienst: Objekte, virtuelle Pfade, Metadaten und Kopien; Datei hinzufügen, suchen, zurückziehen.  Ein Testkatalog im Laufordner, wenn STORAGE_CLI_STATE_ROOT keinen anderen nennt; ein im Studio laufendes Programm findet denselben Dienst in .local["OOD.STORAGE.SERVICE"].  Nur natives ooRexx.
+  summary.en = The Alchemy Storage Fabric's catalogue on a tab of the studio, through its own command service: objects, virtual paths, metadata and copies; add a file, find, unpublish.  A test catalogue in the run folder unless STORAGE_CLI_STATE_ROOT names another; a program run in the studio finds the same service in .local["OOD.STORAGE.SERVICE"].
+  summary.de = Der Katalog der Alchemy Storage Fabric auf einer Karte des Studios, über ihren eigenen Befehlsdienst: Objekte, virtuelle Pfade, Metadaten und Kopien; Datei hinzufügen, suchen, zurückziehen.  Ein Testkatalog im Laufordner, wenn STORAGE_CLI_STATE_ROOT keinen anderen nennt; ein im Studio laufendes Programm findet denselben Dienst in .local["OOD.STORAGE.SERVICE"].
 
 plugin clouseau
   class = ClouseauPlugin

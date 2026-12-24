@@ -150,12 +150,12 @@ if rc \= 0 then raise syntax 93.900 array("build: tools/data.rex failed:" rc)
 -- classes, its plugins and the estate files they need), listed for the page
 address system 'rexx tools/wiretree.rex . "'estate~strip'" site/studio site/plugins'
 if rc \= 0 then raise syntax 93.900 array("build: tools/wiretree.rex failed:" rc)
-call studioFiles "site/studio", "site/studio-files.json"
+call studioFiles "site/studio", "site/studio-files.json", "site/studio-files.data"
 call log "build: done"
 return 0
 
-studioFiles: procedure                     -- the studio's files, relative to its folder, as a JSON list
-  use arg dir, out
+studioFiles: procedure                     -- the studio's files, relative to its folder, as a JSON list; and all in one
+  use arg dir, out, bundle                 -- file (v0.82): a line of JSON, [[name, bytes], ...], then their bytes in that order
   call SysFileTree dir"/*", "sf.", "FOS"
   full = .File~new(dir)~absolutePath     -- (SysFileTree answers full paths)
   names = .array~new
@@ -169,6 +169,16 @@ studioFiles: procedure                     -- the studio's files, relative to it
     text = text || '"' || names[i]~changeStr("\", "\\")~changeStr('"', '\"') || '"'
   end
   call write out, text"]"
+  index = "["; bytes = .mutableBuffer~new
+  do i = 1 to names~items
+    s = .stream~new(dir"/"names[i]); s~open("READ")
+    data = ""; if s~chars > 0 then data = s~charIn(1, s~chars)
+    s~close
+    if i > 1 then index = index","
+    index = index || '["' || names[i]~changeStr("\", "\\")~changeStr('"', '\"') || '",' || data~length || "]"
+    bytes~append(data)
+  end
+  s = .stream~new(bundle); s~open("WRITE REPLACE"); s~charOut(index"]" || "0a"x); s~charOut(bytes~string); s~close
   return
 
 makeDirs: procedure
