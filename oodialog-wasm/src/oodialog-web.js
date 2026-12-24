@@ -669,14 +669,16 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         /* Keys (v0.43.0): answered here, not by the browser's range, whose keys differ between engines
            (on a vertical range Chromium's Arrow Down goes up the scale and Firefox's down it).  As
            Windows' scroll bar: left and up are SB_LINEUP, right and down SB_LINEDOWN, Page Up and
-           Page Down the pages, Home SB_TOP, End SB_BOTTOM; then SB_ENDSCROLL.  A key that has
-           nowhere to go at that end of the range sends nothing, as before. */
+           Page Down the pages, Home SB_TOP, End SB_BOTTOM; then SB_ENDSCROLL.  A key at the end of
+           the range sends its code all the same (v0.43.1): the program owns the position, and Wine's
+           scroll bar (dlls/win32u/scroll.c, handle_kbd_event) sends without looking at it.  Until
+           v0.43.0 such a key sent nothing.  (Wine sends no SB_ENDSCROLL after a key; this page and
+           the Qt6 renderer both do, and Windows itself has not been checked.) */
         main.addEventListener('keydown', (e) => {
           const lo = Number(main.min), hi = Number(main.max);
           const k = { ArrowLeft: [0, -1], ArrowUp: [0, -1], ArrowRight: [1, 1], ArrowDown: [1, 1], PageUp: [2, -1], PageDown: [3, 1], Home: [6, -1], End: [7, 1] }[e.key];
           if (!k || e.ctrlKey || e.altKey || e.metaKey) { key = e.key; return; }
           e.preventDefault();
-          if (k[1] < 0 ? c.pos <= lo : c.pos >= hi) return;
           send(k[0], 0); send(8, 0);
         });
         main.addEventListener('input', () => {
@@ -2269,11 +2271,28 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const button = { L: 0, M: 1, R: 2 }[name[0]];
     const on = (type, f) => host.addEventListener(type, (e) => { if (mine(e)) f(e); });
     if (name === 'MOUSEMOVE') {
-      /* Moves are thinned to one in 30 ms.  A move whose buttons differ from the last one sent is never
-         dropped (v0.43.0): a pointer that hovers to a place, presses and moves on within 30 ms had its
-         first move with the button down dropped, and a fast drag was seen as a click. */
-      let last = 0, lastButtons = -1;
-      on('pointermove', (e) => { const t = performance.now(); if (t - last < 30 && e.buttons === lastButtons) return; last = t; lastButtons = e.buttons; mouseFire(dlg, id, host, name, e); });
+      /* Moves are thinned to one in 30 ms.
+         - A move whose buttons differ from the last one sent is never dropped (v0.43.0): a pointer that
+           hovers to a place, presses and moves on within 30 ms had its first move with the button down
+           dropped, and a fast drag was seen as a click.
+         - A move that is held back is not lost (v0.43.1): it is sent when its 30 ms are up, or at once
+           before the next button event, unless a newer move replaced it.  So the program always hears
+           of the place the pointer stopped at, and hears of it before the button's release.  Until then
+           the last move of a quick drag could be dropped, and a program that places things in its
+           MOUSEMOVE handler left them short of the release (found by the designer chat on WebKit). */
+      const mv = { last: 0, buttons: -1, held: null, timer: 0 };
+      const sendMove = (e) => { mv.last = performance.now(); mv.buttons = e.buttons; mouseFire(dlg, id, host, name, e); };
+      const flush = () => { const e = mv.held; if (!e) return; mv.held = null; clearTimeout(mv.timer); if (host.isConnected) sendMove(e); };
+      on('pointermove', (e) => {
+        const wait = 30 - (performance.now() - mv.last);
+        if (wait > 0 && e.buttons === mv.buttons) {
+          if (!mv.held) mv.timer = setTimeout(flush, wait);
+          mv.held = e; return;
+        }
+        mv.held = null; clearTimeout(mv.timer); sendMove(e);
+      });
+      host.addEventListener('pointerdown', flush, true); host.addEventListener('pointerup', flush, true);
+      (dlg.mouseFlush = dlg.mouseFlush || []).push(flush);
     }
     else if (name === 'MOUSEWHEEL') host.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); mouseFire(dlg, id, host, name, e, e.deltaY < 0 ? 120 : -120); }, { passive: false });   // the program scrolls, not the browser
     else if (name === 'MOUSELEAVE') on('pointerleave', (e) => mouseFire(dlg, id, host, name, e));
@@ -2290,6 +2309,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const cap = mouse.capture;
       if (!cap || cap.host.contains(e.target)) return;
       const name = type === 'pointermove' ? names[0] : names[e.button] || names[0];
+      for (const f of cap.dlg.mouseFlush || []) f();     // a move held back inside the window comes first
       if (cap.dlg.mouseSubs && cap.dlg.mouseSubs.has(cap.id + '.' + name)) mouseFire(cap.dlg, cap.id, cap.host, name, e);
     }, true);
   }
@@ -2450,10 +2470,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         else { dlg.client.style.width = Number(a) + 'px'; dlg.client.style.height = Math.max(0, Number(b) - dlg.titleEl.offsetHeight) + 'px'; if (dlg.child && dlg.ra) raLayout(dlg); }   // (an embedded dialog has no observer: lay it out now)
         return '1';
       case 'sizing': {                                         // the answer to RESIZING: the dialog's rectangle "l t r b"
-        if (c) return '0'; const q = String(a).split(' ').map(Number), cs = getComputedStyle(dlg.client);
-        const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+        if (c) return '0'; const q = String(a).split(' ').map(Number);
         el.style.left = q[0] + 'px'; el.style.top = q[1] + 'px';
-        if (dw || dh) { dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px'; }
+        /* The client area is given the difference between the size asked for and the dialog's size now,
+           and the dialog is measured again (v0.43.1): one step is not enough when the corner has been
+           dragged in under the width the title bar needs, because the dialog is then wider than its
+           client area plus its frame.  Until v0.43.1 one step was made, and the dialog could end
+           narrower than the program asked (seen as 14 pixels on WebKit, about one run in ten). */
+        for (let pass = 0; pass < 3; pass++) {
+          const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+          if (!dw && !dh) break;
+          const cs = getComputedStyle(dlg.client);
+          dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px';
+        }
         dlg.sizingW = el.offsetWidth; dlg.sizingH = el.offsetHeight; dlg.sizingWant = String(a);
         return '1'; }
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }

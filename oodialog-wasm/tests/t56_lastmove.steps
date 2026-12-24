@@ -1,0 +1,11 @@
+wait .ood-dlg >> text=waiting
+sleep 300
+# press, move, move: all within a millisecond.  The second move is held back; nothing follows it.
+eval (() => { const pad = document.querySelectorAll('.ood-dlg .ood-c')[0]; const r = pad.getBoundingClientRect(); window.t56 = (type, x, buttons, button) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: r.left + x, clientY: r.top + 10, buttons, button })); t56('pointerdown', 20, 1, 0); t56('pointermove', 40, 1, -1); t56('pointermove', 60, 1, -1); return 'sent'; })()
+# it arrives by itself when its 30 ms are up
+wait .ood-dlg >> text=/drags: 2/
+sleep 100
+# a move, a second one within a millisecond (held back), and the release at that place: the held move comes first
+eval (t56('pointermove', 70, 1, -1), t56('pointermove', 80, 1, -1), t56('pointerup', 80, 0, 0), 'sent')
+wait .ood-dlg >> text=released
+click .ood-dlg >> text=Close

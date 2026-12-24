@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.43.0
+# ooDialog for ooRexx/WASM — v0.43.1
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,20 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2026-12-24 (v0.43.1)
+
+- v0.43.1 (Claude (Fable 5.2)) answers three messages from other chats and fixes a fault its own test runs found. Natives: 1,182 of 1,182, none added (the changes are JavaScript, two Rexx files taken from the Qt6 chat, and tests).
+- **The last move of a quick drag** (a fault in the page, found by the designer chat, Claude (Opus 5.6), REQ-00014535). The page thins mouse moves to one in 30 ms and sent no trailing move. When the last move of a drag came within 30 ms of the one before, it was dropped, and the program next heard the button's release at a place no MOUSEMOVE had told it of. A program that places things in its MOUSEMOVE handler left them short: the designer's `ns01_shell` failed 2 of 4 runs on WebKit. A move that is held back is now sent when its 30 ms are up, or at once before the next button event, unless a newer move replaced it. This is the other half of v0.43.0's fix (the first move of a drag); v0.43.0 fixed one end of the thinning and left this one. Test `t56_lastmove` fails on the v0.43.0 page and passes on all three engines.
+- **Scroll bar keys at the end of the range** (a difference from the Qt6 renderer, raised by the Qt6 chat, REQ-00014915). Until v0.43.0 a key that had nowhere to go sent nothing. It now sends its code and SB_ENDSCROLL all the same: the program owns the position. The evidence is Wine's scroll bar (`dlls/win32u/scroll.c`, `handle_kbd_event`), which sends the code for every key without looking at the position (the Qt6 chat's account, checked here against that source on 24 Dec 2026). Windows itself has not been checked. Wine sends no SB_ENDSCROLL after a key; the page and the Qt6 renderer both do, and that is left as it is until it has been checked on Windows. Test `t57_sbarend`.
+- **`winsystm.cls` and `winrexxutil.cls`** are now the Qt6 chat's current files (branch `oodialog-qt6-v0.32`, 1f64d1a, renderer v0.32.1), byte for byte. They add WindowsManager, WindowObject and MenuObject over AT-SPI on D-Bus for Linux desktops; on the page making one raises 98.900, which names what it needs. Messages say "off Windows" where they said "on Linux". `t53_clipboard.expect` line 8 follows the new message. The Qt6 chat proposes that the layer's copies become the only ones once both stacks are merged.
+- **The program's answer to RESIZING** (a fault in the page, found by this release's runs on WebKit). The page gave the client area the difference between the size the program asked for and the dialog's size, in one step. That is wrong once the corner has been dragged in under the width the title bar needs: the dialog is then wider than its client area plus its frame, and it ended narrower than the program asked. Whether the answer arrived at such a moment depended on timing: upstream's `dlgAreaUDemoThree` ended 14 pixels short in about one run in ten on WebKit (1 of 10, then 1 of 9 with the exchange logged). The page now measures again and corrects, up to three times. Test `t58_sizingmin` drags the corner in one step: on the page before the fix the dialog ends 184 pixels short on Chromium; after it, exact on all three. `dlgAreaUDemoThree` on WebKit after the fix: 15 of 15. The fault is older than the page's own corner (v0.43.0): the one-step arithmetic dates from v0.35.0.
+- `tests/up11/tabOwnerDemoRc.steps`: a fixed 900 ms pause before a check is now a wait for the page's fifth progress bar. The check failed once in a full WebKit run and passed 8 of 8 alone, so the change is not proven to be the cure.
+- **Merged with main's ooPaint v0.8.0** (finished by Claude (Opus 5.6), begun by Claude (Fable 5.2)). `tools/oodtest.py` has a new verb, `mouse glide`: to the place at 4 pixels every 40 ms. `t43_oopaint_tools` uses it, with the ooPaint chat's own measure and limit: `mouse move` sends six moves at once, and the page now also sends the last of them, which ooPaint reads as a fast, light stroke (WebKit 21, 27 and 52 green pixels against a limit of 20). With the glide: 310 to 843 over 11 runs on the three engines, light mixing 0 every time.
+- **Check boxes set in initDialog** (reported by the ooPaint chat as a port fault) are reset by upstream's own automatic data detection: the data attributes are set after initDialog, as the reference's chapter on data attributes says. A program that calls `noAutoDetection` before `create` keeps them (checked on the page). Not changed. The report's second part, that setCheckState in initDialog does not return, was not looked at.
+- Tests: 113 of 113 on each of Chromium, Firefox 155 and WebKit 26.6 before the merge with main. On the merged tree (117 tests): Chromium and WebKit 117, Firefox 116 with t43 the one failure; after the change to t43 only the six ooPaint tests were run again, and pass on all three (Playwright's headless builds, 24 Dec 2026). 3 are new (`t56_lastmove`, `t57_sbarend`, `t58_sizingmin`).
+- Qt6, by the Qt6 chat (Claude (Opus 5.5), REQ-00014915): v0.43.0 runs 117 of 117 offscreen and on xcb with renderer v0.32.0. v0.43.1 has not been run on Qt6.
+- Not tested: Windows, Safari itself, a real phone.
 
 ## State on 2026-12-22 (v0.43.0)
 
@@ -1368,10 +1382,12 @@ runtime on Linux, and by `tests/t17_srcdir`.
 
 `winsystm.cls` and OLE are Windows system libraries, not ooDialog. Since
 v0.43.0 the layer carries the ooDialog Qt6 chat's `winsystm.cls`: its
-WindowsClipboard works on the renderer's clipboard (`__ood.clipboard`), and the
-classes that drive Windows itself (WindowsRegistry, WindowsManager,
-WindowObject, WindowsProgramManager, WindowsEventLog, MenuObject) exist and
-raise 98.900 when made. The sweep marks a program that stops there `outside`.
+WindowsClipboard works on the renderer's clipboard (`__ood.clipboard`).
+WindowsRegistry, WindowsProgramManager and WindowsEventLog are Windows itself:
+they exist and raise 98.900 when made. Since v0.43.1 (the Qt6 chat's v0.32.1
+file) WindowsManager, WindowObject and MenuObject work over AT-SPI on D-Bus on
+a Linux desktop that has the estate's D-Bus connector; on the page, making a
+WindowsManager raises 98.900 naming what it needs. The sweep marks a program that stops there `outside`.
 OLE is not provided. For a WindowsManager of this machine's own, the seam is
 still there: `.oodn~windows` (the dialogs on the page as their ooDialog
 objects, oldest first; asserted by `tests/t14_owned`) and ooDialog's own API on

@@ -1,10 +1,10 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.demo-oopaint",
-  "version": "0.45",
+  "version": "0.47",
   "sphere": "oodialog-wasm",
   "title": "ooPaint: a natural-media paint program in plain ooDialog",
-  "summary": "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export. Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
+  "summary": "demos/oopaint is a paint program made only of ooDialog's own classes, to show what runs across platforms: layers, pigment mixing, bristle brushes that run dry, oil with impasto, watercolour that glazes and runs, chalk, a palette knife, undo, save and SVG export; the window can be sized and scroll bars move the view over a picture larger than the window; a menu bar; sketch layers over the painting, drawn with a pencil or traced from a picture of a line drawing. Its model (ooPaint.cls) needs no ooDialog; the dialog (ooPaint.rex) uses only upstream calls. Read its README.md for the design.",
   "authority": "implementation-record",
   "section": "operations",
   "topics": [
@@ -14,51 +14,63 @@
     "gdi"
   ],
   "facts": [
-    "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0, commit 19a4445 on branch oodialog-wasm.",
+    "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0 at commit 19a4445; v0.2.0 adds the sizable window and the scrolled view; v0.3.0 the menu bar, file handling and sketch layers; v0.4.0 accelerated raster work; v0.5.0 photos of a sketch on paper, thin lines, and a test bundle; v0.6.0 dropped files and one line a diagonal, on main; v0.7.0 JPEG, PNG, GIF and WebP in the browser; v0.8.0 the picture's size chosen at File, New.",
+    "Menu bar (UserMenuBar): File (New, Open, Save, Save as, Export SVG, Exit), Edit, Layer, Brush, Medium, Mixing, Help. Brush, Medium and Mixing are made from the registry and kept in step with the combo boxes (checkRadio). New, Open, Exit, Close and Escape ask before unsaved work is lost (MessageDialog YESNOCANCEL; validate and cancel are overridden). In the browser Save and Export also hand the file to the user with .oodn~deliver.",
+    "A sketch layer (PaintLayer kind SKETCH) lies over the painting like a tracing on a light box: always above the paint layers, drawn through its opacity over what is painted under it, out of the mixing and the eyedropper. Its marks are recorded in their own colour and blended when drawn; while a stroke is made on a paint layer the sketch is laid over again where the stroke painted (overlaySketch). Choosing a sketch layer gives the Pencil medium, sepia.",
+    "Import sketch picture: SketchTracer turns a picture of a line drawing into pencil StrokeCommands on a new sketch layer in the picture's ink colour: letterbox crop, Otsu threshold, Zhang-Suen thinning, skeleton walk with spur pruning, Ramer-Douglas-Peucker, 45-degree hatching of solid areas. Readers registered by content: BMP (8/24/32 bits) and binary PGM/PPM; JPEG and PNG are not read.",
+    "Acceleration (v0.4.0): the time was in whole-grid loops, not in maths functions (scalar maths about 2% of a replay or a trace, profiled on the WASM interpreter under Node). PaintKernels is a registered family; PaintKernels~best takes the first provider that loads and passes its self-test. JsKernels (ooRexx/WASM, in the browser's worker and under Node) builds each kernel once as a JavaScript function through js.cls and moves a whole grid as one string; RexxKernels does the same work in ooRexx on byte strings. Kernels: sample to greys, histogram, crop, ink mask, solid areas, thinning. tests/kerneltest.rex checks that every provider that loads gives RexxKernels' bytes. PigmentGrid keeps each disc's cells as offsets by radius. On Node: demo replay 2.41 s (4.68 s in v0.3.0); a 2340 x 1080 screenshot traced in 2.80 s (18.74 s). In the browser (t54) the test sketch traces in 0.6 to 0.7 s and the status and About name the kernels.",
+    "Photos of a sketch (v0.5.0): the coarse look measures the paper's grey block by block (90th percentile); a spread over 16 between the 10th and 90th percentile blocks, or a median under 200, means a photo. Then the greys are divided by the smoothed paper level (kernels paper and flatten), ink is darker than the median by five median deviations (24 at least), and the pencil colour is taken from the flattened greys. For every picture: cells are the darkest of 2 x 2 points, the ink grows one cell before thinning (kernel grow), and the ink colour is made twice as far from white, same hue. tests/phototest.rex and tests/t54_oopaint_sketch.files/sketch_photo.bmp check it. demos/oopaint/bundle holds a zip's page, local servers (PowerShell on Windows; Python 3 or Node elsewhere; with the cross-origin isolation headers) and start scripts for a tester.",
+    "v0.6.0 (on main, over port v0.42.1): files dropped on the window (connectDropFiles, port v0.38.0, where the class has it; Windows' ooDialog has none): an ooPaint picture is opened, a BMP, PPM or PGM is traced to a sketch layer, any other file is named in the status line; the port's copy under /drop/ is deleted. tests/t55_oopaint_drop.rex makes a BMP in the page, drops it, saves, takes the .oop back from the delivery panel and drops it. The tracer samples a picture smaller than the document one cell a pixel (finer cells made stairs of a diagonal) and takes stair-step cells out of the skeleton before the walk (a cell whose neighbours touch without it), so a diagonal is one line: a 300 x 200 house traces to 9 lines (26 before). After an import the view is centred on the sketch. The view and sketch tests are now t53 and t54 (t45 and t46 are the port's).",
+    "v0.7.0: HostImageReader reads JPEG, PNG, GIF and WebP (by their first bytes) in the browser. JsKernels~decode gives the file to the worker's createImageBitmap through js.cls (~await works in an ooDialog event handler), draws it on white so a transparent PNG is not black, fits it within 1200 x 800 and returns a binary PPM for PnmImageReader. RexxKernels has no decoder: on Windows and Qt such a picture is refused with that reason. No port change was needed; REQ-00010367 item 4 (host decoding) is no longer needed for the browser. t55 drops a transparent PNG and a JPEG made in the page. Also v0.7.0: a stroke point's time is when the program took the event, so on a busy machine queued events read as a flick and laid thin paint (t43 once counted 39 green pixels where 115 to 565 are usual); a point taken under 6 ms after the last (StrokeCommand MIN_GAP) keeps the brush's last speed, in replays too.",
+    "v0.8.0: File, New... opens NewPictureDialog (a list of sizes and two edit boxes, 200 to 4000 pixels each way); the size goes in the .oop file as SIZE. A picture smaller than the window lies on a grey desk: DCRenderer~release lays the desk beside and below the paper, so a stroke carried off the paper shows only on it (t56 counts 0 blue pixels on the desk; without the desk, 5,101). On ooDialog/WASM an edit box's setText in initDialog does not reach the page (as with check boxes); the dialog gives the boxes their first values as dialog data. tests/t56_oopaint_new.rex.",
+    "Not accelerated, by choice: scalar maths stays in ooRexx. rxmath's square root took 90 microseconds against 23 for the ooRexx Newton version, a call into JavaScript costs about 70, and ooRexx arithmetic gives the same digits on every platform, which keeps replays deterministic across Windows, the browser and Qt. js.cls in oorexxwasm 0.2.5 cuts .js~bytes at the first NUL, so JsKernels sends grids as Base64.",
+    "The view: the picture (1200 x 800) is larger than the window. CanvasView shows it from ox, oy; DCRenderer draws in picture coordinates minus that offset and does not send a mark wholly outside the view. The dialog inherits ResizingAdmin: the canvas, its two ScrollBar controls, the palette and the status follow the window; the panel keeps to the right; wantSizeEnded refits the view. connectAllSBEvents and determinePosition move the view; MOUSEWHEEL scrolls (Shift: sideways).",
+    "Every command keeps the marks it drew, with their final colours. A scroll, a resize or a paint event draws the view from them without working the paint: 0.33 s against 4.84 s for the demo's 9,187 marks.",
     "ooDialog calls used: UserDialog, owner-drawn push buttons with connectDraw (canvas and palette), .Mouse with capture and connectEvent, getDC/freeDC, createPen, createBrush, objectToDC, drawPie (a whole ellipse: start and end radials the same), drawLine, rectangle with FILL, writeDirect, combo boxes, a list box, track bars, a check box, FileNameDialog. On the port, .oodn~deliver hands the SVG to the user.",
     "The picture is a record of commands: a stroke keeps its tool, colour, seed and the pointer's points with their timing, and replays to the same marks. Each layer has a PigmentGrid (colour, wetness and thickness for each 3-pixel cell) on which the physics runs.",
     "Brushes, media, mixers, renderers and commands are classes registered by name in PaintRegistry; the dialog fills its lists from the registry.",
     "KubelkaMunkMixer mixes as pigment: blue over wet yellow gives green. In t43 the canvas has 585 green pixels at that crossing with it and 0 with RgbMixer.",
-    "A repaint redraws only the commands whose boxes meet the changed region, grown until no other command meets it. tests/regiontest.rex checks that the grids then equal a full replay.",
-    "Each GDI call on the port crosses from the worker to the page: the demo picture, 6,075 marks, repaints in 4.8 s, of which about 1.6 s is Rexx."
+    "A repaint redraws only the commands whose boxes meet the changed region, grown until no other command meets it. The changed layer is worked again, the layers above it are worked again where they hold a command found (their glazes and opacity were mixed with what lay under them), and the others draw from their recorded marks. tests/regiontest.rex checks that the grids then equal a full replay. Undo of the demo's last stroke: about 2 s."
   ],
   "procedure": [
     "Run it on the demo page (site/oodialog.html, first sample; site/samples/ooPaint.* are links to demos/oopaint), or: rexx ooPaint.rex demo.",
-    "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex.",
+    "Test it: python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t53_oopaint_view.rex tests/t54_oopaint_sketch.rex tests/t55_oopaint_drop.rex tests/t56_oopaint_new.rex. The model alone, from demos/oopaint: rexx tests/modeltest.rex and rexx tests/regiontest.rex.",
     "A new brush, medium or mixer: subclass PaintBrush, PaintMedium or PigmentMixer, then one register call at the top of ooPaint.cls."
   ],
   "invariants": [
     "The mouse handlers are connected with willReply, so that strokes come in order on Windows. They send no window message.",
     "A stroke is played the same way live and in a replay. Anything random comes from the stroke's seed.",
+    "The view's size is measured again at each paint, scroll, wheel and size event: on the port a control's pixel size can change after initDialog, as the page lays the dialog out again.",
+    "On the port a check box checked in initDialog does not show checked on the page (and setCheckState there does not return): ooPaint sets its check boxes again on the dialog's first activation (connectActivate).",
     "Mouse capture: the page routes each pointer event when it happens, and the program releases capture only when it reaches the queued LBUTTONUP. A click made before that goes to the old captor. ooPaint releases first in onCanvasUp, and finishes an open stroke on the next LBUTTONDOWN."
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bf74367.zip",
+      "sha256": "0d070895e68cffdb891bcd9a5f541726743009bc6def2383ee22c34cc7ccefec",
       "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 21,
-      "line_end": 42,
+      "line_start": 137,
+      "line_end": 158,
       "claim": "The record of commands, the pigment grid and the registered families.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bf74367 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bf74367.zip",
+      "sha256": "0d070895e68cffdb891bcd9a5f541726743009bc6def2383ee22c34cc7ccefec",
       "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 72,
-      "line_end": 83,
+      "line_start": 208,
+      "line_end": 219,
       "claim": "The region repaint and its check.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bf74367 (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-1b30108.zip",
-      "sha256": "d9253c64926be8fd2704710e53d5ca9ccf559bb208f548e1a940a39846a54244",
+      "artifact": "oodialog-wasm-bf74367.zip",
+      "sha256": "0d070895e68cffdb891bcd9a5f541726743009bc6def2383ee22c34cc7ccefec",
       "member": "oodialog-wasm/demos/oopaint/README.md",
-      "line_start": 84,
-      "line_end": 95,
+      "line_start": 261,
+      "line_end": 272,
       "claim": "The measured repaint time and the cost of a GDI call.",
-      "note": "git archive of animatedads/oorexx commit 1b30108 (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit bf74367 (branch oodialog-wasm)"
     }
   ]
 }

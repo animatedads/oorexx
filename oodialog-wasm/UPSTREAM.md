@@ -47,8 +47,10 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
   accepted and not produced (re-bar AUTOBREAK, button DROPDOWN) (port v0.42.0).
 - `winsystm.cls` is Windows itself rather than ooDialog. Of it, WindowsClipboard
   is provided on the renderer's clipboard, and RexxUtil's SysIni on .ini files
-  (the Qt6 chat's files; port v0.43.0). Out of scope: the registry, the window
-  manager, Program Manager, the event log, and OLE.
+  (the Qt6 chat's files; port v0.43.0). From port v0.43.1 the file also has the
+  Qt6 chat's WindowsManager, WindowObject and MenuObject over AT-SPI on D-Bus,
+  for Linux desktops; a browser has no such service. Out of scope: the
+  registry, Program Manager, the event log, and OLE.
 - Upstream's sample sweep: on Qt6, 99 of upstream's 122 example programs show
   their dialogs. Of the other 23, 20 stop on `winsystm.cls` or OLE (Qt6
   sphere v0.16).
@@ -57,7 +59,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 110 of 110 on each of Chromium, Firefox and WebKit, including printing (run 22 Dec 2026, port v0.43.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 113 of 113 on each of Chromium, Firefox and WebKit, including printing (run 24 Dec 2026, port v0.43.1) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
@@ -67,7 +69,7 @@ pixels read off the canvas. Upstream's own example programs, unchanged and
 run from an upstream checkout, are among them.
 
 Since v0.43.0 the whole suite also runs on Firefox and WebKit (Playwright's
-builds, headless): 110 of 110 on each of the three (22 Dec 2026).
+builds, headless): 113 of 113 on each of the three (24 Dec 2026, port v0.43.1).
 
 Not yet: a real phone; the ooRexx Playground itself; Safari itself (WebKit
 here is Playwright's Linux build); any browser on Windows or macOS.
