@@ -61,16 +61,21 @@ call check "  missingOn: a Unix item lacks Windows and the page", map~missingOn(
 say "the map against this ooRexx (" || .RexxInfo~platform || ")"
 here = "windows"
 if .RexxInfo~platform~caselessPos("WINDOWS") = 0 then here = "unix"
+page = .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0   -- ooRexx in WebAssembly: the map's wasm, not its unix (v0.80)
 if here == "unix" then ok = .context~package~loadLibrary("rxunixsys")
 wrong = ""
 do e over map~entries
   if e["KIND"] \== "routine" then iterate
   do n over e["NAMES"]~makeArray(" ")
     registered = rxfuncquery(n) = 0
-    if (e["ON"] == here) \= registered then wrong = wrong n
+    if page then do                      -- the page: some Unix routines are registered, few of them work, and the map promises none
+      if registered & e["ON"] == "windows" then wrong = wrong n
+    end
+    else if (e["ON"] == here) \= registered then wrong = wrong n
   end
 end
-call check "every routine the map puts on" here "is registered here, every other is not", wrong == "", wrong
+if page then call check "no routine the map keeps to Windows is registered on the page", wrong == "", wrong
+else call check "every routine the map puts on" here "is registered here, every other is not", wrong == "", wrong
 wrong = ""
 do e over map~entries
   if \e~hasIndex("FIX") then iterate

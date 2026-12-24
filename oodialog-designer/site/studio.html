@@ -66,10 +66,17 @@ body{margin:0;font:14px system-ui,sans-serif;background:#3a6ea5}
   let n = 0;
   await Promise.all(list.map(async (p) => { files[cwd + '/' + p] = await get('studio/' + p); state.textContent = ' ' + (++n) + ' of ' + list.length + ' files'; }));
   if (window.oodFiles) window.oodAliases = oodFiles.windowsNames(files);   // "Support\\View.rex" as Windows programs write it
+  // the folders the plugins' own classes are found in (index.txt: paths): ooRexx reads REXX_PATH only as it starts (v0.80)
+  const dirs = [];
+  for (const l of new TextDecoder().decode(files[cwd + '/plugins/index.txt'] || new Uint8Array()).split('\n')) {
+    const m = /^\s*paths\s*=\s*(.*)$/.exec(l);
+    if (m) for (const p of m[1].split(/\s+/).filter(Boolean)) if (!dirs.includes(cwd + '/plugins/' + p)) dirs.push(cwd + '/plugins/' + p);
+  }
+  const env = dirs.length ? { REXX_PATH: [...dirs, '/usr/lib/ooRexx'].join(':') } : {};   // the last: the runtime's own, which env replaces
   const rexx = await ooRexx.load();
   document.getElementById('loading').remove();
   state.textContent = ' running oodstudio.rex';
-  const run = rexx.run({ args: ['oodstudio.rex'], files, cwd, js: { page: true, worker: true }, onOut: add, onErr: add });
+  const run = rexx.run({ args: ['oodstudio.rex'], files, cwd, env, js: { page: true, worker: true }, onOut: add, onErr: add });
   run.done.then((r) => { state.textContent = ' the studio ended (rc ' + r.rc + ')'; });
 })().catch((e) => { document.getElementById('loading').textContent = 'The studio could not start: ' + e; });
 </script></body></html>

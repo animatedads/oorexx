@@ -1537,7 +1537,7 @@ refused:
 
 /* ---- plugins, findings, Ask (v0.54: the page's Plugins..., its findings
    under the code with their fixes, and Ask...) ---- */
-::method plugins unguarded                -- the plugin host, made on first use (OOD.PLUGINS, OOD_PLUGINS, site/plugins, plugins/)
+::method plugins unguarded                -- the plugin host, made on first use (its folder: agentPluginFolder)
   if self~pluginHost \== .nil & self~pluginHost \== "PLUGINHOST" then return self~pluginHost
   lang = "en"
   if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
@@ -1720,8 +1720,8 @@ failed:
   e~ensureCaretVisibility
 ::method onStop unguarded                 -- the run's dialog ended (Cancel, without its code): the page's Stop
   if \self~running then do; self~status(.OodUi~text("studio.notRunning")); return; end
+  self~status(.OodUi~text("studio.stopping"))   -- said first (v0.80): the run may end at once, and its "was stopped" must be the last word
   .local["OOD.STOP"] = 1                   -- its next step raises HALT (OodStopFilter's probe)
-  self~status(.OodUi~text("studio.stopping"))
   d = .local["OOD.RUN.DIALOG"]
   if d == .nil then return
   signal on syntax name gone
@@ -1975,13 +1975,7 @@ noCheck:
 ::method onPortability unguarded          -- what in the program ties it to Windows or to Unix, and what the others have
   if \self~commitCode then return 0
   signal on syntax name noPlugin
-  host = self~pluginHost
-  if host == .nil then do
-    lang = "en"
-    if .OodUi~current~isA(.OodUi) then lang = .OodUi~current~nlsLanguage
-    host = .OodPluginHost~new(self~agentPluginFolder, lang)
-    self~pluginHost = host
-  end
+  host = self~plugins                     -- (v0.80: made here when there is none; before, the reason it could not be was lost)
   p = host~enable("portable")
   signal off syntax
   d = self~design
@@ -2030,17 +2024,19 @@ noPlugin:
     if agentId == chosen then cb~selectIndex(self~agentIds~items)
   end
   self~connectComboBoxEvent(self~IDAGENT, "SELCHANGE", "onAgentChosen")
+  if self~agentPlugin~onPage then self~agentSay(self~agentPlugin~nls("err.page"))   -- (v0.80) said at once, not at the first ask
   return
 noPlugin:
   self~agentPlugin = .nil
   why = refusalText(condition("O"))
   self~agentSay(.OodUi~text("studio.agent.none", why))
   return
-::method agentPluginFolder unguarded private   -- OOD.PLUGINS, OOD_PLUGINS, site/plugins (built), plugins/ (the source)
+::method agentPluginFolder unguarded private   -- OOD.PLUGINS, OOD_PLUGINS, plugins/ beside the studio, site/plugins (built), plugins/ (the source)
   if .local~hasIndex("OOD.PLUGINS") then return .local["OOD.PLUGINS"]
   f = value("OOD_PLUGINS", , "ENVIRONMENT")
   if f \== "" then return f
   here = filespec("location", .context~package~name)
+  if SysFileExists(here || "plugins/index.txt") then return here || "plugins"   -- (v0.80) laid out in one folder, as the studio page is: no plugin was found there
   root = here || ".."
   if SysFileExists(root || "/site/plugins/index.txt") then return root || "/site/plugins"
   return root || "/plugins"

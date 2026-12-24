@@ -308,7 +308,9 @@
     path = local"/"main
   end
   else path = base"/"main
+  signal on syntax name notLoaded
   pkg = .context~package~loadPackage(path)
+  signal off syntax
   cls = pkg~findClass(oodAt2(e, "CLASS"))
   if cls == .nil then raise syntax 93.900 array(oodT("plug.err.class", oodAt2(e, "CLASS"), main))
   p = cls~new(id)
@@ -316,6 +318,24 @@
   p~language(lang)
   loaded[id~upper] = p
   return p
+notLoaded:                                -- (v0.80) a folder missing from REXX_PATH is named; before, only the file not found was
+  why = condition("O")
+  missing = self~missingPaths(oodAt2(e, "PATHS"))
+  if missing == "" then raise propagate
+  text = why~message
+  if text == .nil then text = why~errorText
+  raise syntax 93.900 array(oodT("plug.err.paths", id, text, missing))
+
+-- the folders a plugin needs (index.txt: paths) that REXX_PATH did not have when ooRexx started
+::method missingPaths private
+  expose base
+  use strict arg paths
+  has = .File~pathSeparator || value("REXX_PATH", , "ENVIRONMENT") || .File~pathSeparator
+  out = ""
+  do p over paths~space~makeArray(" ")
+    if has~pos(p || .File~pathSeparator) = 0 then out = out base"/"p
+  end
+  return out~strip
 
 ::method disable
   expose loaded
