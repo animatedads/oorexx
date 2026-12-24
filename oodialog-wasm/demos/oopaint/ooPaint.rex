@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.6.0"
-::constant module_lastChanged "2026-12-22"
+::constant module_version "0.7.0"
+::constant module_lastChanged "2026-12-24"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -598,7 +598,7 @@ return 0
 
 ::method onImportSketch unguarded  -- a picture of a line drawing, traced into pencil strokes on a new sketch layer
   nul = "00"~x2c
-  filter = "Pictures (*.bmp;*.ppm;*.pgm)" || nul || "*.bmp;*.ppm;*.pgm" || nul || "All files (*.*)" || nul || "*.*" || nul
+  filter = "Pictures (*.bmp;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.ppm;*.pgm)" || nul || "*.bmp;*.png;*.jpg;*.jpeg;*.gif;*.webp;*.ppm;*.pgm" || nul || "All files (*.*)" || nul || "*.*" || nul
   file = FileNameDialog("*.bmp", self~hwnd, filter, "LOAD", "Import a sketch picture")
   if file == 0 | file == "" then return
   self~importSketch(file)
@@ -609,7 +609,8 @@ return 0
   if \image~isA(.PaintImage) then do
     nl = "0a"~x2c
     text = filespec("NAME", file) "is" image"." || nl || nl || -
-           "ooPaint reads BMP, PPM and PGM. A JPEG or PNG can be turned into one first, for example:" || nl || -
+           "ooPaint reads BMP, PPM and PGM, and in the browser JPEG, PNG, GIF and WebP too." || nl || -
+           "Elsewhere a JPEG or PNG can be turned into a BMP first, for example:" || nl || -
            "magick sketch.jpg sketch.bmp"
     call MessageDialog text, self~hwnd, "Import a sketch picture", "OK", "INFORMATION"
     return

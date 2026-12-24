@@ -52,6 +52,7 @@
 .PaintRegistry~registerKernels("ooRexx", .RexxKernels)
 .PaintRegistry~registerImageReader("BMP", .BmpImageReader)
 .PaintRegistry~registerImageReader("PNM", .PnmImageReader)
+.PaintRegistry~registerImageReader("JPEG, PNG, GIF, WebP (browser)", .HostImageReader)
 .PaintRegistry~registerCommand("STROKE", .StrokeCommand)
 .PaintRegistry~registerCommand("DRY", .DryCommand)
 .PaintRegistry~registerCommand("CLEAR", .ClearCommand)
@@ -1136,9 +1137,13 @@
 /* A stroke: the tool, the colour, the seed and the pointer's path.  It is
    played the same way live and in a replay: begin, addPoint for each point,
    finish.  Pressure is simulated from the pointer's speed (fast is light);
-   the stroke tapers in, and flicks out along its last direction. */
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-11"
+   the stroke tapers in, and flicks out along its last direction.  A point's
+   time is when the program took the event; points taken less than MIN_GAP
+   apart queued while it was busy, so the brush keeps its last speed (v0.4.0:
+   before, such a burst read as a flick and laid thin paint). */
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-24"
+::constant MIN_GAP 6                -- milliseconds: pointer moves come at the display's frame rate, never closer
 ::attribute brushName get
 ::attribute size get
 ::attribute mediumName get
@@ -1254,7 +1259,9 @@
     ux = nx / n
     uy = ny / n
   end
-  speed = dist / max(1, dt - lastDt)                     -- pixels a millisecond
+  gap = dt - lastDt                                      -- the time is when the program took the event: a gap under
+  if gap >= self~MIN_GAP then speed = dist / gap         -- a frame means the events queued while it was busy, and says
+                                                         -- nothing of the hand: the brush keeps its last speed
   target = max(0.3, min(1, 1.08 - speed * 0.3))
   spacing = brush~spacing * medium~spacingFactor
   pos = spacing - carry
@@ -2306,6 +2313,38 @@
   return bytes~substr(at + 2, 1)~c2d bytes~substr(at + 1, 1)~c2d bytes~substr(at, 1)~c2d
 
 
+::class HostImageReader public
+/* JPEG, PNG, GIF and WebP, decoded by the platform rather than in ooRexx: in
+   the browser the worker's createImageBitmap does it (through JsKernels), with
+   the picture's own orientation and colour space, drawn on white so that a
+   transparent PNG is not black, and fitted within 1200 x 800 (the tracer can
+   use no more).  The result is a binary PPM, read by PnmImageReader.  Where
+   the kernels have no decoder (RexxKernels: Windows, Qt) the reader says so. */
+::constant module_version "0.1.0"
+::constant module_lastChanged "2026-12-24"
+::constant MAX_WIDTH 1200
+::constant MAX_HEIGHT 800
+::method kind class                -- the format of these bytes, or ""
+  use strict arg bytes
+  select
+    when bytes~left(3) == "FFD8FF"x then return "JPEG"
+    when bytes~left(8) == "89504E470D0A1A0A"x then return "PNG"
+    when bytes~left(4) == "GIF8" then return "GIF"
+    when bytes~left(4) == "RIFF" & bytes~substr(9, 4) == "WEBP" then return "WebP"
+    otherwise return ""
+  end
+::method accepts class
+  use strict arg bytes
+  return self~kind(bytes) \== ""
+::method read class
+  use strict arg bytes
+  kind = self~kind(bytes)
+  k = .PaintKernels~best
+  ppm = k~decode(bytes, self~MAX_WIDTH, self~MAX_HEIGHT)
+  if ppm~left(2) == "P6" then return .PnmImageReader~read(ppm, kind)
+  if ppm \== "" then return "a" kind "picture the browser could not decode ("ppm")"
+  return "a" kind "picture: ooPaint has" kind "decoded by the browser, and the" k~name "kernels here have no decoder; save it as BMP"
+
 ::class PnmImageReader public
 /* Netpbm pictures in binary form: P5 (grey) and P6 (colour), 8 bits. */
 ::constant module_version "0.2.0"
@@ -2315,7 +2354,7 @@
   m = bytes~left(2)
   return m == "P5" | m == "P6"
 ::method read class
-  use strict arg bytes
+  use strict arg bytes, format = "PNM"                   -- format: the name the picture goes by (a decoded JPEG is handed on as PNM)
   fields = .array~new                                    -- magic, width, height, maxval
   at = 1
   do while fields~items < 4
@@ -2336,7 +2375,7 @@
   if fields[4] > 255 then return "a 16-bit PNM: ooPaint reads 8 bits"
   colour = (fields[1] == "P6")
   src = self~new(bytes, at + 1, fields[2], colour, fields[3])
-  return .PaintImage~new(fields[2], fields[3], "PNM", src)
+  return .PaintImage~new(fields[2], fields[3], format, src)
 ::method init
   expose bytes offset width colour height
   use strict arg bytes, offset, width, colour, height
@@ -2404,6 +2443,8 @@
 ::method cropBox abstract          -- cropBox(greys, cols, rows, threshold, percent): "x1 y1 x2 y2"
 ::method paper abstract            -- paper(greys, cols, rows, block, percent, threshold): one byte a block, its percent-th grey, 0 where that is darker than threshold (no paper)
 ::method grow abstract             -- grow(ink, w, h): the ink and every cell touching it (8 ways), the border kept empty
+::method decode                    -- decode(bytes, maxWidth, maxHeight): a JPEG, PNG, GIF or WebP file as binary PPM (P6) on white, fitted within the size; "" where the platform has no decoder
+  return ""
 ::method flatten abstract          -- flatten(greys, cols, rows, block, levels): greys divided by the paper's level, levels (no 0) spread by a box of radius block
 ::method inkMask abstract          -- inkMask(greys, cols, x1, y1, x2, y2, threshold): ink, (x2-x1+3) x (y2-y1+3), border 0
 ::method solid abstract            -- solid(ink, w, h): cells with ink three away all round (and two on the diagonals)
@@ -2737,6 +2778,20 @@ none:
     "for (let i = 0; i < k.length; i++) { if (!k[i]) continue; const x = i % w, y = Math.floor(i / w);" -
     "  for (let dy = Math.max(1, y - 1); dy <= Math.min(h - 2, y + 1); dy++) for (let dx = Math.max(1, x - 1); dx <= Math.min(w - 2, x + 1); dx++) out[dy * w + dx] = 1; }" -
     "return out;")
+  fn~decode = F~new("B", "p", -
+    "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
+    "if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') return Promise.resolve(new Uint8Array(0));" -
+    "const [mw, mh] = p.split(' ').map(Number);" -
+    "return createImageBitmap(new Blob([un(B)])).then((bmp) => {" -
+    "  const s = Math.min(1, mw / bmp.width, mh / bmp.height);" -
+    "  const w = Math.max(1, Math.round(bmp.width * s)), h = Math.max(1, Math.round(bmp.height * s));" -
+    "  const c = new OffscreenCanvas(w, h), g = c.getContext('2d');" -
+    "  g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, 0, 0, w, h); bmp.close();" -
+    "  const d = g.getImageData(0, 0, w, h).data, head = 'P6 ' + w + ' ' + h + ' 255' + String.fromCharCode(10);" -
+    "  const out = new Uint8Array(head.length + w * h * 3); let o = 0;" -
+    "  for (let i = 0; i < head.length; i++) out[o++] = head.charCodeAt(i);" -
+    "  for (let i = 0; i < d.length; i += 4) { out[o++] = d[i]; out[o++] = d[i + 1]; out[o++] = d[i + 2]; }" -
+    "  return out; }, (e) => { const m = 'error: ' + (e && e.message ? e.message : e); return Uint8Array.from(m, (ch) => ch.charCodeAt(0) & 255); });")
   fn~flatten = F~new("G", "L", "p", -
     "const un = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));" -
     "const g = un(G), lv = un(L);" -
@@ -2815,6 +2870,13 @@ none:
   expose fn
   use strict arg ink, w, h
   return fn~grow~call(.nil, self~bytes(ink), w h)~js.byteString
+::method decode
+  expose fn
+  use strict arg bytes, maxWidth, maxHeight
+  signal on syntax
+  return fn~decode~call(.nil, self~bytes(bytes), maxWidth maxHeight)~await~js.byteString
+syntax:
+  return "error:" condition("O")~message
 ::method flatten
   expose fn
   use strict arg greys, cols, rows, block, levels

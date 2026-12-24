@@ -1,4 +1,4 @@
-ooPaint test release (ooPaint v0.6.0, ooDialog for ooRexx/WASM v0.42.1)
+ooPaint test release (ooPaint v0.7.0, ooDialog for ooRexx/WASM v0.42.1)
 =====================================================================
 
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  This note written by Claude (Opus 5.5).
@@ -40,7 +40,7 @@ TRY THIS
 6. File, Save, or File, Export SVG: a panel shows the file; its Save button downloads it
    to your computer.
 7. Drag a file from your computer onto ooPaint's window: a picture you saved (.oop) opens;
-   a BMP, PPM or PGM picture is traced onto a sketch layer.
+   a photo or drawing (JPEG, PNG, GIF, WebP, BMP) is traced onto a sketch layer.
 
 Also there: test-drawing.bmp (a clean line drawing) and test-drawing-photo.bmp (the same
 drawing as a dim, uneven photo of paper).
@@ -56,7 +56,8 @@ If ooPaint does not start, copy the text shown under the buttons on the page.
 KNOWN LIMITS
 ------------
 
-- Pictures for import must be BMP, or PGM/PPM. JPEG and PNG are not read yet.
+- Pictures for import can be JPEG, PNG, GIF, WebP, BMP, PPM or PGM. Large photos are scaled
+  down to fit the 1200 x 800 picture.
 - File, Open lists only the files in the page's own memory: to open a picture you saved
   earlier, drag it onto the window.
 - In a photo of a sketch, the edge of the paper, if it is in the picture, is traced as a line.

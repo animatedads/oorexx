@@ -29,9 +29,20 @@ wait .ood-dlg >> text=/Opened dropped.oop, dropped on the window/
 expect window.oopaintRows() ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 expect document.querySelector('.ood-dlg .ood-title span').textContent ==> ooPaint - dropped.oop
 shot t55_dropped_record
+# a PNG with a transparent background and a JPEG, decoded by the browser
+eval window.__houseIn = async (type) => { const W = 300, H = 200, c = new OffscreenCanvas(W, H), g = c.getContext('2d'); if (type === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); } g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeRect(80, 90, 140, 90); g.beginPath(); g.moveTo(70, 92); g.lineTo(150, 30); g.lineTo(230, 92); g.stroke(); return await c.convertToBlob({ type, quality: 0.9 }); }; 'ready'
+expect window.__houseIn('image/png').then(b => window.__drop(window.__canvas(), [new File([b], 'house.png')], 120, 120)) ==> taken taken
+wait .ood-dlg >> text=/Sketch traced from house.png \([5-9] lines, 0 hatching strokes/
+expect window.oopaintRows() ==> [x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect window.__houseIn('image/jpeg').then(b => window.__drop(window.__canvas(), [new File([b], 'house.jpg')], 120, 120)) ==> taken taken
+wait .ood-dlg >> text=/Sketch traced from house.jpg \([5-9] lines, 0 hatching strokes/
+expect window.oopaintRows() ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+shot t55_dropped_png_jpeg
 # a file of another kind is named, and nothing changes
 expect window.__drop(window.__canvas(), [new File(['just notes'], 'notes.txt')], 200, 150) ==> taken taken
 wait .ood-dlg >> text=/notes.txt is not a picture ooPaint can read/
-expect window.oopaintRows() ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect window.oopaintRows() ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 click .ood-menubar >> text=File
 click .ood-menu >> text=Exit
+wait .ood-msgbox >> text=No
+click .ood-msgbox button >> text="No"

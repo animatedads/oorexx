@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.6.0)
+# ooPaint: natural-media painting in ooDialog (v0.7.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -44,8 +44,8 @@ there ooPaint does not connect it), a file dragged from the desktop onto ooPaint
 
 - an ooPaint picture (its first word is `OOPAINT`): opened, after the usual question about
   unsaved work. One picture a drop: the first.
-- a picture ooPaint reads (BMP, PPM, PGM): traced onto a new sketch layer, as Layer, Import
-  sketch picture does.
+- a picture ooPaint reads (BMP, PPM, PGM; in the browser JPEG, PNG, GIF and WebP too): traced
+  onto a new sketch layer, as Layer, Import sketch picture does.
 - anything else: named in the status line, with what is wrong; nothing changes.
 
 In the browser the port gives a copy of the file under `/drop/`; ooPaint deletes the copy when
@@ -152,6 +152,11 @@ registry. A new brush, medium or mixer is one class and one `register` call.
 
 - **Pressure** is simulated from the pointer's speed (fast is light). A stroke tapers in, and
   flicks out along its last direction when the button is released.
+  The time of a point is when the program took the mouse event, and on a busy machine events
+  queue and are taken a millisecond apart, which read as a flick and laid thin paint (one
+  t43 run counted 39 green pixels where 115 to 565 are usual). Since v0.7.0 a point taken
+  less than 6 ms after the last (pointer moves come at the display's frame rate, never closer)
+  keeps the brush's last speed. A replay applies the same rule to the recorded times.
 - **Bristles.** The bristle brush is a row of bristles across the direction of travel. Each
   bristle has its own thickness, carries slightly different paint and runs dry at its own rate.
   A loaded brush paints a solid band; a tired one only touches the ridges of the canvas weave
@@ -268,7 +273,7 @@ changed layer and the layers above it are worked again.
 | `tests/t42_oopaint.rex` | the demo picture, a stroke from the pointer, undo |
 | `tests/t54_oopaint_sketch.rex` | the menu bar; a picture (`t54_oopaint_sketch.files/sketch.bmp`, an original test drawing in a black letterbox) traced to a sketch layer, with the JavaScript kernels in the browser's worker (status and About say so); paint under the sketch with the sketch still over it (its pixels counted in the paint); the sketch hidden and shown; the Brush menu in step with its combo box; Save as, New, Open (the sketch comes back); About; Exit |
 | `tests/t53_oopaint_view.rex` | the window made larger (canvas, scroll bars and panel follow; the bars' ranges fit the view), End on the horizontal bar, one wheel notch, a stroke in the scrolled view found at its picture position, undo |
-| `tests/t55_oopaint_drop.rex` | files dropped on the window: a BMP made in the page (a house) traced to a sketch layer, the view moved to it; saved, the `.oop` taken back from the delivery panel, a new picture, the `.oop` dropped and opened with its sketch and the title; a text file named in the status line, nothing changed |
+| `tests/t55_oopaint_drop.rex` | files dropped on the window: a BMP made in the page (a house) traced to a sketch layer, the view moved to it; saved, the `.oop` taken back from the delivery panel, a new picture, the `.oop` dropped and opened with its sketch and the title; a PNG with a transparent background and a JPEG, made in the page, each traced to clean lines (5 to 9 lines, no hatching); a text file named in the status line, nothing changed |
 | `tests/t43_oopaint_tools.rex` | palette, bristle oil mixed as pigment and as light (green pixels counted on the canvas), watercolour with drips, a new layer in chalk, show/hide, opacity, eraser, palette knife, undo, save and open through the file dialog, SVG export |
 
     python3 tools/oodtest.py --tree demos/oopaint tests/t42_oopaint.rex tests/t43_oopaint_tools.rex tests/t53_oopaint_view.rex tests/t54_oopaint_sketch.rex tests/t55_oopaint_drop.rex
@@ -310,8 +315,13 @@ reason they send no window message (status text is set only from button and list
   seconds.
 - **Mixing happens within a layer, as in ArtRage.**
 - **The scroll bars follow the view when the thumb is let go,** not while it is dragged.
-- **JPEG and PNG are not read.** Their decoders are not written in ooRexx here. A way to have the
-  host decode a picture (the browser, Qt) has been asked of the port and renderer lanes.
+- **JPEG, PNG, GIF and WebP are read only in the browser (v0.7.0).** `HostImageReader` hands
+  them to the worker's `createImageBitmap` through `JsKernels~decode` (with `js.cls`'s `~await`):
+  the browser applies the picture's orientation and colour space; ooPaint draws it on white (a
+  transparent PNG would otherwise be black), fits it within 1200 x 800 (the tracer uses no
+  more) and reads the result as a binary PPM. `RexxKernels` has no decoder, so on Windows and
+  Qt such a picture is refused with that reason; a Qt decoder (QImage) would be one more
+  `decode`.
 - **Check boxes set in initDialog do not reach the page on ooDialog/WASM** (and setCheckState
   there does not return). ooPaint sets them again on the dialog's first activation
   (connectActivate). Reported to the port; both still so on v0.42.1 (checked 22 Dec 2026).
