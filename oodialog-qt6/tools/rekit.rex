@@ -17,7 +17,7 @@
  * mkkit.rex assembles a kit from all its inputs: an oodialog-wasm tree, the built Designer page, the alchemy
  * packages, upstream's samples and the print kit.  When none of those has changed, this takes them from the
  * unpacked kit KITDIR, and takes from this checkout what is the renderer's own: lib/liboodqt.so (build/),
- * renderer-src/, rexx/js.cls, winsystm.cls, winrexxutil.cls and the host rexx/oodWeb.cls, tools/, tests/steps/, tests/qt/, tests/qtsamples/, tests/external/,
+ * renderer-src/, rexx/js.cls and the host rexx/oodWeb.cls (with --wasm, rexx/winsystm.cls is the layer's), tools/, tests/steps/, tests/qt/, tests/qtsamples/, tests/external/,
  * tests/kit/, the kit's README.md and CPLv1.0.txt.  NOTICE.txt is the base kit's, with the new version.
  * VERSIONS.txt says what this kit is based on, then keeps the base kit's lines.  MANIFEST.sha256 is made again,
  * and DIR/oodialog-linux-kit-V.tar.gz written.  The log goes through oorexx_logging (ToolProgress), as mkkit's.
@@ -80,8 +80,10 @@ call copy here"/RENDERER_CONTRACT.md", kit"/renderer-src/"
 call copy here"/README.md", kit"/renderer-src/README-renderer.md"
 call copy here"/src/host/oodWeb.cls", kit"/rexx/"
 call copy here"/src/js.cls", kit"/rexx/"
-call copy here"/src/winsystm.cls", kit"/rexx/"                -- v0.30.0: WindowsClipboard on Linux
-call copy here"/src/winrexxutil.cls", kit"/rexx/"             -- v0.30.0: SysIni on Linux
+-- winsystm.cls and SysIni (v0.35.0): one source, the layer's.  With --wasm, rexx/winsystm.cls is the layer's
+-- dist/winsystm.cls (below); SysIni comes inside its oodWeb.cls, so the kit has no winrexxutil.cls (kits 0.16 to
+-- 0.20 had the renderer's copy)
+call SysFileDelete kit"/rexx/winrexxutil.cls"
 call copy here"/CPLv1.0.txt", kit"/"
 wasmLine = ""
 if opt.WASM \== "" then do                         -- ooDialog/WASM's classes and its tests from TREE (as mkkit lays them out)
@@ -91,6 +93,11 @@ if opt.WASM \== "" then do                         -- ooDialog/WASM's classes an
   end
   call copy w"/dist/oodWeb.cls", kit"/rexx/ood/"
   call copy w"/dist/oodKdeIcons.txt", kit"/rexx/ood/"
+  if \sysFileExists(w"/dist/winsystm.cls") then do        -- v0.35.0: the only copy of winsystm.cls is the layer's
+    log~log(.Log~ERROR, "no" w"/dist/winsystm.cls: winsystm.cls comes from ooDialog/WASM v0.43.1 or later")
+    exit 1
+  end
+  call copy w"/dist/winsystm.cls", kit"/rexx/"
   call copy w"/src/kde/COPYING-ICONS", kit"/rexx/COPYING-ICONS"
   call copy w"/LICENSE", kit"/rexx/LICENSE-oodialog-wasm.txt"
   call copy w"/NOTICE.md", kit"/rexx/NOTICE-oodialog-wasm.md"
@@ -149,7 +156,7 @@ versions = .array~new
 versions~append("ooDialog Linux kit" opt.VERSION "-- assembled" date("S") time() "by tools/rekit.rex from kit" baseVersion~strip)
 versions~append("Architecture: Tom Dyer.  Kit and renderer: Claude (Opus 5.5).")
 versions~append("")
-versions~append("renderer: oodialog-qt6" self_version(here"/native/oodqt.cpp") "(lib/, renderer-src/, rexx/js.cls, rexx/winsystm.cls, rexx/winrexxutil.cls, rexx/oodWeb.cls, tools/, tests/steps, tests/qt, tests/qtsamples, tests/qtatspi, tests/external, tests/kit: this kit's)")
+versions~append("renderer: oodialog-qt6" self_version(here"/native/oodqt.cpp") "(lib/, renderer-src/, rexx/js.cls, rexx/oodWeb.cls, tools/, tests/steps, tests/qt, tests/qtsamples, tests/qtatspi, tests/external, tests/kit: this kit's)")
 if wasmLine \== "" then versions~append(wasmLine)
 if dbusLine \== "" then versions~append(dbusLine)
 if opt.NOTES \== "" then versions~appendAll(.stream~new(opt.NOTES)~arrayIn)
