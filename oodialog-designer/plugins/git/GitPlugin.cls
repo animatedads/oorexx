@@ -200,7 +200,7 @@
   do e over self~answer
     if e["type"] \== "file" then iterate
     name = e["name"]
-    if \wordpos(name~substr(name~lastPos(".") + 1)~lower, "rex cls rexx") > 0 then iterate
+    if wordpos(name~substr(name~lastPos(".") + 1)~lower, "rex cls rexx") = 0 then iterate   -- (\wordpos(...) > 0 failed on .cls: Muse, 12 Dec 2026)
     out~append(e["path"] || "09"x || e["sha"])
   end
   return out~makeString("L", "0a"x)
@@ -264,6 +264,7 @@
 ::method init
   expose plugin dir
   use strict arg plugin
+  if plugin~inBrowser then plugin~refuse("err.noGitHere")   -- said first: no setting would help (v0.81)
   dir = plugin~setting("workdir")~strip
   if dir == "" then plugin~refuse("err.noWorkdir")
   if \SysIsFileDirectory(dir"/.git") then plugin~refuse("err.notRepo", dir)
@@ -297,7 +298,7 @@ noGit:
   if folder \== "" then where = '"'folder'/"'
   out = .array~new
   do l over self~git('ls-tree --name-only "'plugin~setting("branch")'"' where)
-    if \wordpos(l~substr(l~lastPos(".") + 1)~lower, "rex cls rexx") > 0 then iterate
+    if wordpos(l~substr(l~lastPos(".") + 1)~lower, "rex cls rexx") = 0 then iterate
     out~append(l || "09"x || self~git('rev-parse "'plugin~setting("branch")':'l'"')[1])
   end
   return out~makeString("L", "0a"x)

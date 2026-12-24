@@ -1,0 +1,11 @@
+# WIRE-DIRECT/0.1 declarative model.
+Window directory title="People from ent" width=640 height=400
+  Split main orientation=horizontal position=300
+    Stack left
+      Label heading text="People (ent.per)"
+      Scroll peopleScroll expand=true
+        VirtualList people source=people count=50
+    Stack right
+      Label chosen text="Choose a person"
+      Scroll noteScroll expand=true
+        Document note value=""

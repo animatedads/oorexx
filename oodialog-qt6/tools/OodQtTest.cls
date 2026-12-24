@@ -82,6 +82,14 @@
     path = work"/"name
     env = env 'OODQT_HOME="'work'" OODQT_DELIVER="'work'/.deliver"'
     command = 'cd "'work'" &&' env 'timeout -k 5 90 rexx "'path'" > "'out'" 2> "'err'"'
+    -- a NAME.bus file: the test drives another program's windows over AT-SPI (v0.31.0).  It runs in its own X
+    -- display, D-Bus session and accessibility bus, on xcb (Qt's offscreen platform has no AT-SPI bridge)
+    if sysFileExists(dir || base".bus") then do
+      session = filespec("location", .context~package~name)"atspi_session.sh"
+      env = env~changeStr("QT_QPA_PLATFORM="platform, "QT_QPA_PLATFORM=xcb")
+      command = 'cd "'work'" &&' env 'timeout -k 5 120 xvfb-run -a -s "-screen 0 1280x800x24"' -
+                'dbus-run-session -- sh "'session'" "'out'" "'err'" rexx "'path'" > /dev/null 2>&1'
+    end
     address system command
     code = rc
     output = self~readFile(out)~changeStr(work, "/home/rexx")
@@ -170,6 +178,9 @@
   address system 'mkdir -p "'work'"'
   if tree \== "" then address system 'cp -r "'tree'"/. "'work'"/'
   address system 'cp "'path'" "'work'"/'
+  -- v0.32.0: the renderer's own winsystm.cls beside the program, as in the kit's rexx/: from v0.43.0 the layer's
+  -- dist/ carries a copy too, which may be older (v0.43.0 has the v0.30.0 one, without WindowsManager)
+  address system 'cp "'filespec("location", .context~package~name)'../src/winsystm.cls" "'work'"/'
   dist = filespec("location", SysSearchPath("REXX_PATH", "oodWeb.cls"))
   do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
     address system 'cp "'dist || f'" "'work'"/'
@@ -269,7 +280,7 @@
     end
     else work = self~stage(p, own, tmp)
     call sysFileDelete steps
-    call lineout steps, "wait .ood-dlg"
+    call lineout steps, "wait .ood-top"           -- a dialog or a message box (v0.30.0)
     call lineout steps, "sleep 600"
     call lineout steps, "shot sweep_"base
     call stream steps, "c", "close"

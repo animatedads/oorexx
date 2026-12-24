@@ -1,0 +1,17 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# ooRexxTry_run (Qt only): upstream's ooRexxTry runs Rexx typed into it
+wait .ood-dlg >> text=Run
+click .ood-dlg textarea >> nth=1
+type say 1+2
+press Enter
+type return 'done'
+click .ood-dlg >> text=Run
+expect value .ood-dlg textarea >> nth=3 ==> done
+expect value .ood-dlg textarea >> nth=4 ==> Code Execution Complete
+click .ood-menubar >> text=Tools
+click .ood-mi >> text=Copy
+click .ood-mi >> text=Says
+sleep 300
+click .ood-dlg >> text=Exit

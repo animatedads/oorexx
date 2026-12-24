@@ -1,0 +1,20 @@
+# Muse's JSON: a comma and a new line keep the indent; a double quote opens
+# the list of the keys already in the text; "na" narrows it to name; Enter
+# takes it.
+wait .ood-gdi >> nth=0
+sleep 800
+press Control+End
+sleep 300
+type ,
+press Enter
+type "na
+sleep 600
+shot re04_a_keys
+press Enter
+sleep 300
+type ": null
+press Enter
+type }
+sleep 500
+shot re04_b_json
+click .ood-dlg >> button:text-is("OK")

@@ -1,0 +1,47 @@
+# The page's panels in the native designer: the event's thread, Insert an
+# action, a form variable, the Program view, an example.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=Click (1 line)
+wait .ood-dlg >> text=on_btn1_clicked
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Event on its own
+wait .ood-dlg >> text=now replies at once
+mouse down .ood-dlg >> button:text-is("code") @ 60 20
+mouse up .ood-dlg >> button:text-is("code") @ 60 20
+sleep 500
+press Control+End
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Insert an action
+wait .ood-dlg >> button:text-is("Insert")
+sleep 800
+shot st05_insert
+click .ood-dlg >> button:text-is("Insert")
+wait .ood-dlg >> text=Inserted
+click .ood-menubar >> text=Project
+click .ood-menu >> text=Variables
+wait .ood-dlg >> button:text-is("Add")
+sleep 800
+type count
+press Tab
+type 0
+click .ood-dlg >> button:text-is("Add")
+sleep 800
+shot st05_variables
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Program
+sleep 1500
+shot st05_program
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open an example
+wait .ood-dlg >> button:text-is("Open")
+sleep 500
+click .ood-dlg >> button:text-is("Open")
+wait .ood-dlg >> text=Example:
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

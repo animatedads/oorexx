@@ -108,5 +108,19 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-11, 5918790, **Release interpreter** trunk r13949 | Claude | 3 passes 42.7 s | 3 passes 31.0 s (1.38x) | Release interpreter for both columns |
 | 2026-12-19, ac93f94 (main, merge of 5918790; oorexx2cpp/ identical to 5918790) | Claude (a new host after a container restart; library rebuilt from main's tree) | dump pass 31.4 s; 3 passes 96.6 s | dump pass 7.5 s; 3 passes 23.6 s (4.10x) | merge gate; Debug r13949; dumps identical over 162,260 elements |
 | 2026-12-19, ac93f94, **Release interpreter** trunk r13949 | Claude | 3 passes 35.7 s | 3 passes 23.4 s (1.53x) | merge gate; Release interpreter for both columns |
+| 2026-12-19, 91276c9 (wip; TRACE work, reference trunk r14150) | Claude | dump pass 27.7 s; 3 passes 97.9 s | dump pass 7.5 s; 3 passes 29.6 s (3.31x) | dumps identical over 162,260 elements; Debug r14150; the compiled pass was slow in this sitting: ac93f94 and 91276c9 alternated took 22.1-25.0 s (HANDOFF) |
+| 2026-12-19, 91276c9, **Release interpreter** trunk r14150 | Claude | 3 passes 39.7 s | 3 passes 26.4 s (1.50x) | Release interpreter for both columns |
+| 2026-12-19, fee227f (wip; interpreter mixins, INTERPRET RAISE HALT) | Claude | dump pass 33.9 s; 3 passes 100.2 s | dump pass 8.4 s; 3 passes 23.3 s (4.30x) | dumps identical over 162,260 elements; Debug r14150 |
+| 2026-12-19, fee227f, **Release interpreter** trunk r14150 | Claude | 3 passes 37.4 s | 3 passes 21.8 s (1.71x) | Release interpreter for both columns |
+| 2026-12-19, cb8fbe3 (main, merge of fee227f; oorexx2cpp/ identical to fee227f) | Claude | dump pass 26.0 s; 3 passes 85.9 s | dump pass 7.7 s; 3 passes 21.5 s (3.99x) | merge gate; Debug r14150; dumps identical over 162,260 elements |
+| 2026-12-19, cb8fbe3, **Release interpreter** trunk r14150 | Claude | 3 passes 33.4 s | 3 passes 20.8 s (1.61x) | merge gate; Release interpreter for both columns |
+| 2026-12-22, a2e20a3 (wip; trunk r14244 port, 11.1 stack check) | Claude | dump pass 29.1 s; 3 passes 90.7 s | dump pass 7.8 s; 3 passes 26.3 s (3.44x) | dumps identical over 162,260 elements; Debug r14244; slow sitting: cb8fbe3 and a2e20a3 alternated ran 22.6-24.9 s (HANDOFF) |
+| 2026-12-22, a2e20a3, **Release interpreter** trunk r14244 | Claude | 3 passes 36.4 s | 3 passes 21.9 s (1.66x) | Release interpreter for both columns |
+| 2026-12-22, 93b277c (main, merge of a2e20a3; oorexx2cpp/ identical to a2e20a3) | Claude | dump pass 26.6 s; 3 passes 85.4 s | dump pass 7.1 s; 3 passes 24.9 s (3.43x) | merge gate; Debug r14244; dumps identical over 162,260 elements |
+| 2026-12-22, 93b277c, **Release interpreter** trunk r14244 | Claude | 3 passes 31.1 s | 3 passes 20.5 s (1.52x) | merge gate; Release interpreter for both columns |
+| 2026-12-24, f6ca550 (wip; source lines in tracebacks) | Claude | dump pass 48.6 s; 3 passes 141.1 s | dump pass 12.4 s; 3 passes 39.3 s (3.59x) | dumps identical over 162,260 elements; Debug r14244; slow, unsteady machine; +0.7% instructions against 93b277c (HANDOFF) |
+| 2026-12-24, f6ca550, **Release interpreter** trunk r14244 | Claude | 3 passes 43.5 s | 3 passes 41.2 s (1.06x) | same sitting: 93b277c ran 37.2-43.9 s, f6ca550 35.9-46.0 s, interpreted 43.6-51.5 s |
+| 2026-12-24, 81849f2 (main, merge of f6ca550; oorexx2cpp/ identical to f6ca550) | Claude | dump pass 41.1 s; 3 passes 132.6 s | dump pass 11.0 s; 3 passes 33.5 s (3.95x) | merge gate; Debug r14244; dumps identical over 162,260 elements; alternated with 93b277c: 33.1 / 30.5 s against 32.3 / 34.6 s |
+| 2026-12-24, 81849f2, **Release interpreter** trunk r14244 | Claude | 3 passes 36.2 s | 3 passes 30.5 s (1.19x) | merge gate; Release interpreter for both columns; unsteady machine |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).

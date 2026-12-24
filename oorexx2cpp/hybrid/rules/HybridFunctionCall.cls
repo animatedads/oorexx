@@ -111,7 +111,8 @@
   entry = ctx~current~labels[name]
   offset = 0
   if ctx~hasMethod('LINEOFFSET') then offset = ctx~lineOffset
-  code = '([&]() -> rx::Value { std::vector<std::optional<rx::Value>> _rxIa; '
+  /* (the C stack checked first, as RexxInstructionCall::execute: rx::checkStackSpace, 11.1) */
+  code = '([&]() -> rx::Value { rx::checkStackSpace(); std::vector<std::optional<rx::Value>> _rxIa; '
   if args~items > 0 then code = code || '_rxIa.reserve(' || args~items || '); '
   do argExpr over args
     if argExpr == 'RX2CPP_OMITTED' then code = code || '_rxIa.emplace_back(std::nullopt); '
@@ -131,6 +132,8 @@
     code = code || 'static const rx::ExposeTable _rxProcExposed{' || names || '}; rx::Variables _rxProcVars(vars, _rxProcExposed); '
     /* (its own frame: the body's variables, the exposed ones the caller's) */
     code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+    /* (messages that take the sender's NUMERIC settings read them through rx::currentNumeric: this routine's own) */
+    code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
     target = '_rxProcVars'
   end
   /* the routine starts with this activation's trap settings and condition (MethodTraps::inheritNext); a RAISE ... RETURN

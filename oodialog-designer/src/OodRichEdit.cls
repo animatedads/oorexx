@@ -990,6 +990,31 @@
     proxyBase = sel~caret - lastProxy~length   -- the proxy's end is the caret again
     return .false
   end
+  if text~pos("0a"x) > 0 & pastePending \== .true & a = sel~start & b = sel~end then do
+    -- typed, not pasted, with a line end among other characters: the page
+    -- sends keys that come quickly as one change, so a line end typed just
+    -- before "na" arrives as one text.  Each line end is the newline command
+    -- (the language's indent; Enter takes an open proposal), as it is alone.
+    hadList = (self~proposal \== .nil)
+    rest = text
+    piece = ""
+    do while rest \== ""
+      parse var rest piece "0a"x +0 rest
+      if piece \== "" then do
+        self~edit(sel~start, sel~end, piece, "USER", .true)
+        self~afterTyping(piece, hadList)
+        hadList = (self~proposal \== .nil)
+      end
+      if rest~left(1) == "0a"x then do
+        rest = rest~substr(2)
+        self~commandOnly("newline")
+        hadList = .false
+        piece = ""
+      end
+    end
+    proxyBase = sel~caret - lastProxy~length
+    return .false
+  end
   origin = "USER"
   if pastePending == .true then origin = "PASTE"
   pastePending = .false

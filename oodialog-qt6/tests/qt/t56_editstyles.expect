@@ -1,0 +1,5 @@
+OK pressed
+  edit 100 [one|two]
+  edit 101 []
+  edit 102 [a|b]
+t56 ended 1

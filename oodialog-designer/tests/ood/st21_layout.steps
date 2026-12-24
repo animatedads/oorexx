@@ -1,0 +1,25 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=Click (4 lines)
+wait .ood-dlg >> text=on_btn1_clicked
+sleep 500
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Lay out this code
+wait .ood-dlg >> text=Laid out with ooDialog Designer
+sleep 500
+shot st21_laidout
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Code layout...
+wait .ood-dlg >> button:text-is("Use it for this project")
+sleep 800
+shot st21_dialog
+click .ood-dlg >> button:text-is("Use it for this project")
+wait .ood-dlg >> text=Layout: Capitals (the project's)
+click .ood-dlg >> button:text-is("Close")
+sleep 500
+click .ood-menubar >> text=Code
+click .ood-menu >> text=Lay out all the form's code
+wait .ood-dlg >> text=laid out with Capitals
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

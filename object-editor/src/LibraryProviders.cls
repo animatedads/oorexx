@@ -133,6 +133,7 @@ noReadme:
 ::method readText
   use strict arg where
   if where~left(5)~caselessEquals("http:") | where~left(6)~caselessEquals("https:") then do
+    call oxFetchReady
     address fetch "TIMEOUT 30"
     address fetch "GET" where "INTO body"
     if rc \= 0 then raise syntax 93.900 array(oxT("ox.err.http", rc, where))
@@ -248,6 +249,7 @@ apiRefused:
 -- every blob path of the branch, from the GitHub API (one request)
 ::method treePaths
   expose owner repo branch
+  call oxFetchReady
   address fetch "TIMEOUT 30"
   address fetch "HEADER Accept application/vnd.github+json"
   address fetch "GET https://api.github.com/repos/"owner"/"repo"/git/trees/"branch"?recursive=1 INTO body"
@@ -650,7 +652,17 @@ noDocs:
   s~close
   return 0
 
-::requires "fetch.cls"
+-- ADDRESS FETCH, loaded when a provider first goes to the network (v0.8.2): an
+-- interpreter without fetch.cls (native ooRexx) still has the local providers
+::routine oxFetchReady public
+  if .local~hasIndex("OX.FETCH") then return 0
+  signal on syntax name noFetch
+  .context~package~loadPackage("fetch.cls")
+  .local["OX.FETCH"] = .true
+  return 0
+noFetch:
+  raise syntax 93.900 array(oxT("ox.err.noFetch"))
+
 ::requires "ObjectEditor.cls"
 ::requires "OodDesigner.cls"
 ::requires "OxUi.cls"

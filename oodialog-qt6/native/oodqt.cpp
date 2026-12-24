@@ -123,6 +123,7 @@
 #include <QFileInfo>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QClipboard>
 #include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QPointer>
@@ -432,7 +433,7 @@ protected:
         }
         if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
             QWidget *f = focusWidget();
-            if (qobject_cast<QPlainTextEdit *>(f)) return;
+            if (qobject_cast<QPlainTextEdit *>(f) && !f->property("oodNoReturn").toBool()) return;   // v0.33.0: NOWANTRETURN comes here
             if (auto *b = qobject_cast<QPushButton *>(f)) { b->click(); return; }
             auto it = d->ctrls.find(d->defId);
             if (it != d->ctrls.end() && it->second.kind == "BUTTON") {
@@ -654,6 +655,27 @@ public:
         for (auto &kv : d->d->ctrls) if (kv.first > 0 && kv.second.el && first && (kv.second.el == first || kv.second.el->isAncestorOf(first))) fc = kv.first;
         fire(d->d->key, "KEY", QString::number(vk), mods, QString::number(fc));
         return false;
+    }
+};
+
+/* A multi-line edit without ES_WANTRETURN (v0.33.0; the cornerman-teach chat, REQ-00014341): Enter is the
+ * dialog's (its default button), as on Windows; Ctrl+Enter still puts in a new line.  The page does the same. */
+class NoReturn : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type() != QEvent::KeyPress) return false;
+        auto *k = static_cast<QKeyEvent *>(e);
+        if (k->key() != Qt::Key_Return && k->key() != Qt::Key_Enter) return false;
+        if (k->modifiers() & Qt::ControlModifier) {          // Qt's edit ignores Ctrl+Enter; Windows' puts in a new line
+            if (auto *t = qobject_cast<QPlainTextEdit *>(o); t && !t->isReadOnly()) { t->textCursor().insertText("\n"); return true; }
+            return false;
+        }
+        auto *w = qobject_cast<QWidget *>(o);
+        if (!w || !w->window()) return false;
+        QKeyEvent copy(QEvent::KeyPress, k->key(), k->modifiers());
+        QCoreApplication::sendEvent(w->window(), &copy);
+        return true;
     }
 };
 
@@ -3296,6 +3318,8 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         if (has(c.opts, "MULTILINE")) {
             auto *t = new QPlainTextEdit(text, parent);
             editReadOnly(t, has(c.opts, "READONLY"));
+            if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
+            if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
         } else {
@@ -4583,6 +4607,15 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "dropFree") { drops.erase(arg(0).toInt()); return "1"; }
     if (name == "gdiShow") { gdiBuffered = true; return QString::number(gdiShowAll()); }   // v0.24.0: what was drawn appears, every layer in one step
+    if (name == "clipboard") {                            // v0.30.0: the system clipboard's text, for winsystm.cls's WindowsClipboard
+        QClipboard *cb = QGuiApplication::clipboard();      // get: the text, '' for none; set TEXT and empty: 0 done, as rxwinsys; has: 1 or 0
+        const QString op = arg(0);
+        if (op == "get") return cb->text();
+        if (op == "set") { cb->setText(arg(1)); return "0"; }
+        if (op == "empty") { cb->clear(); return "0"; }
+        if (op == "has") { const QMimeData *m = cb->mimeData(); return m && m->hasText() && !m->text().isEmpty() ? "1" : "0"; }
+        return "";
+    }
     if (name == "keyDown") return keysDown.count(arg(0).toInt()) ? "1" : "0";   // v0.24.0: is this virtual key held down now
     if (name == "topDialog") {                            // v0.24.0: the key of the top-level dialog in front, '' for none
         if (QWidget *a = QApplication::activeWindow()) for (auto &e : dialogs) if (e.second->win == a && a->isWindow()) return QString::number(e.first);
@@ -5506,6 +5539,11 @@ QObject *find(const QString &selector, QString *why) {
     pendingItem = nullptr; pendingTab = -1; pendingCol = -1;   // set again by the selector that finds a row, node, tab or header
     pendingDtp = {};
     QString sel = selector.trimmed();
+    if (sel == ".ood-top") {                              // v0.30.0: any window the program shows, a message box or a dialog (the sweep's word)
+        for (QWidget *w : QApplication::topLevelWidgets()) if (w->isVisible() && w->objectName() == "ood-msgbox") return w;
+        for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) if (it->second->win->isVisible() && it->second->win->isWindow()) return it->second->win;
+        *why = "no shown dialog or message box"; return nullptr;
+    }
     if (sel.startsWith(".ood-dtp")) {                     // v0.19.0: the date-time picker and its parts, as the page's selectors
         QWidget *top = topDialog();
         if (sel == ".ood-dtp-parse") { for (auto *p : dtpsIn(top)) if (p->edit) return p->edit.data(); *why = "no picker's text is being edited"; return nullptr; }
@@ -6274,7 +6312,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "lvIcons", "tvIcons", "tabIcons", "tbIcons", "stbIcon", "lvIconImage", "dlgImages", "bmpPixels",
                                       "childVisible", "childKinds", "childLvRows", "childLvIcons", "childTvIcons", "childGeom",
                                       "lvMask", "lvLayout", "lvChecks", "tvStates", "labelEditing", "tvDrop", "tvRows",
-                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels", "fontFamily"};
+                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "editFrames", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels", "fontFamily"};
     if (!words.contains(what)) return false;
     if (what == "gdiPixels") {                            // v0.21.0: GDIPIXELS X,Y ...: "r,g,b" of each point of the drawing layer of the top dialog's first control that has one
         Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;
@@ -6426,6 +6464,17 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         const QRect f = top->frameGeometry();
         *got = QString::number(f.width()) + " " + QString::number(f.height());
         *ok = want.section(' ', 1) == "*" ? got->section(' ', 0, 0) == want.section(' ', 0, 0) : *got == want; return true;
+    }
+    if (what == "editFrames") {                           // v0.33.0: the top dialog's edits in control order, each "frame" or "none"
+        Dlg *d = dialogOf(topDialog());
+        if (!d) { *got = "no dialog"; *ok = false; return true; }
+        QStringList v;
+        for (int id : d->order) {
+            QWidget *w = d->ctrls[id].main;
+            if (auto *e = qobject_cast<QLineEdit *>(w)) v << (e->hasFrame() ? "frame" : "none");
+            else if (auto *t = qobject_cast<QPlainTextEdit *>(w)) v << (t->frameShape() == QFrame::NoFrame ? "none" : "frame");
+        }
+        *got = v.join(" "); *ok = *got == want; return true;
     }
     if (what == "editValues" || what == "dlgHas") {       // v0.19.0: the top dialog's edits' texts, in control order; does any of its texts hold this
         QWidget *top = topDialog(); Dlg *d = dialogOf(top);
@@ -7287,7 +7336,13 @@ void stepTick() {
                 const int i = value.startsWith('#') ? value.mid(1).toInt() : c->findText(value);
                 c->setCurrentIndex(i); emit c->activated(i);
             }
-            if (auto *l = qobject_cast<QListWidget *>(o)) { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            if (auto *l = qobject_cast<QListWidget *>(o)) {
+                const QStringList names = value.split(" | ");  // A | B: several, in a list box that takes several, as control clicks (v0.32.0)
+                if (names.size() > 1 && l->selectionMode() != QAbstractItemView::SingleSelection) {
+                    l->clearSelection();
+                    for (const QString &n : names) { auto f = l->findItems(n, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0], QItemSelectionModel::Select); }
+                } else { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            }
         }
         done(); return;
     }
@@ -7733,7 +7788,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.29.0",
+    "0.33.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

@@ -1,0 +1,22 @@
+# Muse's XML: "<" opens the list of the tags already in the text; "li"
+# narrows it to line; Enter takes it.  Then "<" again: the closing form of
+# the innermost open element comes first; Enter takes it.
+wait .ood-gdi >> nth=0
+sleep 800
+press Control+End
+sleep 300
+press Enter
+type <li
+sleep 600
+shot re05_a_tags
+press Enter
+sleep 300
+type >milk</line>
+press Enter
+type <
+sleep 600
+shot re05_b_close
+press Enter
+sleep 500
+shot re05_c_xml
+click .ood-dlg >> button:text-is("OK")

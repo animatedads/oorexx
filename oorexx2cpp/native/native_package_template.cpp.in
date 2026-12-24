@@ -69,6 +69,31 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
         return;
     }
     const size_t number = std::stoul(c.substr(0, dot)) * 1000 + std::stoul(c.substr(dot + 1));
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+    // Raised in compiled code: as a condition object with the TRACEBACK, POSITION and PROGRAM of that code, which the
+    // raise keeps (Activity::raiseConditionObject). One the interpreter raised has them already (takeKeptCondition).
+    try {
+        rxobj::Scope raiseScope(t);
+        RexxDirectoryObject d = NULLOBJECT;
+        void *made = nullptr;
+        if (e.conditionObject) {
+            if (auto *env = rx::envOf(e.conditionObject.get()))
+                if (env->handle && t->IsDirectory((RexxObjectPtr)env->handle)) d = (RexxDirectoryObject)env->handle;
+        }
+        else {
+            std::vector<rxobj::Arg> subs;
+            rx::EnvObject::convert(e.substitutions, subs);
+            made = rxobj::conditionObject(c, subs);
+            d = (RexxDirectoryObject)made;
+            rx::compiledTraceback((RexxObjectPtr)d, e.frames, true);
+        }
+        if (d != NULLOBJECT && t->DirectoryAt(d, "TRACEBACK") != NULLOBJECT && t->DirectoryAt(d, "THROWN") != t->True()) {
+            t->RaiseConditionObject(d);
+            if (made) rxobj::unpinRef(t, made);
+            return;
+        }
+    } catch (const std::exception &) {}   // (no condition object: the plain raise below)
+#endif
 #ifdef RX2CPP_HOST_API
     // An interpreter error passing through compiled code: raised again with its own ADDITIONAL objects, unconverted.
     if (e.conditionObject) {
@@ -545,9 +570,13 @@ std::optional<rx::Value> interpreterSend(const std::shared_ptr<InstanceState> &s
     static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
     if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
     void *h = materializeState(st, &hold);
+    // an operator (.Object's || and the like ask for its string): NOSTRING raised in it goes to this activation's trap
+    if (!selector.empty() && !std::isalpha(static_cast<unsigned char>(selector[0])) && rx::trappedSendHook())
+        if (auto trapped = rx::trappedSendHook()(h, selector, args)) return *trapped;
     std::vector<rxobj::Arg> in; rx::EnvObject::convert(args, in);
     rxobj::Result r; std::string code, text;
     if (!rxobj::send(h, selector, in, r, code, text)) {
+        if (code.compare(0, 3, "97.") == 0) rx::raiseNoMethod(h, selector, args, code);
         if (code == "97.1") {
             rx::NoMethod missing(text);
             for (const std::string &a : rxobj::lastAdditional()) missing.substitutions.push_back(rx::Value::string(a));
@@ -1355,6 +1384,7 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
                           int guardMode) {
     (void)scopeIndex;
     std::string failedInitToken;   // an INIT that throws must not leave its object registered
+    rx::CodeFrame entryFrame(nullptr, selector.c_str());
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(ctx->threadContext, selfObj);
@@ -1682,6 +1712,7 @@ static rx::MessageResult routineCallImpl(void *routine, const std::string &selec
 [[maybe_unused]] static const bool routineCallInstalled = (rx::routineCallHook() = &routineCallImpl, true);
 #endif
 static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+    rx::CodeFrame entryFrame(nullptr, name);
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(context->threadContext);

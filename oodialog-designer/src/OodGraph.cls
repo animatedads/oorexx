@@ -514,7 +514,8 @@ parseFailed:
 
 /* A trace run: OodDesign~generate(.OodTraceFilter~new) writes the program
    with probes in every event and form method, and the routine they call,
-   which hands each step to the page (window.oodTrace). */
+   which hands each step to the page (window.oodTrace), or, in the native
+   designer, to the sink in .local["OOD.TRACE"] (v0.39). */
 ::class OodTraceFilter public inherit OodModule
 ::method filter
   use strict arg methodName, code, thread
@@ -526,6 +527,7 @@ parseFailed:
   t~append("::method step class")
   t~append("  -- a message, not a CALL: SIGL stays; RESULT is answered as it was")
   t~append("  use arg where, node, thread, vars")
+  t~append("  if .local[""OOD.STOP""] == 1 then raise halt     -- the native designer's Stop (v0.52)")
   t~append("  text = """"")
   t~append("  do n over vars~allIndexes~sort")
   t~append("    v = vars[n]")
@@ -534,7 +536,25 @@ parseFailed:
   t~append("    if s~length > 60 then s = s~left(57)""...""")
   t~append("    text = text || n""="" || s || ""09""x")
   t~append("  end")
-  t~append("  .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
+  t~append("  -- a run in the native designer's own interpreter: its sink (OodCodeFlow.cls)")
+  t~append("  sink = .local[""OOD.TRACE""]")
+  t~append("  if sink \== .nil then sink~step(where, node, thread, text)")
+  t~append("  else .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
+  t~append("  if vars~hasIndex(""RESULT"") then return vars[""RESULT""]")
+  t~append("  return")
+  t~append("")
+  return t
+
+/* A plain run in the native designer (v0.52): the trace's probe points, but
+   each only asks whether Stop was chosen, so a loop can be stopped. */
+::class OodStopFilter public subclass OodTraceFilter
+::method extraLines
+  t = .array~new
+  t~append("-- the native designer's Stop: each step asks whether it was chosen")
+  t~append("::class OodTraceProbe public")
+  t~append("::method step class")
+  t~append("  use arg where, node, thread, vars")
+  t~append("  if .local[""OOD.STOP""] == 1 then raise halt")
   t~append("  if vars~hasIndex(""RESULT"") then return vars[""RESULT""]")
   t~append("  return")
   t~append("")

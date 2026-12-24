@@ -1,0 +1,2 @@
+language: xml
+text: <order id="7"> |   <line qty="2">tea</line> |   <line>milk</line> |   </order>

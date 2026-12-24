@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.34.0
+# ooDialog Designer — v0.82.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,1130 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-24, v0.82.0)
+
+v0.82: **the pages load faster.** Code: Claude (Opus 5.6). Measured with 90 ms
+of latency and 3 MB a second, as across the Atlantic (Chromium):
+
+| Page | First visit | Opened again |
+|---|---|---|
+| studio.html | 9.7 s, now 3.6 s | 9.6 s, now 2.5 s |
+| designer.html | 5.1 s, now 2.4 s | 4.9 s, now 2.0 s |
+
+- The studio's files are one file, `site/studio-files.data` (made by
+  `tools/build.rex`), not some 350 requests; both pages ask for everything
+  they need at once, not one file after another.
+- `oodserve.mjs` gives each file an ETag and answers 304 when the browser has
+  it: before, a page opened again downloaded everything again.
+- **The studio's file dialogs filter.** Their "Files of type" had the text
+  '0' where the byte '0'x belongs, so every file was listed, on any platform.
+- A file that cannot be fetched is said by name; before, the server's "Not
+  Found" was taken for the file.
+
+## State (2026-12-24, v0.81.0)
+
+v0.81: **the studio on the page keeps your work, opens its examples, and its
+plugins work there, not only switch on.** Code: Claude (Opus 5.6).
+
+- **Files are kept.** Before, whatever was saved in `studio.html` was in
+  memory and gone with the page. The studio now runs in a work folder of its
+  own; each file made, changed or deleted there is kept in the browser
+  (IndexedDB), also what a program run in the studio writes, and unsaved
+  work. Files, in the bar: download one or all (.zip), upload, delete.
+  Nothing leaves the browser. A file over 25 MB is not kept, and it says so.
+  `src/OodPageFiles.cls` (the watch), `src/studiopage.rex`,
+  `site/studio-work.js`.
+- **File, Open an example... opened none**, on any platform: its folder was
+  an attribute never set. All eight open and run. The bound one (People)
+  brings its class and its database's SQL; a change saved in its database is
+  there when the page is opened again. The platformer asks for the game core
+  (Tools, Libraries), as before.
+- **Storage Fabric in a browser**, and on macOS: it takes its digest with
+  /usr/bin/sha256sum; where there is none the plugin gives it one in ooRexx.
+- In a browser svn, cvs, git's command and the evidence reader say that they
+  cannot run there, not that a setting is missing (`OodPlugin~inBrowser`).
+- A form never saved and left unsaved is mentioned when the studio opens.
+- Tests: st20, st22, st23 and st24 were marked "Native only" for no reason
+  but the plugins' folder; they run on the page now. New: t41, the page
+  scenarios `studiowork` and `studioexamples`. st05 opens a real example.
+- Two tabs of the studio at once share the files: the last one saved stays.
+
+## State (2026-12-24, v0.80.0)
+
+v0.80: **the three tests that always failed, looked into: the studio page had
+no plugins.** Code: Claude (Opus 5.6). st08, t27 and t30 had been carried from
+release to release as "as before".
+
+- **st08: no plugin worked in the studio on the page** (`studio.html`, the
+  demo too). The studio looked for `../plugins`; the page has them in
+  `plugins` beside it. Four of the 17 also need folders on REXX_PATH, which
+  `studio.html` did not give. All 17 can now be switched on. Code,
+  Portability... gives its report, and where there is no plugin the reason,
+  not the word PLUGINHOST.
+- **t27: Stop did not stop an agent when the designer runs on the npm
+  ooRexx (WebAssembly under Node).** SysKill does nothing there and answers
+  -1, which was not looked at: the box said stopped, the agent went on. The
+  system's `kill` is now used where SysKill fails; the time limit too.
+- **t30: the test was wrong, not the map.** It held the page to the map's
+  Unix routines; the map promises none of them on the page.
+- **Run, Stop could seem to hang** (st09, about 1 run in 18, v0.79 too): the
+  run could end before "Stopping the run..." was written, which then covered
+  "was stopped". It is written first now.
+- A plugin whose folders are not on REXX_PATH says which folders.
+- In a browser the agent box says at once that agents cannot run there.
+- Tests: the page scenario `studioplugins` switches on every plugin as a
+  person would; t06 has the REXX_PATH message.
+
+## State (2026-12-24, v0.79.0)
+
+v0.79: **the month calendar's default size, and the form drawn at the size it
+runs at.** Reported by Tom Dyer. Code: Claude (Opus 5.6).
+
+- **The default is 148 x 100 dialog units** (150 x 110 before). Measured, in
+  units: ooDialog/WASM's page needs 87 x 97 (Chromium, WebKit and Firefox
+  the same), the Qt6 renderer 136 x 98. Upstream's own sample says 147 x 105
+  and then asks the control (`getMinRect`) and resizes it. Windows was not
+  measured: no Windows here. Saved designs keep the size they were saved with.
+- **A new action, "Give it the size it needs",** writes upstream's
+  `getMinRect` and `resizeTo` for the calendar; use it in INIT.
+- **The page designer drew every form 12.5% too tall.** It measured a
+  dialog unit with its own page's line height (1.35), the running dialog uses
+  the font's own: 2.25 pixels a unit down instead of 2.00. Drawn and run
+  sizes are now the same, pixel for pixel, on the three browser engines.
+- The page designer draws the calendar by the same rules as the running one;
+  the studio's canvas draws the month's days, not an empty box.
+- Tests: the page scenario `calsize` (failed before, 540 x 450 drawn and
+  540 x 400 run) and the dialog test `ns02_calendar` (page and Qt6).
+
+## State (2026-12-24, v0.78.0)
+
+v0.78: **a drag in the studio ends where the button is let go.** Code:
+Claude (Opus 5.6).
+- **A quick drag could end short, in any browser.** ooDialog/WASM passes on
+  one mouse move in 30 ms and may leave out the last; the studio's surfaces
+  ignored the place a release carries. Now a release away from the last move
+  told is a move first (`OodSurfaceLink~pointerUp`): the form canvas, the
+  property grid, the splitter and the editor. Found by ns01_shell on WebKit,
+  which failed about half its runs.
+- **A click whose hand shook** (under 4 pixels) no longer puts an off-grid
+  control on the grid: it is not a drag.
+- **The studio on WebKit and Firefox**: its dialog tests run on both
+  (OODTEST_BROWSER, with the port's v0.43.0 test runner), 32 of 33 on each,
+  as on Chromium (st08 as before).
+- OodFlowChart's own node drags have the same fault; they are the
+  ooDialog/WASM chat's, and reported.
+
+## State (2026-12-23, v0.77.0)
+
+v0.77: **the page designer on Safari's engine and Firefox.** Code: Claude
+(Opus 5.6).
+- **`tools/dztest.py --browser chromium|firefox|webkit`** (or
+  DZTEST_BROWSER). The first runs on WebKit and Firefox found faults in the
+  page, now fixed:
+  - the program's output pane was squeezed to 8 px beside a long graph
+    (WebKit); it has a height of its own, 96 px, and the code gets the rest;
+  - the first click after a drag and drop did nothing (WebKit sends it no
+    pointerdown);
+  - code typed, then a click or a drag in the tree: leaving the code box
+    drew the tree again under the pointer. Firefox cancelled the drag, and in
+    every browser a slow click was lost. Scenario `treeclick`.
+- **Plugin views: Add a file…** gives a view a file from the person's
+  computer. Without it the rule library's Classes could not be used on the
+  page.
+- The rule library's Classes, Kinds, Groups, Dependencies and Languages are
+  each tested in the browser (`pviews`).
+- WebKit here is Playwright's Linux build: Safari's engine, not Safari.
+
+## State (2026-12-23, v0.76.0)
+
+v0.76: **a plugin view's chart on the page designer.** Code: Claude
+(Opus 5.6). `docs/PLUGINVIEWS.md`, "On the page".
+- **The chart beside the detail**: a rule's graph, the rule library's class,
+  kind, group and dependency graphs. A click on a node says what it is; Edit
+  then selects its place in the rule's source.
+- **`src/OodFlowSvg.cls`** (new) gives any OodFlowGraph as SVG text, with
+  OodFlowChart's layout and style, unchanged. It needs no ooDialog, so a
+  program can write a chart to a file too. Every word and id is escaped.
+- t40_page_views 32 checks; pviews now also opens the Rule library view and
+  puts a rule in a group.
+- The page's credit line names the models that wrote the designer.
+
+## State (2026-12-22, v0.75.0)
+
+v0.75: **plugin views on the page designer.** Code: Claude (Fable 5.2).
+`docs/PLUGINVIEWS.md`, "On the page".
+- **A Views button on the page** opens the views the enabled plugins offer
+  (the studio's plugin tabs): the list, the row's detail, the row's document,
+  the input line and the buttons. The business rules views run there on
+  ChatGPT's engine: a rule made, bound, typed and checked as typed, and its
+  draft tested, in the browser.
+- **The plugin is unchanged.** `OodPluginHost` gives the page a view's data
+  as text (`viewLines`, `viewOpen`, `viewData`, `viewAct`, `viewDocText`,
+  `viewChanged`, `viewClose`), with an `OodPageViewContext`; the page draws
+  it. A view's chart is not on the page yet.
+- **The page ships what a plugin with views requires** (OodPluginViews,
+  OodFlowModel, OodEditLang, OodEditAssist, OodEditModel, OodEditGuard):
+  without them the rules plugin could not be switched on in the page at all,
+  and the page only said "switched off". It now says why.
+- **Qualified on what `main` carries:** ooDialog/WASM v0.42.1 and the Qt6
+  renderer v0.29.0 (40/40: ns01_shell passes since the Qt6 chat's v0.27).
+- t40_page_views 24 checks; dztest scenario pviews.
+
+## State (2026-12-19, v0.74.0)
+
+v0.74: **on ooDialog/WASM v0.40.0 and Qt6 v0.25.0, with OodFlowChart
+v0.6.0.** Code: Claude (Opus 5.5), designer chat; the port, the flow chart
+and their tests: Claude (Opus 5.5) in the ooDialog/WASM chat; the Qt6
+renderer: the Qt6 chat. Nothing of theirs was changed.
+- **ooDialog/WASM v0.40.0** (all 1,182 natives; CategoryDialog; embedded
+  dialogs destroyed by name): the page and the studio page are built on it
+  (the build logs 0.40.0).
+- **OodFlowChart v0.6.0** replaces the designer's copy of v0.1.0 (taken in
+  at v0.35, not changed since): JSON, ER and class diagrams, SQL, tables and
+  triggers, the Rexx tracer, the real SLAM store. The studio's code-flow
+  chart, the overview and t16 run on it unchanged. Its own fc01_chart
+  replaces the designer's older one, so the Qt6 renderer's dialect for it
+  (tests/steps/fc01_chart.qt.steps, which expects v0.6.0's probes) matches.
+- **Qualified:** native 39/39; ooRexx/WASM 37/39 (t27, t30 as before); page
+  dialog tests 32/33 (st08 as before); Qt6 v0.25.0 39/40; page designer
+  31/31. The Qt6 failure is ns01_shell: a click on the canvas does not
+  select the OK button. It fails the same way on v0.72's code and on Qt6
+  v0.24, so it is not this release's; reported to the Qt6 chat.
+
+## State (2026-12-19, v0.73.0)
+
+v0.73: **the rule editor on the engine's editor session; Test draft.**
+Code: Claude (Opus 5.5). Engine: ChatGPT's `oorexx_business_rules`
+v0.1-dev13 (`docs/RULES.md`, "The engine's editor session").
+- **Each rule's kit holds the engine's `RuleEditorSession`** (dev12). The
+  editor sends it only the span that changed; its `inspect` is the rule's
+  check (status, place, what it expected, the graph), and its `completion`
+  gives the candidates. The designer keeps no draft model of its own.
+- **Test draft** runs a rule's tests on its source as it is typed, through
+  the session's `runTests` (dev13), in the session's own temporary engine:
+  nothing is saved and the revision does not move. Each test shows its
+  draft result beside its saved one.
+- **A new vocabulary makes the session again**, as the engine's contract
+  asks; a draft over 8192 characters is a SOURCE_LIMIT check.
+- The newest engine in the estate is laid out (dev13 to dev3); an engine
+  before dev12 still works, without Test draft.
+- t36_rules 77 checks (15 new); st22 presses Test draft.
+
+## State (2026-12-14, v0.72.0)
+
+v0.72: **the page and the demo on ooDialog/WASM v0.39.0, and the build
+checks the port it is given.** Code: Claude (Opus 5.5). The flicker fix is
+the ooDialog/WASM chat's (v0.39.0, PR #14 on animatedads/oorexx: a back
+buffer per surface, shown in one step); nothing in the designer changed for
+it.
+- **Cause of the flicker seen on the public demo.** `tools/make.sh`'s
+  default `OOD_DIST` pointed at a checkout left at ooDialog/WASM v0.31, so
+  the page, the studio page and the demo bundle shipped v0.31, while the
+  dialog tests ran v0.36. That was a build decision with no check behind
+  it.
+- **`tools/build.rex` now reads `OodDlg~module_version` from the
+  `oodWeb.cls` it is given**, logs it, refuses anything older than 0.37.0
+  (batched drawing), and warns below 0.39.0 (no back buffer).
+- **Measured on the studio page** (frames in which a canvas visibly
+  changed, per action): one click on the form 4 → 2, one click on a button
+  4 → 1, a drag of 6 moves 25 → 6, v0.37 → v0.39.
+- **Text sizes kept between paints.** `OodGfxCache` keeps each measured
+  text's size per font (at most 4000, forgotten when a font is redefined),
+  so a repaint asks the port for no text extents it has measured before;
+  on the page each one was a call that answers and so ends a batch.
+  t39_surface 17 checks.
+
+## State (2026-12-14, v0.71.0)
+
+v0.71: **the page designer gets the project: tabs, documentation pages and
+code layout** (`docs/TABS.md`, "On the page"). Code: Claude (Opus 5.5).
+- **Tabs on the page.** The page's forms and documentation pages are on
+  tabs, as in the studio, kept in the same `OodProject` class in the
+  session. A Project… menu has New form, Documentation of this form, New
+  documentation page, Overview, Save project, Open project…, New project,
+  and the project kept in this browser. Opened programs and examples go
+  onto tabs.
+- **One file for a project.** `OodProject~bundle` and `fromBundle` hold a
+  project, its programs and its pages in one length-counted text, because
+  a browser has no folder to keep them in.
+- **Code layout… on the page.** Lay out this code, lay out all the code,
+  your layout, and the project's layout, all through `OodLayout`.
+  `OodLayout~formatDesign` is new and the studio's Lay out all calls it,
+  so the two cannot differ. `OodLayout~chosen` takes the person's choice
+  as an argument, because the page keeps it in the browser.
+- **Model additions:** `OodProject~summary`.
+- **Tests:**
+  - `t33_project` has 29 checks: bundle round trip, refusals, summary.
+  - `t35_layout` has 24 checks: `formatDesign`.
+  - The dztest scenario `project` covers the page.
+
+Plugin views on the page come next (v0.72).
+
+## State (2026-12-14, v0.70.0)
+
+v0.70: **less flicker: one event, one paint.** Code: Claude (Fable 5.2).
+Reported from the public demo. Measured on the page, a single click on the
+form made the design canvas erase and redraw itself three or four times
+(the focus leaving, the focus arriving, the selection, the studio's
+answer). On the page every drawing call is a message to the browser, so
+each erase could be seen.
+- **One paint per event.** While a surface's event is handled, a redraw is
+  only noted, and each surface is painted once when the event ends
+  (`.OodSurfaceLink~hold` and `unhold`).
+- **No paint for a focus that does not show.** A control is painted for the
+  keyboard focus only when the focus changed and its drawing differs with
+  it. The form canvas and the split bars say theirs does not.
+- **Measured after:** a click paints the canvas once (was three to four), a
+  drag paints once per mouse move (was nine for six moves), and opening an
+  event's code no longer paints the canvas at all.
+- **What is left** is inside one paint: the erase and the redraw are
+  separate messages. Curing that needs the renderer to present a paint in
+  one step, which is ooDialog/WASM's side.
+- **Tests:** `t39_surface`, 13 checks.
+
+## State (2026-12-14, v0.69.0)
+
+v0.69: **the public demo, lighter and cleaner.** Code: Claude (Fable 5.2).
+- **gzip in `oodserve.mjs`.** Rexx, script, text and wasm files and the
+  runtime's image are compressed for a browser that accepts it, each packed
+  once. The studio needs about 4.5 MB over the wire where it needed about
+  17 MB.
+- **No stray scroll-bar thumbs.** A control the studio puts away is now
+  also moved out of the dialog. On the page, a scroll bar one pixel square
+  still showed its thumb as a grey dot.
+- **`tools/wiretree.rex`** no longer nests the plugins twice on a second
+  build, which doubled part of the studio's download.
+
+## State (2026-12-14, v0.68.0)
+
+v0.68: **rule dependencies, on the engine's plans** (`docs/RULES.md`).
+- **Dependencies mode** in the Rule library: which rule needs which rule's
+  result first, across languages. The engine's plan for the chosen rule
+  (its order, or the circle or unknown rule that stops it), the engine's
+  dependency graph on the chart, Depend, and Run plan.
+- **Result bindings.** A binding's root may be a rule's result
+  (`RULE:age`), and its getter a chain (`value,items`), so FEEL can feed
+  Datalog and Datalog's answers can feed FEEL.
+- **The designer orders nothing.** Planning, cycle detection and blocked
+  consumers are ChatGPT's engine (dev7 and later; dev10 is used when the
+  estate has it).
+- **The library's buttons are the mode's own**, so the row of six is never
+  full.
+- **Tests:** `t38_rule_dependencies` has 34 checks; `t36` and `t37` pass on
+  dev10; `tests/ood/st24_rule_dependencies` passes on Qt6.
+
+Code for v0.68: Claude (Fable 5.2). Earlier versions: Claude (Opus 5.5 and
+Fable 5.2), as each entry says.
+
+## State (2026-12-13, v0.67.0)
+
+v0.67: **a fix, reported from the public demo.** In the studio, changing
+the form's width or height in the property grid said "No control named
+form". The bridge treated the form's `w` and `h` as a control's geometry,
+which has been the case since v0.37. Dragging the form's corner on the
+canvas failed the same way, but silently. Both now set the form's size.
+`t18_studio` has three new checks covering this.
+
+## State (2026-12-13, v0.66.0)
+
+v0.66: **the studio on the page, and a demo bundle** (`docs/DEMO.md`).
+- **The studio in the browser.** `studio.html` runs `oodstudio.rex`, the
+  designer written in ooDialog itself, under ooDialog/WASM: the same Rexx
+  as on Qt6. `tools/make.sh` lays out its files (`site/studio`,
+  `studio-files.json`). A landing page, `index.html`, links the designer
+  page, the studio and, when present, ooDialog/WASM's samples.
+- **`oodserve.mjs`.** This is Josep Maria Blasco's `serve.mjs` (Apache
+  2.0) with three changes:
+  - `--tls`: a self-signed certificate made at start, its key in memory
+    only. Browsers isolate a page only over `https://` or on localhost, so
+    another machine needs it.
+  - `--name`: an extra host name in the certificate.
+  - `--log`: one line per request.
+- **`tools/demo.rex`.** It packs the bundle, with a `start.sh` that runs it
+  as a systemd unit on a node. The demo on newyork1 was made this way.
+- **Tests:** the dztest scenarios `studio` and `tls`.
+
+## State (2026-12-13, v0.65.0)
+
+v0.65: **the rule library, on the engine's class resolution** (`docs/RULES.md`).
+- **Rule library tab.** Tom Dyer's three dimensions of a rule, each as
+  ChatGPT's engine (dev6) resolves it. **Show** cycles the modes:
+  - **Classes**: the application's classes, loaded from a classes file and
+    not changed. For a chosen class: each slot, the rule selected, every
+    candidate with its owner, state and reason, and the class hierarchy on
+    the chart. Run object runs every rule that applies to an object.
+  - **Kinds**: native rule classes, such as EligibilityRule < DecisionRule
+    < Rule.
+  - **Groups**: a rule can be in several groups. The chart is the engine's
+    group graph.
+  - **Languages**: rules by language, with each plugin's own description.
+- **Editing the set.** Classes file, Associate, Group and Kind change the
+  rule set. Every view of the set hears the change, and the Business rules
+  tab gained a Kind column.
+- **The designer resolves nothing.** Inheritance, overrides and conflicts
+  are the engine's, including PROTECTED_RULE and ambiguous inheritance.
+- **Engine versions.** The newest engine in the estate is used: dev6, else
+  dev3. With dev3 the library says what it needs.
+- **Tests:**
+  - `t37_rule_library` has 58 checks against dev6.
+  - `t36_rules` passes against both dev3 and dev6.
+  - `tests/ood/st23_rule_library` passes on Qt6.
+
+## State (2026-12-13, v0.64.0)
+
+v0.64: **business rules, on ChatGPT's engine** (`docs/RULES.md`).
+- **Business rules tab.** The project's rules (`NAME.rules`), each with its
+  language, check, tests and revision. The chosen rule's graph is on the
+  chart beside the list, with the path its last run took. Buttons: New
+  rule, Edit, Run (on objects typed in the input line), Run tests, Bind,
+  Add test.
+- **The source on its tab.** The language plugin supplies the source's
+  colours, its completion and its check as it is typed. An INVALID source
+  is marked red where the plugin says.
+- **Rule runs tab.** The engine's monitor. A program run in the studio
+  uses the same engine and vocabulary (`.local["OOD.RULES.ENGINE"]` and
+  `.local["OOD.RULES.BINDINGS"]`).
+- **The engine is used as published.** ChatGPT's `oorexx_business_rules`
+  v0.1-dev3 is unchanged, and the designer has no parser of its own for a
+  rule language. Tests run on an engine of their own, as the engine's
+  README asks.
+- **Plugin views can now:**
+  - give the chart a graph (`graph(n)`, `graphEvent`);
+  - ask for a project document on its tab (`showDoc`).
+  
+  The documentation editor takes a document's language from its kit.
+- **Tests:**
+  - `t36_rules` has 60 checks and passes natively and on ooRexx/WASM.
+  - `tests/ood/st22_rules` passes on Qt6.
+
+## State (2026-12-13, v0.63.0)
+
+v0.63: **code layout, chosen, not imposed** (`docs/LAYOUT.md`).
+- **Rules.** A layout file of 15 rules: indent width or tabs, what indents
+  (DO, END, SELECT, THEN, continuations, a method's body), labels, comments,
+  keyword case, a blank after commas, blank lines, trailing blanks. A rule
+  or value that is not known is refused, naming its line.
+- **Six layouts shipped** (`layouts/`): the designer's own, ooDialog's
+  sources, capitals, small letters, tabs, and END with the body. Your own go
+  in `~/.ood-layouts`.
+- **The choice.** The project's layout (`layout use=` in its `.oodproj`
+  file), else the person's (`OOD_LAYOUT` or `~/.ood-layout`), else the
+  designer's own. Code > Code layout... chooses: Use it for me, Use it for
+  this project.
+- **Laying out.**
+  - Code > Lay out this code (one edit, so Undo takes it back), and Lay out
+    all the form's code.
+  - `tools/oodlayout.rex` from the command line, with `--check` for a
+    commit hook and `--write` to change the files.
+- **Never changes meaning.** Only blanks, keyword case, comma blanks and
+  blank lines change. The code's signature is checked after every layout,
+  and a layout that would change it is refused.
+  - Trial: the designer's 44 class files laid out as ooDialog's sources;
+    all compiled, the suite passed, and a second run changed nothing.
+- **Tests:**
+  - `t35_layout` has 21 checks.
+  - `tests/ood/st21_layout` passes on ooDialog/WASM and Qt6.
+
+## State (2026-12-13, v0.62.0)
+
+v0.62: **plugin views, and the estate's fabrics on tabs**
+(`docs/PLUGINVIEWS.md`), for testing programs that use the estate's parts.
+- **The contract.** A plugin's own kind of tab, drawn from data:
+  - its columns, rows, the chosen row's detail, an input line and up to six
+    buttons;
+  - no ooDialog code in the plugin (`src/OodPluginViews.cls`);
+  - Tools > Plugin views... opens one.
+- **Queue Fabric** (`plugins/queues`):
+  - queues and their depths, a queue's packages and traffic;
+  - New queue, Put, Get, Delete queue;
+  - the same manager a program run in the studio uses
+    (`.local["OOD.QUEUE.MANAGER"]`); its triggers redraw the tab while the
+    program works.
+- **Storage Fabric** (`plugins/storage`), through its own command service:
+  - objects, virtual paths, metadata and copies;
+  - Add a file, Find, Unpublish (it never deletes a file or a copy).
+- **Inspector Clouseau** (`plugins/clouseau`): snapshots of the running
+  program, the design, or an object in `.local`, with each object's class,
+  methods and slots. It observes only.
+- **Layout.** Panes a tab puts away are sized to one pixel and redrawn with
+  erasing: both renderers kept an owner-drawn control's old drawing.
+- **Tests:**
+  - `t34_views` has 26 checks, native and WASM.
+  - `tests/ood/st20_views` runs on Qt6: a queue made and fed from the tab,
+    then by the program run in the studio; a file added to the catalogue;
+    a snapshot of the design.
+
+## State (2026-12-13, v0.61.0)
+
+v0.61: **the agent box on the documentation** (`docs/TABS.md`), so writing
+the documentation does not start from nothing.
+- **When the box works on the page:** on a document's tab, and beside a form
+  when the documentation was the editor last used. Its asks are then:
+  - **Write**: the page as the task says;
+  - **Draft**: the page drafted from the form's program, with no task
+    needed;
+  - **Question**: an answer about the page and the form.
+- **What the agent is given:** the page (`page.md`) and the program of the
+  form it documents. It answers the whole page in a `````markdown` block,
+  so the page's own ``` examples stay inside it.
+  - Missing, unclosed or empty pages are refused.
+  - Apply puts the page in the document, on every tab that shows it; Put
+    back undoes it.
+- **The agent box plugin:** new kinds `PAGE` and `PAGEASK`. Cornerman, which
+  reads code, is not asked first for a page.
+- **Tests:**
+  - `t27_agentbox` has 93 checks.
+  - `tests/ood/st19_docagent` (native only): on Qt6, Draft writes the
+    page, it is applied, shown beside the form and saved with the project.
+- Plugin views move to v0.62.
+
+## State (2026-12-13, v0.60.0)
+
+v0.60: **tabs in the native studio** (`docs/TABS.md`). A 20-panel
+application and its documentation no longer share one screen.
+- **What can go on a tab.**
+  - Each form of the project, in a mode: the form and its code, the code
+    only, or the form with its documentation beside it.
+  - Each document of the project.
+  - The overview: the forms and which form opens which, on the chart. A
+    click on a form opens its tab.
+- **Menus.**
+  - View: the modes, next, previous and close tab, the project's forms and
+    documents, and the overview.
+  - Project: New form, New document.
+  - File: Open project and Save project.
+  - New and Open put a form on a tab of its own.
+- **One design, many views.** `OodDesign` tells its listeners after every
+  change (`modelChanged`); refused changes are not told.
+  - `OodProject` (`src/OodProject.cls`) holds the forms and documents, and
+    reads and writes the `.oodproj` file.
+  - Every tab of one form shows the one design, and every view of one
+    document the one text. A change on one tab is on all of them, and a tab
+    with unsaved changes is marked `*`.
+- **Layout.**
+  - A pane a mode puts away is sized to nothing and redrawn with erasing,
+    not hidden. Hiding misbehaved on both renderers: Qt6 showed a re-shown
+    tree view empty, and the page left an owner-drawn layer behind.
+  - A split squeezed below its least sizes keeps its sizes for later.
+- **Plugin views:** proposed in `docs/TABS.md`, so the game and PCB editors
+  can add tabs of their own.
+- **Fixes:**
+  - The Code menu's separator had the same id (375) as Set up the
+    component.
+  - A repository version of a form the project has opens in its place.
+- **Tests:**
+  - `t33_project` (18 checks, native ooRexx and WASM).
+  - `tests/ood/st18_tabs`, on ooDialog/WASM and Qt6: documentation typed
+    beside the form appears on the document's own tab and in the saved
+    file, and the overview is drawn.
+
+## State (2026-12-13, v0.59.0)
+
+v0.59: **components in the page designer's palette** (`docs/PREPACKAGED.md`).
+- **Palette.** The page's palette has a Components heading under the kinds.
+  It lists the components that run under ooRexx/WASM (logon panel, mainframe
+  screen). The evidence reader is native only (`runs=native`), so the page
+  does not offer it. Drag a component onto the form, or click it to place it
+  below what the form already has.
+- **Builders drawn from the descriptor.** Each `setting` line now says its
+  kind, label and choices (`choice`, `text`, `residency`, `check`, `panel`,
+  `users`). The page draws its setup form from them.
+  - Both the page's form and the native ooDialog builders hand their values
+    to one settings class per component: `OodLogonSettings`,
+    `OodMainframeMap`, `OodReaderSettings`. These are plain ooRexx, with no
+    ooDialog.
+  - That class checks the settings (endpoint, residency, plain, screen map,
+    sign-on panel) and applies them. The two builders cannot disagree.
+- **Add a user** (logon panel, users file). The password goes into the
+  session's HMAC-SHA-512 and its field is cleared at once. Only the users
+  file's `user:1:salt:tag` line is kept, among the page's run files.
+- **Properties.**
+  - A component shows Set up… and Data map….
+  - The form has `residency`, and the Data map button once it has a
+    component.
+  - The tree shows each component's own events, ready for code.
+- **Page runs.** These are given `OodComponent.cls`, the component's runtime
+  and samples, its plugin's estate files under `/home/rexx/estate`, and
+  `ESTATE_PACKAGES` pointing there.
+- **Tests:**
+  - `t31_components` has 55 checks, including the drawn builder through the
+    settings classes and Add a user.
+  - The new `dztest` scenario `components`: a logon panel and a 3270 screen
+    from the page's palette, a refused setting, a user added, the data map,
+    then a run that logs on and reaches ACCOUNT SUMMARY with the balance
+    read into the form.
+
+## State (2026-12-13, v0.58.0)
+
+v0.58: **the evidence reader, SLAM (or a model) in place**
+(`docs/PREPACKAGED.md`).
+- **Evidence reader** (plugin `reader`): a document, a question and its
+  choices, then Ask.
+  - **SLAM engine.** The estate's SLAM reader (Boston Crab v0.61) answers on
+    this computer: only what the document supports, with how firmly. Where
+    the document does not support an answer, it says CANNOT TELL with each
+    choice's standing.
+  - **Command engine.** A model command (for example `claude -p`) is given
+    the same on standard input. Its endpoint and residency are declared, and
+    a UK form refuses a US endpoint when the program is made and when it
+    runs.
+  - The SLAM reader runs as a child process with the package's environment.
+    It needs native ooRexx and the estate. Its vocabulary is compiled once
+    into the temporary folder, never into the estate.
+- **The `local:` endpoint scheme** (a program on this computer) is LOCAL in
+  the data map.
+- **Example:** `examples/components/ReaderDemo.rex`. The SLAM reader will
+  not say Molly was found in the bush, because the story never says so.
+- **Tests:**
+  - `t32_reader` has 13 checks. The SLAM and command checks are native
+    only, and are skipped and said so under ooRexx/WASM.
+  - `tests/ood/st17_reader` (Native only) passes on the Qt6 runner: data
+    map, then a run to the answer "Tim the rabbit [SUPPORTED (inferred, not
+    settled)]".
+  - `tools/dialogtests.rex` now gives the Qt6 runner `ESTATE_PACKAGES`.
+
+## State (2026-12-12, v0.57.0)
+
+v0.57: **components, prepackaged elements from the plugins**
+(`docs/PREPACKAGED.md`). These are Tom Dyer's brief: custom controls with
+something behind them, each with its own builder, made through the plugin
+infrastructure. Unlike a quick-app generator, every component declares
+where its data goes, and the declaration is checked.
+- **The contract.** A plugin's `<id>-component.txt` holds its descriptor:
+  the class and file of its runtime, its events, the members it places
+  (role, kind, place, text) and the member events it handles.
+  - Placed from the palette, a component puts its members on the form and
+    an object of the new kind `COMPONENT` in the tray.
+  - The design keeps a copy of everything the program needs, so it is made
+    without the plugin.
+  - The generated program requires `OodComponent.cls` and the runtime, and
+    makes the object in `initDialog`.
+  - A handled member event calls the component, then forwards to the user's
+    code for that event. The component's own events (LOGGEDON, SCREEN, ...)
+    are the user's methods.
+- **The rules.**
+  - No secret in a setting: a `secret://` reference is accepted, a value is
+    refused.
+  - Every endpoint has a residency. The form has one too (`ANY`, `LOCAL`,
+    `UK`, ...). An endpoint whose residency does not match the form's is
+    refused when the program is made, and again when it runs.
+  - Every connection is TLS unless it is to this computer. A plain
+    connection elsewhere needs `plain=test`.
+  - **Project > Data map** lists every endpoint: what flows over it, where
+    it goes, and how it is protected.
+- **Logon panel** (plugin `logon`):
+  - It checks the user against a directory, a simple bind through the
+    estate's Identity Directory LDAP client, or against a users file of
+    salted HMAC-SHA-512 lines, made by `tools/oodusers.rex`, which reads the
+    password from standard input.
+  - The password is dropped from the field once checked and never kept. A
+    refusal says only "Refused.", and the panel shuts after three.
+  - `credentials` hands the user and password to one other component, once.
+- **Mainframe screen** (plugin `mainframe`):
+  - An IBM 3270 screen as an object data source, through the Terminal
+    Machine's TN3270 wire (ChatGPT).
+  - The host is either `tn3270s://` or recorded screens (`scripted:`).
+  - It signs on with the logon panel's user, using its own steps (`wait:`,
+    `field:N=%u`, `enter`).
+  - Its screen map (`NAME@row,column,length`) is read into the object
+    (`mf~field("BALANCE")`) and shown in members the builder places.
+  - It has Enter, PF3 and a command line.
+- **Example:** `examples/components`, the bank demonstration. Log on as TOM:
+  the mainframe screen signs on as TOM and shows the account. It runs on
+  ooDialog/WASM and the Linux Qt6 renderer.
+- **Tests:**
+  - `t31_components` has 44 checks, natively and under ooRexx/WASM. They
+    run the TN3270 wire against the recorded screens.
+  - `tests/ood/st16_components` (data map, builder, a run from log-on to
+    the account screen) passes on both runners.
+- **Defect reported, Terminal Machine:** `TN3270LiveSession.cls` does not
+  parse: three CR bytes where `\r` was (REQ-00011095). The component drives
+  the TN3270 wire and transports directly until it is mended.
+
+## State (2026-12-12, v0.56.0)
+
+v0.56: **parity batch 6, the last of `docs/PARITY.md`**: libraries,
+graph editing and autosave. Every row of the page's features is now done in
+the native studio, or left out by choice and marked so (drag and drop from
+the palette and onto the graph).
+- **Tools > Libraries from providers...** is the page's Libraries panel on
+  the Object Editor's shelf (`LibraryProviders.cls`, in `site/`). It has
+  three providers:
+  - the files on this computer (`OOD_LOCAL_LIBRARIES`, else
+    `~/ood-libraries`);
+  - the Alchemy estate on this computer, when `ESTATE_PACKAGES` is set;
+  - the Alchemy catalogue over the network. This one needs ADDRESS FETCH:
+    it works on ooDialog/WASM, and natively it says why it cannot.
+
+  Install puts a library, and what its ::requires reach, in `lib/` beside
+  the design. Use also adds its ::requires to the design. As on the page,
+  **Read the whole tree from GitHub** finds every library in a GitHub
+  provider's repository with one request: for the Alchemy provider, the
+  whole estate. **Add a GitHub repository** (owner/repo[@branch]) makes any
+  repository a provider. The shelf's files are the Object Editor's
+  (`object-editor/src` beside this folder in the branch, copied into `site/`
+  by `tools/build.rex`). Natively, `REXX_PATH` must reach one of the two. If
+  neither is there, Tools > Libraries says why it cannot open.
+- **Code > Insert a block... / Change the block... / Wrap the block in
+  do...end / Delete the block** are the page's graph editing, on
+  `OodGraph`'s own operations. They act on the block chosen on the graph,
+  else on the caret's line. When the caret is on an IF line, Wrap wraps its
+  THEN. The caret moves to the first changed line, so the next operation
+  acts on what just changed.
+- **Autosave:** `<file>.recovery` is written 1.5 seconds after a change
+  (a design with no file gets one in the temporary folder). At start, the
+  status line says when it is newer than the design.
+  File > Recover unsaved work opens it. Saving, or leaving with nothing
+  unsaved, deletes it.
+- **Object Editor v0.8.2:** `LibraryProviders.cls` loads `fetch.cls` only
+  when a provider first goes to the network. Native ooRexx has no
+  `fetch.cls`, and it can now use the local providers. Its t01 passes
+  natively (73 of 73) and t02 under ooRexx/WASM (29 of 29).
+- **Fixed:** ooDialog's `execute` calls `setData` after `initDialog`. With
+  auto-detection on, this emptied the multi-line code field of the new
+  block dialog and the languages field of the Strings dialog. Both dialogs
+  now call `noAutoDetection`.
+- **Tests:** `tests/ood/st13_graphedit`, `st14_recovery` and
+  `st15_libraries` pass on both runners.
+
+## State (2026-12-12, v0.55.0)
+
+v0.55: **parity batches 4 and 5, the repository and languages**
+(`docs/PARITY.md`, rows 29-32).
+- **File > Repository...** works through whichever source-control plugin
+  holds the design's folder (git, SSC, and Muse's svn and cvs). It shows
+  the status, a line diff of the open file against the last commit, and
+  the log, and it commits. The diff routine moved to
+  `OodStudioBridge.cls` so that the studio and the dialog share it.
+- **Project > Strings...** sets the design's languages and each key's text
+  per language. It exports a file for a translator and imports it back.
+- **Project > Show in the next language** shows the form in the next
+  language. Run then runs the program in that language.
+- **Help > Designer language** switches the designer itself. The menu is
+  relabelled in place from the key each item was built with. The palette,
+  tree, grid and step buttons follow.
+- **Tests:**
+  - `tests/ood/st11_repository` (a stand-in source-control plugin written
+    by the test) passes on both runners.
+  - `tests/ood/st12_languages` passes on both runners.
+  - t18 has new diff and language checks.
+- **Fixed in test:** rebuilding the menu on a language change left the
+  page's menu bar in English. The items are now relabelled in place.
+
+## State (2026-12-12, v0.54.0)
+
+v0.54: **parity batch 3, plugins, findings and Ask** (`docs/PARITY.md`).
+- **Tools > Plugins...** switches each plugin on or off and shows its
+  summary and settings. A secret goes from a password field into the
+  host's secret store and is never shown again.
+- **Findings:** each plugin that diagnoses (Boston Crab) reads the open
+  code when it is opened or kept. Its findings go in a pane beside the
+  output. Code > Fix a finding applies the first fix, or the one chosen;
+  double-clicking a finding also works. Code > Check the code reads it
+  again.
+- **Code > Ask...** lists every plugin that assists. Natively that
+  includes the agent box. The proposal is shown beside the code, with its
+  model, cost and notes. Apply is offered only when the plugin passed it.
+  The plugin asked last is chosen again next time.
+- **Tests:** `tests/ood/st10_plugins` passes on both runners. It switches
+  Boston Crab on, fixes its P1 finding, and asks a stand-in assistant
+  (written by the test, as the page's tests stand one in for a provider)
+  and applies the answer. `tools/wiretree.rex` now also carries the
+  laid-out plugins for the studio's plugin host.
+- **Fixed:** a control character from an unescaped `\v` in a code
+  generator of mine (caught by the compile before it shipped).
+
+## State (2026-12-12, v0.53.0)
+
+v0.53: **parity batch 2, the form and the run** (`docs/PARITY.md`). The
+native studio now does what the page does here:
+- **The form:**
+  - a menu bar drawn under the title, from the menu items;
+  - a tray under the form for timers and menu items (a chip chosen shows
+    its properties);
+  - DrDialog's code marks (a click opens the control's first event with
+    code);
+  - a red line under a text too long for its control.
+- **The run:**
+  - an output pane under the code: the program's say and its errors;
+  - Run, Stop: a plain run carries the trace's probe points, each asking
+    whether Stop was chosen, so even a loop ends (HALT), and the dialog
+    ends too;
+  - Code > Show the code only, the graph only, or both;
+  - a step slider beside < Step, Step >.
+- **Not ported, by choice:** dragging a kind from the palette onto the
+  form. Clicking a kind and then the form, or double-clicking a kind, does
+  the same, and a native list box is no drag source on all three runners.
+- **Tests:**
+  - `t18_studio` (24 checks): the chrome.
+  - `tests/ood/st09_formrun` passes on both runners: tray, mark, views,
+    output, Stop of a looping run, a trace on the slider.
+  - `st03_trace` reads the program's say from the output pane now.
+- **`tools/dialogtests.rex`:** every dialog test on both runners with what
+  each needs laid out: the plugins, one folder for the Wire and database
+  tests, and the agent box's paths. The other designer chat found four of
+  my tests failing on its machine because of missing setup; with this tool
+  they run anywhere the two runners do:
+
+      rexx tools/dialogtests.rex . ESTATE_PACKAGES_DIR OODIALOG_WASM_DIR QT6_DIR both
+
+  Its progress goes through oorexx_logging. A test whose header says
+  "Native only" is not run on the page.
+
+## State (2026-12-12, v0.52.0)
+
+v0.52: **portability between Windows, Linux and the page**
+(`docs/PORTABLE.md`). Architecture: Tom Dyer. Design, code and table:
+Claude (Opus 5.5).
+- **The map** (`plugins/portable/portable.txt`, 60 entries). It covers:
+  - ooRexx's Windows extensions: `winsystm.cls`, with its DDE Program
+    Manager, and `orexxole.cls`;
+  - RexxUtil's Windows-only and Unix-only functions;
+  - all 50 functions of ooRexx's Unix extensions (`rxunixsys`);
+  - SysQueryProcess choices that exist on one platform only;
+  - shells and paths.
+
+  Each entry gives what each other platform has instead (D-Bus where that
+  is the answer) and whether one class could cover all three platforms.
+- **The plugin `portable`:**
+  - a finding at an item's first use, and "again: see line N" after;
+  - targets as a setting;
+  - two certain fixes: SysWinVer becomes SysVersion, and SysGetpid()
+    becomes SysQueryProcess("PID");
+  - comments, strings, compound tails and messages are not counted.
+- **Code, Portability...** in the studio shows the generated program's
+  report, and **`tools/portcheck.rex`** gives it for any files.
+- **Tests:**
+  - `t30_portable` passes 36 of 36. It includes the map checked against the
+    ooRexx it runs on: Windows-only routines are absent on Linux and
+    Unix-only ones present (r13938).
+  - `tests/ood/st08_portability` passes on the Linux Qt6 renderer.
+  - portcheck finds 52 items in upstream's 48 Windows OLE/RexxUtil samples,
+    and nothing in their comments or strings.
+- **Not done:** the compatibility library itself, whose specification is
+  the map's `portable` lines. On Linux and in the page it needs the Qt6
+  renderer and ooDialog/WASM, which other chats own. The D-Bus routes are
+  named, not run.
+
+## State (2026-12-12, v0.51.0)
+
+v0.51: **the database side in the native designer** (`docs/DATABASE.md`).
+It all comes through a new optional plugin, `database`, which the studio
+loads only when it is wanted.
+- **Tools > Database Lab** opens ChatGPT's native Database Lab (v0.2, as
+  its README asked) on a disposable root. `tests/ood/db01_lab` passes on
+  both runners.
+- **Bound designs run from the studio.** The object class must be beside
+  the design. A missing database is made from `<folder>.sql` beside it.
+  The program runs under its full name, so it finds both.
+  `tests/ood/db02_bound` runs the People example on both runners.
+- **Wire lists fed from a table.** In the Wire studio, a VirtualList has
+  data rows: database, table, key, subject, from and date. At Run the list
+  is the table, in key order, with identities like `per:2`.
+  `examples/wire/people` and `tests/ood/wi04_dbwire` show it on both
+  runners.
+- **Tests:** `t29_database` (21 checks).
+
+## State (2026-12-12, v0.50.0)
+
+v0.50: **the Wire studio, phase 2** (`docs/WIRE.md`). A Wire application
+is now designed in the manner of VisPro/REXX:
+- **The studio:** File > Open a Wire application opens the Wire studio
+  (`plugins/wire/OodWireStudio.cls`). The studio loads its class only then,
+  so the designer still starts with no Wire.
+- **What the Wire studio shows:**
+  - the structure as a tree;
+  - the chosen element's properties in the designer's property grid;
+  - its events;
+  - an event's behaviour in OodRichEdit, drafted from Wire's own
+    scaffold.
+- **Its buttons:**
+  - Commit checks the behaviour with Wire's own draft checks (its entry
+    point, no other directive) and that it compiles, then binds it.
+  - Run shows the application on the ooDialog renderer, with what was
+    committed.
+  - Save writes the `.wire` file and a behaviour class file beside it.
+    The bindings are `-- wire.bind` lines and each behaviour is a method.
+- **The model:** `plugins/wire/OodWireDesign.cls`, tested with no dialog
+  by `t28_wire_design` (20 checks).
+- **Dialog tests:** `tests/ood/wi03_studio` (element, event, typed
+  behaviour, Commit, a property set, Run, Save) and `st07_wire` (the
+  studio's menu) pass on both runners.
+- **Two defects in Wire's runtime, worked around, reported (REQ-00010885):**
+  - `commitBehaviourDraft` always fails: its spec's metadata is
+    `.collection~new`, an abstract class. A commit here runs Wire's draft
+    checks, then binds with `bindBehaviour`; the design keeps the source.
+  - Wire's controller needs a result from each behaviour, and its
+    scaffold returns none. The run adds `return .nil` after the committed
+    source.
+- **Fixed on the way:**
+  - OodRichEdit: Enter on a blank line in ooRexx raised an error (`word(0)`).
+    A check was added to `t12`.
+  - The studio started with no file failed: an attribute never set
+    answers its own name, not `.nil`.
+
+## State (2026-12-12, v0.49.0)
+
+v0.49: **the agent box** (`docs/AGENTBOX.md`). The coding agent the person
+already uses sits in a box in the native designer and helps when asked:
+Claude Code, Codex or Gemini CLI, with the estate's Cornerman Code-Assist
+first. Architecture: Tom Dyer. Design and code: Claude (Opus 5.5).
+- **The plugin:** `plugins/agentbox`, with one adapter file per agent
+  (`agents.txt`: a new agent is a file and four lines). Each agent runs as
+  its own program in its read-only mode, in a scratch folder holding the
+  task, the code and the program. Its stream is read line by line, and each
+  line goes into the box through oorexx_logging. Stop ends its processes.
+  There is a time limit and Claude Code's budget.
+- **Its manners** (`AgentManners`): it starts only when asked, one ask at a
+  time, and never changes the code. Apply takes a proposal only when it
+  compiles, has no `::` line, passes Boston Crab and is for the code as it
+  still is; Put back undoes Apply. It shows three lines of notes and says
+  what failed once, with the remedy (sign in, the setting, the budget).
+- **Cornerman first:** Code-Assist indexes the program and says where the
+  open method is defined and what uses it. The agent is given that as
+  evidence, by the estate's rule of asking the estate before writing.
+- **In the studio:** the box sits under the class explorer: the agent, the
+  task, Code / Comment / Question / Stop, its lines, Apply / Put back and
+  Show. `OodStudioBridge~agentContext` and `agentMember` give the agent the
+  page's context. The studio, the bridge and OodUi answer `module_version`.
+- **Tests:** `t27_agentbox` passes 83 of 83: stand-ins for the three agents
+  in their real stream formats, the real `claude`, `codex` and `gemini`
+  signed out, and the real Code-Assist. `t18_studio` passes 20 of 20.
+  `tests/ood/st06_agentbox` passes on the Linux Qt6 renderer v0.23.0, as do
+  the other 15 `tests/ood` programs. run_all passes 27 of 27. All of this
+  ran on ooRexx 5.3.0 r13938.
+- **Not done:** no signed-in agent answered here (no account on this
+  machine). Stop ends processes on Linux only. The page's browser tests
+  were not run here. An MCP server of the designer's own, for an agent in a
+  terminal, is the next part. `docs/AGENTBOX.md` gives the reasons.
+- `tools/plugins.rex` copies a plugin's `.txt` data files too
+  (`agents.txt`). assist, git, ssc and wire lay out as before.
+
+## State (2026-12-12, v0.48.0)
+
+v0.48: v0.47 as published by Autobuild had the first cut of the MailReader,
+which rewrote ChatGPT's MailReader behaviour. A published version cannot be
+replaced, so the correction is v0.48: a message chosen goes to Wire's own
+`WireMailReaderBehaviour` (with `WireSelectionProjection`,
+`WireEventSubjectProjection` and `WireElementTarget`), unchanged, and
+`tools/plugins.rex` lays out all of Wire's ooRexx runtime for the wire
+plugin. Nothing else changed.
+
+## State (2026-12-12, v0.47.0)
+
+v0.47: **Alchemy Wire on ooDialog, phase 1** (`docs/WIRE.md`).
+Wire Direct Linux had stalled: its GTK4 renderer was never built or run
+natively. Its renderer is now ported to ooDialog.
+- **`src/OodWireDefinition.cls`:** the `.wire` and XML formats, loaded as
+  the C loader loads them.
+- **`src/OodWireRenderer.cls`:** the ABI-4 renderer contract on plain
+  ooDialog. It drives Windows ooDialog, the page and the Qt6 renderer.
+- **The plugin `wire`:** `plugins/wire` brings in Wire's own ooRexx runtime
+  from the estate unchanged (model, controller, event port, Builder session,
+  binding compiler). It composes a Wire application the way the C demo
+  host did.
+- **The examples:** ChatGPT's MailReader runs unchanged, with Wire's own
+  `WireMailReaderBehaviour` for a message chosen. A Greeter adds a
+  TextInput and a Button.
+- **Tests:** `t26_wire` (20 checks) runs native and WASM.
+  `tests/ood/wi01_mailreader` and `wi02_greeter` pass on both runners: a
+  selection by stable identity, the next window of 200,000 messages, and a
+  button and text input.
+- **Fixed:** `tools/plugins.rex` now follows the `::requires` of a
+  plugin's own files, and lays out all of Wire's runtime for the wire
+  plugin.
+- **Next phases:** a Wire design mode in the studio (behaviour drafts in
+  OodRichEdit), structure editing, then the web path.
+
+## State (2026-12-12, v0.46.0)
+
+v0.46: **Muse's Markdown, svn and cvs** (`docs/MARKDOWN.md`,
+`docs/SCM_PLUGINS.md`).
+- **Markdown in the editor:** `src/OodEditMarkdown.cls`, registered in
+  `OodLanguages` for `.md`. Muse's 148 checks run as `t23_markdown`.
+  `tests/ood/re06_markdown` passes in a live editor on both runners.
+- **svn and cvs source-control plugins:** `plugins/svn`, `plugins/cvs`,
+  laid out and indexed. Muse's 76 checks against stand-ins run as
+  `t24_scm_plugins`.
+- **The real tools:** the new `t25_scm_real` drives both plugins against
+  svn 1.14.3 and cvs 1.12.13 in scratch repositories. 24 of 24 checks pass,
+  and each tool's half is skipped where it is not installed.
+- **The git plugin:** listing a folder that held a `.cls` failed. Muse
+  found it. It is fixed, with a check in `t08_git`.
+
+## State (2026-12-12, v0.45.0)
+
+v0.45 is the first batch toward **every feature of the page in the native
+designer**. The full list of page features and their state in the studio
+is in `docs/PARITY.md`.
+- File, Open an example...
+- Code, Insert an action... (opens on the open event's control and inserts
+  a line).
+- Code, Event on its own thread.
+- Code, All code... and Program... (read-only, with Rexx colours).
+- Project, Variables..., Shared scope... and Libraries (::requires)...
+- New file: `src/OodStudioDialogs.cls`.
+
+**Tests:** `tests/ood/st05_project` passes on ooDialog/WASM v0.36.0 and Qt6
+v0.17.0.
+
+## State (2026-12-12, v0.44.0)
+
+v0.44: Muse's JSON and XML files are under the designer's licence, the
+Common Public License v1.0, copyright Tom Dyer (Tom Dyer's decision). The
+three files carry the notice; NOTICE and `docs/JSONXML.md` say so. Nothing
+else changed.
+
+## State (2026-12-12, v0.43.0)
+
+v0.43, **JSON and XML in the editor**: Muse's work (`docs/JSONXML.md`).
+- Muse's `OodEditJson.cls` and `OodEditXml.cls` are in `src/` as delivered.
+  Their 103 checks run as `tests/t21_json_xml`.
+- `tests/ood/re04_json` and `re05_xml` type into a live OodRichEdit on
+  ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+- The editor now keeps the indent when the page sends a line end together
+  with the keys typed after it.
+- New `OodLanguages.cls` chooses a language by file type, with its test
+  `t22_languages`.
+
+## State (2026-12-12, v0.42.0)
+
+v0.42, **a class explorer in the studio** (`docs/STUDIO.md`), and
+`docs/INTEGRATION.md`: how Muse's XML and JSON editors, documents, phase 4
+and the page's other parts come into the native designer.
+
+The explorer sits under the property grid, with its model in the new
+`OodClassExplorer.cls`. It lists the form's classes, ooDialog.cls's and
+ooRexx's. Each class shows its own methods with their signatures, and a
+form method opens its code. Two new tree pictures: library and class.
+
+**Tests:** `t20_classes` (16 checks). `tests/ood/st04_classes` passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+
+## State (2026-12-11, v0.41.0)
+
+v0.41, **pictures in the studio's tree** (`docs/STUDIO.md`, phase 2). They
+are 16 x 16 icons drawn by a new ooRexx tool, `tools/icons.rex`, into
+`src/icons/`, and loaded through ooDialog's own `ImageList`:
+- a window for the form, a button for a control;
+- a bolt for an event (amber with code, grey with none);
+- lines for the methods, a diamond for a method, a plus for "New method...".
+
+They show on ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+
+## State (2026-12-11, v0.40.0)
+
+v0.40, **the studio's tree, made plainer** (`docs/STUDIO.md`, phase 2):
+- events are named in words (Click, not CLICKED);
+- an event or method with code is bold with its number of lines,
+  "Click (3 lines)", and follows the typing (no more `*` marks);
+- a form or control without code is closed; choosing it opens it.
+
+`st02_code` and `st03_trace` choose items by their new names; all ten dialog
+tests pass on ooDialog/WASM v0.36.0 and Qt6 v0.17.0.
+
+## State (2026-12-11, v0.39.0)
+
+v0.39, **the native designer, phase 3: run and trace** (`docs/STUDIO.md`).
+- Beside the editor, the open method's flow chart (OodFlowChart, built by
+  the new `OodCodeFlow.cls` from OodGraph's parse).
+- A Run menu:
+  - Run and Trace run the generated program in the studio's own
+    interpreter, on a thread of its own;
+  - breakpoints, set on the chart or on the caret's line, stop a traced
+    program in a dialog of their own (Continue, Run to the end);
+  - after a trace, the steps are walked with each block lit and its
+    variables in the grid.
+- The trace probe now sends its steps to `.local["OOD.TRACE"]` when it is
+  set, else to the page as before.
+
+**Tests:** `t19_codeflow` (22 checks). `tests/ood/st03_trace` passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
+
+## State (2026-12-11, v0.38.0)
+
+v0.38, **the native designer, phase 2: code** (`docs/STUDIO.md`). The
+studio has a tree of the form, its controls, their events and the form's
+methods, and the code editor (OodRichEdit with ooRexx colours, completion
+and tooltips). Its completion knows the design's own methods.
+- Choosing an event (or double-clicking a control) opens its code.
+- "(new method)" adds a method.
+- Code goes back to the design through `setEventCode` and `setMethod`.
+
+`tests/ood/st02_code` passes on ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with
+one set of steps.
+
+## State (2026-12-11, v0.37.0)
+
+v0.37, **the native designer, phase 1** (`docs/STUDIO.md`):
+```
+rexx oodstudio.rex [designer program]
+```
+A main window in ooDialog editing the same design as the page through the
+same model. It has:
+- a menu bar (File, Edit, Layout, Help);
+- the palette;
+- the form (OodFormCanvas), whose changes go through the model's
+  `setGeometry`;
+- the properties (OodPropertyGrid), whose changes go through `setProp`, with
+  the model's refusals shown;
+- splitters and a status line.
+
+Save writes the same program the page writes.
+
+**Tests:** `t18_studio` (17 checks) tests the bridge. The `st01_studio`
+dialog test (palette, place, edit, move, save, exit, read back) passes on
+ooDialog/WASM v0.36.0 and Qt6 v0.17.0 with one set of steps.
+
+**Changed:** a dialog's Escape. The object-level `cancel` that OodRichEditDlg
+and OodSurfaceDlg gave the dialog (v0.34–v0.36) ran the class's `cancel`
+with `run()`, and that hung in ooRexx/WASM. A dialog now says so itself:
+
+```
+if self~richEditTookEscape then return 0
+forward class (super)
+```
+
+`surfaceTookEscape` does the same for the kit's controls.
+
+## State (2026-12-11, v0.36.0)
+
+v0.36, **the native designer's kit**: the first pieces of the designer
+written in ooDialog itself (`docs/NATIVE_PLAN.md`, `docs/COMPONENTS.md`).
+- **OodSplitter**: panes a user resizes by dragging bars. A tree of splits,
+  keep rules (FIRST, SECOND, RATIO), limits, and controls anchored in panes.
+  It follows the dialog's resizes.
+- **OodPropertyGrid**: name and value rows by category, edited in place by
+  pluggable editors (text, number, choice, yes/no, colour). The listener can
+  refuse a change, with a reason.
+- **OodFormCanvas**: the form being designed. Select, move on a grid, resize
+  by handles, select with a band, resize the form, keys, align. Every change
+  is offered to the listener first, and items are drawn by pluggable
+  painters.
+- **OodSurface / OodSurfaceDlg**: what they share (drawing, the mouse, the
+  keys, Escape), which any owner-drawn control can use.
+- **Tests:** `t17_components` has 65 checks. The `ns01_shell` dialog test
+  (the three together) passes on ooDialog/WASM v0.36.0 and on Qt6 v0.17.0
+  with one set of steps.
+
+## State (2026-12-11, v0.35.0)
+
+v0.35, **OodFlowChart v0.1.0 taken in as a common control**, beside OodRichEdit
+(Tom Dyer's decision). It was written by the ooDialog/WASM chat (PR #8 of
+animatedads/oorexx, 2db0d89); `docs/FLOWCHART.md` is its README.
+- The six classes are in `src/` (`OodFlowChart`, `OodFlowView`,
+  `OodFlowLayout`, `OodFlowMermaid`, `OodFlowModel`, `OodFlowSources`), with
+  the demos `flowdemo.rex` and `slamwatch.rex`.
+- **It runs on Qt6.** Its PR said it had not been run there. Under the Qt6
+  renderer v0.17.0 (offscreen) it draws and behaves as in the page: the
+  three dialog tests `tests/ood/fc01_chart`, `fc02_flowdemo` and
+  `fc03_slamwatch` pass on ooDialog/WASM v0.36.0 and on Qt6 with one set of
+  steps. The PR's own page tests could not run under Qt because their steps
+  check pixels with JavaScript and use selectors only the page knows.
+- `tests/t16_flowchart.rex` (its model test, 18 checks) is in `run_all`.
+- The rich editor's dialog host also gained `connectDropFiles` support
+  (files from the desktop), for the ooDialog feature proposed to RexxLA.
 
 ## State (2026-12-11, v0.34.0)
 
@@ -1096,7 +2220,8 @@ Autobuild but was not published: its publish path still named v0.14).
   (from oodialog-qt6, with its README's environment). The first run found
   that the month calendar's default 120x96 DU was too small for Qt's
   calendar, which then cut off Saturday and took no clicks; upstream's own
-  sample uses 147x105. The default is 150x110 from v0.18.
+  sample uses 147x105. The default was 150x110 from v0.18 and is 148x100
+  from v0.79.
 - `tests/catchcheck.rex` (v0.13) checks that an ooRexx runs CATCH as the
   graph and the guard expect: a SYNTAX condition caught with its object, the
   matching CATCH chosen, an unnamed condition going out; it reports what a

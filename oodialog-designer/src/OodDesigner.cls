@@ -55,16 +55,17 @@
 /*----------------------------------------------------------------------------*/
 
 ::requires "OodUi.cls"    -- the designer's texts, and OodNls: the language support of the designer and its programs
+::requires "OodComponent.cls"   -- components' endpoint rules and settings (v0.57)
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.34.0"
+  return "0.82.0"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::method module_version
-  return "0.34.0"
+  return "0.82.0"
 ::method module_lastChanged
-  return "2026-12-11"
+  return "2026-12-12"
 
 
 /* One kind of control in the catalogue (a "kind" line of ::RESOURCE oodCatalog). */
@@ -85,8 +86,9 @@
 ::attribute props
 ::attribute nonvisual
 ::attribute exopts
+::attribute palette                       -- .false: not offered in the palette (a component's object, v0.57)
 ::method init
-  expose type label prefix create access args w h text events connect opts defopts props nonvisual exopts
+  expose type label prefix create access args w h text events connect opts defopts props nonvisual exopts palette
   use strict arg f
   type = oodAt(f, "TYPE")~upper
   label = oodAt(f, "LABEL")
@@ -104,6 +106,7 @@
   props = oodAt(f, "PROPS")~lower
   nonvisual = (oodAt(f, "NONVISUAL") == "1")
   exopts = oodAt(f, "EXOPTS")~upper
+  palette = (oodAt(f, "PALETTE") \== "0")
   if label == "" then label = type
 
 
@@ -245,6 +248,7 @@
   form["STYLE"] = "CENTER"
   form["RESIZABLE"] = 0
   form["OBJECT"] = ""; form["OBJECTFILE"] = ""; form["OBJECTKEY"] = ""; form["DATABASES"] = ""
+  form["RESIDENCY"] = "ANY"                -- where the program's data may go (v0.57: components' endpoints)
   controls = .array~new
   vars = .array~new
   events = .directory~new
@@ -451,7 +455,7 @@
 -- The property names of a control, its kind's props plus the geometry.
 ::method propNames
   use strict arg name
-  if name~caselessEquals("form") then return "name title w h resizable object objectfile objectkey databases"
+  if name~caselessEquals("form") then return "name title w h resizable residency object objectfile objectkey databases"
   c = self~control(name)
   if c~kind~nonvisual then return ("name" c~kind~props)~space
   names = "name x y w h" c~kind~props
@@ -514,6 +518,13 @@
         form["NAME"] = value
       end
       when key == "title" then form["TITLE"] = value
+      when key == "residency" then do       -- ANY, LOCAL, or a place: UK, EU, ... (one word)
+        value = value~strip~upper
+        if value == "" then value = "ANY"
+        if words(value) \= 1 | value~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") > 0 then
+          raise syntax 93.900 array(oodT("err.residency", value))
+        form["RESIDENCY"] = value
+      end
       -- resizable: the class inherits ResizingAdmin and the controls follow
       -- the form's edges by their anchors (defineSizing)
       when key == "resizable" then do
@@ -562,6 +573,14 @@
     when c~kind~props~wordpos(key) = 0 then
       raise syntax 93.900 array(oodT("err.prop", c~type, key))
     when key == "bind" then c~setProp(key, self~checkBind(c, value))
+    when key == "settings", c~type == "COMPONENT" then do   -- no secret in a design: a reference, never a value (v0.57)
+      st = oodSettings(value)
+      do k over st~allIndexes
+        if oodLooksSecret(k), st[k] \== "", st[k]~left(9) \== "secret://" then
+          raise syntax 93.900 array(oodT("err.component.secret", c~name, k~lower))
+      end
+      c~setProp(key, value)
+    end
     when key == "opts" then do
       allowed = c~kind~opts
       value = value~upper~space
@@ -706,6 +725,15 @@
     p = o~prop("page")
     if p~caselessPos(old":") = 1 then o~setProp("page", newName":"p~substr(length(old) + 2))
     if o~prop("buddy")~caselessEquals(old) then o~setProp("buddy", newName)
+    if o~type == "COMPONENT" then do       -- a component's members follow it (v0.57)
+      ms = ""
+      do m over o~prop("members")~makeArray(" ")
+        parse var m role "=" who
+        if who~caselessEquals(old) then who = newName
+        if m \== "" then ms = ms role"="who
+      end
+      o~setProp("members", ms~strip)
+    end
   end
   -- its strings' keys follow it, in every language
   do lang over translations~allIndexes
@@ -899,6 +927,7 @@
   if name~caselessEquals("form") then return .OodCatalog~formEvents
   c = self~control(name)
   if c~prop("role") \== "" then return ""
+  if c~type == "COMPONENT" then return c~prop("events")~upper   -- its component's own (v0.57)
   return c~kind~events
 
 ::method eventKey
@@ -1496,6 +1525,7 @@ refused:
   if form["RESIZABLE"] = 1 then line = line "resizable=1"
   out~append(line)
   if self~isBound then out~append("binding object="oodQ(form["OBJECT"]) "file="oodQ(form["OBJECTFILE"]) "key="oodQ(form["OBJECTKEY"]) "databases="oodQ(form["DATABASES"]))
+  if oodAt(form, "RESIDENCY") \== "", form["RESIDENCY"] \== "ANY" then out~append("residency value="form["RESIDENCY"])
   if languages~items > 0 then out~append("languages list="oodQ(languages~makeString("L", " ")))
   do r over requires
     out~append("requires file="oodQ(r))
@@ -1536,7 +1566,7 @@ refused:
     if events~hasIndex(("FORM."ev)~upper) then keys~append(("FORM."ev)~upper)
   end
   do c over controls
-    do ev over c~kind~events~makeArray(" ")
+    do ev over self~eventNames(c~name)~makeArray(" ")   -- (a component's are its own, v0.57)
       if ev == "" then iterate
       key = (c~name"."ev)~upper
       if events~hasIndex(key) then keys~append(key)
@@ -1598,6 +1628,7 @@ refused:
         d~setProp("form", "databases", oodAt(f, "DATABASES"))
       end
       when f["*"] == "requires" then d~addRequire(f["FILE"])
+      when f["*"] == "residency" then d~setProp("form", "residency", f["VALUE"])
       when f["*"] == "shared" then d~setShared(f["NAME"], oodAt(f, "VALUE"))
       when f["*"] == "control" then d~readControl(f)
       when f["*"] == "event" then evs~append(f)
@@ -1708,6 +1739,17 @@ refused:
   do r over requires
     out~append("::requires" oodRx(r))
   end
+  comps = self~components
+  if comps~items > 0 then do                -- components (v0.57): the reviewed runtime classes, beside the program
+    self~checkComponents
+    out~append("::requires ""OodComponent.cls""         -- the components' base (shipped with the program)")
+    done = .set~new
+    do c over comps
+      if done~hasIndex(c~prop("file")~upper) then iterate
+      done~put(c~prop("file")~upper)
+      out~append("::requires" oodRx(c~prop("file")) "        -- the" c~prop("component") "component")
+    end
+  end
   out~append("")
   if form["RESIZABLE"] = 1 then out~append("::class" nm "subclass UserDialog inherit ResizingAdmin")
   else out~append("::class" nm "subclass UserDialog")
@@ -1727,6 +1769,7 @@ refused:
   end
   do c over controls
     if c~type == "TIMER" then out~append("::attribute" c~name"_enabled")
+    if c~type == "COMPONENT" then out~append("::attribute" c~name "                -- the" c~prop("component") "component (" || c~prop("class") || ")")
   end
   out~append("")
   -- init: variables, the dialog template, data attributes' first values
@@ -1807,7 +1850,13 @@ refused:
       if self~pageMembers(c)~items > 0 then iterate
     end
     if self~boundEvent(c) == e["EVENT"] then iterate      -- its bound method connects, then forwards to this one
+    if self~componentHandler(c~name, e["EVENT"]) \== .nil then iterate   -- its component's method connects, then forwards
     out~append("  self~"c~kind~connect"("c~dlgId"," oodRx(e["EVENT"])"," oodRx(self~methodName(c~name, e["EVENT"]))")")
+  end
+  -- components: the member events they handle (v0.57)
+  do h over self~componentHandlers
+    m = self~control(h["MEMBER"])
+    out~append("  self~"m~kind~connect"("m~dlgId"," oodRx(h["EVENT"])"," oodRx(h["METHOD"])")")
   end
   -- bound buttons and lists: their own methods (Add, Remove; the fields of the selected row)
   do c over controls
@@ -1934,6 +1983,10 @@ refused:
   end
   self~generateTips(out)
   self~generateMenu(out)
+  -- components: made when the controls are there, before the form's INIT (v0.57)
+  do c over self~components
+    out~append("  self~"c~name "= ."c~prop("class")"~new(self," oodRx(c~name)"," oodRx(c~prop("settings"))"," oodRx(self~liveMembers(c))"," oodRx(form["RESIDENCY"])")")
+  end
   -- execute sets the controls from their data attributes after initDialog,
   -- so INIT runs between a setData and a getData: it sees the first values,
   -- and what it sets is kept (the same order holds on Windows)
@@ -2022,6 +2075,14 @@ refused:
     out~append("      if self~isDialogActive then self~on_"c~name"_tick")
     out~append("    end")
     out~append("  end")
+    out~append("")
+  end
+  -- components: the member events they handle, then the user's code for them
+  do h over self~componentHandlers
+    out~append("::method" h["METHOD"] "unguarded")
+    out~append("  self~"h["COMPONENT"]"~"h["CALL"])
+    if events~hasIndex((h["MEMBER"]"."h["EVENT"])~upper) then
+      out~append("  forward message ("oodRx(self~methodName(h["MEMBER"], h["EVENT"]))")")
     out~append("")
   end
   if bound then self~generateListMethods(out)
@@ -2518,6 +2579,83 @@ refused:
 
 -- Problems a designer should show but need not refuse: one per line.
 -- the dialog edits an object (form OBJECT set)
+/* ---- components (v0.57; docs/PREPACKAGED.md) --------------------------------- */
+::method components                       -- the design's component objects
+  expose controls
+  out = .array~new
+  do c over controls
+    if c~type == "COMPONENT" then out~append(c)
+  end
+  return out
+::method liveMembers                      -- a component's members still on the form: "role=name ..."
+  use strict arg comp
+  out = ""
+  do m over comp~prop("members")~makeArray(" ")
+    if m == "" then iterate
+    parse var m role "=" who
+    if self~hasControl(who) then out = out role"="who
+  end
+  return out~strip
+::method hasControl
+  expose controls
+  use strict arg name
+  do c over controls
+    if c~name~caselessEquals(name) then return .true
+  end
+  return .false
+::method componentHandlers                -- .array of .directory COMPONENT MEMBER EVENT CALL METHOD
+  out = .array~new
+  do comp over self~components
+    roles = .directory~new
+    do m over self~liveMembers(comp)~makeArray(" ")
+      parse var m role "=" who
+      roles[role~upper] = who
+    end
+    do h over comp~prop("handles")~makeArray(" ")
+      if h == "" then iterate
+      parse var h role "." event "=" call
+      who = roles[role~upper]
+      if who == .nil then iterate
+      if self~control(who)~kind~nonvisual then iterate
+      d = .directory~new
+      d["COMPONENT"] = comp~name; d["MEMBER"] = who; d["EVENT"] = event~upper; d["CALL"] = call
+      d["METHOD"] = comp~name"_"role~lower"_"event~lower
+      out~append(d)
+    end
+  end
+  return out
+::method componentHandler                 -- the handler of a member's event, or .nil
+  use strict arg name, event
+  do h over self~componentHandlers
+    if h["MEMBER"]~caselessEquals(name), h["EVENT"] == event~upper then return h
+  end
+  return .nil
+::method dataMap                          -- every component's endpoint: .array of .directory COMPONENT KIND ENDPOINT FLOWS RESIDENCY PROTECTION PROBLEM
+  expose form
+  out = .array~new
+  do c over self~components
+    st = oodSettings(c~prop("settings"))
+    d = .directory~new
+    d["COMPONENT"] = c~name; d["KIND"] = c~prop("component")
+    d["ENDPOINT"] = oodAt(st, "ENDPOINT"); d["FLOWS"] = c~prop("flows")
+    d["RESIDENCY"] = oodAt(st, "RESIDENCY")
+    d["PROTECTION"] = oodEndpointProtection(d["ENDPOINT"], oodAt(st, "PLAIN"))
+    d["PROBLEM"] = oodEndpointProblem(d["ENDPOINT"], d["RESIDENCY"], form["RESIDENCY"], oodAt(st, "PLAIN"))
+    out~append(d)
+  end
+  return out
+::method dataMapLines                     -- the data map, one row a line: COMPONENT KIND ENDPOINT RESIDENCY PROTECTION PROBLEM FLOWS (TAB between)
+  out = .array~new
+  do r over self~dataMap
+    out~append(r["COMPONENT"] || "09"x || r["KIND"] || "09"x || r["ENDPOINT"] || "09"x || r["RESIDENCY"] || "09"x || r["PROTECTION"] || "09"x || r["PROBLEM"] || "09"x || r["FLOWS"])
+  end
+  return out~makeString("L", "0a"x)
+::method checkComponents                  -- refused when made: an endpoint the form's residency or the TLS rule forbids
+  do r over self~dataMap
+    if r["PROBLEM"] \== "" then raise syntax 93.900 array(oodT("err.component.endpoint", r["COMPONENT"], r["PROBLEM"]))
+  end
+  return 0
+
 ::method isBound
   expose form
   return oodAt(form, "OBJECT") \== ""
@@ -2634,7 +2772,85 @@ refused:
   return out
 
 
+/* ---- the change bus (v0.60) ------------------------------------------------
+   Every view of a design (a form's tab, its code, its documentation, the
+   project's overview, a plugin's editor) listens to the design itself, so a
+   change made in one shows in all.  The methods that change a design are
+   named once, in MUTATORS: at load, each is kept as OODRAW_<name> and
+   wrapped by one method that calls it and, when it has succeeded and is not
+   inside another of them, tells every listener
+       listener~modelChanged(design, what, args)
+   what: the method's name (SETPROP, ADDCONTROL, ...); args: its arguments.
+   A refused change (a syntax condition) tells nobody.  A listener that fails
+   is skipped: it cannot stop the design or the other listeners.
+   revision counts the changes. */
+::method mutators class                    -- the methods that change a design
+  return .array~of("ADDCONTROL", "REMOVECONTROL", "SETGEOMETRY", "MOVECONTROL", "SETPROP", -
+    "RENAMECONTROL", "SETVAR", "REMOVEVAR", "SETMETHOD", "ADDREQUIRE", "USEREQUIRE", -
+    "REMOVEREQUIRE", "SETSHARED", "REMOVESHARED", "SETEVENTCODE", "SETEVENTTHREAD", -
+    "SETLANGUAGES", "ADDLANGUAGE", "SETSTRING", "ADDSTRING", "REMOVESTRING", -
+    "DROPSTRINGS", "IMPORTLANGUAGE")
+::method activate class                    -- each mutator wrapped, once
+  expose oodWrapped
+  src = .array~of( -
+    "expose oodDepth", -
+    "if \var('OODDEPTH') then oodDepth = 0", -
+    "name = .context~name", -
+    "oodDepth += 1", -
+    "signal on syntax name refused", -
+    "forward message ('OODRAW_' || name) continue", -
+    "oodDepth -= 1", -
+    "has = var('RESULT')", -
+    "if has then answer = result", -
+    "if oodDepth = 0 then self~oodChanged(name, arg(1, 'A'))", -
+    "if has then return answer", -
+    "return", -
+    "refused: oodDepth -= 1", -
+    "raise propagate")
+  if var("OODWRAPPED") then return             -- (wrapped once)
+  oodWrapped = .true
+  do n over self~mutators
+    self~define("OODRAW_"n, self~method(n))    -- (the class's own method: Class~method)
+    self~define(n, .Method~new(n, src))
+  end
+::method addListener                       -- listener~modelChanged(design, what, args) after each change
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then oodListeners = .array~new
+  do o over oodListeners; if o == l then return; end
+  oodListeners~append(l)
+::method removeListener
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then return
+  i = oodListeners~index(l)
+  if i \== .nil then oodListeners~delete(i)
+::method revision                          -- how many changes it has had
+  expose oodRevision
+  if \var("OODREVISION") then oodRevision = 0
+  return oodRevision
+::method touched                           -- a change made around the mutators (a direct attribute's): told as one
+  use strict arg what = "TOUCHED", args = (.array~new)
+  self~oodChanged(what~upper, args)
+::method oodChanged private
+  expose oodListeners oodRevision
+  use strict arg what, args
+  if \var("OODREVISION") then oodRevision = 0
+  oodRevision += 1
+  if \var("OODLISTENERS") then return
+  do l over oodListeners~copy
+    call oodTell l, self, what, args
+  end
+
+
 /* ---- routines ------------------------------------------------------------ */
+
+::routine oodTell                          -- one listener told; its failure is its own
+  use strict arg l, design, what, args
+  signal on syntax name failed
+  l~modelChanged(design, what, args)
+failed:
+  return
 
 -- A design line: a keyword, then key=value pairs; a value with a blank, a
 -- quote or = in it is in double quotes, a quote in it doubled.
@@ -2822,9 +3038,10 @@ kind type=TREEVIEW label="Tree view" prefix=tv create=createTreeView access=newT
 kind type=TRACKBAR label="Track bar" prefix=trk create=createTrackBar access=newTrackBar args="" w=100 h=16 events="DRAG ENDTRACK" connect=connectTrackBarEvent opts="HORIZONTAL VERTICAL AUTOTICKS NOTICKS BOTH TOP BOTTOM GROUP NOTAB DISABLED HIDDEN" defopts="HORIZONTAL AUTOTICKS" props="min max pos opts tip anchor"
 kind type=DATETIME label="Date picker" prefix=dtp create=createDateTimePicker access=newDateTimePicker args="" w=80 h=12 events=DATETIMECHANGE connect=connectDateTimePickerEvent opts="SHORT LONG TIME SHOWNONE UPDOWN GROUP NOTAB DISABLED HIDDEN" defopts=SHORT props="opts tip anchor"
 kind type=UPDOWN label="Up-down" prefix=ud create=createUpDown access=newUpDown args="" w=10 h=12 events=DELTAPOS connect=connectUpDownEvent opts="SETBUDDYINT ARROWKEYS WRAP NOTHOUSANDS AUTOBUDDY RIGHT LEFT DISABLED HIDDEN" defopts="SETBUDDYINT ARROWKEYS" props="min max pos buddy opts tip anchor"
-kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=150 h=110 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
+kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=148 h=100 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
 kind type=MENUITEM label="Menu item" prefix=mnu nonvisual=1 events=CLICKED props="popup text checked grayed"
 kind type=TIMER label="Timer thread" prefix=tmr nonvisual=1 events=TICK props="interval enabled"
+kind type=COMPONENT label="Component" prefix=cmp nonvisual=1 palette=0 events="" props="component class file events handles members settings flows"
 kind type=DRAWAREA label="Drawing area" prefix=draw create=createWhiteRect access=newStatic args="" w=120 h=80 events=DRAW opts="HIDDEN" props="erase opts tip anchor"
 form events="INIT OK CANCEL SAVED KEYDOWN"
 evargs type=LISTVIEW event=SELECTCHANGED args="id, item, state, list"
@@ -2876,6 +3093,7 @@ action types=UPDOWN label="Set its position" code="self~%n~setPosition(1)"
 action types=UPDOWN label="Set its range" code="self~%n~setRange(0, 100)"
 action types=MONTHCALENDAR label="The selected date" code="day = self~%n~date"
 action types=MONTHCALENDAR label="Select today" code="self~%n~date = .DateTime~today"
+action types=MONTHCALENDAR label="Give it the size it needs" code="r = .Rect~new; self~%n~getMinRect(r); self~%n~resizeTo(max(r~right, self~%n~getMaxTodayWidth), r~bottom)"
 action types=MONTHCALENDAR label="Limit the dates" code="self~%n~setRange(.array~of(.DateTime~fromStandardDate(""20260101""), .DateTime~fromStandardDate(""20261231"")))"
 action types=DATETIME label="Its date and time" code="dt = self~%n~getDateTime"
 action types=DATETIME label="Set it to now" code="self~%n~setDateTime(.DateTime~new)"

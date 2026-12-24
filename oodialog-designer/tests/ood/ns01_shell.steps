@@ -1,0 +1,44 @@
+# The native designer's components, one set of steps for the page and Qt.
+# The canvas draws in its own pixels (1.5 x 1.625 a dialog unit, from 12 34),
+# so a control's place on it is the same on both: the OK button's middle is
+# at 184 172 (units 90 78, 50 x 14).
+wait .ood-dlg >> text=ready
+sleep 500
+shot ns01_start
+mouse down .ood-dlg >> button:text-is("canvas") @ 184 172
+mouse up .ood-dlg >> button:text-is("canvas") @ 184 172
+wait .ood-dlg >> text=selected btnOk
+# dragged 30 left and 13 up: 20 and 8 units, on the grid of 4
+mouse down .ood-dlg >> button:text-is("canvas") @ 184 172
+mouse move .ood-dlg >> button:text-is("canvas") @ 154 159
+mouse up .ood-dlg >> button:text-is("canvas") @ 154 159
+wait .ood-dlg >> text=move btnOk
+# in the page a click on another surface soon after a drag can be lost: its
+# events go to the dragged surface (under investigation with the
+# ooDialog/WASM lane); a user's pause, here 1.5 s, avoids it
+sleep 1500
+shot ns01_moved
+# the grid: its first row (Name, read only), Down to Text, Enter, type, Enter
+mouse down .ood-dlg >> button:text-is("grid") @ 20 4
+mouse up .ood-dlg >> button:text-is("grid") @ 20 4
+# the click gives the grid the keys from its handler: let it run first
+sleep 500
+press ArrowDown
+press Enter
+sleep 300
+# the editor opens with its text selected; on Qt a multi-line edit's
+# selection cannot be set yet (reported to the Qt lane), so select it here
+press Control+a
+type Go
+press Enter
+wait .ood-dlg >> text=set text of btnOk
+sleep 300
+shot ns01_edited
+# the bar dragged 40 to the left
+mouse down .ood-dlg >> button:text-is("bar") @ 3 60
+mouse move .ood-dlg >> button:text-is("bar") @ -37 60
+mouse up .ood-dlg >> button:text-is("bar") @ -37 60
+wait .ood-dlg >> text=split at
+sleep 300
+shot ns01_split
+click .ood-dlg >> button:text-is("OK")

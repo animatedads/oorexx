@@ -4,8 +4,8 @@ sleep 1500
 # check is made at a set pace (a pause after each point): without it the paint picked up depended
 # on how fast an engine delivers the events (WebKit: 15 to 189 green pixels, run to run).
 # Cadmium Yellow, then a horizontal bristle stroke in oil, mixed as pigment
-mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
 sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
@@ -15,8 +15,8 @@ sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
 sleep 700
 # Ultramarine across it while it is wet
-mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
 sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
@@ -27,8 +27,8 @@ mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
 sleep 700
 # the same with light mixing (RGB)
 select .ood-dlg select >> nth=2 => Light (RGB average)
-mouse down .ood-dlg .ood-c >> nth=1 @ 60 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 60 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 60 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 60 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
 sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
@@ -37,8 +37,8 @@ mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
 sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
 sleep 700
-mouse down .ood-dlg .ood-c >> nth=1 @ 220 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 220 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 220 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 220 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
 sleep 150
 mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
@@ -48,9 +48,13 @@ sleep 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 700
 sleep 800
-eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.width >= 500); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] + 8 && d[i + 1] > d[i + 2] + 8) n++; return n; }, 'ready'
+# A pixel is green when its green is 10% above its red and its blue and it is darker than the paper: the blue
+# brush carries wet yellow down as a dark green, which a fixed margin of 8 levels missed (54 counted in Chromium).
+eval window.oopaintGreen = (x0, y0) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x0 - 12, y0 - 40, 25, 80).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > d[i] * 1.1 && d[i + 1] > d[i + 2] * 1.1 && d[i] + d[i + 1] + d[i + 2] < 600) n++; return n; }, 'ready'
 eval 'green pixels where blue crossed wet yellow: pigment ' + window.oopaintGreen(160, 100) + ', light ' + window.oopaintGreen(450, 100)
-expect window.oopaintGreen(160, 100) > 40 ==> True
+# Measured on port v0.43.0, 11 runs over Chromium, Firefox 155 and WebKit 26.6: pigment 53 to 566, light 0 every time.
+# How much yellow the brush carries down varies with the pace of the events; that light mixing makes no green does not.
+expect window.oopaintGreen(160, 100) > 20 ==> True
 expect window.oopaintGreen(450, 100) < window.oopaintGreen(160, 100) / 4 ==> True
 shot t43_mixing
 # watercolour, round brush, the canvas tilted
@@ -65,8 +69,8 @@ mouse up .ood-dlg .ood-c >> nth=0 @ 560 230
 sleep 700
 # a new layer in white chalk; hide it and show it again; its opacity
 click .ood-dlg button >> text="New"
-mouse down .ood-dlg .ood-c >> nth=1 @ 20 15
-mouse up .ood-dlg .ood-c >> nth=1 @ 20 15
+mouse down .ood-dlg .ood-c >> nth=3 @ 20 15
+mouse up .ood-dlg .ood-c >> nth=3 @ 20 15
 select .ood-dlg select >> nth=1 => Chalk / pastel
 mouse down .ood-dlg .ood-c >> nth=0 @ 60 330
 mouse move .ood-dlg .ood-c >> nth=0 @ 300 320
@@ -99,19 +103,28 @@ shot t43_tools
 click .ood-dlg button >> text="Undo"
 wait .ood-dlg >> text=/Undone: repainted/
 # save, then open what was saved
-click .ood-dlg button >> text="Save"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
 wait .ood-dlg >> text=Save the picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting
 click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+click .ood-deliver >> text=Close
 wait .ood-dlg >> text=/Saved the record of 7 commands/
-click .ood-dlg button >> text="Open"
+expect document.querySelector('.ood-dlg .ood-title, .ood-dlg').textContent.includes('ooPaint - painting.oop') ==> True
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open
 wait .ood-dlg >> text=Open a picture
 fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.oop
 click .ood-dlg >> nth=1 >> button.ood-def
 wait .ood-dlg >> text=/Repainted 7 commands/
 shot t43_reopened
-click .ood-dlg button >> text="SVG"
+click .ood-menubar >> text=File
+click .ood-menu >> text=Export SVG
+wait .ood-dlg >> text=Export the picture as SVG
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => painting.svg
+click .ood-dlg >> nth=1 >> button.ood-def
 wait .ood-deliver
-expect window.__ood.delivered.map(d => d.name + ' ' + d.mime).join() ==> painting.svg image/svg+xml
+expect window.__ood.delivered.map(d => d.name + ' ' + d.mime).join() ==> painting.oop text/plain,painting.svg image/svg+xml
 click .ood-deliver >> text=Close
 click .ood-dlg button >> text="Close"

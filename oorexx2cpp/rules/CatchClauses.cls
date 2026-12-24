@@ -35,7 +35,14 @@
   state~line = state~line + offset
   /* TRACE: the block's indentation (DoBlock::getIndent), for its clauses and its END */
   state~indentVar = '_rxTI' || id
+  state~from = ctx~current~instructions~items   /* (the block's code is what comes after) */
   if self~traced(ctx) then ctx~line(depth, 'const int ' || state~indentVar || ' = rx::traceIndentNow();')
+  /* untraced: what the ends of loops took off the indentation (rx::CodeFrame::bias) is given back in the clauses */
+  state~biasVar = ''
+  if \self~traced(ctx) & ctx~hasMethod('KEEPSFRAME') then if ctx~keepsFrame then do
+    state~biasVar = '_rxTC' || id
+    ctx~line(depth, 'const int ' || state~biasVar || ' = _rxCF.bias; (void)' || state~biasVar || ';')
+  end
   if finallyLine > 0 then do
     state~finallyLine = finallyLine + offset
     /* the block and its CATCH clauses go here, once its FINALLY clause is compiled before them (close) */
@@ -101,7 +108,7 @@
   if self~traced(ctx) then do
     endCode = 'rx::traceIndentSet(' || state~indentVar || ');' ctx~traceClauseCode('traceClause', endToken, s~previous, s~peek)
     code = ctx~current~instructions
-    do i = 1 to code~items
+    do i = state~from + 1 to code~items
       select
         when code[i] == '/*RX2CPP:ENDTRACE-BODY*/' then do
           if isLoop | state~finallyLine = 0 then code[i] = endCode
@@ -170,6 +177,7 @@
     s~separator
     ctx~line(depth, 'if (_rxCaught' || id || ' == ' || clause || ') {')
     /* (TRACE A, R: the clause that took the condition, before its variable is set: RexxActivation, catch) */
+    if state~biasVar \== '' then if ctx~biasSince(state~from) then ctx~line(depth + 1, '_rxCF.bias = ' || state~biasVar || ';')
     if traced then ctx~line(depth + 1, 'rx::traceIndentSet(' || state~indentVar || ');' catchTrace 'rx::traceIndentSet(' || state~indentVar || ' + 1);')
     if variable \== '' then
       ctx~line(depth + 1, .RxCompoundSymbols~store(variable, 'rx::CatchBlock::copyOf(_rxCatchObj' || id || ')') .RxNative~invalidate(variable))
@@ -208,6 +216,7 @@
   s~skipSeparators
   block = ctx~current~takeInstructions(state~mark)
   ctx~line(depth, 'auto _rxFinallyCode' || id || ' = [&]() -> std::optional<rx::Value> {')
+  if state~biasVar \== '' then if ctx~biasSince(state~from) then ctx~line(depth + 1, '_rxCF.bias = ' || state~biasVar || ';')
   if traced then ctx~line(depth + 1, 'rx::traceIndentSet(' || state~indentVar || ');' finallyTrace 'rx::traceIndentSet(' || state~indentVar || ' + 1);')
   ctx~enterFinally(line)
   do while s~peek~kind \= 'EOF' & \s~atEnd & \s~is('::')

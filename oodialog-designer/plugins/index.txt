@@ -44,3 +44,144 @@ plugin ssc
   title.de = Semantische Versionsverwaltung (SSC)
   summary.en = The file from a Semantic Source Control store, as the store holds it: objects with their own revisions.  A commit proposes a new edition of each class, method or routine you changed, against the revision you opened, for review; a stale base is the store's to settle on a conflict branch.  Your session token (from the signed-challenge authenticator) stays in this page's memory: never saved, never shown again.
   summary.de = Die Datei aus einem Speicher der semantischen Versionsverwaltung, wie der Speicher sie hält: Objekte mit eigenen Revisionen.  Ein Commit schlägt für jede geänderte Klasse, Methode oder Routine eine neue Fassung vor, auf der geöffneten Revision, zur Prüfung; eine veraltete Basis klärt der Speicher in einem Konfliktzweig.  Ihr Sitzungs-Token (vom Authentifikator mit signierter Herausforderung) bleibt im Speicher dieser Seite: nie gespeichert, nie wieder gezeigt.
+
+-- svn and cvs: design and code by Muse (Meta Muse), at Tom Dyer's invitation (v0.46)
+plugin svn
+  class = SvnPlugin
+  main = svn/SvnPlugin.cls
+  files = svn/SvnPlugin.cls
+  provides = scm
+  title.en = Subversion source control (svn)
+  title.de = Versionsverwaltung mit Subversion (svn)
+  summary.en = The program or class file in a Subversion working copy: open the repository version, see whether the repository moved on, commit with a message, see its history and any earlier revision. Through the svn command in a working copy outside a browser; its credentials are svn's own.
+  summary.de = Die Programm- oder Klassendatei in einer Subversion-Arbeitskopie: die Fassung aus dem Repository öffnen, sehen, ob sich das Repository weiterbewegt hat, mit einer Nachricht committen, ihre Geschichte und jede frühere Revision sehen. Über den svn-Befehl in einer Arbeitskopie außerhalb eines Browsers; die Zugangsdaten sind die eigenen von svn.
+
+plugin cvs
+  class = CvsPlugin
+  main = cvs/CvsPlugin.cls
+  files = cvs/CvsPlugin.cls
+  provides = scm
+  title.en = CVS source control (cvs)
+  title.de = Versionsverwaltung mit CVS (cvs)
+  summary.en = The program or class file in a CVS working copy: open the repository version, see whether the repository moved on, commit with a message, see its history and any earlier revision. Through the cvs command in a working copy outside a browser; its credentials are CVS's own.
+  summary.de = Die Programm- oder Klassendatei in einer CVS-Arbeitskopie: die Fassung aus dem Repository öffnen, sehen, ob sich das Repository weiterbewegt hat, mit einer Nachricht committen, ihre Geschichte und jede frühere Revision sehen. Über den cvs-Befehl in einer Arbeitskopie außerhalb eines Browsers; die Zugangsdaten sind die eigenen von CVS.
+
+plugin wire
+  class = WirePlugin
+  main = wire/WirePlugin.cls
+  files = @wire/files.txt
+  paths = estate/wire_direct_linux_v0.1-dev45/rexx
+  provides = wire
+  title.en = Alchemy Wire applications
+  title.de = Alchemy-Wire-Anwendungen
+  summary.en = Applications defined in Alchemy Wire (a .wire or XML definition, as Wire Direct Linux ran them on GTK4) run on ooDialog: Wire's own ooRexx runtime from the estate, with the behaviour bound as the Wire Builder binds it.
+  summary.de = In Alchemy Wire definierte Anwendungen (eine .wire- oder XML-Definition, wie Wire Direct Linux sie unter GTK4 ausführte) laufen unter ooDialog: die eigene ooRexx-Laufzeit von Wire aus dem Bestand, mit dem Verhalten so gebunden, wie der Wire Builder es bindet.
+
+-- the agent box: design and code Claude (Opus 5.5), at Tom Dyer's brief (v0.49)
+plugin agentbox
+  class = AgentboxPlugin
+  main = agentbox/AgentboxPlugin.cls
+  files = @agentbox/files.txt
+  paths = agentbox common estate/oorexx_logging_v0.7/src
+  provides = assist agent
+  title.en = Agent box (Claude Code, Codex, Gemini CLI, Cornerman)
+  title.de = Agentenkasten (Claude Code, Codex, Gemini CLI, Cornerman)
+  summary.en = The coding agent you already use, in a box in the native designer: it helps when asked and is otherwise quiet.  It reads only what the box gives it (the task, the code, the program), read-only, with a time limit, and shows what it is doing a line at a time.  Cornerman Code-Assist says first where the code is defined and what uses it.  It never changes the code: you apply a proposal, and only one that compiles, passes Boston Crab and is for the code as it still is.  The agents run as programs on this computer, signed in as you: not in a browser.
+  summary.de = Der Coding-Agent, den Sie schon benutzen, in einem Kasten im nativen Designer: er hilft, wenn er gefragt wird, und ist sonst still.  Er liest nur, was der Kasten ihm gibt (die Aufgabe, den Code, das Programm), nur lesend, mit einer Zeitgrenze, und zeigt Zeile für Zeile, was er tut.  Cornerman Code-Assist sagt zuerst, wo der Code definiert ist und was ihn benutzt.  Er ändert den Code nie: Sie übernehmen einen Vorschlag, und nur einen, der sich übersetzen lässt, Boston Crab besteht und für den Code ist, wie er noch ist.  Die Agenten laufen als Programme auf diesem Rechner, unter Ihrer Anmeldung: nicht im Browser.
+
+plugin database
+  class = DatabasePlugin
+  main = database/DatabasePlugin.cls
+  files = @database/files.txt
+  paths = estate/oorexx_oodialog_database_lab_native_v0.2/src estate/oorexx_oodialog_database_lab_v0.1.3/src estate/oorexx_mapped_objects_v0.1/src estate/nosqlserver_v0.92-dev1/src estate/alchemy_objects_v0.8/src estate/oorexx_crypto_v0.1/src
+  provides = database
+  title.en = Databases: the Database Lab, bound designs, Wire lists
+  title.de = Datenbanken: Database Lab, gebundene Entwürfe, Wire-Listen
+  summary.en = The database side in the native designer: ChatGPT's native Database Lab under Tools, bound designs run with their databases (made from a .sql file beside the design when missing), and Wire lists fed from a table.  NoSQLServer's FILE engine, test databases only.
+  summary.de = Die Datenbankseite im nativen Designer: das native Database Lab von ChatGPT unter Werkzeuge, gebundene Entwürfe laufen mit ihren Datenbanken (aus einer .sql-Datei neben dem Entwurf angelegt, wenn sie fehlen), und Wire-Listen aus einer Tabelle.  Die FILE-Engine von NoSQLServer, nur Testdatenbanken.
+
+-- portability: design and code Claude (Opus 5.5), at Tom Dyer's brief (v0.52)
+plugin portable
+  class = PortablePlugin
+  main = portable/PortablePlugin.cls
+  files = @portable/files.txt
+  provides = diagnose fix port
+  title.en = Portability: Windows, Linux and the page
+  title.de = Portabilität: Windows, Linux und die Seite
+  summary.en = What in the code ties it to Windows or to Unix (ooRexx's Windows extensions with their DDE and OLE, RexxUtil's platform functions, ooRexx's Unix extensions, shells, paths) and what the other platforms have instead, each where it is first used.  Where the same call exists everywhere it offers the change.  The map is portable.txt; the designer's Code, Portability... and tools/portcheck.rex give a whole program's report and the portable library it would need.
+  summary.de = Was den Code an Windows oder an Unix bindet (die Windows-Erweiterungen von ooRexx mit DDE und OLE, die plattformeigenen RexxUtil-Funktionen, die Unix-Erweiterungen von ooRexx, Shells, Pfade) und was die anderen Plattformen stattdessen haben, jeweils an der ersten Verwendung.  Wo derselbe Aufruf überall existiert, bietet es die Änderung an.  Die Tabelle ist portable.txt; Code, Portabilität... im Designer und tools/portcheck.rex liefern den Bericht für ein ganzes Programm und die portable Bibliothek, die es bräuchte.
+
+-- components (v0.57; docs/PREPACKAGED.md): design and code Claude (Opus 5.5), at Tom Dyer's brief
+plugin logon
+  class = LogonPlugin
+  main = logon/LogonPlugin.cls
+  files = @logon/files.txt
+  provides = component
+  components = logon
+  title.en = Logon panel (component)
+  title.de = Anmeldefeld (Komponente)
+  summary.en = A logon panel to place on a form: user, password, Log on and a message line, checked against a directory (LDAP, the estate's Identity Directory) or a users file.  The password is never kept; a refusal says only that it was refused; the panel shuts after three.
+  summary.de = Ein Anmeldefeld für ein Formular: Benutzer, Kennwort, Anmelden und eine Meldungszeile, geprüft gegen ein Verzeichnis (LDAP, das Identity Directory des Bestands) oder eine Benutzerdatei.  Das Kennwort wird nie behalten; eine Ablehnung sagt nur, dass abgelehnt wurde; nach drei schließt das Feld.
+
+plugin mainframe
+  class = MainframePlugin
+  main = mainframe/MainframePlugin.cls
+  files = @mainframe/files.txt
+  provides = component
+  components = mainframe
+  title.en = Mainframe screen (component)
+  title.de = Großrechner-Bildschirm (Komponente)
+  summary.en = An IBM 3270 screen as an object data source on a form, through the Terminal Machine's TN3270 wire (ChatGPT): a host over TLS (tn3270s), signed on with a logon panel's user, its fields read into named values and shown in the form's controls.  Recorded screens (scripted:) for demonstrations and tests.
+  summary.de = Ein IBM-3270-Bildschirm als Objekt-Datenquelle auf einem Formular, über die TN3270-Leitung der Terminal Machine (ChatGPT): ein Host über TLS (tn3270s), angemeldet mit dem Benutzer eines Anmeldefelds, seine Felder als benannte Werte gelesen und in den Steuerelementen des Formulars gezeigt.  Aufgezeichnete Bildschirme (scripted:) für Vorführungen und Tests.
+
+plugin reader
+  class = ReaderPlugin
+  main = reader/ReaderPlugin.cls
+  files = @reader/files.txt
+  provides = component
+  components = reader
+  title.en = Evidence reader (component)
+  title.de = Beweisleser (Komponente)
+  summary.en = A document, a question and its choices on a form, answered by the estate's SLAM reader (Boston Crab) on this computer, which says CANNOT TELL rather than guess, or by a model command whose endpoint and residency are declared and checked against the form's.
+  summary.de = Ein Dokument, eine Frage und ihre Antworten auf einem Formular, beantwortet vom SLAM-Leser des Bestands (Boston Crab) auf diesem Rechner, der CANNOT TELL sagt statt zu raten, oder von einem Modellbefehl, dessen Endpunkt und Datenstandort angegeben und gegen den des Formulars geprüft werden.
+
+plugin queues
+  class = QueuesPlugin
+  main = queues/QueuesPlugin.cls
+  files = @queues/files.txt
+  provides = view
+  title.en = Queue Fabric (a tab)
+  title.de = Queue Fabric (eine Karte)
+  summary.en = The Alchemy Queue Fabric on a tab of the studio: its queues and their depths, a queue's waiting packages and its traffic; new queue, put, get, delete.  A program run in the studio uses the same queue manager (.local["OOD.QUEUE.MANAGER"]), so a test can watch and drive its queues while it runs.
+  summary.de = Die Alchemy Queue Fabric auf einer Karte des Studios: ihre Warteschlangen und deren Tiefe, die wartenden Pakete einer Schlange und ihr Verkehr; neue Schlange, einstellen, abholen, löschen.  Ein im Studio laufendes Programm verwendet denselben Manager (.local["OOD.QUEUE.MANAGER"]), so dass ein Test seine Schlangen während des Laufs beobachten und bedienen kann.
+
+plugin storage
+  class = StoragePlugin
+  main = storage/StoragePlugin.cls
+  files = @storage/files.txt
+  provides = view
+  title.en = Storage Fabric (a tab)
+  title.de = Storage Fabric (eine Karte)
+  summary.en = The Alchemy Storage Fabric's catalogue on a tab of the studio, through its own command service: objects, virtual paths, metadata and copies; add a file, find, unpublish.  A test catalogue in the run folder unless STORAGE_CLI_STATE_ROOT names another; a program run in the studio finds the same service in .local["OOD.STORAGE.SERVICE"].
+  summary.de = Der Katalog der Alchemy Storage Fabric auf einer Karte des Studios, über ihren eigenen Befehlsdienst: Objekte, virtuelle Pfade, Metadaten und Kopien; Datei hinzufügen, suchen, zurückziehen.  Ein Testkatalog im Laufordner, wenn STORAGE_CLI_STATE_ROOT keinen anderen nennt; ein im Studio laufendes Programm findet denselben Dienst in .local["OOD.STORAGE.SERVICE"].
+
+plugin clouseau
+  class = ClouseauPlugin
+  main = clouseau/ClouseauPlugin.cls
+  files = @clouseau/files.txt
+  provides = view
+  title.en = Inspector Clouseau (a tab)
+  title.de = Inspector Clouseau (eine Karte)
+  summary.en = Inspector Clouseau's snapshots on a tab of the studio: of the program running in the studio, of the design, or of an object in .local; each object with its class, methods and the slots Clouseau found, with its warnings and findings.  It observes only: its probes stay off.
+  summary.de = Momentaufnahmen von Inspector Clouseau auf einer Karte des Studios: des im Studio laufenden Programms, des Entwurfs oder eines Objekts in .local; jedes Objekt mit seiner Klasse, seinen Methoden und den gefundenen Feldern, mit Warnungen und Befunden.  Er beobachtet nur: seine Sonden bleiben aus.
+
+-- business rules (v0.64): ChatGPT's engine and language plugins; this plugin Claude (Opus 5.5), at Tom Dyer's brief
+plugin rules
+  class = RulesPlugin
+  main = rules/RulesPlugin.cls
+  files = @rules/files.txt
+  provides = view
+  title.en = Business rules (tabs)
+  title.de = Geschäftsregeln (Karten)
+  summary.en = The project's business rules on a tab of the studio, on ChatGPT's business rules engine: each rule with its language (FEEL and the reference languages), its check and its tests; its graph on the chart with the path its last run took; its source on its own tab, highlighted, completed and checked by its language plugin as it is typed; Run, Run tests, Bind and Add test.  Rule runs: the engine's monitor on a tab.  A program run in the studio uses the same engine.
+  summary.de = Die Geschäftsregeln des Projekts auf einer Karte des Studios, mit der Regel-Engine von ChatGPT: jede Regel mit ihrer Sprache (FEEL und die Referenzsprachen), ihrer Prüfung und ihren Tests; ihr Graph im Diagramm mit dem Weg ihres letzten Laufs; ihre Quelle auf einer eigenen Karte, beim Schreiben von ihrem Sprach-Plugin hervorgehoben, ergänzt und geprüft; Ausführen, Tests ausführen, Binden und Test hinzufügen.  Regelläufe: der Monitor der Engine auf einer Karte.  Ein im Studio laufendes Programm verwendet dieselbe Engine.

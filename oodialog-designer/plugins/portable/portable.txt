@@ -1,0 +1,581 @@
+-- What ties an ooRexx program to one platform, and what the others have
+-- instead.  The portable plugin (PortablePlugin.cls) and tools/portcheck.rex
+-- read this.  Architecture: Tom Dyer.  Code and table: Claude (Opus 5.5).
+--
+-- Sources, checked 12 Dec 2026:
+--   ooRexx's Windows extensions: extensions/platform/windows/rxwinsys/winsystm.cls
+--     and ole/orexxole.cls (ooRexx git HEAD, github.com/ooRexx/ooRexx);
+--   RexxUtil's platform functions: interpreter/platform/windows and unix,
+--     SysRexxUtilFunctions.h (the same tree);
+--   ooRexx's Unix extensions: rxunixsys, unixextensions.pdf of ooRexx 5.3.0 r13938.
+--
+-- An entry:
+--   item NAME [NAME ...]   the names it matches (any case)
+--   kind     class | routine | requires | address | path
+--   kind     ... | text (the code as written: blanks and the kind of quote ignored)
+--   on       where it exists: windows | unix
+--   from     the library it comes from
+--   what     what it does, in a few words
+--   windows, linux, wasm   what that platform has instead (only for the
+--            platforms it is not on)
+--   portable yes | partly | no: whether one class could give the same
+--            calls on all three; then the proposed class and why
+--   fix      for a routine: a name (or call) that is the same thing on every
+--            platform, so the plugin can change it
+
+-- ===== ooRexx's Windows extensions: winsystm.cls (rxwinsys) =====
+
+item WindowsClipboard
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys), ooRexx's Windows extensions
+  what = the clipboard: copy, paste, empty, isDataAvailable
+  linux = no class in ooRexx's Unix extensions.  Wayland: wl-copy and wl-paste; X11: xclip or xsel; KDE: Klipper over D-Bus (org.kde.klipper /klipper setClipboardContents, getClipboardContents); the Qt6 renderer's QClipboard, if the renderer offered it
+  wasm = the page's navigator.clipboard (writeText, readText): asynchronous, only while the page has focus, and the browser may ask the person
+  portable = yes: a Clipboard class with WindowsClipboard's own method names (copy, paste, empty, isDataAvailable), so moving is a change of class name
+
+item VirtualKeyCodes
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys)
+  what = tables of key codes and names (VCode, KeyName)
+  linux = the tables are plain ooRexx and mean the same keys; only the library that carries them is Windows only
+  wasm = the same: the tables are plain ooRexx
+  portable = yes: copy the mixin as it is into a portable library
+
+item WindowsRegistry
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys)
+  what = the Windows registry: keys and values
+  linux = no registry: an application's settings in a file under $XDG_CONFIG_HOME (~/.config/APP); desktop settings in dconf/GSettings (D-Bus ca.desrt.dconf; the gsettings command)
+  wasm = the page's localStorage for an application's own settings
+  portable = partly: a Settings class (get, set, delete, list by key) over the registry, a file and localStorage serves an application's own settings; the rest of the registry has no counterpart
+
+item WindowsProgramManager
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys): DDE conversations with the Windows shell
+  what = program groups and items, desktop icons, shortcuts (AddDesktopIcon, AddShortCut, AddGroup, AddItem)
+  linux = freedesktop .desktop files: ~/.local/share/applications for the menu, ~/Desktop for an icon; xdg-desktop-menu and xdg-desktop-icon do it from the command line
+  wasm = none: a page cannot put icons on the desktop (a web app manifest can be installed by the person)
+  portable = yes: a Desktop class (addDesktopIcon, deleteDesktopIcon, addShortCut) writing a shortcut on Windows and a .desktop file on Linux
+
+item WindowsEventLog
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys)
+  what = the Windows event log: open, read, write, clear
+  linux = the systemd journal (the logger and journalctl commands) or syslog; in the estate, oorexx_logging with a target for them
+  wasm = the browser console, or oorexx_logging's memory target
+  portable = partly: writing an event is portable through oorexx_logging; reading another program's log is not
+
+item WindowsManager WindowObject MenuObject
+  kind = class
+  on = windows
+  from = winsystm.cls (rxwinsys)
+  what = other programs' windows and menus: find, move, send keys and clicks, push buttons, run menu items
+  linux = X11: xdotool and wmctrl; Wayland: no general way, by design; AT-SPI, the accessibility bus over D-Bus (org.a11y.Bus), drives other programs' controls on either
+  wasm = none: a page cannot reach other programs' windows
+  portable = no: each platform's model of another program's window is different; AT-SPI is the nearest common ground on Linux
+
+-- ===== ooRexx's Windows extensions: orexxole.cls (OLE automation) =====
+
+item OLEObject OLEVariant
+  kind = class
+  on = windows
+  from = orexxole.cls, ooRexx's Windows extensions
+  what = OLE/COM automation of other programs (Office, Internet Explorer, WMI)
+  linux = D-Bus for programs that publish their objects there (the estate's dbusoorexx connector: the DBus class, dbus.cls, in qualification); LibreOffice through UNO (BSF4ooRexx)
+  wasm = none: a page has only its own JavaScript (.js)
+  portable = no: COM, D-Bus and UNO have different object models; each program to automate needs its own adapter
+
+-- ===== RexxUtil: functions on Windows only =====
+
+item SysWinVer
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = the operating system's version
+  linux = SysVersion (on both); SysLinVer
+  wasm = SysVersion
+  portable = yes: SysVersion is the same function on Windows (RexxUtil registers SysVersion as SysWinVer)
+  fix = SysVersion
+
+item SysIni
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = .ini files: read and write keys in applications and sections
+  linux = no RexxUtil function; .ini files exist and can be read by ooRexx code
+  wasm = the same: ooRexx code over the page's file system
+  portable = yes: an Ini class in plain ooRexx (sections, keys, values, the same file format) works everywhere
+
+item SysWinGetPrinters SysWinGetDefaultPrinter SysWinSetDefaultPrinter
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = the printers, and the default printer
+  linux = CUPS: lpstat -a (printers), lpstat -d (the default), lpoptions -d NAME (set it)
+  wasm = none: the page can only open the browser's print dialog (window.print)
+  portable = yes: a Printers class (list, default, setDefault) over RexxUtil on Windows and CUPS on Linux
+
+item SysToUnicode SysFromUnicode
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = text to and from UTF-16 by code page
+  linux = no RexxUtil function; the iconv command converts between encodings
+  wasm = none in RexxUtil
+  portable = partly: UTF-8 to and from UTF-16 can be done in plain ooRexx; other code pages need iconv or Windows
+
+item SysCurPos SysCurState SysTextScreenRead SysTextScreenSize
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = the console's cursor and screen text
+  linux = ncurses: orxncurses.cls, ooRexx's own curses library on Unix
+  wasm = none: the page has no console screen
+  portable = partly: a small Console class (cursor position, screen size) over RexxUtil and ncurses
+
+item SysDriveInfo SysDriveMap SysBootDrive SysVolumeLabel SysFileSystemType
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = drive letters, their free space, label and file system
+  linux = no drive letters: mount points in /proc/mounts (with their file system type); free space from df or statvfs; labels from lsblk or blkid
+  wasm = none: the page's file system has no drives
+  portable = partly: a Volumes class (each mount point or drive: where, free space, total, type)
+
+item SysGetShortPathName SysGetLongPathName
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = 8.3 short names and their long names
+  linux = not needed: a file has one name
+  wasm = not needed
+  portable = yes: on Linux both answer the name as it is
+
+item SysIsFileCompressed SysIsFileEncrypted SysIsFileNotContentIndexed SysIsFileOffline SysIsFileSparse SysIsFileTemporary
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = NTFS file attributes
+  linux = mostly none; lsattr shows a file system's own attributes, and stat shows a sparse file's blocks
+  wasm = none
+  portable = no
+
+item SysWinEncryptFile SysWinDecryptFile
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = NTFS encryption of a file (EFS)
+  linux = none in RexxUtil; in the estate, crypto.cls (through the Foreign Runtime) encrypts a file's content
+  wasm = crypto.cls's plain ooRexx path
+  portable = partly: encryption of content, through the estate's crypto, is portable; EFS itself is not
+
+item SysPulseEventSem
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = release the waiters of an event semaphore, then reset it
+  linux = SysPostEventSem then SysResetEventSem (both on every platform)
+  wasm = the same two
+  portable = yes: those two calls
+
+item SysShutDownSystem
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = shut down or restart the computer
+  linux = systemd-logind over D-Bus (org.freedesktop.login1: PowerOff, Reboot), or systemctl poweroff / reboot
+  wasm = none
+  portable = partly: a System class with shutDown and restart, through logind on Linux
+
+item SysSwitchSession
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = bring another program's window to the front
+  linux = X11: wmctrl -a or xdotool; Wayland: no general way
+  wasm = none
+  portable = no
+
+item SysSystemDirectory
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = the Windows system directory
+  linux = no counterpart: programs are found through PATH (SysSearchPath on every platform)
+  wasm = none
+  portable = no
+
+item SysWaitNamedPipe
+  kind = routine
+  on = windows
+  from = RexxUtil
+  what = wait for a Windows named pipe
+  linux = FIFOs (mkfifo) and Unix-domain sockets
+  wasm = none
+  portable = partly: a local channel between two programs (a named pipe on Windows, a Unix-domain socket on Linux)
+
+-- ===== RexxUtil: functions on Unix only =====
+
+item SysLinVer
+  kind = routine
+  on = unix
+  from = RexxUtil
+  what = the operating system's version
+  windows = SysVersion (on both) or SysWinVer
+  wasm = SysVersion
+  portable = yes: SysVersion is on every platform (its text differs by platform)
+
+item SysFork SysWait
+  kind = routine
+  on = unix
+  from = RexxUtil
+  what = a second process, a copy of this one, and waiting for it
+  windows = no fork: start another program (ADDRESS SYSTEM, or start in cmd), or use ooRexx's own threads (reply, Object~start)
+  wasm = none: one process
+  portable = partly: a Process class that starts a program and waits for it; a copy of the running program has no Windows counterpart
+
+item SysCreatePipe
+  kind = routine
+  on = unix
+  from = RexxUtil
+  what = a pipe's two ends, as file descriptors
+  windows = ADDRESS ... WITH INPUT/OUTPUT USING (on every platform), or a .RexxQueue
+  wasm = ADDRESS WITH or a .Queue
+  portable = yes: ADDRESS WITH and queues are on every platform
+
+item SysGetMessage SysGetMessageX
+  kind = routine
+  on = unix
+  from = RexxUtil
+  what = messages from X/Open message catalogues
+  windows = none: keep messages in ::RESOURCE tables (as OodNls does)
+  wasm = the same: ::RESOURCE tables
+  portable = yes: ::RESOURCE string tables
+
+-- ===== ooRexx's Unix extensions: rxunixsys =====
+
+item SysGetpid
+  kind = routine
+  on = unix
+  from = rxunixsys, ooRexx's Unix extensions
+  what = this process's id
+  windows = SysQueryProcess("PID") (RexxUtil, on every platform)
+  wasm = SysQueryProcess("PID")
+  portable = yes: SysQueryProcess("PID")
+  fix = SysQueryProcess("PID")
+
+item SysGettid
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = this thread's id
+  windows = SysQueryProcess("TID") (RexxUtil; TID is a Windows-only choice of SysQueryProcess)
+  wasm = none
+  portable = partly: a Process class with threadId, over each platform's own call
+
+item SysGetppid
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = the parent process's id
+  windows = no RexxUtil function (SysQueryProcess("PPID") is Unix only); Win32_Process's ParentProcessId through WMI (OLE)
+  wasm = none
+  portable = partly: a Process class with parentId, over each platform's own call
+
+item SysKill
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = send a signal to a process (end it)
+  windows = taskkill /PID n (/F to force); no signals other than ending
+  wasm = none
+  portable = partly: a Process class with kill(pid) (end it) on both; other signals Unix only
+
+item SysSignal SysSetsid SysSetpgid SysSetpgrp SysGetpgrp SysGetSID
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = signal handling, sessions and process groups
+  windows = none: Windows has job objects and console control events instead
+  wasm = none
+  portable = no
+
+item SysGetuid SysGeteuid SysGetgid SysGetegid SysSetuid SysSeteuid SysSetgid SysSetegid
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = user and group ids of this process
+  windows = a user's SID (whoami /user); no change of user within a process (runas starts another)
+  wasm = none
+  portable = partly: the user's name on both (see SysGetpwuid); ids and changing user are Unix only
+
+item SysGetpwnam SysGetpwuid
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a user's record: name, home directory, shell
+  windows = the USERNAME and USERPROFILE environment variables for the user running; net user NAME for another
+  wasm = none
+  portable = partly: a System class with userName and homeDirectory on both
+
+item SysGetgrgid SysGetgrnam
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a group's record
+  windows = net localgroup
+  wasm = none
+  portable = no
+
+item SysGethostname
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = this computer's name
+  windows = the COMPUTERNAME environment variable, or the hostname command (on both)
+  wasm = none: the page's location.hostname is the server's
+  portable = yes: a System class with hostName
+
+item SysUname
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = the system's name, release, version and machine
+  windows = SysVersion, and .RexxInfo~platform and ~architecture (on every platform)
+  wasm = .RexxInfo
+  portable = yes: .RexxInfo and SysVersion carry most of it
+
+item SysGetsizeofptr
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = the size of a pointer: 32 or 64 bits
+  windows = .RexxInfo~architecture (32 or 64, on every platform)
+  wasm = .RexxInfo~architecture
+  portable = yes: .RexxInfo~architecture (bits, where SysGetsizeofptr answers bytes)
+
+item SysChmod
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a file's permission bits
+  windows = the read-only attribute: attrib +R / -R; access lists: icacls
+  wasm = none
+  portable = partly: read-only on both; the rest of the mode is Unix only
+
+item SysChown SysLchown SysChroot SysUmask
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a file's owner, the root directory, the file creation mask
+  windows = icacls /setowner for an owner; none for chroot and umask
+  wasm = none
+  portable = no
+
+item SysAccess SysEuidaccess
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = whether a file can be read, written or run
+  windows = .File~canRead and ~canWrite (on every platform), SysIsFile and SysFileExists
+  wasm = the same .File methods
+  portable = yes: .File's methods
+
+item SysStat
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a file's details: size, times, mode, owner, links
+  windows = .File~length, ~lastModified and ~isDirectory, SysGetFileDateTime (on every platform)
+  wasm = the same
+  portable = partly: size and times through .File; mode, owner and inode are Unix only
+
+item SysLink SysSymlink
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = hard and symbolic links
+  windows = mklink in cmd (a symbolic link needs the right, or Developer Mode); mklink /H for a hard link
+  wasm = none
+  portable = partly: a Files class with link and symlink, where the Windows account may make them
+
+item SysUnLink
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = delete a file
+  windows = SysFileDelete (on every platform; its return codes differ)
+  wasm = SysFileDelete
+  portable = yes: SysFileDelete
+
+item SysMkdirUnix SysRmdirUnix
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = make or remove a directory (with a mode)
+  windows = SysMkDir and SysRmDir (on every platform; no mode)
+  wasm = SysMkDir and SysRmDir
+  portable = yes: SysMkDir and SysRmDir, without the mode
+
+item SysGetDirList
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a directory's entries
+  windows = SysFileTree and .File~list (on every platform)
+  wasm = the same
+  portable = yes: SysFileTree or .File~list
+
+item SysGetErrno SysGetErrnoMsg
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = the last error, and its text
+  windows = SysGetErrorText(code) (on every platform) for a RexxUtil code
+  wasm = SysGetErrorText
+  portable = partly: SysGetErrorText
+
+item SysGetservbyname SysGetservbyport
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a network service's port by its name, and back
+  windows = the services file, %SystemRoot%\System32\drivers\etc\services, in the same format as /etc/services
+  wasm = none
+  portable = yes: read the services file of either platform in plain ooRexx
+
+item SysCrypt
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = crypt(3) password hashing
+  windows = none; in the estate, crypto.cls (through the Foreign Runtime)
+  wasm = crypto.cls's plain ooRexx path
+  portable = partly: hashing through the estate's crypto; crypt(3)'s own formats are Unix only
+
+item SysWordexp
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = shell-style expansion of a word: ~, $VARIABLES, wildcards
+  windows = none; value(NAME, , "ENVIRONMENT") for a variable and SysFileTree for wildcards (on every platform)
+  wasm = the same
+  portable = partly: variables and wildcards in plain ooRexx
+
+item SysGetxattr SysSetxattr SysListxattr SysRemovexattr
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = a file's extended attributes
+  windows = NTFS alternate data streams (file:stream) carry the same kind of data
+  wasm = none
+  portable = partly: named data beside a file, as xattrs or streams
+
+item SysClose
+  kind = routine
+  on = unix
+  from = rxunixsys
+  what = close a file descriptor
+  windows = none: ooRexx's streams close with ~close (on every platform)
+  wasm = ~close
+  portable = yes: .Stream~close
+
+-- ===== a function on both, with choices on one only =====
+-- kind text: the code as written, blanks and the kind of quote ignored
+
+item SysQueryProcess("TID") SysQueryProcess("TPRIO") SysQueryProcess("TTIME")
+  kind = text
+  on = windows
+  from = RexxUtil: SysQueryProcess is on both, these choices on Windows only
+  what = this thread's id, priority or time
+  linux = none of the three (Linux's SysQueryProcess answers PID, PPID, PGID, PPRIO and PTIME); rxunixsys's SysGettid for the thread
+  wasm = none
+  portable = partly: a Process class with threadId
+
+item SysQueryProcess("PPID") SysQueryProcess("PGID")
+  kind = text
+  on = unix
+  from = RexxUtil: SysQueryProcess is on both, these choices on Unix only
+  what = the parent process's id, the process group's id
+  windows = none (Windows' SysQueryProcess answers PID, TID, PPRIO, TPRIO, PTIME and TTIME); WMI's Win32_Process for the parent
+  wasm = none
+  portable = partly: a Process class with parentId
+
+-- ===== libraries, environments and paths =====
+
+item winsystm.cls orexxole.cls rxwinsys
+  kind = requires
+  on = windows
+  from = ooRexx's Windows extensions
+  what = a library that exists only on Windows
+  linux = see the classes it gives: each one used is listed with its counterpart
+  wasm = the same
+  portable = partly: see each class
+
+item rxunixsys
+  kind = requires
+  on = unix
+  from = ooRexx's Unix extensions
+  what = a library that exists only on Unix
+  windows = see the functions it gives: each one used is listed with its counterpart
+  wasm = the same
+  portable = partly: see each function
+
+item orxncurses.cls
+  kind = requires
+  on = unix
+  from = ooRexx's curses library
+  what = text screens: windows, colours, keys
+  windows = none in ooRexx's Windows build; RexxUtil's SysCurPos and SysTextScreenSize cover the cursor and the size
+  wasm = none
+  portable = no
+
+item dbus.cls
+  kind = requires
+  on = unix
+  from = dbusoorexx (the estate's D-Bus connector, in qualification)
+  what = D-Bus: other programs' objects and signals
+  windows = OLE/COM (orexxole.cls) for the programs that publish themselves there
+  wasm = none
+  portable = no: see OLEObject
+
+item CMD
+  kind = address
+  on = windows
+  from = the Windows command interpreter
+  what = commands for cmd.exe
+  linux = ADDRESS SYSTEM (sh), with the commands' Unix names: dir is ls, copy is cp, del is rm, type is cat
+  wasm = none: no shell in a page
+  portable = partly: ADDRESS SYSTEM is on every platform; the commands themselves differ
+
+item BASH SH KSH CSH ZSH
+  kind = address
+  on = unix
+  from = a Unix shell
+  what = commands for a Unix shell
+  windows = ADDRESS SYSTEM (cmd), with the commands' Windows names: ls is dir, cp is copy, rm is del, cat is type
+  wasm = none: no shell in a page
+  portable = partly: ADDRESS SYSTEM is on every platform; the commands themselves differ
+
+item DRIVE
+  kind = path
+  on = windows
+  from = a Windows path in the code
+  what = a path with a drive letter (C:\...)
+  linux = no drive letters; build paths from .File~separator, HOME and TMPDIR (TEMP and USERPROFILE on Windows)
+  wasm = the page's file system (/home/rexx/...)
+  portable = yes: .File~separator, .File~pathSeparator and the environment
+
+item UNIXROOT
+  kind = path
+  on = unix
+  from = a Unix path in the code
+  what = a path from a Unix root folder (/home, /tmp, /usr, /etc, /opt, /var, /proc, /dev)
+  windows = build it from USERPROFILE, TEMP or ProgramFiles, and .File~separator
+  wasm = /home/rexx and /tmp exist in the page's file system; the others do not
+  portable = yes: .File~separator and the environment

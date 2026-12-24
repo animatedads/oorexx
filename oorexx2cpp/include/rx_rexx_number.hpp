@@ -625,8 +625,8 @@ inline Fixed addSub(const Value &a, const Value &b, bool minus, const Activation
 }
 }  // namespace small_math
 // NumberString::numberValue (signed) / unsignedNumberValue (unsigned): a whole number under DIGITS (first excluded digit
-// >= 5 carries), at most validMaxWhole[min(DIGITS, 18)] = 10**min(DIGITS, 18) - 1. Their quirks are kept: a value that
-// reduces to 0 or 1 (all decimals) is returned unsigned.
+// >= 5 carries), at most validMaxWhole[min(DIGITS, 18)] = 10**min(DIGITS, 18) - 1. A value that is all
+// decimals reduces to 0, or to 1 with the number's sign (trunk r14327, bug #2314; before, to 1).
 inline bool oorexxWholeNumber(const RexxDecimal &v, long numDigits, bool isSigned, std::int64_t &out) {
     if (v.coefficient == 0) { out = 0; return true; }
     const bool neg = v.coefficient < 0;
@@ -662,7 +662,7 @@ inline bool oorexxWholeNumber(const RexxDecimal &v, long numDigits, bool isSigne
         if (decimalPos >= length) decimalPos = length; else start = length + exp;
         for (long i = 0; i < decimalPos; ++i) if (d[static_cast<std::size_t>(start + i)] != compare) return false;
     }
-    if (-exp >= (isSigned ? length : digitsCount)) { out = carry ? 1 : 0; return true; }
+    if (-exp >= (isSigned ? length : digitsCount)) { out = carry ? (neg ? -1 : 1) : 0; return true; }
     if (exp < 0) return build(length + exp, 0);
     return build(length, exp);
 }

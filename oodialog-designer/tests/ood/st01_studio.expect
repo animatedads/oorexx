@@ -1,0 +1,7 @@
+on leaving (dirty 0):
+  PUSHBUTTON btn1 120 80 50 14 [OK]
+  CHECKBOX chk1 20 60 60 10 [Gift wrap]
+read back:
+  PUSHBUTTON btn1 120 80 50 14 [OK]
+  CHECKBOX chk1 20 60 60 10 [Gift wrap]
+st01 ended

@@ -2,8 +2,8 @@
 #define RX_PARSE_TEMPLATE_HPP
 // Included inside rx after Value. This is a language implementation, not BIF.
 // All positions are ooRexx's 1-based positions. Parsing is binary-safe.
-// PARSE works on the string value of its source: an object is asked MAKESTRING, then STRING (the interpreter's
-// REQUEST('STRING') order, verified against ooRexx 5.3.0: toString is ignored). USE ARG keeps the object itself.
+// PARSE works on the string value of its source (requestString: MAKESTRING, then STRING, with NOSTRING). USE ARG keeps
+// the object itself.
 inline Value parseSourceString(const Value &source);
 // (a string source is the source itself, moved)
 inline Value parseSourceString(Value &&source) {
@@ -12,14 +12,7 @@ inline Value parseSourceString(Value &&source) {
 }
 inline Value parseSourceString(const Value &source) {
     if (!source.isObject()) return source;
-    MessageResult r;
-    if (source.object->noMakeString()) r = source.object->sendMessage("STRING", {});   // a Stem
-    else {
-        try { r = source.object->sendMessage("MAKESTRING", {}); }
-        catch (const NoMethod &) { r = source.object->sendMessage("STRING", {}); }
-    }
-    if (!r || r->isObject()) throw std::runtime_error("PARSE source: string conversion did not return a string");
-    return *r;
+    return requestString(source);
 }
 // Word-split one segment into `count` targets, appending to `parts` (no intermediate copies).
 inline void parseBlankSegment(const char *s, std::size_t size, std::size_t count, std::vector<Value> &parts) {
@@ -223,10 +216,11 @@ struct ParseCursor {
         patternEnd = patternStart;
         subcurrent = start;
     }
+    // RexxTarget::backwardLength: the match position does not change, the match is now zero length (<n is -n then +n;
+    // trunk r14244, bug #2271: it moved to the start)
     void backwardLength(std::size_t offset) {
         start = offset > patternStart ? 0 : patternStart - offset;
         end = patternStart;
-        patternStart = start;
         patternEnd = patternStart;
         subcurrent = start;
     }

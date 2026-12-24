@@ -1,0 +1,19 @@
+ooPaint test bundle: what goes where
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+
+ooPaint-test/
+  README.txt, serve.py, serve.ps1, start-windows.bat (CRLF), start-linux.sh, start-mac.command   from demos/oopaint/bundle/
+  LICENSE, NOTICE.md                                       from the project directory
+  native/ooPaint.rex, native/ooPaint.cls                   from demos/oopaint/
+  web/index.html                                           from demos/oopaint/bundle/
+  web/ooRexx.js, ooRexx-worker.js, js-realm.js, rexx.js, rexx.wasm, rexx.data, serve.mjs
+                                                           from site/ (the oorexxwasm-web 0.2.5 release)
+  web/ooDialog.cls, oodWeb.cls, ooShapes.cls, oodKdeIcons.txt, oodfiles.js   from site/ (the port's build)
+  web/app/ooPaint.rex, web/app/ooPaint.cls                 from demos/oopaint/
+  web/app/test-drawing.bmp                                 tests/t54_oopaint_sketch.files/sketch.bmp
+  web/app/test-drawing-photo.bmp                           tests/t54_oopaint_sketch.files/sketch_photo.bmp
+  web/app/pencil-sketch.bmp, pencil-sketch-clean.bmp      the tester's own sketches as BMP (not kept in the repository)
+
+start-linux.sh and start-mac.command keep their execute bits in the zip (zip -r keeps them).
+Checked: unpacked zip, start-linux.sh (Python), Node fallback headers, Chromium end to end.
+Not run here: serve.ps1 / start-windows.bat (no Windows or PowerShell in the session).
