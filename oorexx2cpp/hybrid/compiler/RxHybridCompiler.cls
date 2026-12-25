@@ -153,7 +153,10 @@
     if arg(3, 'E') then getter~setOptions(options)
     /* a stem attribute (name.) answers the stem object of that object variable, as the interpreter's getter does */
     if name~right(1) == '.' & pos('.', name) == length(name) then getter~returnValue('rx::stemArg(fields_, ' || .RxQuote~cpp(name) || ')')
-    else getter~returnValue('rx::get(fields_, ' || .RxQuote~cpp(name) || ')')
+    else do
+      getter~returnValue('rx::get(fields_, ' || .RxQuote~cpp(name) || ')')
+      getter~attributeName = name
+    end
     target~append(getter)
   end
   if mode == 'BOTH' | mode == 'SET' then do

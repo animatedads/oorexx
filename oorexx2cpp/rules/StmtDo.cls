@@ -4,6 +4,7 @@
      DO|LOOP [LABEL name] [COUNTER var] [repetitor] [conditional]
        repetitor   : control = expri [TO exprt] [BY exprb] [FOR exprf]   (TO BY FOR in any order, evaluated as written)
                    | control OVER expro [FOR exprf]
+                   | WITH [INDEX vari] [ITEM varx] OVER exprs [FOR exprf]   (at least one of the two, either order)
                    | FOREVER
                    | exprr                                              (repetition count)
        conditional : WHILE exprw | UNTIL expru                           (a comma list is allowed)
@@ -50,7 +51,7 @@
     end
     when s~peek~kind == 'IDENT' & s~lookAheadText(1) == '=' then form = 'CONTROLLED'
     when s~peek~kind == 'IDENT' & s~lookAheadText(1) == 'OVER' then form = 'OVER'
-    when s~is('WITH') & wordpos(s~lookAheadText(1), 'INDEX ITEM') > 0 then s~fail('DO WITH INDEX/ITEM OVER is not supported yet')
+    when s~is('WITH') & wordpos(s~lookAheadText(1), 'INDEX ITEM') > 0 then form = 'WITH'
     when s~is('FOREVER') then do; s~next; form = 'FOREVER'; end
     when s~is('WHILE') | s~is('UNTIL') then form = 'FOREVER'      /* a conditional alone */
     otherwise form = 'COUNT'
@@ -179,10 +180,36 @@
       .local['RX2CPP.CLAUSEWORDS'] = 'FOR UNTIL WHILE'
       collection = .RxExprList~parse(ctx)
       if traced then collection = 'rx::tracedKeyword("OVER", ' || collection || ', 0)'
-      setup~append('const auto _rxItems' || suffix || ' = rx::arrayItems(' || collection || ');')
-      setup~append('std::size_t _rxIndex' || suffix || ' = 0;')
-      test~append('if (_rxIndex' || suffix || ' >= _rxItems' || suffix || '.size()) break;')
-      test~append(.RxCompoundSymbols~store(control, '_rxItems' || suffix || '[_rxIndex' || suffix || '++]') .RxNative~invalidate(control))
+      setup~append('rx::OverItems _rxItems' || suffix || '(' || collection || ');')
+      test~append('{ rx::Value _rxItem = rx::nil(); if (!_rxItems' || suffix || '.next(_rxItem)) break;')
+      test~append(.RxCompoundSymbols~store(control, 'std::move(_rxItem)') .RxNative~invalidate(control) '}')
+      if s~accept('FOR') then do
+        hasFor = .true
+        forExpr = ctx~logicalExpr~parse(ctx)
+        if traced then forExpr = 'rx::tracedKeyword("FOR", ' || forExpr || ', 0)'
+        setup~append('const std::uint64_t _rxFor' || suffix || ' = rx::loopCount(' || forExpr || ', true, vars.numeric);')
+      end
+    end
+    /* a supplier (WithLoop::setup, ::checkIteration; the loop has no label but its LABEL) */
+    when form == 'WITH' then do
+      s~expect('WITH')
+      indexName = ''; itemName = ''
+      do while s~is('INDEX') | s~is('ITEM')
+        which = s~next~text
+        if (which == 'INDEX' & indexName \== '') | (which == 'ITEM' & itemName \== '') then s~fail('duplicate ' || which || ' in DO WITH')
+        if s~peek~kind \= 'IDENT' then s~fail('symbol expected after ' || which)
+        if which == 'INDEX' then indexName = s~next~text
+        else itemName = s~next~text
+      end
+      s~expect('OVER')
+      .local['RX2CPP.CLAUSEWORDS'] = 'FOR UNTIL WHILE'
+      source = ctx~logicalExpr~parse(ctx)
+      if traced then source = 'rx::tracedKeyword("WITH", ' || source || ', 0)'
+      setup~append('const rx::Value _rxSupplier' || suffix || ' = rx::loopSupplier(' || source || ');')
+      increment~append('rx::loopSupplierNext(_rxSupplier' || suffix || ');')
+      test~append('if (!rx::loopSupplierAvailable(_rxSupplier' || suffix || ')) break;')
+      if indexName \== '' then test~append(.RxCompoundSymbols~store(indexName, 'rx::loopSupplierValue(_rxSupplier' || suffix || ', "INDEX")') .RxNative~invalidate(indexName))
+      if itemName \== '' then test~append(.RxCompoundSymbols~store(itemName, 'rx::loopSupplierValue(_rxSupplier' || suffix || ', "ITEM")') .RxNative~invalidate(itemName))
       if s~accept('FOR') then do
         hasFor = .true
         forExpr = ctx~logicalExpr~parse(ctx)

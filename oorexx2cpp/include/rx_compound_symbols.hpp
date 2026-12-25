@@ -9,6 +9,8 @@ inline bool compoundSymbol(const std::string &name) {
 }
 // Resolve a dynamically substituted tail under the current activation's
 // variable pool. Each activation uses its own variable pool with EXPOSE redirection.
+// (an object as a tail gives its string, with NOSTRING: RexxInternalObject::copyIntoTail, requestString)
+inline Value requestString(const Value &v);
 inline std::string compoundKey(const Variables &vars, const std::string &symbol) {
     const auto dot = symbol.find('.');
     if (dot == std::string::npos) return symbol;
@@ -27,9 +29,8 @@ inline std::string compoundKey(const Variables &vars, const std::string &symbol)
             else {
                 part.assign(symbol, start, end - start);
                 if (const Value *resolved = lookup(vars, part)) {
-                    if (resolved->isObject())
-                        throw std::runtime_error("object-valued compound tail needs ooRexx string conversion");
-                    key += resolved->bytes;
+                    if (resolved->isObject()) { const Value held = *resolved; key += requestString(held).bytes; }
+                    else key += resolved->bytes;
                 } else key += part;   // an unset tail is its name: no NOVALUE for it (only the compound's own)
             }
         }
@@ -208,7 +209,8 @@ struct StemObject final : ObjectDispatch {
                 if (args.size() == 1) reset(args[0]); else set(tailOf(1), args[0]);
                 return std::nullopt;
             }
-            if (selector == "STRING") return defaultValue();
+            // (StemClass::stringValue: its value's string value; an object's is the interpreter's to give, below)
+            if (selector == "STRING") { Value v = defaultValue(); if (!v.isObject()) return v; }
             // StemClass::items: the tails with a value of their own (dropped ones have none; the default is not one)
             if (selector == "ITEMS" && args.empty()) {
                 std::lock_guard<SpinLock> g(lock);
@@ -363,7 +365,13 @@ inline Value getSymbol(const Variables &vars, const std::string &symbol) {
 struct TailLiteral { const char *text; };
 inline void appendTail(std::string &key, const TailLiteral &t) { key += t.text; }
 inline void appendTail(std::string &key, const Value &v) {
-    if (v.isObject()) throw std::runtime_error("object-valued compound tail needs ooRexx string conversion");
+    if (v.isObject()) {   // (its conversion may run compiled code that builds names of its own in this buffer)
+        std::string before = std::move(key);
+        const Value held = v;
+        before += requestString(held).bytes;
+        key = std::move(before);
+        return;
+    }
     key += v.bytes;
 }
 template <typename First, typename... Rest>

@@ -79,8 +79,16 @@
     lines~append('  }')
   end
   lines~append('};')
-  lines~append('std::shared_ptr<CompiledObject> makeGeneratedObject_' || suffix || '() {')
-  lines~append('  return std::make_shared<GeneratedObject_' || suffix || '>();')
+  /* the package's routines have no object variables: one object answers every call */
+  if suffix == 'RX2CPP_ROUTINE_IMPL' then do
+    lines~append('const std::shared_ptr<CompiledObject> &makeGeneratedObject_' || suffix || '() {')
+    lines~append('  static const auto *one = new std::shared_ptr<CompiledObject>(std::make_shared<GeneratedObject_' || suffix || '>());')
+    lines~append('  return *one;')
+  end
+  else do
+    lines~append('std::shared_ptr<CompiledObject> makeGeneratedObject_' || suffix || '() {')
+    lines~append('  return std::make_shared<GeneratedObject_' || suffix || '>();')
+  end
   lines~append('}')
   if legacyFactory then do
     lines~append('std::shared_ptr<CompiledObject> makeGeneratedObject() {')
@@ -114,6 +122,16 @@
     lines = bodies
     lines~append('  rx::Value rxMethod' || index || '(const std::string &selector, const std::vector<std::optional<rx::Value>> &arguments) {')
     lines~append('    (void)selector; (void)arguments;')
+    /* a ::ATTRIBUTE getter: its value alone, no activation (rx::attributeValue) */
+    accessor = ''
+    if method~hasMethod('ATTRIBUTENAME') then accessor = method~attributeName
+    if accessor \== '' then do
+      lines~append('    static const std::string _rxName(' || .RxQuote~cpp(accessor) || ');')
+      lines~append('    return rx::attributeValue(fields_, _rxName);')
+      lines~append('  }')
+      lines = target
+      iterate
+    end
     lines~append('    {')
     /* EXPOSEd names (and stems) alias the object's fields: every writer (assignment, PARSE, USE ARG, +=, stem tails) lands there. */
     if method~exposed~items > 0 then do
@@ -132,7 +150,7 @@
     else lines~append('      rx::ActivationScope _rxActivation(rx::ActivationScope::Routine);')
     /* its clauses, for tracebacks (a body with internal routines has them inside: one frame a level) */
     if method~hasMethod('CLAUSES') then if method~clauses~items > 0 & \method~hasInternalCalls then
-      lines~append('      ' || method~clauseTable)
+      lines~append('      ' || method~clauseTable~changeStr('_rxCF(_rxCT)', '_rxCF(_rxActivation.ts, _rxCT)'))
     /* a compiled program's main code (compile_program.sh): its launcher traps nothing (rx::raiseBecomesError) */
     if unit~className == 'RX2CPP_ROUTINE_IMPL' & method~hasMethod('SELECTOR') then if method~selector == 'RX2CPP_MAIN' then
       lines~append('      _rxActivation.programMain = true;')

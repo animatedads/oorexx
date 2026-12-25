@@ -56,7 +56,7 @@
     else rootName = rootOf[unit~parentName]
     rootOf[name] = rootName
     if \classSide then classes = classes || '    ' || .RxQuote~cpp(name) || ',' || '0a'x
-    factories = factories || '    if (className == ' || .RxQuote~cpp(name) || ') return makeGeneratedObject_' || .RxQuote~identifier(name) || '();' || '0a'x
+    factories = factories || '        {' || .RxQuote~cpp(name) || ', []() -> std::shared_ptr<CompiledObject> { return makeGeneratedObject_' || .RxQuote~identifier(name) || '(); }},' || '0a'x
     if \classSide then do
       resolved = .directory~new
       if unit~parentName \== '' then do
