@@ -31,7 +31,7 @@ source = routines~sanitized
    native package needs. */
 do
   hasClass = .false
-  scanned = .RxLexer~new(source)~scan          /* (comments and strings are not directives) */
+  scanned = .RxLexer~tokensOf(source)          /* (comments and strings are not directives) */
   do k = 1 to scanned~items - 1
     if scanned[k]~text == '::' & scanned[k]~kind == 'OP' & scanned[k+1]~text~upper == 'CLASS' then do
       hasClass = .true
