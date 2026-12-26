@@ -7235,6 +7235,9 @@ void stepTick() {
     if (verb == "expect") {
         bool ok = false; QString got;
         if (qtExpect(rest, &ok, &got, &why) || translatedExpect(rest, &ok, &got, &why)) {
+            const QString want = rest.section(" ==> ", 1);    // v0.34.0: ==> /RE/ matches the answer as a regular expression, as text=/RE/
+            if (!ok && want.size() > 2 && want.startsWith('/') && want.endsWith('/'))
+                ok = QRegularExpression(want.mid(1, want.size() - 2)).match(got).hasMatch();
             if (ok) { done(); return; }
             if (steps->since.elapsed() > 5000) stepFailed(line, "got " + got);
             return;
@@ -7788,7 +7791,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.33.0",
+    "0.34.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

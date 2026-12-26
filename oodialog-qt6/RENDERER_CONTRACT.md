@@ -404,3 +404,7 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 
 - A MULTILINE edit honours NOBORDER (no frame) and NOWANTRETURN (Enter is the dialog's: its default button; Ctrl+Enter puts in a new line), as the page does and as upstream's createEdit means them (ES_WANTRETURN unless NOWANTRETURN).
 - Overlapping controls: on Windows the control made first is on top of the ones made after it (new child windows go to the bottom of the Z order). On this renderer, as on the page, the control made last is on top. A program that lays one control over another sees the other order here; make the control that must be on top last, or do not overlap them.
+
+## The player's regular expressions (added 24 Dec 2026, v0.34.0)
+
+`expect WORD ... ==> /RE/` passes when the answer matches RE (a Qt regular expression), as `text=/RE/` does for a selector. For answers that hold handles, object paths or coordinates that change from run to run.
