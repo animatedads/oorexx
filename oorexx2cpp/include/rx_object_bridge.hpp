@@ -1463,8 +1463,8 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
         std::string line = text(temps(t->ArrayAt((RexxArrayObject)allLines, i)));
         // "       *-* Compiled method "NAME" with scope "SCOPE"." (NativeActivation::createStackFrame); a clause has a number
         const bool native = starts(line, "       *-* Compiled ");
-        if (!native) for (const char *prefix : {"rx2cpp0_", "rx2cpp1_", "RX2CPP0_", "RX2CPP1_"})   // (interpretStateCalls)
-            for (std::size_t at; (at = line.find(prefix)) != std::string::npos;) { line.erase(at, 8); changed = true; }
+        if (!native) for (const char *prefix : {"rx2cpp_0_", "rx2cpp_1_", "RX2CPP_0_", "RX2CPP_1_"})   // (interpretStateCalls)
+            for (std::size_t at; (at = line.find(prefix)) != std::string::npos;) { line.erase(at, 9); changed = true; }
         std::string name, type, packageName;
         if (native) {
             const std::size_t a = line.find('"'), b = a == std::string::npos ? a : line.find('"', a + 1);
@@ -5106,7 +5106,7 @@ inline std::optional<std::unordered_set<std::string>> interpretUsedSymbols(std::
 // The built-in functions that work on what their activation keeps: its stream table, its clock, its RANDOM seed. An
 // INTERPRET shares them with the code around it, but the helper is an activation of its own (LINEIN in a string read line 1
 // again at every INTERPRET, TIME('E') had no start, a seed was not known). So a string's calls of them go to compiled code's
-// (RX2CPP0_name, RX2CPP1_name: interpretStateBif, on the level's state). Only the name is changed, by a prefix that
+// (RX2CPP_0_name, RX2CPP_1_name: interpretStateBif, on the level's state). Only the name is changed, by a prefix that
 // compiledTraceback takes off again; 0: the first clock call of a clause of the string, which gets a new time stamp.
 // Not changed: a message name, a label of the method (it comes first), a command (its text is shown by a trace of its
 // failure), and a string that sets a trap (what a built-in raises is for the string's own trap then).
@@ -5129,7 +5129,7 @@ inline std::optional<std::string> interpretStateCalls(std::string_view src, cons
     auto put = [&](std::size_t at, const std::string &word, bool quoted = false) {
         const bool clock = word == "TIME" || word == "DATE";
         out.append(src.substr(copied, at - copied));
-        out += clock && !stamped ? (quoted ? "RX2CPP0_" : "rx2cpp0_") : (quoted ? "RX2CPP1_" : "rx2cpp1_");
+        out += clock && !stamped ? (quoted ? "RX2CPP_0_" : "rx2cpp_0_") : (quoted ? "RX2CPP_1_" : "rx2cpp_1_");
         copied = at;
         if (clock) stamped = true;
     };
@@ -6555,8 +6555,8 @@ inline Value timeDateBif(Variables &vars, const std::string &name, const std::ve
     args.push_back(Value::string("F"));
     return delegate(args);
 }
-// A built-in function of a string that works on the level's state (interpretStateCalls): name is RX2CPP0_name or
-// RX2CPP1_name, called by the innermost INTERPRET's helper.
+// A built-in function of a string that works on the level's state (interpretStateCalls): name is RX2CPP_0_name or
+// RX2CPP_1_name, called by the innermost INTERPRET's helper.
 inline RexxObjectPtr interpretStateBif(RexxCallContext *context, const char *name, RexxArrayObject given) {
     if (InterpretFrame::stack().empty()) throw std::runtime_error(std::string(name) + " outside its INTERPRET");
     InterpretFrame *frame = InterpretFrame::stack().back();
@@ -6575,8 +6575,8 @@ inline RexxObjectPtr interpretStateBif(RexxCallContext *context, const char *nam
         }
         else args.emplace_back(EnvObject::adopt((void *)rxobj::pinRef(t, item)));
     }
-    const std::string bif = name + 8;
-    if (name[6] == '0') ActivationScope::clock().valid = false;
+    const std::string bif = name + 9;
+    if (name[7] == '0') ActivationScope::clock().valid = false;
     std::vector<std::shared_ptr<EnvObject>> raised;
     struct Taker {
         std::vector<std::shared_ptr<EnvObject>> *was = notReadyTaker();

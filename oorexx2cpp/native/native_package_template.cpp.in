@@ -2113,18 +2113,18 @@ static RexxObjectPtr stateBif(RexxCallContext *context, const char *name, RexxAr
 #endif
 #define RX2CPP_STATE_BIF(NAME, routine) \
     RexxRoutine1(RexxObjectPtr, routine, ARGLIST, args) { return stateBif(context, NAME, args); }
-RX2CPP_STATE_BIF("RX2CPP0_TIME", rx2cpp0_time)
-RX2CPP_STATE_BIF("RX2CPP1_TIME", rx2cpp1_time)
-RX2CPP_STATE_BIF("RX2CPP0_DATE", rx2cpp0_date)
-RX2CPP_STATE_BIF("RX2CPP1_DATE", rx2cpp1_date)
-RX2CPP_STATE_BIF("RX2CPP1_RANDOM", rx2cpp1_random)
-RX2CPP_STATE_BIF("RX2CPP1_LINEIN", rx2cpp1_linein)
-RX2CPP_STATE_BIF("RX2CPP1_LINEOUT", rx2cpp1_lineout)
-RX2CPP_STATE_BIF("RX2CPP1_LINES", rx2cpp1_lines)
-RX2CPP_STATE_BIF("RX2CPP1_CHARIN", rx2cpp1_charin)
-RX2CPP_STATE_BIF("RX2CPP1_CHAROUT", rx2cpp1_charout)
-RX2CPP_STATE_BIF("RX2CPP1_CHARS", rx2cpp1_chars)
-RX2CPP_STATE_BIF("RX2CPP1_STREAM", rx2cpp1_stream)
+RX2CPP_STATE_BIF("RX2CPP_0_TIME", rx2cpp_0_time)
+RX2CPP_STATE_BIF("RX2CPP_1_TIME", rx2cpp_1_time)
+RX2CPP_STATE_BIF("RX2CPP_0_DATE", rx2cpp_0_date)
+RX2CPP_STATE_BIF("RX2CPP_1_DATE", rx2cpp_1_date)
+RX2CPP_STATE_BIF("RX2CPP_1_RANDOM", rx2cpp_1_random)
+RX2CPP_STATE_BIF("RX2CPP_1_LINEIN", rx2cpp_1_linein)
+RX2CPP_STATE_BIF("RX2CPP_1_LINEOUT", rx2cpp_1_lineout)
+RX2CPP_STATE_BIF("RX2CPP_1_LINES", rx2cpp_1_lines)
+RX2CPP_STATE_BIF("RX2CPP_1_CHARIN", rx2cpp_1_charin)
+RX2CPP_STATE_BIF("RX2CPP_1_CHAROUT", rx2cpp_1_charout)
+RX2CPP_STATE_BIF("RX2CPP_1_CHARS", rx2cpp_1_chars)
+RX2CPP_STATE_BIF("RX2CPP_1_STREAM", rx2cpp_1_stream)
 // RX2CPP_ROLL(key, clause, entry, string): an INTERPRET of a loop that runs in the interpreter (rx::interpretRoll).
 RexxRoutine4(RexxObjectPtr, rx2cpp_roll, CSTRING, key, int, clause, int, entry, RexxObjectPtr, string) {
     (void)entry;
