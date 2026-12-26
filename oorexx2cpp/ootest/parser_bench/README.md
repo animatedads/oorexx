@@ -130,5 +130,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-25, 75fd102, **Release interpreter** trunk r14327 | Claude | 3 x 3 passes 37.5 / 37.5 / 44.8 s | 3 x 3 passes 34.9 / 31.9 / 33.2 s (1.20x of the sums) | alternated; 940b575 34.4 / 31.7 / 29.9 s; one pass: 37.9e9 instructions interpreted, 38.9e9 compiled; last-level misses 248 M against 41 M |
 | 2026-12-25, f506843 (main, merge of 75fd102; oorexx2cpp/ identical to 75fd102) | Claude | dump pass 49.5 s; 3 passes 158.1 s | dump pass 12.9 s; 3 passes 37.3 s (4.24x) | merge gate; Debug r14327; dumps identical over 162,260 elements |
 | 2026-12-25, f506843, **Release interpreter** trunk r14327 | Claude | 3 x 3 passes 40.4 / 40.2 / 40.3 s | 3 x 3 passes 40.1 / 33.3 / 37.9 s (1.09x of the sums) | merge gate, alternated; 940b575 38.0 / 33.2 / 33.7 s (1.15x); order balanced, 6 runs each: 34.3 s against 35.6 s, see HANDOFF |
+| 2026-12-26, f79d9f7 (wip; calls on the hot paths) | Claude | 2 x 3 passes 140.9 / 122.8 s | 2 x 3 passes 26.8 / 30.7 s (4.58x of the sums) | dumps identical, 162,286 lines; Debug r14383 |
+| 2026-12-26, f79d9f7, **Release interpreter** trunk r14383 | Claude | 3 x 3 passes 42.4 / 41.0 / 47.9 s | 3 x 3 passes 24.4 / 25.8 / 26.7 s (1.71x of the sums) | order turned each round; f506843 30.1 / 35.1 / 29.6 s (1.39x); one pass 33.27e9 instructions against 38.79e9 |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
