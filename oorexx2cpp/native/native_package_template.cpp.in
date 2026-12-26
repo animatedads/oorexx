@@ -2075,6 +2075,71 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
     return NULLOBJECT;
 #endif
 }
+// The built-in functions of an INTERPRET string that work on the level's streams, clock and seed (rx::interpretStateBif).
+#ifdef RX2CPP_HOST_API
+static RexxObjectPtr stateBif(RexxCallContext *context, const char *name, RexxArrayObject args) {
+    try {
+        return rx::interpretStateBif(context, name, args);
+    } catch (const rx2cpp::PendingCondition &) {
+        return NULLOBJECT;
+    } catch (const rx::NotReadyCondition &n) {
+        rx2cpp::raiseCarriedIn(context->threadContext, n);
+        return NULLOBJECT;
+    } catch (const rx::SyntaxCondition &e) {
+        rx2cpp::raiseSyntaxIn(context->threadContext, e);
+        return NULLOBJECT;
+    } catch (const rx::NoMethod &e) {
+        if (!rx2cpp::raiseNoMethodIn(context->threadContext, e))
+            context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    } catch (const rx::RaiseToCaller &r) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::raiseToCaller(r);
+        return NULLOBJECT;
+    } catch (const rx::ThrownCondition &c) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::throwToCaller(c.object);
+        return NULLOBJECT;
+    } catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+}
+#else
+static RexxObjectPtr stateBif(RexxCallContext *context, const char *name, RexxArrayObject) {
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String((std::string(name) + " needs the native library lane").c_str()));
+    return NULLOBJECT;
+}
+#endif
+#define RX2CPP_STATE_BIF(NAME, routine) \
+    RexxRoutine1(RexxObjectPtr, routine, ARGLIST, args) { return stateBif(context, NAME, args); }
+RX2CPP_STATE_BIF("RX2CPP0_TIME", rx2cpp0_time)
+RX2CPP_STATE_BIF("RX2CPP1_TIME", rx2cpp1_time)
+RX2CPP_STATE_BIF("RX2CPP0_DATE", rx2cpp0_date)
+RX2CPP_STATE_BIF("RX2CPP1_DATE", rx2cpp1_date)
+RX2CPP_STATE_BIF("RX2CPP1_RANDOM", rx2cpp1_random)
+RX2CPP_STATE_BIF("RX2CPP1_LINEIN", rx2cpp1_linein)
+RX2CPP_STATE_BIF("RX2CPP1_LINEOUT", rx2cpp1_lineout)
+RX2CPP_STATE_BIF("RX2CPP1_LINES", rx2cpp1_lines)
+RX2CPP_STATE_BIF("RX2CPP1_CHARIN", rx2cpp1_charin)
+RX2CPP_STATE_BIF("RX2CPP1_CHAROUT", rx2cpp1_charout)
+RX2CPP_STATE_BIF("RX2CPP1_CHARS", rx2cpp1_chars)
+RX2CPP_STATE_BIF("RX2CPP1_STREAM", rx2cpp1_stream)
+// RX2CPP_ROLL(key, clause, entry, string): an INTERPRET of a loop that runs in the interpreter (rx::interpretRoll).
+RexxRoutine4(RexxObjectPtr, rx2cpp_roll, CSTRING, key, int, clause, int, entry, RexxObjectPtr, string) {
+    (void)entry;
+#ifdef RX2CPP_HOST_API
+    try { return rx::interpretRoll(context, key, clause, string); }
+    catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)key; (void)clause; (void)string;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_ROLL needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
 static RexxRoutineEntry nativeRoutines[] = {
 %ROUTINE_ENTRIES%    REXX_LAST_ROUTINE()
 };

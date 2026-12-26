@@ -1397,6 +1397,35 @@ struct LibraryContext final : ObjectDispatch {
 // was put right where the error first met compiled code) is left alone.
 // Few questions go to the interpreter, since errors can be frequent: the lines of TRACEBACK say which frames are native and
 // name them; helper: the first frame is known to be a helper's (rxobj::conditionObject).
+// The clause of a loop that runs in the interpreter (rx::rollLoop), from the helper's line of a traceback: INTERPRET's
+// carries its entry (RX2CPP_ROLL's third argument), the DO its counter's name; any other is the source's, found by line
+// and text. The compiled frame, and the line SIGL gets, are then at that clause.
+inline void rolledClause(TraceFrame &f, const std::string &line) {
+    const std::size_t star = line.find(" *-* ");
+    if (star == std::string::npos) return;
+    const std::size_t from = line.find_first_not_of(' ');
+    const std::size_t number = from < star ? std::strtoull(line.c_str() + from, nullptr, 10) : 0;
+    const std::size_t begin = line.find_first_not_of(' ', star + 5);
+    const std::string text = begin == std::string::npos ? std::string() : line.substr(begin);
+    unsigned at = f.rolled->first;
+    const std::size_t roll = text.find("RX2CPP_ROLL(");
+    if (roll != std::string::npos) {
+        std::size_t c = text.find(',', roll);
+        if (c != std::string::npos) c = text.find(',', c + 1);
+        if (c != std::string::npos) at = static_cast<unsigned>(std::strtoul(text.c_str() + c + 1, nullptr, 10));
+    }
+    else if (text.find("rx2cpplc") == std::string::npos) {
+        bool found = false;
+        for (unsigned k = f.rolled->first; k <= f.rolled->last && !found; ++k) if (f.table[k].line == number && text == f.table[k].text) { at = k; found = true; }
+        for (unsigned k = f.rolled->last + 1; k-- > f.rolled->first && !found;) if (f.table[k].line == number) { at = k; found = true; }
+    }
+    if (at < f.rolled->first || at > f.rolled->last) return;
+    // (the helper's clause has the loop's own indentation; a body that can trace has no depths in its table)
+    if (begin != std::string::npos) f.indent = static_cast<int>((begin - (star + 5)) / 2) - f.rolledShift;
+    f.clause = &f.table[at];
+    for (CodeFrame *live = threadState().frames; live; live = live->up)
+        if (live->rolled == f.rolled) { live->at = at; if (live->rolledLine) *live->rolledLine = f.table[at].line; break; }
+}
 inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceFrames> &raisedIn, bool helper = false) {
     RexxThreadContext *t = rxobj::need();
     if (object == NULLOBJECT || !t->IsDirectory(object)) return;
@@ -1418,6 +1447,7 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
     std::vector<std::pair<std::string, RexxObjectPtr>> out;   // a line, and the interpreter's frame when it is its own
     std::string program, position;
     std::size_t next = 0;
+    std::vector<std::size_t> stringLines;   // (the lines of out that are clauses of the string being read)
     bool changed = false, inString = false, foreignTop = false, viaHelper = false;
     bool clauseSeen = false;   // a line of Rexx code is in out (the native methods above it have no line: POSITION is the code's)
     const std::size_t n = t->ArraySize((RexxArrayObject)all);
@@ -1430,9 +1460,11 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
     for (std::size_t i = 1; i <= n && n == lineCount; ++i) {
         if (helper && i == 1) { drop(); continue; }
         RexxObjectPtr f = temps(t->ArrayAt((RexxArrayObject)all, i));
-        const std::string line = text(temps(t->ArrayAt((RexxArrayObject)allLines, i)));
+        std::string line = text(temps(t->ArrayAt((RexxArrayObject)allLines, i)));
         // "       *-* Compiled method "NAME" with scope "SCOPE"." (NativeActivation::createStackFrame); a clause has a number
         const bool native = starts(line, "       *-* Compiled ");
+        if (!native) for (const char *prefix : {"rx2cpp0_", "rx2cpp1_", "RX2CPP0_", "RX2CPP1_"})   // (interpretStateCalls)
+            for (std::size_t at; (at = line.find(prefix)) != std::string::npos;) { line.erase(at, 8); changed = true; }
         std::string name, type, packageName;
         if (native) {
             const std::size_t a = line.find('"'), b = a == std::string::npos ? a : line.find('"', a + 1);
@@ -1441,13 +1473,30 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
         else {
             packageName = packageOf(f);
             if (packageName == "INTERPRET") { name = text(temps(t->SendMessage0(f, "NAME"))); type = text(temps(t->SendMessage0(f, "TYPE"))); }
+            // (a level that a RAISE has ended has no name any more)
+            if (name.empty() && type == "INTERNALCALL" && line.find("interpret RX2CPP_TAKE('RX2CPP.INTERPRET.") != std::string::npos) name = "RX2CPP_BODY";
         }
         if (starts(packageName, "rx2cpp_")) {   // (a helper: and the CALLWITH or SEND it was running, not the program's)
             if (viaHelper) out.pop_back();
             viaHelper = false;
             inString = false; drop(); continue;
         }
-        if (packageName == "INTERPRET" && (name == "RX2CPP_BODY" || type == "ROUTINE")) { inString = true; drop(); continue; }
+        if (packageName == "INTERPRET" && (name == "RX2CPP_BODY" || type == "ROUTINE")) {
+            // (a loop that runs there: its clause is the one the helper's level was at)
+            if (name == "RX2CPP_BODY" && next < ours->size() && (*ours)[next].rolled) rolledClause((*ours)[next], line);
+            // (BODY's own blocks indent the string's clauses: they have the indentation of the INTERPRET)
+            if (name == "RX2CPP_BODY" && next < ours->size() && !(*ours)[next].entry) {
+                const std::size_t star = line.find(" *-* ");
+                const std::size_t deep = star == std::string::npos ? 0 : line.find_first_not_of(' ', star + 5) - (star + 5);
+                const std::size_t should = static_cast<std::size_t>(std::min(20, std::max(0, (*ours)[next].indent))) * 2;
+                for (std::size_t k : stringLines) if (deep > should && deep < 64) {
+                    const std::size_t at = out[k].first.find(" *-* ");
+                    if (at != std::string::npos && out[k].first.compare(at + 5, deep - should, std::string(deep - should, ' ')) == 0) out[k].first.erase(at + 5, deep - should);
+                }
+            }
+            stringLines.clear();
+            inString = true; drop(); continue;
+        }
         if (inString && native) { drop(); continue; }   // (CALLWITH and SEND between the string's routine and its helper)
         if (native && name == "SENDWITH" && next < ours->size() && (*ours)[next].forwards) { drop(); continue; }   // (a FORWARD's)
         if (native) {
@@ -1486,6 +1535,7 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
             if (to != std::string::npos) position = line.substr(from, to - from);
         }
         if (!native) clauseSeen = true;
+        if (!native && packageName == "INTERPRET") stringLines.push_back(out.size());
         viaHelper = native && (name == "SEND" || name == "CALLWITH" || name == "SENDWITH");
         out.emplace_back(line, f);
     }
@@ -4658,6 +4708,12 @@ inline void interpreterQueue(bool lifo, const Value &line) {
     if (lifo) interpreterHelper(t, temps, push, "rx2cpp_push", "push arg(1)\nreturn\n", {line});
     else interpreterHelper(t, temps, queue, "rx2cpp_queue", "queue arg(1)\nreturn\n", {line});
 }
+// CALL ON NOTREADY of a stream built-in of an INTERPRET string (interpretStateBif): raised in the string, whose clause
+// boundary the handler runs at, and not queued for the compiled clause's.
+inline std::vector<std::shared_ptr<EnvObject>> *&notReadyTaker() {
+    static thread_local std::vector<std::shared_ptr<EnvObject>> *taker = nullptr;
+    return taker;
+}
 // A message sent by a small interpreter routine (mode bits: 1 SIGNAL ON NOTREADY, 2 NOSTRING, 4 LOSTDIGITS, 8 CALL ON
 // NOTREADY, 16 SIGNAL ON NOMETHOD). A condition the interpreter raises inside it lands in that Rexx activation, as interpreted it lands in the
 // method's own activation; trapped there, it goes to the running compiled activation's trap (NotReadyCondition), or -
@@ -4710,7 +4766,11 @@ inline std::optional<Value> trappedSend(const Value &target, const std::string &
         const std::size_t n = t->ArrayItems((RexxArrayObject)queued);
         for (std::size_t i = 1; i <= n; ++i)
             if (RexxObjectPtr cond = t->ArrayAt((RexxArrayObject)queued, i))
-                MethodTraps::deliver("NOTREADY", std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
+            {
+                auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
+                if (notReadyTaker()) notReadyTaker()->push_back(std::move(object));
+                else MethodTraps::deliver("NOTREADY", std::move(object));
+            }
     }
     if (t->ArraySize(out) == 0) return std::nullopt;
     RexxObjectPtr res = t->ArrayAt(out, 1);
@@ -4941,8 +5001,10 @@ inline void interpretLabelCheck(std::string_view src) {
 // built-in function or is one the method has a label for, or one of VALUE, SYMBOL, VAR. (A built-in function comes
 // before a ::ROUTINE of the same name, and the string has no labels of its own: interpretLabelCheck.) RC, SIGL and RESULT always go: commands, traps and the
 // helper set them. Claude (Opus 5.5), 2026-12-11.
+// rolled: src is a loop's text (InterpretLoop), whose INTERPRETs hand over what their strings name (interpretRoll).
 inline std::optional<std::unordered_set<std::string>> interpretUsedSymbols(std::string_view src,
-                                                                          const std::vector<std::pair<std::string, int>> *labels) {
+                                                                          const std::vector<std::pair<std::string, int>> *labels,
+                                                                          bool rolled = false) {
     static const std::unordered_set<std::string> builtins = {
         "ABBREV", "ABS", "ADDRESS", "ARG", "B2X", "BEEP", "BITAND", "BITOR", "BITXOR", "C2D", "C2X", "CENTER", "CENTRE",
         "CHANGESTR", "CHARIN", "CHAROUT", "CHARS", "COMPARE", "CONDITION", "COPIES", "COUNTSTR", "D2C", "D2X", "DATATYPE",
@@ -5008,6 +5070,17 @@ inline std::optional<std::unordered_set<std::string>> interpretUsedSymbols(std::
                 }
                 continue;
             }
+            if (rolled && (word == "INTERPRET" || word == "RX2CPP_ROLL" || word.compare(0, 7, "RX2CPPL") == 0)) continue;
+            if (word == "CALL") {   // (CALL of a built-in function: as its function call)
+                std::size_t k = i;
+                while (k < n && (src[k] == ' ' || src[k] == '\t')) ++k;
+                const std::size_t from = k;
+                while (k < n && symbolChar(src[k])) ++k;
+                const std::string called = upper(src.substr(from, k - from));
+                bool own = builtins.count(called) != 0 && !(k < n && src[k] == '(');
+                if (own && labels) for (const auto &l : *labels) if (l.first == called) own = false;
+                if (own) { i = k; continue; }
+            }
             if (reaching.count(word)) return std::nullopt;
             if (i < n && src[i] == '(') {   // a function call
                 if (!builtins.count(word)) return std::nullopt;
@@ -5029,6 +5102,94 @@ inline std::optional<std::unordered_set<std::string>> interpretUsedSymbols(std::
         ++i;
     }
     return used;
+}
+// The built-in functions that work on what their activation keeps: its stream table, its clock, its RANDOM seed. An
+// INTERPRET shares them with the code around it, but the helper is an activation of its own (LINEIN in a string read line 1
+// again at every INTERPRET, TIME('E') had no start, a seed was not known). So a string's calls of them go to compiled code's
+// (RX2CPP0_name, RX2CPP1_name: interpretStateBif, on the level's state). Only the name is changed, by a prefix that
+// compiledTraceback takes off again; 0: the first clock call of a clause of the string, which gets a new time stamp.
+// Not changed: a message name, a label of the method (it comes first), a command (its text is shown by a trace of its
+// failure), and a string that sets a trap (what a built-in raises is for the string's own trap then).
+// Claude (Opus 5.6), 2026-12-26.
+inline bool interpretStateName(std::string_view upper) {
+    static const std::unordered_set<std::string_view> names = {"TIME", "DATE", "RANDOM", "LINEIN", "LINEOUT", "LINES", "CHARIN", "CHAROUT", "CHARS", "STREAM"};
+    return names.count(upper) != 0;
+}
+inline std::optional<std::string> interpretStateCalls(std::string_view src, const std::vector<std::pair<std::string, int>> *labels) {
+    static const std::unordered_set<std::string> keywords = {"CALL", "DO", "DROP", "ELSE", "EXIT", "IF", "INTERPRET", "ITERATE", "LEAVE", "LOOP",
+        "NOP", "NUMERIC", "OPTIONS", "OTHERWISE", "PARSE", "PUSH", "QUEUE", "RAISE", "REPLY", "RETURN", "SAY", "SELECT", "THEN", "THROW", "WHEN", "END"};
+    auto symbolChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '!' || c == '?'; };
+    auto upper = [](std::string_view s) { std::string u(s); for (char &ch : u) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch))); return u; };
+    const std::size_t n = src.size();
+    std::string out;
+    std::size_t copied = 0, i = 0;
+    bool start = true, command = false, stamped = false, message = false, afterCall = false;
+    std::string verb;   // CALL or SIGNAL, when it began the clause
+    auto isLabel = [&](const std::string &w) { if (labels) for (const auto &l : *labels) if (l.first == w) return true; return false; };
+    auto put = [&](std::size_t at, const std::string &word, bool quoted = false) {
+        const bool clock = word == "TIME" || word == "DATE";
+        out.append(src.substr(copied, at - copied));
+        out += clock && !stamped ? (quoted ? "RX2CPP0_" : "rx2cpp0_") : (quoted ? "RX2CPP1_" : "rx2cpp1_");
+        copied = at;
+        if (clock) stamped = true;
+    };
+    while (i < n) {
+        const char c = src[i];
+        if (c == ' ' || c == '\t' || c == '\r') { ++i; continue; }
+        if (c == '/' && i + 1 < n && src[i + 1] == '*') {
+            int depth = 0;
+            while (i < n) {
+                if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') { ++depth; i += 2; }
+                else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') { i += 2; if (--depth == 0) break; }
+                else ++i;
+            }
+            continue;
+        }
+        if (c == '-' && i + 1 < n && src[i + 1] == '-') { while (i < n && src[i] != '\n') ++i; continue; }
+        if (c == ';' || c == '\n') {   // (a line that ends with a comma or a minus goes on)
+            bool goesOn = false;
+            if (c == '\n') { std::size_t k = i; while (k > 0 && (src[k - 1] == ' ' || src[k - 1] == '\t' || src[k - 1] == '\r')) --k; goesOn = k > 0 && (src[k - 1] == ',' || src[k - 1] == '-'); }
+            if (!goesOn) { start = true; command = stamped = message = afterCall = false; verb.clear(); }
+            ++i;
+            continue;
+        }
+        const bool first = start, named = message, called = afterCall;
+        start = message = afterCall = false;
+        if (c == '~') { message = true; ++i; continue; }
+        if (c == '\'' || c == '"') {
+            const std::size_t open = i++;
+            while (i < n) { if (src[i] == c) { if (i + 1 < n && src[i + 1] == c) { i += 2; continue; } ++i; break; } ++i; }
+            const std::string word(src.substr(open + 1, i > open + 1 ? i - open - 2 : 0));
+            if (first) command = !(i < n && src[i] == '~');
+            // (a name in quotes: the built-in's in capitals, and no label is looked for)
+            else if (!command && !named && interpretStateName(word) && ((i < n && src[i] == '(') || called)) put(open + 1, word, true);
+            continue;
+        }
+        if (!symbolChar(c)) { if (first) command = true; ++i; continue; }
+        const std::size_t from = i;
+        while (i < n && symbolChar(src[i])) ++i;
+        const std::string word = upper(src.substr(from, i - from));
+        std::size_t k = i;
+        while (k < n && (src[k] == ' ' || src[k] == '\t')) ++k;
+        const char next = k < n ? src[k] : ';', after = k + 1 < n ? src[k + 1] : ';';
+        if (first) {
+            const bool assigns = (next == '=' && after != '=') || (after == '=' && std::strchr("+-*/%|&", next)) || (k + 2 < n && src[k + 2] == '=' && next == after && std::strchr("/|&*", next));
+            if (assigns || next == '~' || next == '[') continue;
+            if (word == "THEN" || word == "ELSE" || word == "OTHERWISE") { start = true; continue; }
+            if (word == "CALL" || word == "SIGNAL") verb = word;
+            afterCall = word == "CALL";
+            command = !keywords.count(word) && !verb.size();
+            continue;
+        }
+        if (named) continue;
+        if (verb.size() && word == "ON" && (called || verb == "SIGNAL")) return std::nullopt;   // a trap
+        if (!called && !(i < n && src[i] == '(') && (word == "THEN" || word == "ELSE")) { start = true; stamped = command = false; verb.clear(); continue; }
+        if (command || !interpretStateName(word) || isLabel(word)) continue;
+        if ((i < n && src[i] == '(') || called) put(from, word);
+    }
+    if (out.empty()) return std::nullopt;
+    out.append(src.substr(copied));
+    return out;
 }
 // Does the interpreter know FINALLY (trunk r13519+)? Asked once: a routine with a FINALLY clause translates or not.
 inline bool interpreterHasFinally(RexxThreadContext *t) {
@@ -5153,6 +5314,7 @@ struct InterpretFrame {
     std::optional<std::optional<Value>> exit;   // an EXIT in a routine the string called
     std::exception_ptr pending;                 // a RAISE ... EXIT there (RaiseToCaller): it ends the string, then goes on
     const std::function<void()> *boundary = nullptr;   // the compiled level's clause boundary: its CALL ON handlers run
+    struct InterpretLoop *loop = nullptr;       // a loop that runs in the helper (rollLoop)
     static std::vector<InterpretFrame *> &stack() { static thread_local std::vector<InterpretFrame *> s; return s; }
     InterpretFrame(std::string k, Variables *v, const InterpretLabels *l, const InterpretCall *c, RexxObjectPtr s)
         : key(std::move(k)), vars(v), labels(l), call(c), self(s) { stack().push_back(this); }
@@ -5160,6 +5322,38 @@ struct InterpretFrame {
     InterpretFrame(const InterpretFrame &) = delete;
     InterpretFrame &operator=(const InterpretFrame &) = delete;
 };
+// A loop that runs in the helper together with its INTERPRETs (Tom Dyer's design, 2026-12-26: detect the conditions and
+// roll the loop into the same code), instead of one trip to the interpreter for every pass. The translator writes the
+// loop's text (rules/LoopRoll.cls) when every clause of its body is one the interpreter runs just as compiled code does;
+// rollLoop decides at the loop's start; and RX2CPP_ROLL looks at each string before it runs: one that could leave the
+// loop's level (EXIT, SIGNAL, a CALL, a trap, ...) is not run there. The loop then ends, and the compiled loop goes on in
+// that pass, at that clause, with the string as it was evaluated.
+struct InterpretLoop {
+    const char *text;                                       // the loop, '\1' where the key goes
+    std::vector<std::pair<const char *, Value>> given;      // BY, TO and FOR as the DO clause evaluated them
+    std::uint64_t passes = 0;                               // passes begun
+    int at = 0;                                             // the clause of the body to go on at (0: the loop has ended)
+    Value string = Value::string(std::string());            // and its string
+    bool left = false;                                      // by LEAVE
+    const std::unordered_set<std::string> *used = nullptr;  // the variables the text names
+    std::vector<std::string> *names = nullptr;              // those handed over, also by a string that names more
+    std::unordered_set<std::string> handed{};
+    std::string last{}; bool lastSafe = false;              // the last string found safe
+    std::string lastCalls{};                                // with its calls of interpretStateCalls (empty: none)
+    InterpretLoop(const char *t, std::vector<std::pair<const char *, Value>> g) : text(t), given(std::move(g)) {}
+    InterpretLoop(const InterpretLoop &) = delete;
+    InterpretLoop &operator=(const InterpretLoop &) = delete;
+};
+// Is there such a variable (a stem: itself, or a compound variable of it)? What forEachVariable and the exposed names say
+// for one name, without a walk through the pool.
+inline bool interpretVisible(Variables &vars, const std::string &name) {
+    if (name.empty() || name.back() != '.') return lookup(vars, name) != nullptr;
+    if (vars.isExposed(name)) return true;
+    if (std::optional<Value> *f = frameEntry(vars, name)) { if (*f) return true; }
+    else if (vars.find(name) != vars.end()) return true;
+    for (const auto &kv : vars) if (kv.first.size() > name.size() && kv.first.compare(0, name.size(), name) == 0) return true;
+    return false;
+}
 // The variables an INTERPRET string sees (this pool's and the exposed ones, a stem by its stem object).
 inline std::vector<std::string> interpretVisibleNames(Variables &vars) {
     std::vector<std::string> names;
@@ -5395,7 +5589,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
                                                  const InterpretCall *calls = nullptr, std::size_t line = 0,
                                                  std::size_t finallyLine = 0, InterpretExit *exited = nullptr,
                                                  const std::function<void()> *boundary = nullptr,
-                                                 std::size_t sourceLine = 0, int traceDepth = 0) {
+                                                 std::size_t sourceLine = 0, int traceDepth = 0,
+                                                 InterpretLoop *loop = nullptr) {
     if (code.isObject()) throw std::runtime_error("INTERPRET of an object is not implemented");
     interpretLabelCheck(code.bytes);
     // TRACE A, C, L, R in an INTERPRET string: its clauses (and the helper's) would be traced by the interpreter, which
@@ -5410,30 +5605,21 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     RexxThreadContext *t = rxobj::need();
     rxobj::LocalRefs temps(t);
     // the visible variables: this pool's, then exposed ones (a stem by its stem object)
-    std::vector<std::string> names;
-    std::unordered_set<std::string> stems;
-    forEachVariable(vars, [&](const std::string &name, const Value &) {
-        const std::size_t dot = name.find('.');
-        if (dot == std::string::npos) names.push_back(name);
-        else stems.insert(name.substr(0, dot + 1));
-    });
-    vars.exposed.any([&](const char *e, std::size_t len) {
-        const std::string n(e, len);
-        if (!n.empty() && n.back() == '.') stems.insert(n);
-        else if (lookup(vars, n)) names.push_back(n);
-        return false;
-    });
-    for (const std::string &st : stems) names.push_back(st);
     // only the variables the string can reach go (interpretUsedSymbols), unless a trap of the level can run compiled
     // code at the string's clause boundary (a CALL ON handler: RX2CPP_ICALL), which works on all of them; the others are
     // neither given nor taken back
+    std::vector<std::string> names;
     const std::vector<std::pair<std::string, bool>> armed = MethodTraps::armedConditions();
     {
         bool callOn = false;
         for (const auto &c : armed) if (c.second) callOn = true;
-        if (interpreterHasFinally(t) && !(boundary && callOn))
-            if (const auto used = interpretUsedSymbols(code.bytes.view(), calls ? labels : nullptr))
-                names.erase(std::remove_if(names.begin(), names.end(), [&](const std::string &nm) { return !used->count(nm); }), names.end());
+        std::optional<std::unordered_set<std::string>> found;
+        const std::unordered_set<std::string> *used = loop ? loop->used : nullptr;
+        if (!used && interpreterHasFinally(t) && !(boundary && callOn))
+            if ((found = interpretUsedSymbols(code.bytes.view(), calls ? labels : nullptr))) used = &*found;
+        // (each name looked up: a walk through the level's variables made every INTERPRET cost as much as there are)
+        if (used) { for (const std::string &nm : *used) if (interpretVisible(vars, nm)) names.push_back(nm); }
+        else names = interpretVisibleNames(vars);
     }
     for (const std::string &st : names) if (st.back() == '.') (void)stemArg(vars, st);
     RexxDirectoryObject in = (RexxDirectoryObject)temps((RexxObjectPtr)t->NewDirectory());
@@ -5444,6 +5630,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         conv.clear(); EnvObject::convert({*v}, conv);
         RexxObjectPtr o = conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size()));
         t->DirectoryPut(in, o, n.c_str());
+    }
+    if (loop) {
+        for (const auto &g : loop->given) t->DirectoryPut(in, temps((RexxObjectPtr)t->NewString(g.second.bytes.data(), g.second.bytes.size())), g.first);
+        t->DirectoryPut(in, temps((RexxObjectPtr)t->String("0")), "RX2CPPLX");
+        loop->names = &names;
+        loop->handed.insert(names.begin(), names.end());
+        loop->handed.insert({"RC", "SIGL", "RESULT"});
     }
     // The key names this INTERPRET's entries in .local and marks its arrays. With FINALLY (the trampoline) it is the
     // thread's and the depth's, not the call's: INTERPRETs at one depth of one thread never overlap in time (each makes
@@ -5520,11 +5713,13 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     const std::string returnedMark = key + ".R";
     const int want = std::max(0, threadState().traceIndent + traceBias() + traceDepth);
     const bool immediate = boundary && callArmed && stash;
+    if (loop && threadState().frames) threadState().frames->rolledShift = std::max(0, (caught.empty() ? 0 : 1) + (finallyLine ? 1 : 0) + (capture ? 1 : 0) - want);
     // the method's labels, for CALL / SIGNAL in the string (InterpretCall; a literal label, so any name will do)
     std::optional<InterpretFrame> callFrame;
     const bool callable = calls && labels && !labels->empty();
-    if (callable || immediate) {
+    if (callable || immediate || loop) {
         callFrame.emplace(key, &vars, labels, calls, rxobj::currentSelf);
+        callFrame->loop = loop;
         if (immediate) callFrame->boundary = boundary;
     }
     // ::OPTIONS condition SYNTAX in force here applies to the string too (an INTERPRET shares the activation's package
@@ -5534,7 +5729,12 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         const ActivationScope *a = ActivationScope::current();
         option = !a ? 0 : a->traps ? a->traps->syntaxOptions() : a->conditionSyntax;
     }
-    if (stash) t->ArrayPut(box, temps((RexxObjectPtr)t->NewString(code.bytes.data(), code.bytes.size())), 1);
+    if (stash) {
+        std::optional<std::string> calls0 = loop ? std::nullopt : interpretStateCalls(code.bytes.view(), labels);
+        if (calls0 && !callFrame) callFrame.emplace(key, &vars, labels, nullptr, rxobj::currentSelf);
+        const std::string_view text = calls0 ? std::string_view(*calls0) : code.bytes.view();
+        t->ArrayPut(box, temps((RexxObjectPtr)t->NewString(text.data(), text.size())), 1);
+    }
     // The helper's text: a function of all of the above and nothing else (the signature, sig, says which)
     auto buildSource = [&]() -> std::string {
     const std::string take = "RX2CPP_TAKE('" + key + "', 'K')";
@@ -5614,7 +5814,8 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         for (std::size_t nl; (nl = head.find('\n', from)) != std::string::npos; from = nl + 1) { source.append(head, from, nl - from); source += "; "; }
         source.append(head, from, std::string::npos);
         if (sourceLine > 1) source += std::string(sourceLine - 1, '\n');
-        source += "interpret " + take + "[1]";
+        if (loop) for (const char *c = loop->text; *c; ++c) { if (*c == '\1') source += key; else source += *c; }   // (its own lines, from the DO's on)
+        else source += "interpret " + take + "[1]";
         const std::string &keep = keepSettings;
         // the closing of each block, innermost first; the outermost CATCH or DO block gets the FINALLY clause
         std::vector<std::string> closings;
@@ -5733,6 +5934,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             sig += std::to_string(want); sig += ','; sig += std::to_string(sourceLine); sig += ',';
             for (const auto &a : arguments) sig += a ? '1' : '0';
             sig += sep;
+            if (loop) { sig += std::to_string(reinterpret_cast<std::uintptr_t>(loop->text)); sig += sep; }   // (a literal of the generated code)
             if (callable) for (const auto &l : *labels) { sig += l.first; sig += sep; }
         }
         RexxObjectPtr kept = NULLOBJECT;
@@ -5807,6 +6009,14 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             RexxObjectPtr nameObj = temps(t->ArrayAt((RexxArrayObject)indexes, i));
             const std::string name = t->ObjectToStringValue(nameObj);
             if (kept(name)) continue;
+            if (loop && name.compare(0, 7, "RX2CPPL") == 0) {   // (the loop's own: its passes, how it ended)
+                if (name == "RX2CPPLC" || name == "RX2CPPLX") {
+                    const std::string v = t->ObjectToStringValue(temps(items != NULLOBJECT ? t->ArrayAt((RexxArrayObject)items, i) : t->SendMessage1(after, "AT", nameObj)));
+                    if (name == "RX2CPPLC") loop->passes = std::strtoull(v.c_str(), nullptr, 10);
+                    else loop->left = v == "-1";
+                }
+                continue;
+            }
             RexxObjectPtr item = temps(items != NULLOBJECT ? t->ArrayAt((RexxArrayObject)items, i) : t->SendMessage1(after, "AT", nameObj));
             // (the bytes, not a C string: a value may hold '00'x)
             Value v = rxobj::isPlainString(t, item) ? [&] { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
@@ -5943,7 +6153,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     if (mark == NULLOBJECT || !t->IsString(mark) || key != t->ObjectToStringValue(mark)) { applyStash(); deliverQueued(); (void)finallyLeft(); return outcome; }
     applyState(result);
     deliverQueued();
-    applyInterpretTraps(code.bytes.view(), labels);
+    if (!loop) applyInterpretTraps(code.bytes.view(), labels);
     finallyLeft();
     if (t->ArraySize(result) >= 7 && labels) {   // SIGNAL to a label of the method: it goes on there
         RexxObjectPtr target = temps(t->ArrayAt(result, 7));
@@ -5963,12 +6173,102 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
         }
         // an error in the string that BODY's own CATCH clause (an internal routine) or SIGNAL ON trap took, and no
         // CATCH clause of the level: an error, as it would be without them
-        if (conditionName == "SYNTAX" && !levelTakesSyntax)
+        if (conditionName == "SYNTAX" && !levelTakesSyntax) {
+            compiledTraceback(cond, nullptr);
             throw syntaxConditionOf(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
+        }
         compiledTraceback(cond, nullptr);
         throw NotReadyCondition(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)), conditionName);
     }
     return std::nullopt;
+}
+// Can this string run in a rolled loop? Not when a word of it could end the level, change its traps or trace, or name a
+// label (an ordinary INTERPRET then); CALL, SIGNAL, functions that are not built in and the like: interpretUsedSymbols.
+inline bool interpretStaysInLoop(std::string_view src) {
+    static const std::unordered_set<std::string> leaving = {"RETURN", "EXIT", "RAISE", "THROW", "REPLY", "FORWARD", "TRACE", "LEAVE", "ITERATE", "SOURCELINE", "RX2CPP_ROLL"};
+    auto symbolChar = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '_' || c == '!' || c == '?'; };
+    std::size_t i = 0;
+    const std::size_t n = src.size();
+    std::string word;
+    while (i < n) {
+        const char c = src[i];
+        if (c == '\'' || c == '"') { ++i; while (i < n && src[i] != c) ++i; ++i; continue; }
+        if (c == ':') return false;
+        if ((c == '/' && i + 1 < n && src[i + 1] == '*') || (c == '-' && i + 1 < n && src[i + 1] == '-')) return false;   // (a comment: the other way)
+        if (!symbolChar(c)) { ++i; continue; }
+        const std::size_t first = i;
+        while (i < n && symbolChar(src[i])) ++i;
+        if (i - first < 4 || i - first > 11) continue;
+        word.assign(src.substr(first, i - first));
+        for (char &ch : word) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (leaving.count(word) || word.compare(0, 7, "RX2CPPL") == 0) return false;
+    }
+    return true;
+}
+// RX2CPP_ROLL(key, clause, entry, string): the string of an INTERPRET in a rolled loop, when it can run there; else the
+// loop ends, by the flag that what is interpreted instead sets. A variable the string names that the helper does not have
+// yet is handed over first.
+inline RexxObjectPtr interpretRoll(RexxCallContext *context, const char *key, int clause, RexxObjectPtr string) {
+    InterpretLoop *loop = nullptr;
+    Variables *vars = nullptr;
+    const InterpretLabels *labels = nullptr;
+    for (auto it = InterpretFrame::stack().rbegin(); it != InterpretFrame::stack().rend(); ++it)
+        if ((*it)->key == key) { loop = (*it)->loop; vars = (*it)->vars; labels = (*it)->labels; break; }
+    if (!loop) throw std::runtime_error("RX2CPP_ROLL outside its loop");
+    RexxThreadContext *t = context->threadContext;
+    auto stop = [&](Value v) { loop->at = clause; loop->string = std::move(v); return (RexxObjectPtr)context->String("rx2cpplx = 1"); };
+    if (!rxobj::isPlainString(t, string)) return stop(EnvObject::adopt((void *)rxobj::pinRef(t, string)));
+    RexxStringObject text = t->ObjectToString(string);
+    const std::string_view src(t->StringData(text), t->StringLength(text));
+    if (loop->lastSafe && src == loop->last) return loop->lastCalls.empty() ? string : (RexxObjectPtr)t->NewString(loop->lastCalls.data(), loop->lastCalls.size());
+    std::optional<std::unordered_set<std::string>> used;
+    if (interpretStaysInLoop(src)) used = interpretUsedSymbols(src, labels);
+    if (!used) return stop(Value::string(std::string(src)));
+    rxobj::LocalRefs temps(t);
+    std::vector<rxobj::Arg> conv;
+    for (const std::string &name : *used) {
+        if (!loop->handed.insert(name).second || !interpretVisible(*vars, name)) continue;
+        std::optional<Value> stem;
+        if (name.back() == '.') stem.emplace(stemArg(*vars, name));
+        const Value *v = stem ? &*stem : lookup(*vars, name);
+        conv.clear(); EnvObject::convert({*v}, conv);
+        context->SetContextVariable(name.c_str(), conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size())));
+        loop->names->push_back(name);
+    }
+    loop->last.assign(src); loop->lastSafe = true;
+    std::optional<std::string> calls = interpretStateCalls(src, labels);
+    loop->lastCalls = calls ? std::move(*calls) : std::string();
+    return loop->lastCalls.empty() ? string : (RexxObjectPtr)t->NewString(loop->lastCalls.data(), loop->lastCalls.size());
+}
+// The loop runs in the interpreter, to its end or to the clause loop.at; false: it does not (what the loop needs to know
+// is only known now: a trap of CALL ON, TRACE, a value with more digits than NUMERIC DIGITS, an object that counts).
+inline bool rollLoop(Variables &vars, InterpretLoop &loop, const Value &from, const RolledClauses &clauses,
+                     const std::vector<std::optional<Value>> &arguments, const InterpretLabels *labels, std::size_t *line,
+                     std::size_t sourceLine, int traceDepth) {
+    static const bool off = std::getenv("RX2CPP_NO_ROLL") != nullptr;
+    CodeFrame *frame = threadState().frames;
+    if (off || !frame || !frame->table || !interpreterHasFinally(rxobj::need())) return false;
+    const char letter = traceLetter();
+    if (letter == 'A' || letter == 'C' || letter == 'I' || letter == 'L' || letter == 'R') return false;
+    for (const auto &c : MethodTraps::armedConditions()) if (c.second) return false;
+    if (from.isObject()) return false;
+    for (const auto &g : loop.given) {
+        if (g.second.isObject()) return false;
+        if (std::strcmp(g.first, "RX2CPPLF") == 0 && (g.second.bytes.size() > std::min<std::size_t>(vars.numeric.digits, 9) || g.second.bytes == "0" || g.second.bytes == "1")) return false;
+    }
+    static thread_local std::unordered_map<const char *, std::optional<std::unordered_set<std::string>>> texts;
+    auto known = texts.find(loop.text);
+    if (known == texts.end()) known = texts.emplace(loop.text, interpretUsedSymbols(loop.text, labels, true)).first;
+    if (!known->second) return false;
+    loop.used = &*known->second;
+    struct Rolled {
+        CodeFrame &f;
+        Rolled(CodeFrame &frame, const RolledClauses &c, std::size_t *line) : f(frame) { f.rolled = &c; f.rolledLine = line; }
+        ~Rolled() { f.rolled = nullptr; f.rolledLine = nullptr; }
+    } rolled(*frame, clauses, line);
+    if (interpretInActivation(vars, Value::string(std::string()), arguments, labels, nullptr, 0, 0, nullptr, nullptr, sourceLine, traceDepth, &loop))
+        throw std::runtime_error("a loop with INTERPRET left its level");
+    return true;
 }
 // SysFileSystem::canonicalizeName (Unix): ~ is the home directory, a relative name is under the current directory, then
 // duplicate and trailing slashes, "." and ".." are removed (whether the file exists or not). The stream table key.
@@ -6254,6 +6554,46 @@ inline Value timeDateBif(Variables &vars, const std::string &name, const std::ve
     args.push_back(Value::string(std::to_string(c.local)));
     args.push_back(Value::string("F"));
     return delegate(args);
+}
+// A built-in function of a string that works on the level's state (interpretStateCalls): name is RX2CPP0_name or
+// RX2CPP1_name, called by the innermost INTERPRET's helper.
+inline RexxObjectPtr interpretStateBif(RexxCallContext *context, const char *name, RexxArrayObject given) {
+    if (InterpretFrame::stack().empty()) throw std::runtime_error(std::string(name) + " outside its INTERPRET");
+    InterpretFrame *frame = InterpretFrame::stack().back();
+    RexxThreadContext *t = context->threadContext;
+    rxobj::Scope scope(t, frame->self);
+    const CodeFrame entryFrame(nullptr, name);
+    rxobj::LocalRefs temps(t);
+    std::vector<std::optional<Value>> args;
+    const std::size_t n = t->ArraySize(given);
+    for (std::size_t i = 1; i <= n; ++i) {
+        RexxObjectPtr item = temps(t->ArrayAt(given, i));
+        if (item == NULLOBJECT) args.emplace_back(std::nullopt);
+        else if (rxobj::isPlainString(t, item)) {
+            RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
+            args.emplace_back(Value::string(std::string(t->StringData(so), t->StringLength(so))));
+        }
+        else args.emplace_back(EnvObject::adopt((void *)rxobj::pinRef(t, item)));
+    }
+    const std::string bif = name + 8;
+    if (name[6] == '0') ActivationScope::clock().valid = false;
+    std::vector<std::shared_ptr<EnvObject>> raised;
+    struct Taker {
+        std::vector<std::shared_ptr<EnvObject>> *was = notReadyTaker();
+        ~Taker() { notReadyTaker() = was; }
+    } taker;
+    notReadyTaker() = &raised;
+    const Value v = bif == "RANDOM" ? randomBif(*frame->vars, args)
+                  : bif == "TIME" || bif == "DATE" ? timeDateBif(*frame->vars, bif, args) : streamBif(*frame->vars, bif, args);
+    std::vector<rxobj::Arg> conv;
+    EnvObject::convert({v}, conv);
+    RexxObjectPtr answer = conv[0].obj ? t->ArrayAt((RexxArrayObject)temps((RexxObjectPtr)t->ArrayOfOne((RexxObjectPtr)conv[0].obj)), 1) : (RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size());
+    if (!raised.empty()) {
+        RexxDirectoryObject cond = (RexxDirectoryObject)raised[0]->handle;
+        RexxObjectPtr description = t->DirectoryAt(cond, "DESCRIPTION"), additional = t->DirectoryAt(cond, "ADDITIONAL");
+        context->RaiseCondition("NOTREADY", description != NULLOBJECT ? t->ObjectToString(description) : t->NullString(), additional, answer);
+    }
+    return answer;
 }
 inline bool streamBifName(const std::string &name) {
     return rx::eqLit(name, "LINEIN") || rx::eqLit(name, "LINEOUT") || rx::eqLit(name, "LINES") || rx::eqLit(name, "CHARIN") || rx::eqLit(name, "CHAROUT") ||

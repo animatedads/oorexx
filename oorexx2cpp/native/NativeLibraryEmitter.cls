@@ -462,9 +462,17 @@
   /* RX2CPP_TAKE(key[, keep]): an entry compiled code left in .local for INTERPRET's code, without a .LOCAL lookup */
   source = source || '::routine RX2CPP_TAKE private external "LIBRARY ' || packageName || ' RX2CPP_TAKE"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_TAKE", (void *)rx2cpp_take, 0, 0 },' || '0a'x
+  /* the built-in functions of an INTERPRET string that work on the level's streams, clock and seed (rx::interpretStateBif) */
+  do name over 'RX2CPP0_TIME RX2CPP0_DATE RX2CPP1_TIME RX2CPP1_DATE RX2CPP1_RANDOM RX2CPP1_LINEIN RX2CPP1_LINEOUT RX2CPP1_LINES RX2CPP1_CHARIN RX2CPP1_CHAROUT RX2CPP1_CHARS RX2CPP1_STREAM'~makeArray(' ')
+    source = source || '::routine' name 'private external "LIBRARY' packageName name || '"' || '0a'x
+    routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "' || name || '", (void *)' || name~lower || ', 0, 0 },' || '0a'x
+  end
   /* RX2CPP_ICALL(key, label): a label of the method reached from the code of its INTERPRET (rx::interpretCallback) */
   source = source || '::routine RX2CPP_ICALL private external "LIBRARY ' || packageName || ' RX2CPP_ICALL"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ICALL", (void *)rx2cpp_icall, 0, 0 },' || '0a'x
+  /* RX2CPP_ROLL(key, clause, entry, string): the string of an INTERPRET in a loop that runs there (rx::rollLoop) */
+  source = source || '::routine RX2CPP_ROLL private external "LIBRARY ' || packageName || ' RX2CPP_ROLL"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ROLL", (void *)rx2cpp_roll, 0, 0 },' || '0a'x
   output = output~changeStr('%ROUTINE_DEFINITIONS%', routineDefs)
   output = output~changeStr('%ROUTINE_ENTRIES%', routineEntries)
   if self~form == 'tokenized' then output = output~changeStr('%CLASS_SOURCE%', self~tokenized(source))

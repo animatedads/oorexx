@@ -13,7 +13,14 @@
   s = ctx~stream
   s~expect('INTERPRET')
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then s~fail('INTERPRET requires an expression')
+  /* a loop that ran in the interpreter goes on at this clause: with the string it evaluated there (RxLoopRoll) */
+  resume = .local['RX2CPP.ROLLED']
+  .local~remove('RX2CPP.ROLLED')
   expr = ctx~logicalExpr~parse(ctx)
+  if resume \== .nil then do
+    parse var resume suffix number
+    expr = '(_rxRe' || suffix '==' number '? (_rxRe' || suffix '= 0, rx::Value(_rxRoll' || suffix || '.string)) : rx::Value(' || expr || '))'
+  end
   /* in a FINALLY clause (RFE #31) a RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL of the code would leave the clause:
      98.953 (RexxActivation::checkFinallyExit). The string runs in a FINALLY clause of the helper, so the interpreter
      names the instruction when it runs (rx::interpretInActivation, finallyLine); `leave` is for an interpreter without

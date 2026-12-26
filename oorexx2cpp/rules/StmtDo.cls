@@ -229,12 +229,23 @@
   if hasFor then test~append('if (_rxPass' || suffix || ' > _rxFor' || suffix || ') break;')
   .local['RX2CPP.CLAUSEWORDS'] = 'UNTIL WHILE'
   whileCond = ''; untilCond = ''
+  condToken = .nil
+  if s~is('WHILE') | s~is('UNTIL') then condToken = s~peek
   if s~accept('WHILE') then whileCond = .RxConditionList~parse(ctx, 'WHILE')
   else if s~accept('UNTIL') then untilCond = .RxConditionList~parse(ctx, 'UNTIL')
   if s~is('WHILE') | s~is('UNTIL') then s~fail('only one of WHILE and UNTIL is allowed')
   doTrace = ''
   if traced then doTrace = ctx~traceClauseCode('traceClause', doToken, s~previous, s~peek)
+  headerEnd = s~previous
   s~separator
+  /* a loop of INTERPRETs that can run in the interpreter as a whole (RxLoopRoll, rx::rollLoop) */
+  roll = .nil
+  if catchState == .nil then do   /* (a body with an INTERPRET is one that can trace: rollLoop asks whether it does) */
+    rollTo = .false
+    if form == 'CONTROLLED' then rollTo = hasTo
+    roll = .RxLoopRoll~of(ctx, doToken, suffix, form, control, label, counter, condToken, headerEnd, rollTo, hasFor)
+  end
+  if roll \== .nil then doEntry = ctx~current~clauses~items - 1
   if traced then ctx~line(depth, doTrace)
   ctx~line(depth, '{')
   if traced & counter \== '' then ctx~line(depth + 1, ctx~traceKeywordResultCode('COUNTER', 'rx::Value::number("0")'))
@@ -246,13 +257,23 @@
   /* the pass count, only for a loop that reads it (DO n / FOR, COUNTER): set but never read it is a warning (g++ 16
      -Wunused-but-set-variable counts ++ as a set, and builds use -Werror) */
   needPass = hasFor | counter \== ''
+  if roll \== .nil then ctx~line(depth + 1, '/*RX2CPP:ROLL' || suffix || '*/')   /* (written when its body is compiled) */
   if needPass then ctx~line(depth + 1, 'std::uint64_t _rxPass' || suffix || ' = 0;')
   ctx~line(depth + 1, 'bool _rxFirst' || suffix || ' = true;')
   ctx~line(depth + 1, 'if (false) { goto ' || iterLabel || '; goto ' || exitLabel || '; }')
-  ctx~line(depth + 1, 'while (true) {')
+  if roll \== .nil then do
+    /* it ran there: left, ended by its own test, or to go on in a pass at the clause _rxRe */
+    ctx~line(depth + 1, 'if (_rxRoll' || suffix || '.left) goto ' || exitLabel || ';')
+    if needPass then ctx~line(depth + 1, 'if (_rxRe' || suffix || ') _rxPass' || suffix || ' = _rxRoll' || suffix || '.passes - 1;')
+    if biasVar \== '' | traced then ctx~line(depth + 1, 'if (_rxRolled' || suffix || ') _rxAgain' || suffix || ' = _rxRoll' || suffix || '.passes > 0;')
+    ctx~line(depth + 1, 'while (!_rxRolled' || suffix '|| _rxRe' || suffix || ') {')
+    ctx~line(depth + 1, '_rxRolled' || suffix || ' = false;')
+  end
+  else ctx~line(depth + 1, 'while (true) {')
   if needPass then ctx~line(depth + 2, '++_rxPass' || suffix || ';')
   if traced then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ') { _rxAgain' || suffix || ' = true; rx::traceIndentSet(' || indentVar || '); ' || doTrace || ' rx::traceIndent(); }')
   if biasVar \== '' then ctx~line(depth + 2, '_rxAgain' || suffix || ' = !_rxFirst' || suffix || ';')
+  if roll \== .nil then ctx~line(depth + 2, 'if (!_rxRe' || suffix || ') {')   /* (a pass begun there has had its tests) */
   /* UNTIL is tested (on every pass but the first) before the increment; WHILE after the other tests */
   if untilCond \== '' then ctx~line(depth + 2, 'if (!_rxFirst' || suffix || ' && ' || untilCond || ') break;')
   if increment~items > 0 then do
@@ -262,11 +283,14 @@
     end
     ctx~line(depth + 2, '}')
   end
+  if roll \== .nil then ctx~line(depth + 2, '}')
   ctx~line(depth + 2, '_rxFirst' || suffix || ' = false; (void)_rxFirst' || suffix || ';')
+  if roll \== .nil then ctx~line(depth + 2, 'if (!_rxRe' || suffix || ') {')
   do line over test
     ctx~line(depth + 2, line)
   end
   if whileCond \== '' then ctx~line(depth + 2, 'if (!' || whileCond || ') break;')
+  if roll \== .nil then ctx~line(depth + 2, '}')
   if counter \== '' then do
     passValue = 'rx::Value::number(std::to_string(_rxPass' || suffix || '))'
     if traced then passValue = 'rx::tracedKeyword("COUNTER", ' || passValue || ', 0)'
@@ -276,7 +300,38 @@
   ctx~pushLoop(label, iterLabel, exitLabel, .true)
   endCode = ''
   if traced then endCode = 'rx::traceIndentSet(' || indentVar || ');'
-  ctx~block(depth + 3, .true, label, catchState \== .nil, endCode)
+  ctx~block(depth + 3, .true, label, catchState \== .nil, endCode, roll)
+  if roll \== .nil then do
+    given = ''
+    if form == 'CONTROLLED' then given = '{"RX2CPPLB", _rxBy' || suffix || '}'
+    if form == 'CONTROLLED' & rollTo then given = given || ', {"RX2CPPLT", _rxTo' || suffix || '}'
+    if hasFor then do
+      if given \== '' then given = given || ', '
+      given = given || '{"RX2CPPLF", rx::Value::number(std::to_string(_rxFor' || suffix || '))}'
+    end
+    from = 'rx::Value::number("1")'
+    if form == 'CONTROLLED' then from = '_rxStart' || suffix
+    labelTable = ''
+    lineArg = 'nullptr'
+    if ctx~current~trapped then do
+      lineArg = '&_rxLine'
+      do name over ctx~current~labels~allIndexes
+        if labelTable \== '' then labelTable = labelTable || ', '
+        labelTable = labelTable || '{' || .RxQuote~cpp(name) || ', ' || ctx~current~labels[name] || '}'
+      end
+    end
+    clauseOffset = 0
+    if ctx~hasMethod('LINEOFFSET') then clauseOffset = ctx~lineOffset
+    code = 'static const rx::InterpretLabels _rxRollL' || suffix || '{' || labelTable || '}; static const rx::RolledClauses _rxRollC' || suffix || -
+      '{' || doEntry || ', ' || (ctx~current~clauses~items - 1) || '}; rx::InterpretLoop _rxRoll' || suffix || '{' || .RxQuote~cpp(roll~text) || ', {' || given || '}}; ' || -
+      'bool _rxRolled' || suffix '= rx::rollLoop(vars, _rxRoll' || suffix || ', ' || from || ', _rxRollC' || suffix || ', arguments, &_rxRollL' || suffix || ', ' || lineArg || ', ' || -
+      (doToken~line + clauseOffset) || ', ' || (ctx~traceDepth - traced) || '); int _rxRe' || suffix '= _rxRoll' || suffix || '.at;'
+    /* (a body that can trace has the loop's indentation set by now: the helper's own DO adds it) */
+    lines = ctx~current~instructions
+    do k = lines~items to 1 by -1
+      if lines[k] == '/*RX2CPP:ROLL' || suffix || '*/' then do; lines[k] = code; leave; end
+    end
+  end
   ctx~popLoop
   ctx~line(depth + 2, '}')
   ctx~line(depth + 2, iterLabel || ':;')
@@ -303,4 +358,5 @@
 ::requires 'rules/CompoundSymbols.cls'
 ::requires 'rules/ConditionList.cls'
 ::requires 'rules/ExprList.cls'
+::requires 'rules/LoopRoll.cls'
 ::requires 'rules/RxNative.cls'

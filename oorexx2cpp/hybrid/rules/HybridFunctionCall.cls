@@ -154,7 +154,7 @@
   if mode \== 'FUNCTION' then code = code || 'if (_rxExitPending) { rx::noResultPending() = false; return rx::Value::string(std::string()); } '
   code = code || 'const bool _rxNone = std::exchange(rx::noResultPending(), false); vars.numeric = _rxSavedNumeric; '
   if mode == 'FUNCTION' then do
-    code = code || 'if (_rxNone) { rx::SyntaxCondition _rxNo("44.1", "No data returned from function", false); '
+    code = code || 'if (_rxNone) { _rxClock.back(); rx::SyntaxCondition _rxNo("44.1", "No data returned from function", false); '
     code = code || '_rxNo.substitutions.push_back(rx::Value::string(' || .RxQuote~cpp(name) || ')); throw _rxNo; } return _rxIr; }())'
   end
   else code = code || 'if (_rxNone) rx::drop(vars, "RESULT"); else rx::set(vars, "RESULT", _rxIr); return rx::Value::string(std::string()); }())'
