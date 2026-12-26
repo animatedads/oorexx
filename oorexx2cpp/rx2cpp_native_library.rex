@@ -91,7 +91,7 @@ names = ''
 if routines~implementation \= .nil then do
   routineUnit = routines~implementation
   cpp = cpp || .RxHybridCppEmitter~new~emit(routineUnit, .false, options)
-  header = header || 'std::shared_ptr<CompiledObject> makeGeneratedObject_RX2CPP_ROUTINE_IMPL();' || '0a'x
+  header = header || 'const std::shared_ptr<CompiledObject> &makeGeneratedObject_RX2CPP_ROUTINE_IMPL();' || '0a'x
 end
 do unit over units
   cpp = cpp || .RxHybridCppEmitter~new~emit(unit, .false, options)

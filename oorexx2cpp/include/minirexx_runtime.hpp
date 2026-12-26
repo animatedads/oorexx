@@ -563,7 +563,8 @@ struct CodeFrame {
     int bias = 0;   // what the ends of loops took off the indentation (endLoop unindents once more after a second pass)
     int base = 0;   // ThreadState::traceIndent of this level while it calls another
     bool forwards = false;   // a FORWARD's message is running (it is sent by SENDWITH, which the interpreter's FORWARD is not)
-    explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : ts(threadState()), up(ts.frames), table(t), entry(e) {
+    explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : CodeFrame(threadState(), t, e) {}
+    CodeFrame(ThreadState &state, const ClauseInfo *t, const char *e = nullptr) : ts(state), up(ts.frames), table(t), entry(e) {
         if (e && up) up->base = ts.traceIndent;
         ts.frames = this;
     }
@@ -1365,6 +1366,13 @@ inline Value get(const Variables &vars, const std::string &name) {
     if (v) return *v;
     if (const bool *armed = threadState().novalueArmed; armed && *armed) raiseNoValue(name);
     return Value::string(name);
+}
+// A ::ATTRIBUTE's getter: the object variable's value, or its name when it has none. The interpreter runs no Rexx code
+// for one (AttributeGetterCode::run), so it has no activation of its own here either, and its caller's SIGNAL ON NOVALUE
+// is not asked.
+inline Value attributeValue(const Variables &fields, const std::string &name) {
+    const Value *v = lookup(fields, name);
+    return v ? *v : Value::string(name);
 }
 inline void set(Variables &vars, const std::string &name, Value value) {
     Variables &owner = variableOwner(vars, name);
@@ -2275,7 +2283,14 @@ inline Value sendBinaryOp(const Value &lhs, const char *sel, std::size_t n, cons
                           const ActivationNumeric &numeric) {
     // (the receiver held while its method runs: an operand may be a variable's value read in place, and the method
     // could assign that variable)
-    if (lhs.isObject()) { const std::shared_ptr<ObjectDispatch> receiver = lhs.object; return receiver->sendBinary(std::string(sel, n), rhs); }
+    if (lhs.isObject()) {
+        const std::shared_ptr<ObjectDispatch> receiver = lhs.object;
+        // (a stem's concatenations are Object's, which ask it for its string, with NOSTRING: RexxObject::concatRexx; its
+        // other operators go to its default value)
+        const bool concatenation = n == 0 || (n == 1 && sel[0] == ' ') || (n == 2 && sel[0] == '|' && sel[1] == '|');
+        if (concatenation && receiver->asStem()) return sendBinaryOp(requestString(Value::fromObject(receiver)), sel, n, rhs, numeric);
+        return receiver->sendBinary(std::string(sel, n), rhs);
+    }
     // A string receiver with an object argument (s = obj, s || obj, 1 + obj): the String method requests the
     // argument's string value, as the interpreter's String class does.
     // A string compared with .nil: the String (and NumberString) comparison methods answer without asking .nil for a
@@ -2378,16 +2393,17 @@ inline Value sendUnary(const std::string &selector, const Value &operand) {
 }
 // Where a logical value is required (RexxObject::truthValue's error code): 34.1 IF, 34.2 WHEN, 34.3 WHILE, 34.4 UNTIL,
 // 34.6 an element of a logical list, 34.901 a logical operator or method (& | && \), 34.905 a SELECT CASE comparison.
-enum class Truth { If, When, While, Until, List, Method, Case, Guard };
+enum class Truth { If, When, While, Until, List, Method, Case, Guard, Supplier };
 [[noreturn]] inline void badLogicalValue(const Value &v, Truth where) {
-    static const char *const codes[] = {"34.1", "34.2", "34.3", "34.4", "34.6", "34.901", "34.905", "34.902"};
+    static const char *const codes[] = {"34.1", "34.2", "34.3", "34.4", "34.6", "34.901", "34.905", "34.902", "34.906"};
     static const char *const lead[] = {"Value of expression following IF keyword", "Value of expression following WHEN keyword",
                                        "Value of expression following WHILE keyword", "Value of expression following UNTIL keyword",
                                        "Value of logical list expression element", "Logical value", "SELECT CASE comparison result",
-                                       "Value of expression following GUARD keyword"};
+                                       "Value of expression following GUARD keyword", "Supplier AVAILABLE method"};
     const int k = static_cast<int>(where);
     const std::string found = v.isObject() ? v.object->display() : v.bytes.str();
-    SyntaxCondition e(codes[k], std::string(lead[k]) + " must be exactly \"0\" or \"1\"; found \"" + found + "\"", false);
+    const char *const must = where == Truth::Supplier ? " did not return" : " must be";
+    SyntaxCondition e(codes[k], std::string(lead[k]) + must + " exactly \"0\" or \"1\"; found \"" + found + "\"", false);
     e.substitutions.push_back(v);
     throw e;
 }
@@ -2412,6 +2428,68 @@ inline bool condition(const Value &v, Truth where) {
     badLogicalValue(v, where);
 }
 inline bool condition(const Value &v) { return condition(v, Truth::Method); }
+// DO WITH INDEX i ITEM x OVER source (WithLoop, SupplierClass::loopNext and the like): the source is sent SUPPLIER, whose
+// answer must be a Supplier (or an instance of a subclass of it, whose methods are then the ones that run: 91.999 when
+// one that must answer does not); loopSupplierHook: is it one (the library lane asks the interpreter's class).
+inline bool (*&loopSupplierHook())(const Value &) { static bool (*hook)(const Value &) = nullptr; return hook; }
+inline Value loopSupplier(const Value &source) {
+    static const std::string selector("SUPPLIER");
+    MessageResult made = sendMessage(source, selector, {});
+    if (made && made->isObject() && (!loopSupplierHook() || loopSupplierHook()(*made))) return std::move(*made);
+    SyntaxCondition e("98.994", "Unable to convert object \"" + (source.isObject() ? source.object->display() : source.bytes.str()) +
+                                "\" to a supplier object", false);
+    e.substitutions.push_back(source);
+    throw e;
+}
+// DO x OVER source (OverLoop::setup, DoBlock::checkOver): an Array gives its items, holes left out, as they are when the
+// loop starts; anything else is asked for an array (RexxInternalObject::requestArray: MAKEARRAY, REQUEST('ARRAY') when it
+// is of a class that is not built in), whose items are taken one at a time, a hole as .nil; no array: error 98.913.
+inline int (*&overElementHook())(const Value &, std::size_t, Value &) { static int (*hook)(const Value &, std::size_t, Value &) = nullptr; return hook; }
+class OverItems {
+    std::vector<Value> items;
+    std::optional<Value> array;   // the array the source answered: read as the loop goes on
+    std::size_t at = 0;
+public:
+    explicit OverItems(const Value &source) {
+        if (!overElementHook()) { items = arrayItems(source); return; }
+        if (source.isObject()) {
+            if (auto *snapshot = dynamic_cast<ItemSnapshot *>(source.object.get()))
+                if (auto own = snapshot->snapshotItems()) { items = std::move(*own); return; }
+            Value v = nil();
+            int is = overElementHook()(source, 1, v);
+            if (is != 0) {
+                for (std::size_t i = 1; is > 0; is = overElementHook()(source, ++i, v)) if (is == 1) items.push_back(v);
+                return;
+            }
+        }
+        MessageResult made;
+        if (source.isObject() && source.object->notBaseClass()) made = sendMessage(source, "REQUEST", {Value::string("ARRAY")});
+        else {
+            try { const AskingString asking; made = sendMessage(source, "MAKEARRAY", {}); }
+            catch (const NoMethod &) {}
+        }
+        Value v = nil();
+        if (!made || !made->isObject() || overElementHook()(*made, 1, v) == 0) {
+            SyntaxCondition e("98.913", "Unable to convert object \"" + (source.isObject() ? source.object->display() : source.bytes.str()) +
+                                        "\" to a single-dimensional array value", false);
+            e.substitutions.push_back(source);
+            throw e;
+        }
+        array = std::move(*made);
+    }
+    bool next(Value &out) {
+        if (array) return overElementHook()(*array, ++at, out) > 0;
+        if (at >= items.size()) return false;
+        out = std::move(items[at++]);
+        return true;
+    }
+};
+inline void loopSupplierNext(const Value &supplier) { static const std::string selector("NEXT"); (void)sendMessage(supplier, selector, {}); }
+inline bool loopSupplierAvailable(const Value &supplier) {
+    static const std::string selector("AVAILABLE");
+    return condition(messageValue(supplier, selector, {}, false), Truth::Supplier);
+}
+inline Value loopSupplierValue(const Value &supplier, const char *which) { return messageValue(supplier, which, {}, false); }
 // rx::condition(stemGet1(...), where) without copying the element
 template <typename T>
 inline bool stemCondition1(const Value *stemVar, const Variables &vars, const char *stem, const T &tail, Truth where) {

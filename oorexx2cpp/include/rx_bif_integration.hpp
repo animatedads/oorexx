@@ -238,25 +238,26 @@ inline Value argBifSlots(const std::vector<Slot>& args, const std::vector<BifSlo
     if(a.empty()) return Value::string(std::to_string(count));
     if(a.size()>2) fail("40.4","Too many arguments in invocation of ARG",{argName,Value::string("2")});
     if(!a[0]) fail("40.5","Missing argument in invocation of ARG",{argName,Value::string("1")});
-    const Value &nv=*a[0];
+    const Value &given=*a[0], nv=given.isObject() ? requestString(given) : given;   // (requestNumber: its string, with NOSTRING)
     RexxDecimal d; const char *perr=nullptr;
-    if(nv.isObject() || !tryParseRexxDecimal(nv,d,perr)) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),nv});
+    if(!tryParseRexxDecimal(nv,d,perr)) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),given});
     cpp_int value=d.coefficient;
     if(d.exponent>40) value*=decimalPow10Compute(40);           // beyond any argument count either way (exponents reach 999999999)
     else if(d.exponent>0) value*=decimalPow10Compute(d.exponent);
     else if(d.exponent<0) {
-        if(-d.exponent>decimalDigits(d.coefficient)) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),nv});
+        if(-d.exponent>decimalDigits(d.coefficient)) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),given});
         const cpp_int p=decimalPow10Compute(-d.exponent);
-        if(value % p != 0) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),nv});
+        if(value % p != 0) fail("40.12","ARG argument must be a whole number",{argName,Value::string("1"),given});
         value/=p;
     }
+    std::string text;   // the option, asked for before the number is checked for its sign
+    const bool option=a.size()>1 && a[1];
+    if(option) text=(a[1]->isObject() ? requestString(*a[1]) : *a[1]).bytes.str();
     if(value<=0) fail("40.14","ARG argument must be positive",{argName,Value::string("1"),nv});
     const std::size_t n = value > cpp_int(args.size()+1) ? args.size()+1 : static_cast<std::size_t>(value);
     const bool exists=n<=args.size() && args[n-1];
     char o='N';
-    if(a.size()>1 && a[1]) {
-        const Value &ov=*a[1];
-        const std::string text=ov.isObject() ? ov.object->display() : ov.bytes.str();
+    if(option) {
         const char c=text.empty() ? '\0' : static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
         if(c!='A' && c!='E' && c!='N' && c!='O') fail("40.904","ARG argument must be one of AENO",{argName,Value::string("2"),Value::string("AENO"),Value::string(text)});
         o=c;
@@ -860,6 +861,7 @@ inline Value dispatchBif(BifRuntime& bif, Variables& vars, const BifName& n, con
     const std::string &name = n.name;
     if (n.pure) {
         try { return dispatchBifNative(bif, vars, n, slots); }
+        catch (const NotReadyCondition &) { throw; }   // (NOSTRING on its way to this activation's trap: trappedBif)
         catch (const SyntaxCondition &c) {
             if (c.ported) throw;   // (the interpreter's own error, raised here)
             auto result = interpreterCall(vars, name, slots);
@@ -914,9 +916,20 @@ inline Value dispatchBifNative(BifRuntime& bif, Variables& vars, const BifName& 
     if (!n.languageState) {
         for (const auto &slot : slots) {
             if (!slot || !slot->isObject()) continue;
+            if (auto taken = trappedBif(vars, name, slots)) return std::move(*taken);
             auto result = interpreterCall(vars, name, slots);
             if (!result) throw std::runtime_error("BIF " + name + ": no result");
             return std::move(*result);
+        }
+    }
+    // VALUE, VAR and SYMBOL ask the object that names the variable for its string, VALUE its selector too
+    else if (rx::eqLit(name, "VALUE") || rx::eqLit(name, "VAR") || rx::eqLit(name, "SYMBOL")) {
+        const bool selector = slots.size() > 2 && slots[2] && slots[2]->isObject() && rx::eqLit(name, "VALUE");
+        if ((!slots.empty() && slots[0] && slots[0]->isObject()) || selector) {
+            std::vector<BifSlot> named = slots;
+            if (named[0]) named[0] = requestString(*named[0]);
+            if (selector) named[2] = requestString(*named[2]);
+            return dispatchBifNative(bif, vars, n, named);
         }
     }
     // ERRORTEXT: the interpreter's own message table (its texts differ from the condition-message table compiled in).

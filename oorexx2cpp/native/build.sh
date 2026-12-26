@@ -87,7 +87,14 @@ fi
 # otherwise make them process-wide (STB_GNU_UNIQUE overrides -Bsymbolic) and two loaded libraries would share them.
 uniqueflag=( )
 if "$CXX" -fno-gnu-unique -x c++ -E /dev/null >/dev/null 2>&1; then uniqueflag=( -fno-gnu-unique ); fi
-cxxflags=( -std=c++17 -O2 -fPIC -Wall -Wextra -Werror "${uniqueflag[@]}"
+# A library's thread-local variables are its own (no process-wide copy: above), so a function finds them all with one
+# call (-ftls-model=local-dynamic), and it calls other libraries through their addresses, not a stub (-fno-plt). Someone
+# else's thread-local variable does not link then ("unresolvable R_X86_64_DTPOFF32"): none is used (std::call_once would).
+tlsflags=( )
+if [[ ${#uniqueflag[@]} -gt 0 ]] && "$CXX" -ftls-model=local-dynamic -fno-plt -x c++ -E /dev/null >/dev/null 2>&1; then
+    tlsflags=( -ftls-model=local-dynamic -fno-plt )
+fi
+cxxflags=( -std=c++17 -O2 -fPIC -Wall -Wextra -Werror "${uniqueflag[@]}" "${tlsflags[@]}"
     -I"$OO_INCLUDE" -I"$ROOT/include" -I"$ROOT/hybrid" -I"$TMP" -DRX2CPP_HOST_API "${bifflags[@]}" )
 objs=( )
 # generated.cpp is one self-contained chunk per class (each starts with the compiler-output comment and its own

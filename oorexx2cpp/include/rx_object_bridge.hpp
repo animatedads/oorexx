@@ -291,10 +291,11 @@ inline bool &securityCallInProgress() { static thread_local bool on = false; ret
 inline void *securityAtActivationStart() {
     // (no library package yet, as while its classes are being installed: none, before the cache is consulted, which
     // starts out holding no package and so would match)
-    if (!current || libraryPackage() == NULLOBJECT) return nullptr;
     static std::atomic<RexxObjectPtr> package{NULLOBJECT};   // (the package the field belongs to: set after it)
     static std::atomic<void *const *> field{nullptr};
+    if (libraryPackage() == NULLOBJECT) return nullptr;
     if (libraryPackage() != package.load(std::memory_order_acquire)) {
+        if (!current) return nullptr;
         const PackageFields &f = packageFields(current);
         if (f.securityManager < 0) return nullptr;
         field.store(reinterpret_cast<void *const *>(libraryPackage()) + f.securityManager, std::memory_order_relaxed);
@@ -746,16 +747,16 @@ inline void *conditionObject(const std::string &code, const std::vector<Arg> &su
 }
 // PARSE VERSION of the interpreter running this library (asked once).
 inline std::string interpreterVersion() {
-    static std::string version;
-    static std::once_flag once;
-    std::call_once(once, [] {
+    // (a static's own once-only initialisation, not std::call_once: the thread-local variables of that one are not the
+    // library's, and it is compiled for its own only: native/build.sh, -ftls-model)
+    static const std::string version = [] {
         RexxThreadContext *t = need();
         static const char source[] = "parse version v\nreturn v\n";
         RexxRoutineObject r = rxobj::internalRoutine(t, t->NewRoutine("rx2cpp_version", source, sizeof(source) - 1));
         RexxObjectPtr v = r == NULLOBJECT ? NULLOBJECT : t->CallRoutine(r, t->NewArray(0));
         if (t->CheckCondition() || v == NULLOBJECT) { t->ClearCondition(); throw std::runtime_error("cannot read PARSE VERSION"); }
-        version = t->ObjectToStringValue(v);
-    });
+        return std::string(t->ObjectToStringValue(v));
+    }();
     return version;
 }
 inline void bifStat(const std::string &name);
@@ -2812,16 +2813,14 @@ inline Value noCondition(const std::optional<Value> &arg) {
 inline Value interpreterVersion() { return Value::string(rxobj::interpreterVersion()); }
 // The interpreter's system name (first word of PARSE SOURCE: LINUX, WindowsNT, ...).
 inline std::string interpreterSystem() {
-    static std::string name;
-    static std::once_flag once;
-    std::call_once(once, [] {
+    static const std::string name = [] {
         RexxThreadContext *t = rxobj::need();
         static const char source[] = "parse source s .\nreturn s\n";
         RexxRoutineObject r = rxobj::internalRoutine(t, t->NewRoutine("rx2cpp_system", source, sizeof(source) - 1));
         RexxObjectPtr v = r == NULLOBJECT ? NULLOBJECT : t->CallRoutine(r, t->NewArray(0));
         if (t->CheckCondition() || v == NULLOBJECT) { t->ClearCondition(); throw std::runtime_error("cannot read PARSE SOURCE"); }
-        name = t->ObjectToStringValue(v);
-    });
+        return std::string(t->ObjectToStringValue(v));
+    }();
     return name;
 }
 inline Value libraryContext() { static const Value c = Value::fromObject(std::make_shared<LibraryContext>()); return c; }
@@ -3180,6 +3179,10 @@ inline std::optional<Value> envFind(EnvName &e) {
 // An unknown environment symbol is its own name (.FOO).
 inline Value envValue(EnvName &e) {
     if (e.state == 1) return e.value;
+#ifdef RX2CPP_HOST_API
+    // (envFind's kept answer, most of the calls: the value alone)
+    if (e.state == 2 && e.epoch != 0 && !e.unknown && e.epoch == rxobj::interpreterEpoch() && !rxobj::bifStatsOn()) return e.value;
+#endif
     if (auto v = envFind(e)) return std::move(*v);
     return Value::string("." + e.name);
 }
@@ -4495,7 +4498,9 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
     RexxObjectPtr rc = t->ArrayAt((RexxArrayObject)r, 1);
     if (rc == NULLOBJECT) throw std::runtime_error("ADDRESS helper returned no RC");
     RexxStringObject rs = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(rc));
-    set(vars, "RC", Value::string(std::string(t->StringData(rs), t->StringLength(rs))));
+    // (RC is whatever the handler answered: a string, or any object of a handler written in Rexx)
+    if (rxobj::isPlainString(t, rc)) set(vars, "RC", Value::string(std::string(t->StringData(rs), t->StringLength(rs))));
+    else set(vars, "RC", rc == t->Nil() ? nil() : EnvObject::adopt((void *)rxobj::pinRef(t, rc)));
     // .RS of this activation: the command's return status, as the helper saw it
     std::int64_t returnStatus = 0;
     if (RexxObjectPtr status = t->ArrayAt((RexxArrayObject)r, 3)) {
@@ -4558,6 +4563,7 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
             if (cond == NULLOBJECT) continue;
             RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
             const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("ERROR");
+            compiledTraceback(cond, nullptr);   // (POSITION and the like: the compiled clause's, not the helper's)
             auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
             checkOptionSyntax(conditionName, object);   // (FAILURE first: an untrapped one came back as ERROR)
             const int use = [&] { ActivationScope *a = ActivationScope::current(); return a && a->traps ? a->traps->trapping(conditionName, a->traps->find(conditionName)) : -1; }();
@@ -4715,6 +4721,81 @@ inline std::optional<Value> trappedSend(const Value &target, const std::string &
     }
     return EnvObject::adopt((void *)rxobj::pinRef(t, res));
 }
+// A built-in function with an object among its arguments while the running activation takes NOSTRING (a trap, a CATCH
+// clause, ::OPTIONS NOSTRING SYNTAX): the interpreter's own built-in asks each argument for its string or number, in its
+// order, in a small routine that traps the condition, which then goes to the compiled activation's trap as trappedSend's
+// does. nullopt: NOSTRING is not taken here (the ordinary call, where it is ignored).
+inline std::optional<Value> trappedBif(const Variables &vars, const std::string &name, const std::vector<std::optional<Value>> &args) {
+    if (!(MethodTraps::interpreterConditionMode() & 2)) return std::nullopt;
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    std::string source = "numeric digits " + std::to_string(vars.numeric.digits) + "\nnumeric fuzz " + std::to_string(vars.numeric.fuzz) +
+                         "\nnumeric form " + (vars.numeric.engineering ? "engineering" : "scientific") +
+                         "\nsignal on nostring name rx2cppCondition\nreturn .array~of(" + name + "(";
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) source += ',';
+        if (args[i]) source += "arg(" + std::to_string(i + 1) + ")";
+    }
+    source += "))\nrx2cppCondition: return .array~of(.nil, condition('O'))\n";
+    static thread_local std::unordered_map<std::string, RexxRoutineObject> routines;
+    std::vector<Value> given;
+    for (const auto &a : args) given.push_back(a ? *a : Value::string(std::string()));
+    RexxObjectPtr r = interpreterHelper(t, temps, routines.try_emplace(source, (RexxRoutineObject)NULLOBJECT).first->second,
+                                        "rx2cpp_bif", source.c_str(), given);
+    if (r == NULLOBJECT) throw std::runtime_error("BIF " + name + ": no result");
+    RexxArrayObject out = (RexxArrayObject)r;
+    if (t->ArraySize(out) >= 2) if (RexxObjectPtr cond = t->ArrayAt(out, 2)) {
+        compiledTraceback(cond, nullptr);   // (POSITION and the like: the compiled clause's, not the helper's)
+        auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
+        checkOptionSyntax("NOSTRING", object);
+        throw NotReadyCondition(object, "NOSTRING");
+    }
+    RexxObjectPtr res = t->ArrayAt(out, 1);
+    if (res == NULLOBJECT || res == t->Nil()) return nil();
+    if (rxobj::isPlainString(t, res)) {
+        RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(res));
+        return Value::string(std::string(t->StringData(so), t->StringLength(so)));
+    }
+    return EnvObject::adopt((void *)rxobj::pinRef(t, res));
+}
+// DO ... OVER's arrays (rx::OverItems): item i of an Array (not of an instance of a subclass, which is asked for its
+// array as any other object is). 0: not an array; -1: no item from i on; 1: the item; 2: a hole (.nil).
+inline int overElement(const Value &v, std::size_t i, Value &out) {
+    if (auto *own = dynamic_cast<NativeArray *>(v.object.get()); own && !own->real) {
+        std::size_t last = own->slots.size();
+        while (last > 0 && !own->slots[last - 1]) --last;
+        if (i > last) return -1;
+        out = own->slots[i - 1] ? *own->slots[i - 1] : nil();
+        return own->slots[i - 1] ? 1 : 2;
+    }
+    void *h = nullptr;
+    if (auto *e = rx::envOf(v.object.get())) h = e->handle;
+    else if (auto *n = dynamic_cast<NativeArray *>(v.object.get())) h = n->materialize();
+    if (!h) return 0;
+    RexxThreadContext *t = rxobj::need();
+    if (!t->IsArray((RexxObjectPtr)h)) return 0;
+    RexxArrayObject a = (RexxArrayObject)h;
+    std::size_t last = t->ArraySize(a);
+    RexxObjectPtr item = NULLOBJECT;
+    if (i <= last && (item = t->ArrayAt(a, i)) == NULLOBJECT)
+        while (last > i && t->ArrayAt(a, last) == NULLOBJECT) --last;
+    if (i > last || (i == last && item == NULLOBJECT)) return -1;
+    if (item == NULLOBJECT) { out = nil(); return 2; }
+    if (rxobj::isPlainString(t, item)) {
+        RexxStringObject so = (RexxStringObject)t->ObjectToString(item);
+        out = Value::string(std::string(t->StringData(so), t->StringLength(so)));
+        if ((RexxObjectPtr)so != item) t->ReleaseLocalReference((RexxObjectPtr)so);
+    }
+    else if (item == t->Nil()) out = nil();
+    else out = EnvObject::adopt((void *)rxobj::pinRef(t, item));
+    t->ReleaseLocalReference(item);
+    return 1;
+}
+inline const bool overElementInstalled = (overElementHook() = &overElement, true);
+inline const bool loopSupplierInstalled = (loopSupplierHook() = [](const Value &v) {
+    const Value is = messageValue(v, "ISA", {envClass("SUPPLIER")}, false);
+    return !is.isObject() && is.bytes == "1";
+}, true);
 // One stream method of a stream BIF: through trappedSend always (NOTREADY must not reach an interpreted caller).
 inline Value streamSend(const Value &stream, const std::string &selector, const std::vector<Value> &args) {
     auto r = trappedSend(stream, selector, args, MethodTraps::interpreterConditionMode());
@@ -4723,7 +4804,7 @@ inline Value streamSend(const Value &stream, const std::string &selector, const 
 // Message sends of compiled code to interpreter objects while the activation traps interpreter-raised conditions.
 inline std::optional<std::optional<Value>> trappedEnvSend(void *handle, const std::string &selector, const std::vector<Value> &args) {
     const int mode = MethodTraps::interpreterConditionMode();
-    if (threadState().askingString && rx::eqLit(selector, "MAKESTRING")) return std::nullopt;
+    if (threadState().askingString && (rx::eqLit(selector, "MAKESTRING") || rx::eqLit(selector, "MAKEARRAY"))) return std::nullopt;
     if ((mode & 15) == 0) return std::nullopt;   // (NOMETHOD alone needs no helper: raiseNoMethod, after the send)
     RexxThreadContext *t = rxobj::need();
     const Value target = EnvObject::adopt((void *)rxobj::pinRef(t, (RexxObjectPtr)handle));
@@ -4736,7 +4817,7 @@ inline const bool trappedSendInstalled = (trappedSendHook() = &trappedEnvSend, t
 // (not one of a method that ran: the object has none of that name) the interpreter makes the condition object too, for
 // the same message, looked for from .Object on so that nothing can run.
 inline void raiseNoMethod(void *handle, const std::string &selector, const std::vector<Value> &args, const std::string &code) {
-    if (threadState().askingString && rx::eqLit(selector, "MAKESTRING")) return;
+    if (threadState().askingString && (rx::eqLit(selector, "MAKESTRING") || rx::eqLit(selector, "MAKEARRAY"))) return;
     ActivationScope *a = ActivationScope::current();
     while (a && a->forwarding) a = a->directCall ? a->saved : nullptr;
     if (!a || !a->traps) return;

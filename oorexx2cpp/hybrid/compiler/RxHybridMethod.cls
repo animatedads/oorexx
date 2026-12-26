@@ -11,6 +11,8 @@
 ::attribute seenStatement get
 ::attribute guard get
 ::attribute attributeSetter get
+/* the name a ::ATTRIBUTE getter answers (not a stem's), else '' */
+::attribute attributeName
 ::attribute labels get          /* label name -> case index (1..n), for SIGNAL and SIGNAL ON ... NAME */
 ::attribute trapped get         /* the body has labels or SIGNAL: it runs inside a trap loop */
 /* Internal routines of this method (labels used by CALL name / name(...)): label -> directory PROCEDURE, EXPOSE. */
@@ -127,6 +129,7 @@
   isAbstract = .false
   guard = ''
   attributeSetter = .false
+  self~attributeName = ''
   parameter = ''
   parameters = .array~new
   exposed = .array~new
