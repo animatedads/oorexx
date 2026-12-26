@@ -330,14 +330,24 @@
   return laidOut \== graph~structure
 
 ::method fit                         -- the whole chart in a window of w x h pixels
-  expose layout scale ox oy
+  expose graph layout scale ox oy
   use strict arg w, h
   if layout~width <= 0 | layout~height <= 0 then return
+  /* (v0.6.1) a label may reach past the chart's left or right side: room for it, 7 to a character */
+  left = 0; right = layout~width
+  do e over graph~edges
+    p = e~points
+    if e~label == "" | p~items < 4 then iterate
+    lx = p[1] + (p[3] - p[1]) * 0.62
+    if p[3] - p[1] < -1 then left = min(left, lx - 9 - 7 * e~label~length)
+    else right = max(right, lx + 9 + 7 * e~label~length)
+  end
+  wide = right - left
   top = 0
   if self~crumb \== "" then top = 22     -- (v0.5) below the band of an opened body
-  scale = min(w / layout~width, (h - top) / layout~height, 1.6)
+  scale = min(w / wide, (h - top) / layout~height, 1.6)
   scale = max(scale, 0.2)
-  ox = (w - layout~width * scale) / 2
+  ox = (w - wide * scale) / 2 - left * scale
   oy = (h - top - layout~height * scale) / 2
   if oy > 8 then oy = 8 + (oy - 8) / 4    -- (a short chart sits near the top)
   oy = oy + top
@@ -513,11 +523,19 @@
     win~drawLine(dc, self~px(x2), self~py(y2), self~px(ax - nx), self~py(ay - ny))
     win~drawLine(dc, self~px(ax + nx), self~py(ay + ny), self~px(ax - nx), self~py(ay - ny))
   end
-  if e~label \== "" then do               -- the label: by the first segment, a little to its right
-    lx = (p[1] + p[3]) / 2 + 4
-    ly = (p[2] + p[4]) / 2 - 6
+  /* The label: 0.62 along the first segment, on its outer side: to the left of a segment that
+     goes left, else to the right.  (v0.6.1; at the middle, always to the right, the labels of
+     two edges out of one decision ran into each other.  Found, and the placement worked out, by
+     Claude (Opus 5.6) in the designer chat, for its OodFlowSvg.) */
+  if e~label \== "" then do
+    lx = self~px(p[1] + (p[3] - p[1]) * 0.62)
+    ly = self~py(p[2] + (p[4] - p[2]) * 0.62 - 6)
+    if p[3] - p[1] < -1 then lx = lx - 5 - win~getTextExtent(dc, e~label)~width
+    else lx = lx + 5
+    if abs(p[4] - p[2]) * 4 < abs(p[3] - p[1]) then     -- a level segment: the label stands on it, not across it
+      ly = self~py(p[2] + (p[4] - p[2]) * 0.62) - 2 - win~getTextExtent(dc, e~label)~height
     win~fontColor(style~labelColour, dc)
-    win~writeDirect(dc, self~px(lx), self~py(ly), e~label)
+    win~writeDirect(dc, lx~trunc, ly~trunc, e~label)
   end
 
 /* (v0.4) An erDiagram or foreign key edge's ends: a bar for "one", a ring
