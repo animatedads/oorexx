@@ -412,6 +412,11 @@
   clauses~append('{' || (token~line + offset) || 'u, ' || (self~traceDepth + extra) || ', ' || .RxQuote~cpp(text) || '}')
   return '_rxCF.at = ' || (clauses~items - 1)
 /* The source from token first to line l2, column c2 (included), as ProgramSource::extract gives it */
+::method sourceLineAt
+  expose sourceLines
+  use arg l
+  if l > sourceLines~items then return ''
+  return sourceLines[l]
 ::method sourceText
   expose sourceLines
   use arg first, l2, c2
@@ -516,7 +521,11 @@
   self~emitStatement(depth)
   self~leaveControl
 ::method block
-  use arg depth, hasEnd, expectedName, stopAtCatch = .false, endCode = ''
+  /* roll: the plan of a loop that can run in the interpreter (RxLoopRoll), .nil for others: the loop can then go on at
+     any clause of its body (_rxRe: its number, 0 when it runs from the top) */
+  use arg depth, hasEnd, expectedName, stopAtCatch = .false, endCode = '', roll = .nil
+  number = 0
+  entries = .directory~new
   if arg(3, 'O') then expectedName = ''
   s = self~stream
   s~skipSeparators
@@ -529,9 +538,24 @@
       if s~atCatch then s~fail('CATCH has no corresponding DO, LOOP, or SELECT')
       s~fail('Error 10.12: FINALLY has no corresponding DO, LOOP, or SELECT')
     end
+    if roll \== .nil then do
+      number += 1
+      self~line(depth, 'if (_rxRe' || roll~suffix '<=' number || ') {')
+      if roll~clauses~hasIndex(number) then do
+        entries[number] = self~current~clauses~items
+        .local['RX2CPP.ROLLED'] = roll~suffix number
+      end
+    end
     self~emitStatement(depth)
+    if roll \== .nil then do
+      self~line(depth, '}')
+      if .local['RX2CPP.ROLLED'] \== '' then do
+        if .local['RX2CPP.ROLLED'] \== .nil then s~fail('internal: the clauses of a rolled loop')
+      end
+    end
     s~skipSeparators
   end
+  if roll \== .nil then roll~place(entries)
   self~traceBy(-1)
   self~leaveControl
   if stopAtCatch & s~atBlockClause then do

@@ -554,6 +554,9 @@ inline ThreadState &threadState() {
 // A clause of a compiled body: its line, its depth in the body's blocks and its source text. Each body has a table of
 // them, and a frame that says which one runs; an entry from the interpreter is a frame with the entry's name.
 struct ClauseInfo { unsigned line; int depth; const char *text; };
+// A loop whose INTERPRETs run in the interpreter with the loop round them (rx::rollLoop): the entries of its clauses in
+// the body's table, DO to END. A static of the generated code.
+struct RolledClauses { unsigned first, last; };
 struct CodeFrame {
     ThreadState &ts;
     CodeFrame *up;
@@ -563,6 +566,9 @@ struct CodeFrame {
     int bias = 0;   // what the ends of loops took off the indentation (endLoop unindents once more after a second pass)
     int base = 0;   // ThreadState::traceIndent of this level while it calls another
     bool forwards = false;   // a FORWARD's message is running (it is sent by SENDWITH, which the interpreter's FORWARD is not)
+    const RolledClauses *rolled = nullptr;   // such a loop is running there now,
+    int rolledShift = 0;                     // how much deeper the helper's blocks put its DO,
+    std::size_t *rolledLine = nullptr;       // and the body's line variable (SIGL), when it has one
     explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : CodeFrame(threadState(), t, e) {}
     CodeFrame(ThreadState &state, const ClauseInfo *t, const char *e = nullptr) : ts(state), up(ts.frames), table(t), entry(e) {
         if (e && up) up->base = ts.traceIndent;
@@ -578,7 +584,7 @@ struct CodeFrame {
     }
 };
 inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
-struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; };
+struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr; const ClauseInfo *table = nullptr; int rolledShift = 0; };
 typedef std::vector<TraceFrame> TraceFrames;
 inline std::shared_ptr<TraceFrames> liveFrames() {
     ThreadState &t = threadState();
@@ -587,7 +593,7 @@ inline std::shared_ptr<TraceFrames> liveFrames() {
     int base = t.traceIndent;
     for (CodeFrame *f = t.frames; f; f = f->up) {
         if (f->entry) out->push_back({nullptr, 0, f->entry, false});
-        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards});
+        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards, f->rolled, f->table, f->rolledShift});
         if (f->up) base = f->up->base;
     }
     return out;
@@ -765,6 +771,8 @@ struct InternalCallClock {
         if (t.frames) { t.frames->base = savedIndent; t.traceIndent += t.frames->bias; }
         t.traceIndent += site + 1;
     }
+    // (the routine is back: a 44.1 of its call is an error of the calling clause, with that clause's indentation)
+    void back() { threadState().traceIndent = savedIndent; }
     ~InternalCallClock() {
         ThreadState &t = threadState();
         t.traceIndent = savedIndent;
