@@ -1,5 +1,6 @@
 // Generated source for ooRexx's supported native package ABI.
 // This module requires ooRexx's public C API, NOT the Alchemy Foreign Runtime.
+#include <errno.h>
 #include <oorexxapi.h>
 #include <oorexxerrors.h>
 #include "compiled_registry.hpp"
@@ -1438,6 +1439,7 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(ctx->threadContext, selfObj);
+        rx::InterpretShare share;   // (called from an INTERPRET string: the exposed variables it assigned)
 #endif
         const size_t count = ctx->ArraySize(args);
         std::shared_ptr<InstanceState> state;
@@ -1761,11 +1763,12 @@ static rx::MessageResult routineCallImpl(void *routine, const std::string &selec
 }
 [[maybe_unused]] static const bool routineCallInstalled = (rx::routineCallHook() = &routineCallImpl, true);
 #endif
-static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObject args, const char *name) {
     rx::CodeFrame entryFrame(nullptr, name);
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(context->threadContext);
+        rx::InterpretShare share;
         rx::ActivationScope callerScope(rx::ActivationScope::Method);   // called by the interpreter: a stream table of its own
         auto obj = rx2cpp::makeGeneratedObject_RX2CPP_ROUTINE_IMPL();
         const size_t count = context->ArraySize(args);
@@ -1826,6 +1829,57 @@ static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObj
         context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
         return NULLOBJECT;
     }
+}
+// An error that nothing traps in a compiled program run as the main program: shown here, with the line it happened on. It
+// would go on through the launcher (native/compile_program.sh), whose own line the interpreter puts in its place on the way
+// (Activity::reraiseException). The launcher exits with the answer: the error number, negative, as interpreted.
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
+    RexxThreadContext *t = context->threadContext;
+    RexxDirectoryObject info = t->GetConditionInfo();
+    if (info == NULLOBJECT) return NULLOBJECT;
+    t->ClearCondition();
+    // (the main program: this routine, the CALLWITH that called it and the launcher are all there is, and the rexx command runs it - a host application that called it
+    // through the API gets the condition, as interpreted)
+    RexxObjectPtr frames = t->SendMessage0((RexxObjectPtr)context->GetCallerContext(), "STACKFRAMES");
+    RexxObjectPtr all = frames != NULLOBJECT ? t->SendMessage0(frames, "ALLITEMS") : NULLOBJECT;
+    bool top = all != NULLOBJECT && !t->CheckCondition() && t->IsArray(all) && t->ArrayItems((RexxArrayObject)all) == 3;
+#if defined(__GLIBC__)
+    top = top && std::strcmp(program_invocation_short_name, "rexx") == 0;
+#else
+    top = false;
+#endif
+    if (t->CheckCondition()) t->ClearCondition();
+    RexxObjectPtr condition = t->DirectoryAt(info, "CONDITION");
+    const bool thrown = t->DirectoryAt(info, "THROWN") == t->True();
+    const bool syntax = condition != NULLOBJECT && t->IsString(condition) && std::string(t->ObjectToStringValue(condition)) == "SYNTAX";
+    auto raise = [&] {
+#if THREAD_INTERFACE_VERSION >= 105
+        if (thrown) { t->ThrowObject(info); return; }
+#endif
+#if THREAD_INTERFACE_VERSION >= 104
+        t->RaiseConditionObject(info);
+#endif
+    };
+    if (top && (syntax || thrown)) {   // (a thrown condition of another name is error 4.1 when nothing catches it)
+        // (the program's name: the launcher, which stands for the source file)
+        RexxObjectPtr package = t->SendMessage0((RexxObjectPtr)context->GetCallerContext(), "PACKAGE");
+        if (package != NULLOBJECT) t->DirectoryPut(info, t->SendMessage0(package, "NAME"), "PROGRAM");
+        raise();
+        const wholenumber_t rc = t->DisplayCondition();
+        t->ClearCondition();
+        return (RexxObjectPtr)context->WholeNumberToObject(-rc);
+    }
+    raise();
+    return NULLOBJECT;
+}
+#endif
+static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+    RexxObjectPtr r = rx2cpp_routine_run(context, args, name);
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+    if (std::strcmp(name, "RX2CPP_MAIN") == 0 && context->CheckCondition()) return rx2cpp_uncaught(context);
+#endif
+    return r;
 }
 #endif
 
@@ -2125,6 +2179,39 @@ RX2CPP_STATE_BIF("RX2CPP_1_CHARIN", rx2cpp_1_charin)
 RX2CPP_STATE_BIF("RX2CPP_1_CHAROUT", rx2cpp_1_charout)
 RX2CPP_STATE_BIF("RX2CPP_1_CHARS", rx2cpp_1_chars)
 RX2CPP_STATE_BIF("RX2CPP_1_STREAM", rx2cpp_1_stream)
+// RX2CPP_PLAIN(door[, condition]): the helper of an INTERPRET of a plain string (rx::interpretPlainDoor).
+RexxRoutine2(RexxObjectPtr, rx2cpp_plain, int, door, OPTIONAL_RexxObjectPtr, condition) {
+#ifdef RX2CPP_HOST_API
+    try { return rx::interpretPlainDoor(context, door, condition); }
+    catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)door; (void)condition;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_PLAIN needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
+// RX2CPP_TRAP(n): a trap clause of an INTERPRET string runs (rx::interpretMarkTraps).
+RexxRoutine1(RexxObjectPtr, rx2cpp_trap, int, n) {
+#ifdef RX2CPP_HOST_API
+    rx::interpretTrapRuns(n);
+#else
+    (void)n;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
+// RX2CPP_SHARE(key): the helper of an INTERPRET shares the exposed variables (rx::InterpretShared).
+RexxRoutine1(RexxObjectPtr, rx2cpp_share, CSTRING, key) {
+#ifdef RX2CPP_HOST_API
+    try { rx::interpretShareNames(context, key); }
+    catch (const std::exception &e) { context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what())); }
+#else
+    (void)key;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
 // RX2CPP_ROLL(key, clause, entry, string): an INTERPRET of a loop that runs in the interpreter (rx::interpretRoll).
 RexxRoutine4(RexxObjectPtr, rx2cpp_roll, CSTRING, key, int, clause, int, entry, RexxObjectPtr, string) {
     (void)entry;

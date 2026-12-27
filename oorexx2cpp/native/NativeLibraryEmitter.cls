@@ -473,6 +473,15 @@
   /* RX2CPP_ROLL(key, clause, entry, string): the string of an INTERPRET in a loop that runs there (rx::rollLoop) */
   source = source || '::routine RX2CPP_ROLL private external "LIBRARY ' || packageName || ' RX2CPP_ROLL"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ROLL", (void *)rx2cpp_roll, 0, 0 },' || '0a'x
+  /* RX2CPP_TRAP(n): a trap clause of an INTERPRET string runs (rx::interpretMarkTraps) */
+  source = source || '::routine RX2CPP_TRAP private external "LIBRARY ' || packageName || ' RX2CPP_TRAP"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_TRAP", (void *)rx2cpp_trap, 0, 0 },' || '0a'x
+  /* RX2CPP_SHARE(key): the exposed variables an INTERPRET string shares with the methods it calls (rx::InterpretShared) */
+  source = source || '::routine RX2CPP_SHARE private external "LIBRARY ' || packageName || ' RX2CPP_SHARE"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_SHARE", (void *)rx2cpp_share, 0, 0 },' || '0a'x
+  /* RX2CPP_PLAIN(door[, condition]): the variables and the text of an INTERPRET of a plain string (rx::interpretPlainly) */
+  source = source || '::routine RX2CPP_PLAIN private external "LIBRARY ' || packageName || ' RX2CPP_PLAIN"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_PLAIN", (void *)rx2cpp_plain, 0, 0 },' || '0a'x
   output = output~changeStr('%ROUTINE_DEFINITIONS%', routineDefs)
   output = output~changeStr('%ROUTINE_ENTRIES%', routineEntries)
   if self~form == 'tokenized' then output = output~changeStr('%CLASS_SOURCE%', self~tokenized(source))
