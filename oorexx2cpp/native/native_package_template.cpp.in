@@ -1833,8 +1833,8 @@ static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObjec
 // An error that nothing traps in a compiled program run as the main program: shown here, with the line it happened on. It
 // would go on through the launcher (native/compile_program.sh), whose own line the interpreter puts in its place on the way
 // (Activity::reraiseException). The launcher exits with the answer: the error number, negative, as interpreted.
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
 static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
-#ifdef RX2CPP_HOST_API
     RexxThreadContext *t = context->threadContext;
     RexxDirectoryObject info = t->GetConditionInfo();
     if (info == NULLOBJECT) return NULLOBJECT;
@@ -1871,11 +1871,9 @@ static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
         return (RexxObjectPtr)context->WholeNumberToObject(-rc);
     }
     raise();
-#else
-    (void)context;
-#endif
     return NULLOBJECT;
 }
+#endif
 static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
     RexxObjectPtr r = rx2cpp_routine_run(context, args, name);
 #if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
