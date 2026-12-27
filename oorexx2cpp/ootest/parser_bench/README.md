@@ -134,5 +134,7 @@ The two dumps must be identical (class, category, from, to and value of every el
 | 2026-12-26, f79d9f7, **Release interpreter** trunk r14383 | Claude | 3 x 3 passes 42.4 / 41.0 / 47.9 s | 3 x 3 passes 24.4 / 25.8 / 26.7 s (1.71x of the sums) | order turned each round; f506843 30.1 / 35.1 / 29.6 s (1.39x); one pass 33.27e9 instructions against 38.79e9 |
 | 2026-12-26, 3d7b113 (main, merge of f79d9f7; oorexx2cpp/ identical to f79d9f7) | Claude | 2 x 3 passes 116.1 / 119.3 s | 2 x 3 passes 28.3 / 27.0 s (4.25x of the sums) | merge gate; Debug r14383; dumps identical, 162,286 lines |
 | 2026-12-26, 3d7b113, **Release interpreter** trunk r14383 | Claude | 3 x 3 passes 33.0 / 33.1 / 32.8 s | 3 x 3 passes 21.0 / 21.4 / 20.0 s (1.59x of the sums) | merge gate, order turned; f506843 23.7 / 23.5 / 22.8 s (1.41x) |
+| 2026-12-27, b7a5dbe (wip; loops of INTERPRETs) | Claude | 2 x 3 passes 105.2 / 99.5 s | 2 x 3 passes 29.2 / 25.3 s (3.76x of the sums) | dumps identical, 162,286 lines; Debug r14383 |
+| 2026-12-27, b7a5dbe, **Release interpreter** trunk r14383 | Claude | 3 x 3 passes 34.6 / 36.6 / 33.4 s | 3 x 3 passes 20.1 / 24.5 / 19.1 s (1.64x of the sums) | order turned each round; 3d7b113 20.5 / 17.8 / 21.2 s (1.76x) |
 
 Crossings are calls between compiled code and the interpreter (RX2CPP_BIF_STATS=1 reports them).
