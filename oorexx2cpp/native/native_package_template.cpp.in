@@ -1438,6 +1438,7 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(ctx->threadContext, selfObj);
+        rx::InterpretShare share;   // (called from an INTERPRET string: the exposed variables it assigned)
 #endif
         const size_t count = ctx->ArraySize(args);
         std::shared_ptr<InstanceState> state;
@@ -1766,6 +1767,7 @@ static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObj
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(context->threadContext);
+        rx::InterpretShare share;
         rx::ActivationScope callerScope(rx::ActivationScope::Method);   // called by the interpreter: a stream table of its own
         auto obj = rx2cpp::makeGeneratedObject_RX2CPP_ROUTINE_IMPL();
         const size_t count = context->ArraySize(args);
@@ -2125,6 +2127,39 @@ RX2CPP_STATE_BIF("RX2CPP_1_CHARIN", rx2cpp_1_charin)
 RX2CPP_STATE_BIF("RX2CPP_1_CHAROUT", rx2cpp_1_charout)
 RX2CPP_STATE_BIF("RX2CPP_1_CHARS", rx2cpp_1_chars)
 RX2CPP_STATE_BIF("RX2CPP_1_STREAM", rx2cpp_1_stream)
+// RX2CPP_PLAIN(door[, condition]): the helper of an INTERPRET of a plain string (rx::interpretPlainDoor).
+RexxRoutine2(RexxObjectPtr, rx2cpp_plain, int, door, OPTIONAL_RexxObjectPtr, condition) {
+#ifdef RX2CPP_HOST_API
+    try { return rx::interpretPlainDoor(context, door, condition); }
+    catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)door; (void)condition;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_PLAIN needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
+// RX2CPP_TRAP(n): a trap clause of an INTERPRET string runs (rx::interpretMarkTraps).
+RexxRoutine1(RexxObjectPtr, rx2cpp_trap, int, n) {
+#ifdef RX2CPP_HOST_API
+    rx::interpretTrapRuns(n);
+#else
+    (void)n;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
+// RX2CPP_SHARE(key): the helper of an INTERPRET shares the exposed variables (rx::InterpretShared).
+RexxRoutine1(RexxObjectPtr, rx2cpp_share, CSTRING, key) {
+#ifdef RX2CPP_HOST_API
+    try { rx::interpretShareNames(context, key); }
+    catch (const std::exception &e) { context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what())); }
+#else
+    (void)key;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
 // RX2CPP_ROLL(key, clause, entry, string): an INTERPRET of a loop that runs in the interpreter (rx::interpretRoll).
 RexxRoutine4(RexxObjectPtr, rx2cpp_roll, CSTRING, key, int, clause, int, entry, RexxObjectPtr, string) {
     (void)entry;
