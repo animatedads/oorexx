@@ -676,23 +676,45 @@ inline std::vector<std::string> &lastAdditional() { static thread_local std::vec
 inline void *&keptCondition() { static thread_local void *h = nullptr; return h; }
 inline void keepCondition(RexxThreadContext *t) {
     if (keptCondition()) { unpinRef(t, keptCondition()); keptCondition() = nullptr; }
-    RexxDirectoryObject info = t->GetConditionInfo();
-    if (info != NULLOBJECT) keptCondition() = (void *)rxobj::pinRef(t, (RexxObjectPtr)info);
+    LocalRefs temps(t);
+    RexxObjectPtr info = temps((RexxObjectPtr)t->GetConditionInfo());
+    if (info != NULLOBJECT) keptCondition() = (void *)rxobj::pinRef(t, info);
 }
 inline void captureAdditional(RexxThreadContext *t, RexxDirectoryObject info) {
     lastAdditional().clear();
     if (info == NULLOBJECT) return;
-    RexxObjectPtr add = t->DirectoryAt(info, "ADDITIONAL");
+    LocalRefs temps(t);   // (an error in a loop would fill the activation's table of references, and slow every call)
+    RexxObjectPtr add = temps(t->DirectoryAt(info, "ADDITIONAL"));
     if (add == NULLOBJECT || !t->IsArray(add)) return;
     const size_t n = t->ArraySize((RexxArrayObject)add);
     for (size_t i = 1; i <= n; ++i) {
-        RexxObjectPtr o = t->ArrayAt((RexxArrayObject)add, i);
+        RexxObjectPtr o = temps(t->ArrayAt((RexxArrayObject)add, i));
         if (o == NULLOBJECT) { lastAdditional().push_back(std::string()); continue; }
         // An explicit ~STRING: the API's implicit conversion would raise NOSTRING when the caller traps ANY.
-        RexxObjectPtr s = t->IsString(o) ? o : t->SendMessage0(o, "STRING");
+        RexxObjectPtr s = t->IsString(o) ? o : temps(t->SendMessage0(o, "STRING"));
         if (t->CheckCondition()) { t->ClearCondition(); s = NULLOBJECT; }
         lastAdditional().push_back(s == NULLOBJECT || !t->IsString(s) ? std::string() : std::string(t->ObjectToStringValue(s)));
     }
+}
+// The condition pending after a call, taken: its code ("97.1"; "0.0" for one without) and message (or `otherwise`), the object
+// kept (keepCondition), the substitutions captured, nothing pending any more, and no local reference left behind.
+inline void takePending(RexxThreadContext *t, std::string &code, std::string &text, const std::string &otherwise) {
+    LocalRefs temps(t);
+    RexxDirectoryObject info = (RexxDirectoryObject)temps((RexxObjectPtr)t->GetConditionInfo());
+    if (keptCondition()) { unpinRef(t, keptCondition()); keptCondition() = nullptr; }
+    code = "0.0"; text = otherwise;
+    if (info != NULLOBJECT) {
+        keptCondition() = (void *)rxobj::pinRef(t, (RexxObjectPtr)info);
+        RexxObjectPtr c = temps(t->DirectoryAt(info, "CODE"));
+        if (c != NULLOBJECT && t->IsString(c)) {
+            code = t->ObjectToStringValue(c);
+            if (code.find('.') == std::string::npos) code += ".0";
+        }
+        RexxObjectPtr m = temps(t->DirectoryAt(info, "MESSAGE"));
+        if (m != NULLOBJECT && t->IsString(m)) text = t->ObjectToStringValue(m);
+    }
+    t->ClearCondition();
+    captureAdditional(t, info);   // (sends ~STRING: only with no condition pending)
 }
 // A new interpreter Array of `size` slots holding `items` (items[i] at index i+1; an omitted Arg leaves a hole).
 inline void *newArray(std::size_t size, const std::vector<Arg> &items) {
@@ -875,13 +897,7 @@ inline bool send(void *target, const std::string &selector, const std::vector<Ar
         r = temps(t->SendMessage((RexxObjectPtr)target, selector.c_str(), arr));
     }
     if (t->CheckCondition()) {
-        RexxDirectoryObject info = t->GetConditionInfo();
-        RexxCondition cd; t->DecodeConditionInfo(info, &cd);
-        code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in message " + selector;
-        keepCondition(t);          // the condition object itself, before anything else runs in the interpreter
-        t->ClearCondition();
-        captureAdditional(t, info);   // sends ~STRING: only with no condition pending
+        takePending(t, code, text, "error in message " + selector);
         return false;
     }
     if (r == NULLOBJECT) { out.kind = 0; return true; }
@@ -942,13 +958,7 @@ inline bool sendStringNumeric(std::string_view receiver, const std::string &sele
     }
     RexxObjectPtr r = temps(t->CallRoutine(routine, arr));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in message " + selector;
-        RexxDirectoryObject info = t->GetConditionInfo();
-        keepCondition(t);
-        t->ClearCondition();
-        captureAdditional(t, info);
+        takePending(t, code, text, "error in message " + selector);
         return false;
     }
     if (r == NULLOBJECT) { out.kind = 0; return true; }
@@ -987,13 +997,8 @@ inline std::string callBif(const std::string &name, const std::vector<std::pair<
     }
     RexxObjectPtr r = temps(t->CallRoutine(routine, arr));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in " + name;
-        RexxDirectoryObject info = t->GetConditionInfo();
-        keepCondition(t);
-        t->ClearCondition();
-        captureAdditional(t, info);   // the message substitutions, no condition pending
+        std::string code, text;
+        takePending(t, code, text, "error in " + name);
         rx::SyntaxCondition raised(code, text, false);
         for (const std::string &a : lastAdditional()) raised.substitutions.push_back(rx::Value::string(a));
         raised.conditionObject = rx::takeKeptCondition();
@@ -1447,6 +1452,7 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
     std::vector<std::pair<std::string, RexxObjectPtr>> out;   // a line, and the interpreter's frame when it is its own
     std::string program, position;
     std::size_t next = 0;
+    std::unordered_set<std::size_t> ownStrings;   // (all of them: clauses of the program)
     std::vector<std::size_t> stringLines;   // (the lines of out that are clauses of the string being read)
     bool changed = false, inString = false, foreignTop = false, viaHelper = false;
     bool clauseSeen = false;   // a line of Rexx code is in out (the native methods above it have no line: POSITION is the code's)
@@ -1539,7 +1545,7 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
             if (to != std::string::npos) position = line.substr(from, to - from);
         }
         if (!native) clauseSeen = true;
-        if (!native && packageName == "INTERPRET") stringLines.push_back(out.size());
+        if (!native && packageName == "INTERPRET") { stringLines.push_back(out.size()); ownStrings.insert(out.size()); }
         viaHelper = native && (name == "SEND" || name == "CALLWITH" || name == "SENDWITH");
         out.emplace_back(line, f);
     }
@@ -1567,17 +1573,75 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
         if (l.second != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", l.second));
     }
     if (t->CheckCondition()) { t->ClearCondition(); return; }
+    // PROPAGATED: did it leave interpreted code before it came to this activation? (A built-in function's or native method's
+    // error is the calling clause's own; the helper it was called by is none of the program's.)
+    bool foreign = false;
+    for (std::size_t k = 0; k < out.size(); ++k) {
+        if (out[k].second == NULLOBJECT || ownStrings.count(k)) break;
+        if (starts(out[k].first, "       *-* Compiled ")) continue;
+        if (text(temps(t->SendMessage0(out[k].second, "TYPE"))) == "COMPILE") continue;   // (a translation error: the clause that asked for it)
+        foreign = true;
+        break;
+    }
+    t->DirectoryPut(d, foreign ? t->True() : t->False(), "PROPAGATED");
     const std::string was = text(temps(t->DirectoryAt(d, "PROGRAM")));
     if (!program.empty() && (foreignTop || was == "INTERPRET")) t->DirectoryPut(d, temps((RexxObjectPtr)t->NewString(program.data(), program.size())), "PROGRAM");
     if (foreignTop && !position.empty()) t->DirectoryPut(d, temps((RexxObjectPtr)t->NewString(position.data(), position.size())), "POSITION");
 }
-// The interpreter condition object kept by the last failing interpreter call (see rxobj::keepCondition).
+// The condition object of a trapped condition, made when something asks for it: most handlers never do, and making it was
+// over half of a trapped error's cost. The clauses running at the error (its traceback) are taken at the error. raw: the interpreter's object, when there is one already and
+// only its traceback is left to be put right: what compiledTraceback does not touch can be read from it.
+struct LazyCondition final : ObjectDispatch {
+    std::function<std::shared_ptr<EnvObject>()> make;
+    std::shared_ptr<EnvObject> made;
+    std::string code;                        // of an error raised by compiled code: CODE
+    void *raw = nullptr;
+    const char *instruction = nullptr;       // what took it: SIGNAL, CATCH (INSTRUCTION)
+    const ActivationScope *scope = nullptr;  // the activation the interpreter raised it in
+    bool propagated = false;                 // it left a compiled activation first (PROPAGATED)
+    std::string description; bool described = false;   // of a NOVALUE: DESCRIPTION
+    ~LazyCondition() override { if (raw && !made) rxobj::release(raw); }
+    EnvObject &real() {
+        if (!made) {
+            made = make();
+            make = nullptr;
+            if (instruction) putTaken(made->handle, instruction, propagated);
+        }
+        return *made;
+    }
+    void taken(const char *by, bool left) {
+        instruction = by; propagated = propagated || left;
+        if (made) putTaken(made->handle, by, propagated);
+    }
+    static void putTaken(void *object, const char *by, bool left) {
+        RexxThreadContext *t = rxobj::need();
+        rxobj::LocalRefs temps(t);
+        t->DirectoryPut((RexxDirectoryObject)object, temps((RexxObjectPtr)t->String(by)), "INSTRUCTION");
+        if (left) t->DirectoryPut((RexxDirectoryObject)object, t->True(), "PROPAGATED");
+    }
+    MessageResult sendMessage(const std::string &selector, const std::vector<Value> &args) override { return real().sendMessage(selector, args); }
+    EnvObject *asEnv() override { return &real(); }
+    bool requestsString() const override { return const_cast<LazyCondition *>(this)->real().requestsString(); }
+    bool notBaseClass() const override { return const_cast<LazyCondition *>(this)->real().notBaseClass(); }
+    Value sendBinary(const std::string &selector, const Value &rhs) override { return real().sendBinary(selector, rhs); }
+    Value sendUnary(const std::string &selector) override { return real().sendUnary(selector); }
+    std::string display() const override { return const_cast<LazyCondition *>(this)->real().display(); }
+};
+// The interpreter condition object kept by the last failing interpreter call (see rxobj::takePending).
 inline std::shared_ptr<ObjectDispatch> takeKeptCondition() {
     void *h = rxobj::keptCondition();
     if (!h) return nullptr;
     rxobj::keptCondition() = nullptr;
-    compiledTraceback((RexxObjectPtr)h, nullptr);
-    return std::make_shared<EnvObject>(h);
+    const std::shared_ptr<TraceFrames> frames = liveFrames();
+    if (!frames) return std::make_shared<EnvObject>(h);
+    auto lazy = std::make_shared<LazyCondition>();
+    lazy->raw = h;
+    lazy->scope = frames->scope;
+    lazy->make = [h, frames] {
+        compiledTraceback((RexxObjectPtr)h, frames);
+        return std::make_shared<EnvObject>(h);
+    };
+    return lazy;
 }
 // ---- SIGNAL ON / OFF, labels and CONDITION() in a compiled activation (method or package routine) ----
 // A library-specific way to recognise "a condition is pending in the interpreter" (the template's PendingCondition):
@@ -1599,7 +1663,7 @@ inline bool numericCode(const std::string &c) {
 inline RexxObjectPtr interpreterHelper(RexxThreadContext *t, rxobj::LocalRefs &temps, RexxRoutineObject &routine,
                                        const char *name, const char *source, const std::vector<Value> &args);
 // The condition object of a NOVALUE raised by compiled code (DESCRIPTION: the variable's name), as the interpreter makes it.
-inline std::shared_ptr<ObjectDispatch> noValueConditionObject(const std::string &variable) {
+inline std::shared_ptr<EnvObject> noValueConditionObject(const std::string &variable, const std::shared_ptr<TraceFrames> &frames) {
     RexxThreadContext *t = rxobj::need();
     rxobj::LocalRefs temps(t);
     static thread_local RexxRoutineObject helper = NULLOBJECT;
@@ -1607,7 +1671,7 @@ inline std::shared_ptr<ObjectDispatch> noValueConditionObject(const std::string 
     static const char source[] = "use arg rx2cppName\nsignal on novalue name rx2cppNovalue\n"
                                  "interpret 'rx2cppValue =' rx2cppName\nreturn .nil\nrx2cppNovalue: return condition('O')\n";
     RexxObjectPtr r = interpreterHelper(t, temps, helper, "rx2cpp_novalue", source, {Value::string(variable)});
-    compiledTraceback(r, nullptr);
+    compiledTraceback(r, frames);
     return std::make_shared<EnvObject>((void *)rxobj::pinRef(t, r));
 }
 // LOSTDIGITS raised by native arithmetic (rx::checkLostDigits): the interpreter's own condition object for the operand.
@@ -1689,9 +1753,39 @@ inline std::shared_ptr<ObjectDispatch> raisedConditionObject(const RaiseToCaller
     compiledTraceback(o, r.frames);
     return std::make_shared<EnvObject>((void *)rxobj::pinRef(t, o));
 }
+// The exception held, when it is just a T; else nullptr (also where the library's exception_ptr is not known: the caller
+// then rethrows it to see, which costs an unwinding, 15,000 instructions).
+template <class T> inline const T *heldException(const std::exception_ptr &e) {
+#if defined(__GLIBCXX__)
+    static_assert(sizeof(std::exception_ptr) == sizeof(void *), "exception_ptr is a pointer to the exception");
+    if (!e) return nullptr;
+    const std::type_info *type = e.__cxa_exception_type();
+    if (type && *type == typeid(T)) return static_cast<const T *>(*reinterpret_cast<void *const *>(&e));
+#else
+    (void)e;
+#endif
+    return nullptr;
+}
+// (an error raised by compiled code; one with an object among its substitutions is made at once: the object may change)
+inline std::shared_ptr<ObjectDispatch> lazySyntaxCondition(const std::string &code, const std::vector<Value> &substitutions,
+                                                           const std::shared_ptr<TraceFrames> &frames, std::size_t line) {
+    auto make = [code, substitutions, frames, line]() {
+        std::vector<rxobj::Arg> subs; EnvObject::convert(substitutions, subs);
+        auto object = std::make_shared<EnvObject>(rxobj::conditionObject(code, subs));
+        compiledTraceback((RexxObjectPtr)object->handle, frames, true);
+        // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
+        if (!frames) object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
+        return object;
+    };
+    for (const Value &v : substitutions) if (v.isObject()) return make();
+    if (!frames) return make();
+    auto lazy = std::make_shared<LazyCondition>();
+    lazy->code = code;
+    lazy->make = make;
+    return lazy;
+}
 inline bool describeRaised(std::exception_ptr e, RaisedCondition &out) {
-    try { std::rethrow_exception(e); }
-    catch (const SyntaxCondition &c) {
+    auto syntax = [&](const SyntaxCondition &c) {
         out.object = c.conditionObject;
         out.line = c.line;
         out.frames = c.frames;
@@ -1699,16 +1793,28 @@ inline bool describeRaised(std::exception_ptr e, RaisedCondition &out) {
         if (numericCode(c.code)) { out.code = c.code; out.substitutions = c.substitutions; }
         else { out.code = "98.900"; out.substitutions = {Value::string(c.what())}; }
         return true;
-    }
-    catch (const NoMethod &m) {
+    };
+    auto noMethod = [&](const NoMethod &m) {
         out.object = m.conditionObject;
         // The interpreter's own "does not understand" (97.1) passes through as is; a compiled object's is 98.900.
         if (m.conditionObject) { out.code = "97.1"; out.substitutions = m.substitutions; }
         else { out.code = "98.900"; out.substitutions = {Value::string(m.what())}; }
         return true;
-    }
+    };
+    if (const auto *c = heldException<SyntaxCondition>(e)) return syntax(*c);
+    if (const auto *m = heldException<NoMethod>(e)) return noMethod(*m);
+    try { std::rethrow_exception(e); }
+    catch (const SyntaxCondition &c) { return syntax(c); }
+    catch (const NoMethod &m) { return noMethod(m); }
     catch (const NotReadyCondition &n) { out.name = n.name; out.object = n.conditionObject; return true; }
-    catch (const NoValueCondition &n) { out.name = "NOVALUE"; out.object = noValueConditionObject(n.variable); return true; }
+    catch (const NoValueCondition &n) {
+        out.name = "NOVALUE";
+        auto lazy = std::make_shared<LazyCondition>();
+        lazy->description = n.variable; lazy->described = true;
+        lazy->make = [variable = n.variable, frames = liveFrames()] { return noValueConditionObject(variable, frames); };
+        out.object = lazy;
+        return true;
+    }
     catch (const RaiseToCaller &r) {
         if (!r.delivered) return false;   // RAISE ends its own activation: the condition is its caller's
         out.name = r.name;
@@ -1724,15 +1830,38 @@ inline bool describeRaised(std::exception_ptr e, RaisedCondition &out) {
     }
     catch (...) { return false; }
 }
+inline bool skipsInternalTraps(const std::exception_ptr &e) {   // (SyntaxCondition::skipInternalTraps)
+    if (const auto *c = heldException<SyntaxCondition>(e)) return c->skipInternalTraps;
+    if (heldException<NoMethod>(e) || heldException<NoValueCondition>(e)) return false;
+    try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { return c.skipInternalTraps; } catch (...) {}
+    return false;
+}
 // A RAISE PROPAGATE of an internal routine on its way out of the method or program that called it (its traps: SyntaxCondition::leaving)
 // or the error of a FORWARD's message, for which the forwarding activation is not there (RexxActivation::trap, isForwarded)
 inline bool leavesUntrapped(const std::exception_ptr &e, const void *traps) {
     if (const ActivationScope *a = ActivationScope::current(); a && a->forwarding && a->traps == traps) return true;
+    if (const auto *c = heldException<SyntaxCondition>(e)) return c->leaving == traps;
+    if (heldException<NoMethod>(e) || heldException<NoValueCondition>(e)) return false;
     try { std::rethrow_exception(e); }
     catch (const SyntaxCondition &c) { return c.leaving == traps; }
     catch (...) { return false; }
 }
 inline Value conditionEntry(const std::shared_ptr<ObjectDispatch> &object, const char *key) {
+    if (auto *lazy = dynamic_cast<LazyCondition *>(object.get()); lazy && !lazy->made) {
+        const std::string_view k(key);
+        if (lazy->described && k == "DESCRIPTION") return Value::string(lazy->description);
+        if (!lazy->code.empty() && k == "CODE") return Value::string(lazy->code);
+        if (!lazy->code.empty() && k == "RC") return Value::string(lazy->code.substr(0, lazy->code.find('.')));
+        if (lazy->raw && (k == "CODE" || k == "RC" || k == "CONDITION" || k == "DESCRIPTION")) {
+            RexxThreadContext *t = rxobj::need();
+            rxobj::LocalRefs temps(t);
+            RexxObjectPtr v = temps(t->DirectoryAt((RexxDirectoryObject)lazy->raw, key));
+            if (v != NULLOBJECT && rxobj::isPlainString(t, v)) {
+                RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(v));
+                return Value::string(std::string(t->StringData(so), t->StringLength(so)));
+            }
+        }
+    }
     MessageResult v = object->sendMessage("[]", {Value::string(key)});
     return v ? *v : nil();
 }
@@ -1745,6 +1874,11 @@ inline void putLogical(const std::shared_ptr<ObjectDispatch> &object, const char
     t->DirectoryPut((RexxDirectoryObject)env->handle, value ? t->True() : t->False(), key);
 }
 inline bool isTrueEntry(const std::shared_ptr<ObjectDispatch> &object, const char *key) {
+    if (auto *lazy = dynamic_cast<LazyCondition *>(object.get()); lazy && !lazy->made) {
+        if (!lazy->raw) return false;   // (a plain error: neither thrown nor propagated)
+        RexxThreadContext *t = rxobj::need();
+        return t->DirectoryAt((RexxDirectoryObject)lazy->raw, key) == t->True();
+    }
     auto *env = object ? envOf(object.get()) : nullptr;
     if (!env || !env->handle) return false;
     RexxThreadContext *t = rxobj::need();
@@ -1823,6 +1957,7 @@ inline void throwToCaller(const std::shared_ptr<ObjectDispatch> &object) {
 // A thrown condition taken by a trap of an activation other than the one that threw it (block: by a block of one that
 // is not on the level of the THROW, levels) has PROPAGATED .true.
 inline void notePropagated(std::exception_ptr e, const void *here, bool block) {
+    if (heldException<SyntaxCondition>(e) || heldException<NoMethod>(e) || heldException<NoValueCondition>(e)) return;
     try { std::rethrow_exception(e); }
     catch (const ThrownCondition &c) {
         if (c.levels.empty()) return;
@@ -1831,6 +1966,12 @@ inline void notePropagated(std::exception_ptr e, const void *here, bool block) {
         if (!same) putLogical(c.object, "PROPAGATED", true);
     }
     catch (...) {}
+}
+// (raised in another activation than the one that takes it now)
+inline bool leftActivation(const RaisedCondition &r) {
+    const ActivationScope *in = r.frames ? r.frames->scope : nullptr;
+    if (!in) if (auto *lazy = dynamic_cast<LazyCondition *>(r.object.get())) in = lazy->scope;
+    return in && in != ActivationScope::current();
 }
 struct CatchBlock;
 // What a CATCH clause with a code looks at (RFE #31): a SYNTAX condition's CODE, an ERROR / FAILURE condition's RC.
@@ -1926,7 +2067,7 @@ struct MethodTraps {
         if (predecided >= 0 && predecidedFor == e) return;
         if (leavesUntrapped(e, this)) return;
         if (internal) {
-            try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { if (c.skipInternalTraps) return; } catch (...) {}
+            if (skipsInternalTraps(e)) return;
         }
         RaisedCondition raised;
         if (!describeRaised(e, raised)) return;
@@ -2125,7 +2266,7 @@ struct MethodTraps {
     int fire(Variables &vars, std::size_t line, std::exception_ptr e) {
         if (leavesUntrapped(e, this)) return -1;
         if (internal) {   // a RAISE SYNTAX without RETURN in an internal routine is for the top level only
-            try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { if (c.skipInternalTraps) return -1; } catch (...) {}
+            if (skipsInternalTraps(e)) return -1;
         }
         RaisedCondition raised;
         if (!describeRaised(e, raised)) return -1;
@@ -2143,15 +2284,10 @@ struct MethodTraps {
             on[use] = false;
             syncNovalue();
         }
-        if (!raised.object) {
-            std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
-            raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
-            compiledTraceback((RexxObjectPtr)envOf(raised.object.get())->handle, raised.frames, true);
-            // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            if (!raised.frames) raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
-        }
+        if (!raised.object) raised.object = lazySyntaxCondition(raised.code, raised.substitutions, raised.frames, raised.line ? raised.line : line);
         else if (raised.propagated) raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
         notePropagated(e, this, false);
+        if (auto *lazy = dynamic_cast<LazyCondition *>(raised.object.get()); lazy && !raised.propagated) lazy->taken("SIGNAL", leftActivation(raised));
         has = true;
         name = raised.name;
         instruction = "SIGNAL";
@@ -2398,7 +2534,7 @@ struct CatchBlock {
         // unwinds the internal routines without looking at their CATCH clauses, as their traps (MethodTraps::fire)
         if (leavesUntrapped(e, &traps)) return -1;
         if (traps.internal) {
-            try { std::rethrow_exception(e); } catch (const SyntaxCondition &c) { if (c.skipInternalTraps) return -1; } catch (...) {}
+            if (skipsInternalTraps(e)) return -1;
         }
         RaisedCondition raised;
         if (!describeRaised(e, raised)) return -1;
@@ -2406,15 +2542,10 @@ struct CatchBlock {
         if (clause < 0) return -1;
         end();
         notePropagated(e, &traps, true);
-        if (!raised.object) {
-            std::vector<rxobj::Arg> subs; EnvObject::convert(raised.substitutions, subs);
-            raised.object = std::make_shared<EnvObject>(rxobj::conditionObject(raised.code, subs));
-            compiledTraceback((RexxObjectPtr)envOf(raised.object.get())->handle, raised.frames, true);
-            // raised by compiled code: POSITION is the line of its clause, not the interpreter's (the launcher's)
-            if (!raised.frames) raised.object->sendMessage("PUT", {Value::number(std::to_string(raised.line ? raised.line : line)), Value::string("POSITION")});
-        }
+        if (!raised.object) raised.object = lazySyntaxCondition(raised.code, raised.substitutions, raised.frames, raised.line ? raised.line : line);
         else if (raised.propagated) raised.object->sendMessage("PUT", {Value::number(std::to_string(line)), Value::string("POSITION")});
-        raised.object->sendMessage("PUT", {Value::string("CATCH"), Value::string("INSTRUCTION")});
+        if (auto *lazy = dynamic_cast<LazyCondition *>(raised.object.get())) lazy->taken("CATCH", !raised.propagated && leftActivation(raised));
+        else raised.object->sendMessage("PUT", {Value::string("CATCH"), Value::string("INSTRUCTION")});
         traps.has = true;
         traps.name = raised.name;
         traps.instruction = "CATCH";
@@ -3077,13 +3208,8 @@ inline EnvName &envName(const std::string &name) {
 // A condition the interpreter left pending (a SETMETHOD entry, an UNKNOWN method or a security manager that raised):
 // raised in compiled code as the interpreter's, with its condition object.
 [[noreturn]] inline void raisePending(RexxThreadContext *t, const std::string &what) {
-    RexxDirectoryObject info = t->GetConditionInfo();
-    RexxCondition cd; t->DecodeConditionInfo(info, &cd);
-    const std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-    const std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in " + what;
-    rxobj::keepCondition(t);
-    t->ClearCondition();
-    rxobj::captureAdditional(t, info);
+    std::string code, text;
+    rxobj::takePending(t, code, text, "error in " + what);
     SyntaxCondition raised(code, text, false);
     for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
     raised.conditionObject = takeKeptCondition();
@@ -4347,13 +4473,8 @@ inline MessageResult interpreterCall(Variables &vars, const std::string &name, c
     }
     RexxObjectPtr r = temps(t->CallRoutine(routine, arr));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in " + name;
-        RexxDirectoryObject info = t->GetConditionInfo();
-        rxobj::keepCondition(t);
-        t->ClearCondition();
-        rxobj::captureAdditional(t, info);   // the message substitutions (43.1 "Could not find routine &1"), no condition pending
+        std::string code, text;
+        rxobj::takePending(t, code, text, "error in " + name);
         SyntaxCondition raised(code, text, false);
         for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
         raised.conditionObject = takeKeptCondition();
@@ -4381,9 +4502,9 @@ inline MessageResult interpreterCall(Variables &vars, const std::string &name, c
     };
     const std::size_t n = t->ArraySize(out);
     for (std::size_t i = 2; i <= n; ++i) {
-        RexxArrayObject pair = (RexxArrayObject)t->ArrayAt(out, i);
+        RexxArrayObject pair = (RexxArrayObject)temps(t->ArrayAt(out, i));
         const std::string stem = text(t->ArrayAt(pair, 1));
-        RexxObjectPtr st = t->ArrayAt(pair, 2);
+        RexxObjectPtr st = temps(t->ArrayAt(pair, 2));
         bool inPlace = false;
         for (const auto &s : sharedStems) if (s.first == stem) inPlace = true;
         if (inPlace) continue;   // (the caller's own stem object: already changed)
@@ -4391,12 +4512,12 @@ inline MessageResult interpreterCall(Variables &vars, const std::string &name, c
         RexxArrayObject tails = (RexxArrayObject)temps(t->SendMessage0(st, "ALLINDEXES"));
         const std::size_t m = tails ? t->ArraySize(tails) : 0;
         for (std::size_t k = 1; k <= m; ++k) {
-            RexxObjectPtr tail = t->ArrayAt(tails, k);
+            RexxObjectPtr tail = temps(t->ArrayAt(tails, k));
             RexxObjectPtr v = temps(t->SendMessage1(st, "[]", tail));
             set(vars, stem + text(tail), valueOf(v));
         }
     }
-    RexxObjectPtr res = t->ArrayAt(out, 1);
+    RexxObjectPtr res = temps(t->ArrayAt(out, 1));
     if (res == NULLOBJECT) return std::nullopt;
     return valueOf(res);
 }
@@ -4536,20 +4657,15 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
     }
     RexxObjectPtr r = temps(t->CallRoutine(routine, arr));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : "error in ADDRESS";
-        RexxDirectoryObject info = t->GetConditionInfo();
-        rxobj::keepCondition(t);
-        t->ClearCondition();
-        rxobj::captureAdditional(t, info);   // the message substitutions (43.1 "Could not find routine &1"), no condition pending
+        std::string code, text;
+        rxobj::takePending(t, code, text, "error in ADDRESS");
         SyntaxCondition raised(code, text, false);
         for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
         raised.conditionObject = takeKeptCondition();
         throwRaised(raised);
     }
     if (r == NULLOBJECT || !t->IsArray(r)) throw std::runtime_error("ADDRESS helper returned no RC");
-    RexxObjectPtr rc = t->ArrayAt((RexxArrayObject)r, 1);
+    RexxObjectPtr rc = temps(t->ArrayAt((RexxArrayObject)r, 1));
     if (rc == NULLOBJECT) throw std::runtime_error("ADDRESS helper returned no RC");
     RexxStringObject rs = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(rc));
     // (RC is whatever the handler answered: a string, or any object of a handler written in Rexx)
@@ -4557,7 +4673,7 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
     else set(vars, "RC", rc == t->Nil() ? nil() : EnvObject::adopt((void *)rxobj::pinRef(t, rc)));
     // .RS of this activation: the command's return status, as the helper saw it
     std::int64_t returnStatus = 0;
-    if (RexxObjectPtr status = t->ArrayAt((RexxArrayObject)r, 3)) {
+    if (RexxObjectPtr status = temps(t->ArrayAt((RexxArrayObject)r, 3))) {
         if (!t->ObjectToInt64(status, &returnStatus)) returnStatus = 0;
         else if (ActivationScope *a = ActivationScope::current()) a->returnStatus = static_cast<int>(returnStatus);
     }
@@ -4573,7 +4689,7 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
             traceValueLine(Value::string("RC(" + std::string(t->StringData(rs), t->StringLength(rs)) + ")"), traced->depth, "+++");
     }
     // the variables the handler left: set, dropped, new stems copied in (stems carried in were shared: already changed)
-    if (carry) if (RexxObjectPtr left = t->ArrayAt((RexxArrayObject)r, 4)) if (t->IsDirectory(left)) {
+    if (carry) if (RexxObjectPtr left = temps(t->ArrayAt((RexxArrayObject)r, 4))) if (t->IsDirectory(left)) {
         RexxDirectoryObject dir = (RexxDirectoryObject)left;
         auto text = [&](RexxObjectPtr o) { RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(o)); return std::string(t->StringData(so), t->StringLength(so)); };
         auto valueOf = [&](RexxObjectPtr o) -> Value {
@@ -4585,12 +4701,12 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
         RexxArrayObject names = (RexxArrayObject)temps(t->SendMessage0((RexxObjectPtr)dir, "ALLINDEXES"));
         const std::size_t m = names ? t->ArraySize(names) : 0;
         for (std::size_t k = 1; k <= m; ++k) {
-            RexxObjectPtr nameObj = t->ArrayAt(names, k);
+            RexxObjectPtr nameObj = temps(t->ArrayAt(names, k));
             if (nameObj == NULLOBJECT) continue;
             const std::string n = text(nameObj);
             present.insert(n);
             if (n.compare(0, 6, "RX2CPP") == 0 || n == "RC") continue;   // (RC: the command's, set above)
-            RexxObjectPtr v = t->DirectoryAt(dir, n.c_str());
+            RexxObjectPtr v = temps(t->DirectoryAt(dir, n.c_str()));
             if (!n.empty() && n.back() == '.') {
                 bool shared = false;
                 for (const auto &nv : carried) if (nv.first == n) shared = true;
@@ -4599,7 +4715,7 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
                 RexxArrayObject tails = (RexxArrayObject)temps(t->SendMessage0(v, "ALLINDEXES"));
                 const std::size_t tn = tails ? t->ArraySize(tails) : 0;
                 for (std::size_t j = 1; j <= tn; ++j) {
-                    RexxObjectPtr tail = t->ArrayAt(tails, j);
+                    RexxObjectPtr tail = temps(t->ArrayAt(tails, j));
                     set(vars, n + text(tail), valueOf(temps(t->SendMessage1(v, "[]", tail))));
                 }
             }
@@ -4609,13 +4725,13 @@ inline void interpreterCommand(Variables &vars, const Value &environment, const 
             if (nv.first.back() != '.' && nv.first != "RC" && present.find(nv.first) == present.end()) drop(vars, nv.first);
     }
     // the command's condition, raised in this activation (SIGNAL ON: now; CALL ON: at the clause boundary)
-    RexxObjectPtr queued = t->ArrayAt((RexxArrayObject)r, 2);
+    RexxObjectPtr queued = temps(t->ArrayAt((RexxArrayObject)r, 2));
     if (queued != NULLOBJECT && t->IsArray(queued)) {
         const std::size_t n = t->ArrayItems((RexxArrayObject)queued);
         for (std::size_t i = 1; i <= n; ++i) {
-            RexxObjectPtr cond = t->ArrayAt((RexxArrayObject)queued, i);
+            RexxObjectPtr cond = temps(t->ArrayAt((RexxArrayObject)queued, i));
             if (cond == NULLOBJECT) continue;
-            RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+            RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
             const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("ERROR");
             compiledTraceback(cond, nullptr);   // (POSITION and the like: the compiled clause's, not the helper's)
             auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
@@ -4637,13 +4753,8 @@ inline void hostSay(const std::string &line) {
     if (stream == NULLOBJECT || stream == t->Nil()) { std::fwrite(line.data(), 1, line.size(), stdout); std::fputc('\n', stdout); return; }
     temps(t->SendMessage1(stream, "SAY", temps((RexxObjectPtr)t->NewString(line.data(), line.size()))));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : std::string("error in SAY");
-        RexxDirectoryObject info = t->GetConditionInfo();
-        rxobj::keepCondition(t);
-        t->ClearCondition();
-        rxobj::captureAdditional(t, info);
+        std::string code, text;
+        rxobj::takePending(t, code, text, std::string("error in SAY"));
         SyntaxCondition raised(code, text, false);
         for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
         raised.conditionObject = takeKeptCondition();
@@ -4678,13 +4789,8 @@ inline RexxObjectPtr interpreterHelper(RexxThreadContext *t, rxobj::LocalRefs &t
     }
     RexxObjectPtr r = temps(t->CallRoutine(routine, arr));
     if (t->CheckCondition()) {
-        RexxCondition cd; t->DecodeConditionInfo(t->GetConditionInfo(), &cd);
-        std::string code = std::to_string(cd.code / 1000) + "." + std::to_string(cd.code % 1000);
-        std::string text = (cd.message && t->IsString(cd.message)) ? t->ObjectToStringValue(cd.message) : std::string("error in ") + name;
-        RexxDirectoryObject info = t->GetConditionInfo();
-        rxobj::keepCondition(t);
-        t->ClearCondition();
-        rxobj::captureAdditional(t, info);
+        std::string code, text;
+        rxobj::takePending(t, code, text, std::string("error in ") + name);
         SyntaxCondition raised(code, text, false);
         for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
         raised.conditionObject = takeKeptCondition();
@@ -4756,9 +4862,9 @@ inline std::optional<Value> trappedSend(const Value &target, const std::string &
     if (r == NULLOBJECT) return std::nullopt;
     RexxArrayObject out = (RexxArrayObject)r;
     if (t->ArraySize(out) >= 2) {
-        RexxObjectPtr cond = t->ArrayAt(out, 2);
+        RexxObjectPtr cond = temps(t->ArrayAt(out, 2));
         if (cond != NULLOBJECT && cond != t->Nil()) {
-            RexxObjectPtr name = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+            RexxObjectPtr name = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
             std::string conditionName = name != NULLOBJECT && t->IsString(name) ? t->ObjectToStringValue(name) : std::string("NOTREADY");
             compiledTraceback(cond, nullptr);   // (POSITION and the like: the compiled clause's, not the helper's)
             auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
@@ -4766,10 +4872,10 @@ inline std::optional<Value> trappedSend(const Value &target, const std::string &
             throw NotReadyCondition(object, conditionName);
         }
     }
-    if (t->ArraySize(out) >= 3) if (RexxObjectPtr queued = t->ArrayAt(out, 3)) if (t->IsArray(queued)) {
+    if (t->ArraySize(out) >= 3) if (RexxObjectPtr queued = temps(t->ArrayAt(out, 3))) if (t->IsArray(queued)) {
         const std::size_t n = t->ArrayItems((RexxArrayObject)queued);
         for (std::size_t i = 1; i <= n; ++i)
-            if (RexxObjectPtr cond = t->ArrayAt((RexxArrayObject)queued, i))
+            if (RexxObjectPtr cond = temps(t->ArrayAt((RexxArrayObject)queued, i)))
             {
                 auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
                 if (notReadyTaker()) notReadyTaker()->push_back(std::move(object));
@@ -4777,7 +4883,7 @@ inline std::optional<Value> trappedSend(const Value &target, const std::string &
             }
     }
     if (t->ArraySize(out) == 0) return std::nullopt;
-    RexxObjectPtr res = t->ArrayAt(out, 1);
+    RexxObjectPtr res = temps(t->ArrayAt(out, 1));
     if (res == NULLOBJECT) return std::nullopt;
     if (rxobj::isPlainString(t, res)) {
         RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(res));
@@ -4808,13 +4914,13 @@ inline std::optional<Value> trappedBif(const Variables &vars, const std::string 
                                         "rx2cpp_bif", source.c_str(), given);
     if (r == NULLOBJECT) throw std::runtime_error("BIF " + name + ": no result");
     RexxArrayObject out = (RexxArrayObject)r;
-    if (t->ArraySize(out) >= 2) if (RexxObjectPtr cond = t->ArrayAt(out, 2)) {
+    if (t->ArraySize(out) >= 2) if (RexxObjectPtr cond = temps(t->ArrayAt(out, 2))) {
         compiledTraceback(cond, nullptr);   // (POSITION and the like: the compiled clause's, not the helper's)
         auto object = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond));
         checkOptionSyntax("NOSTRING", object);
         throw NotReadyCondition(object, "NOSTRING");
     }
-    RexxObjectPtr res = t->ArrayAt(out, 1);
+    RexxObjectPtr res = temps(t->ArrayAt(out, 1));
     if (res == NULLOBJECT || res == t->Nil()) return nil();
     if (rxobj::isPlainString(t, res)) {
         RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(res));
@@ -5524,7 +5630,7 @@ inline std::vector<std::string> interpretImportVariables(RexxThreadContext *t, r
     RexxObjectPtr indexes = temps(t->SendMessage0(after, "ALLINDEXES"));
     const std::size_t count = t->ArrayItems((RexxArrayObject)indexes);
     for (std::size_t i = 1; i <= count; ++i) {
-        RexxObjectPtr nameObj = t->ArrayAt((RexxArrayObject)indexes, i);
+        RexxObjectPtr nameObj = temps(t->ArrayAt((RexxArrayObject)indexes, i));
         const std::string name = t->ObjectToStringValue(nameObj);
         RexxObjectPtr item = temps(t->SendMessage1(after, "AT", nameObj));
         // (the bytes, not a C string: a value may hold '00'x)
@@ -5581,7 +5687,7 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
     RexxArrayObject given = (RexxArrayObject)temps(t->SendMessage0(caller, "ARGS"));
     const std::size_t n = given != NULLOBJECT ? t->ArraySize(given) : 0;
     for (std::size_t i = 1; i <= n; ++i) {
-        RexxObjectPtr item = t->ArrayAt(given, i);
+        RexxObjectPtr item = temps(t->ArrayAt(given, i));
         if (item == NULLOBJECT) args.emplace_back(std::nullopt);
         else if (rxobj::isPlainString(t, item)) {
             RexxStringObject so = (RexxStringObject)temps((RexxObjectPtr)t->ObjectToString(item));
@@ -5596,7 +5702,7 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
             RexxObjectPtr cond = temps(t->SendMessage0(caller, "CONDITION"));
             if (t->CheckCondition()) t->ClearCondition();
             else if (cond != NULLOBJECT && cond != t->Nil()) {
-                RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
+                RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
                 const std::string conditionName = nameObj != NULLOBJECT && t->IsString(nameObj) ? t->ObjectToStringValue(nameObj) : std::string("NOTREADY");
                 MethodTraps::deliver(conditionName, std::make_shared<EnvObject>((void *)rxobj::pinRef(t, cond)));
                 (*frame->boundary)();
@@ -5610,8 +5716,8 @@ inline RexxObjectPtr interpretCallback(RexxCallContext *context, const char *key
             RexxObjectPtr cond = temps(t->SendMessage0(caller, "CONDITION"));
             if (t->CheckCondition()) t->ClearCondition();
             else if (cond != NULLOBJECT && cond != t->Nil() && t->IsDirectory(cond)) {
-                RexxObjectPtr nameObj = t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION");
-                RexxObjectPtr how = t->DirectoryAt((RexxDirectoryObject)cond, "INSTRUCTION");
+                RexxObjectPtr nameObj = temps(t->DirectoryAt((RexxDirectoryObject)cond, "CONDITION"));
+                RexxObjectPtr how = temps(t->DirectoryAt((RexxDirectoryObject)cond, "INSTRUCTION"));
                 if (nameObj != NULLOBJECT && t->IsString(nameObj)) {
                     MethodTraps::Handing h;
                     h.name = t->ObjectToStringValue(nameObj);

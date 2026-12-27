@@ -585,11 +585,13 @@ struct CodeFrame {
 };
 inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
 struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr; const ClauseInfo *table = nullptr; int rolledShift = 0; };
-typedef std::vector<TraceFrame> TraceFrames;
+struct ActivationScope;
+struct TraceFrames : std::vector<TraceFrame> { const ActivationScope *scope = nullptr; };   // (scope: the activation it was taken in)
 inline std::shared_ptr<TraceFrames> liveFrames() {
     ThreadState &t = threadState();
     if (!t.frames) return nullptr;
     auto out = std::make_shared<TraceFrames>();
+    out->scope = t.scope;
     int base = t.traceIndent;
     for (CodeFrame *f = t.frames; f; f = f->up) {
         if (f->entry) out->push_back({nullptr, 0, f->entry, false});
