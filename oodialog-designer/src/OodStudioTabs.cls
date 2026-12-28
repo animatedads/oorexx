@@ -108,7 +108,7 @@ notProject:
   return p
 ::method tabsDefine                         -- (defineDialog) the strip and the documentation editor
   self~docEditor = .nil; self~docView = .nil; self~tabs = .array~new; self~tabAt = 0; self~lastEditor = "CODE"; self~pluginActions = 0; self~pluginLabels = .array~new
-  self~docMarkdown = .nil; self~viewGraphShown = .false; self~pluginDocShown = .false
+  self~docMarkdown = .nil; self~viewGraphShown = .false; self~pluginDocShown = .false; self~pluginDetailLines = 0
   self~createTab(self~IDTABS, 0, 0, 10, 10, "")
   self~defineRichEdit(self~IDDOCV, self~IDDOCP, 0, 0, 40, 30, "documentation", self~IDDOCVB, self~IDDOCHB)
   self~createListView(self~IDPLV, 0, 0, 10, 10, "REPORT SHOWSELALWAYS SINGLESEL")   -- (a plugin view, v0.62)
@@ -610,9 +610,25 @@ refused:
 ::method drawPluginDetail unguarded
   use strict arg v
   t = v~detail(self~pluginRow)~changeStr("0d0a"x, "0a"x)~changeStr("0a"x, "0d0a"x)
-  self~newEdit(self~IDPLD)~setText(t)
+  de = self~newEdit(self~IDPLD)
+  self~detailFont(de, v~detailFixed)
+  de~setText(t)
+  was = self~pluginDetailLines; self~pluginDetailLines = t~countStr("0a"x) + 1
   self~showViewDoc(v)
+  if self~pluginDocShown == .true, was \= self~pluginDetailLines then self~splitter~relayout   -- (v0.85: its share follows its text)
   self~showViewGraph(v)
+::attribute pluginDetailLines              -- (v0.85) the lines of the detail shown: a 24-line screen gets more of the pane than two lines do
+::method detailFont unguarded private       -- (v0.85, from lane screen-designer) the detail in a fixed font, or in the dialog's own
+  expose detailFonts detailIsFixed
+  use strict arg edit, fixed
+  if \var("detailFonts") then do           -- (not from edit~getFont: ooDialog/WASM answers the same handle for any)
+    detailIsFixed = .false
+    if \fixed then return                  -- (never changed: nothing to put back)
+    detailFonts = .array~of(self~createFontEx(self~fontName, self~fontSize), self~createFontEx("Courier New", self~fontSize))
+  end
+  if fixed == detailIsFixed then return
+  detailIsFixed = fixed
+  edit~setFont(detailFonts[1 + fixed], .true)
 ::method showViewDoc unguarded              -- (v0.64) the row's document (a rule's source) in the editor above the buttons; none: put away
   use strict arg v
   d = .nil
@@ -677,7 +693,12 @@ failed:
   sd = v~showDoc
   if sd == .nil then return
   v~showDoc = .nil
-  self~openTab("DOC", sd[1])
+  -- (v0.85) .array(doc, start, length, "HERE"): in the view's own editor, when that shows it;
+  -- the person stays in the view, the keyboard in its input line
+  here = sd[4] == "HERE" & self~pluginDocShown == .true
+  if here then if self~docView == .nil then here = .false
+  if here then here = (self~docView~doc == sd[1])
+  if \here then self~openTab("DOC", sd[1])
   if sd[3] > 0 then do
     signal on syntax name skip
     self~docEditor~select(sd[2], sd[2] + sd[3])
@@ -685,6 +706,7 @@ failed:
   end
 skip:
   if said \== "" then self~status(said)
+  if here then self~focusPluginInput
 ::attribute pluginActions                  -- how many buttons the shown view has
 ::attribute pluginLabels                   -- (v0.73) their labels, for the layout: each button as wide as its label
 ::method shownPluginView unguarded          -- the plugin view on the shown tab, or .nil
@@ -971,6 +993,8 @@ refused:
   if dlg~pluginDocShown == .true then do      -- (v0.64) the row's document in the editor, above the buttons
     listH = trunc((h - foot - 9) * 0.22)
     deH = trunc((h - foot - 9) * 0.2)
+    many = dlg~pluginDetailLines             -- (v0.85) more for a long detail (a terminal's screen), up to half
+    if many~dataType("W") then deH = max(deH, min(many * 17 + 24, trunc((h - foot - 9) * 0.5)))
     lv~moveTo(x, y); lv~resizeTo(w, listH)
     de~moveTo(x, y + listH + 3); de~resizeTo(w, deH)
     ey = y + listH + deH + 6

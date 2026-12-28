@@ -48,7 +48,7 @@
    language.
 
    The studio shows a view as a list (columns, rows), the chosen row's detail,
-   an input line and up to six buttons (actions).  A button calls
+   an input line and up to eight buttons (actions).  A button calls
    act(id, row, input); its answer is said on the status line.  A view whose
    data changes on its own (a queue's trigger, say) calls changed, and the
    studio draws it again.
@@ -74,7 +74,7 @@
 ::attribute context                        -- what the studio gives it
 ::attribute chosenRow                      -- (the view, after an action) the row to choose now: a queue or object it made (0: as it was)
 ::attribute inputText                      -- (the studio) what its input line held when its tab was left
-::attribute showDoc                        -- (the view, after an action) .array(doc, start, length): a document to show (.nil: none)
+::attribute showDoc                        -- (the view, after an action) .array(doc, start, length [, "HERE"]): a document to show (.nil: none); HERE (v0.85): in the view, when it shows it
 ::method init
   use strict arg context = .nil
   self~context = context; self~label = "View"; self~listener = .nil; self~chosenRow = 0; self~inputText = ""; self~showDoc = .nil
@@ -87,7 +87,9 @@
 ::method detail                            -- the text under the list for row n (0: none chosen)
   use strict arg n
   return ""
-::method actions                           -- .array of .array(id, label): the buttons, at most six
+::method detailFixed                       -- (v0.85) .true: the detail in a fixed font, its columns under each other, as on the page; .false: in the dialog's own (the studio)
+  return .true
+::method actions                           -- .array of .array(id, label): the buttons, at most eight
   return .array~new
 ::method inputCue                          -- what the input line is for (said when the view is shown)
   return ""

@@ -171,6 +171,7 @@ do dir over .array~of("src", "plugins")
   call SysFileTree top || dir"/*.cls", "found.", "FOS"
   do i = 1 to found.0
     if found.i~pos("plugins/estate") > 0 then iterate
+    if found.i~pos("plugins/screens/") > 0 | found.i~pos("plugins/rpg/") > 0 then iterate   -- (v0.85) lane screen-designer's, taken in as they are; told to them
     files += 1
     code = .stream~new(found.i)~~open("read")~arrayIn
     do j = 1 to code~items

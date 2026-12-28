@@ -1,0 +1,208 @@
+-- The specification sheets of RPG III (rpg) and RPG IV (rpgle): IBM's columns.
+--   sheet DIALECT ID title
+--   NAME FROM TO ALIGN words for a person      ALIGN: L left, R right, ! kept as typed
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.6).
+sheet rpg H Control
+ TEXT 7 74 ! the control entries
+sheet rpg F File description
+ FILE 7 14 L file name
+ TYPE 15 15 L I O U C
+ DES 16 16 L P S R T F, blank for output
+ EOF 17 17 L E: end of file ends the program
+ SEQ 18 18 L A or D
+ FORMAT 19 19 L F described here, E outside
+ BLOCK 20 23 R block length
+ RECLEN 24 27 R record length
+ LIMITS 28 28 L L: within limits
+ KEYLEN 29 30 R length of the key
+ ADDR 31 31 L K by key
+ ORG 32 32 L I indexed
+ OVER 33 34 L overflow indicator
+ KEYAT 35 38 R where the key begins
+ EXT 39 39 L E or L
+ DEVICE 40 46 L DISK PRINTER WORKSTN SEQ SPECIAL
+ CONT 53 53 L K: continuation
+ OPTION 54 59 L continuation option
+ ENTRY 60 65 L its entry
+ ADD 66 66 L A: records can be added
+ COND 71 72 L U1 to U8, UC
+sheet rpg E Extension
+ FROM 11 18 L from file
+ TO 19 26 L to file
+ NAME 27 32 L array or table
+ PERREC 33 35 R entries in a record
+ COUNT 36 39 R entries in all
+ LEN 40 42 R length of one
+ PACKED 43 43 L P B L R
+ DEC 44 44 R decimals
+ ORDER 45 45 L A or D
+ ALT 46 51 L the second table
+ ALTLEN 52 54 R its length
+ ALTPACKED 55 55 L P B L R
+ ALTDEC 56 56 R decimals
+ ALTORDER 57 57 L A or D
+ NOTE 58 74 ! comment
+sheet rpg L Line counter
+ FILE 7 14 L file name
+ LINES 15 17 R lines on a page
+ FL 18 19 L FL
+ OVERLINE 20 22 R overflow line
+ OL 23 24 L OL
+sheet rpg IR Input: record
+ FILE 7 14 L file or record name
+ ANDOR 14 16 L AND or OR
+ SEQ 15 16 L sequence
+ NUMBER 17 17 L 1 or N
+ OPTION 18 18 L O
+ IND 19 20 L record identifying indicator
+ CODE1 21 27 ! position, N, C Z D, character
+ CODE2 28 34 ! the second
+ CODE3 35 41 ! the third
+ STACK 42 42 L stacker
+sheet rpg ID Input: data structure
+ NAME 7 12 L data structure
+ EXTERN 17 17 L E: described outside
+ KIND 18 18 L I S U
+ DS 19 20 L DS
+ EXTNAME 21 30 L outside name
+ OCCURS 44 47 R occurrences
+ LEN 48 51 R length
+sheet rpg IF Input: field
+ EXTNAME 21 30 L outside name, or the INZ value
+ FORMAT 43 43 L P B C, blank zoned
+ FROM 44 47 R from
+ TO 48 51 R to
+ DEC 52 52 R decimals
+ FIELD 53 58 L field
+ LEVEL 59 60 L L1 to L9
+ MATCH 61 62 L M1 to M9
+ REL 63 64 L field record relation
+ PLUS 65 66 L indicator plus
+ MINUS 67 68 L indicator minus
+ ZERO 69 70 L indicator zero or blank
+sheet rpg C Calculation
+ LEVEL 7 8 L L0 to L9 LR SR AN OR
+ COND 9 17 ! conditions: N and an indicator, three times
+ F1 18 27 L factor 1
+ OP 28 32 L operation
+ F2 33 42 L factor 2
+ RESULT 43 48 L result field
+ LEN 49 51 R length
+ DEC 52 52 R decimals
+ EXT 53 53 L H half adjust, P pad, N no lock
+ HI 54 55 L indicator high, plus
+ LO 56 57 L indicator low, minus, error
+ EQ 58 59 L indicator equal, zero, end
+ NOTE 60 74 ! comment
+sheet rpg OR Output: record
+ FILE 7 14 L file or record name
+ ANDOR 14 16 L AND or OR
+ TYPE 15 15 L H D T E
+ ADD 16 18 L ADD, DEL, F fetch overflow
+ SPACEB 17 17 L space before
+ SPACEA 18 18 L space after
+ SKIPB 19 20 R skip before
+ SKIPA 21 22 R skip after
+ COND 23 31 ! conditions
+ EXCPT 32 37 L EXCPT name
+sheet rpg OF Output: field
+ COND 23 31 ! conditions
+ FIELD 32 37 L field
+ EDIT 38 38 L edit code
+ AFTER 39 39 L B: blank after
+ END 40 43 R end position
+ FORMAT 44 44 L P B
+ CONST 45 70 ! constant or edit word
+sheet rpgle H Control
+ KEYWORDS 7 80 ! keywords
+sheet rpgle F File description
+ FILE 7 16 L file name
+ TYPE 17 17 L I O U C
+ DES 18 18 L P S R T F, blank for output
+ EOF 19 19 L E: end of file ends the program
+ ADD 20 20 L A: records can be added
+ SEQ 21 21 L A or D
+ FORMAT 22 22 L F described here, E outside
+ RECLEN 23 27 R record length
+ LIMITS 28 28 L L: within limits
+ KEYLEN 29 33 R length of the key
+ ADDR 34 34 L K by key
+ ORG 35 35 L I indexed
+ DEVICE 36 42 L DISK PRINTER WORKSTN SEQ SPECIAL
+ KEYWORDS 44 80 ! keywords
+sheet rpgle D Definition
+ NAME 7 21 ! name (a subfield can stand further in)
+ EXTERN 22 22 L E: described outside
+ KIND 23 23 L S U
+ DEF 24 25 L S DS C PR PI, blank a subfield
+ FROM 26 32 R from
+ TO 33 39 R to, or the length
+ TYPE 40 40 L A P S B I U F D T Z N * and others
+ DEC 41 42 R decimals
+ KEYWORDS 44 80 ! keywords
+sheet rpgle P Procedure
+ NAME 7 21 ! name
+ PART 24 24 L B begin, E end
+ KEYWORDS 44 80 ! keywords
+sheet rpgle IR Input: record
+ FILE 7 16 L file or record name
+ ANDOR 16 18 L AND or OR
+ SEQ 17 18 L sequence
+ NUMBER 19 19 L 1 or N
+ OPTION 20 20 L O
+ IND 21 22 L record identifying indicator
+ CODE1 23 30 ! position, N, C Z D, character
+ CODE2 31 38 ! the second
+ CODE3 39 46 ! the third
+sheet rpgle IF Input: field
+ EXTNAME 21 30 L outside name
+ ATTR 31 34 L date and time format
+ SEP 35 35 L separator
+ FORMAT 36 36 L data format
+ FROM 37 41 R from
+ TO 42 46 R to
+ DEC 47 48 R decimals
+ FIELD 49 62 L field
+ LEVEL 63 64 L L1 to L9
+ MATCH 65 66 L M1 to M9
+ REL 67 68 L field record relation
+ PLUS 69 70 L indicator plus
+ MINUS 71 72 L indicator minus
+ ZERO 73 74 L indicator zero or blank
+sheet rpgle C Calculation
+ LEVEL 7 8 L L0 to L9 LR SR AN OR
+ COND 9 11 ! condition: N and an indicator
+ F1 12 25 L factor 1
+ OP 26 35 L operation and (H) (P) (E) (N)
+ F2 36 49 L factor 2
+ RESULT 50 63 L result field
+ LEN 64 68 R length
+ DEC 69 70 R decimals
+ HI 71 72 L indicator high, plus
+ LO 73 74 L indicator low, minus, error
+ EQ 75 76 L indicator equal, zero, end
+sheet rpgle CX Calculation with an expression
+ LEVEL 7 8 L L0 to L9 LR SR AN OR
+ COND 9 11 ! condition: N and an indicator
+ F1 12 25 L factor 1
+ OP 26 35 L operation and (H) (P) (E) (N)
+ EXPR 36 80 ! expression
+sheet rpgle OR Output: record
+ FILE 7 16 L file or record name
+ ANDOR 16 18 L AND or OR
+ TYPE 17 17 L H D T E
+ ADD 18 20 L ADD, DEL, F fetch overflow
+ COND 21 29 ! conditions
+ EXCPT 30 39 L EXCPT name
+ SPACEB 40 42 R space before
+ SPACEA 43 45 R space after
+ SKIPB 46 48 R skip before
+ SKIPA 49 51 R skip after
+sheet rpgle OF Output: field
+ COND 21 29 ! conditions
+ FIELD 30 43 L field
+ EDIT 44 44 L edit code
+ AFTER 45 45 L B: blank after
+ END 47 51 R end position
+ FORMAT 52 52 L data format
+ CONST 53 80 ! constant or edit word

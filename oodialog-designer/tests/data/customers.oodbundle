@@ -1,0 +1,314 @@
+-- ooDialog Designer project bundle 1
+== PROJECT CHARS 193
+project name=Customers
+form name=MyDialog file=MyDialog.rex
+doc name=MAINT file=MAINT.rpgle
+doc name=CUSTMNT file=CUSTMNT.dspf
+doc name=CUSTSET file=CUSTSET.bms
+doc name=CHART file=CHART.rpgle
+
+== FILE CHARS 722 NAME MyDialog.rex
+/* MyDialog.rex -- an ooDialog program made with the ooDialog Designer 0.85.0
+   Design: the ::RESOURCE oodDesign at the end.  The designer writes this
+   whole file; what you type is the body of each event method.
+   ooDialog Designer -- architecture: Tom Dyer; code: Claude (Opus 5.5). */
+dlg = .MyDialog~new
+if dlg~initCode \= 0 then return dlg~initCode
+return dlg~execute("SHOWTOP")
+
+::requires "ooDialog.cls"
+
+::class MyDialog subclass UserDialog
+
+
+::method init
+  forward class (super) continue
+  self~create(0, 0, 200, 120, "My Dialog", "CENTER")
+
+::method defineDialog
+
+::method initDialog unguarded
+
+::resource oodDesign
+designer version=0.85.0
+form name=MyDialog title="My Dialog" w=200 h=120 style=CENTER
+::END
+
+== FILE CHARS 1097 NAME MAINT.rpgle
+      * MAINT - customer maintenance on the screen CUSTMNT: RPG IV
+     FCUSTMNT   CF   E             WORKSTN
+     C                   EVAL      CUST# = 1042
+     C                   EVAL      NAME = 'Smith'
+     C                   EVAL      BALANCE = 1250.5
+     C                   EVAL      LIMIT = 1000
+     C                   DOU       *IN03
+     C                   EVAL      *IN40 = (BALANCE > LIMIT)
+     C                   EXFMT     CUSTREC
+     C                   SELECT
+     C                   WHEN      *IN03
+     C                   LEAVE
+     C                   WHEN      *IN06
+     C                   EVAL      CUST# = CUST# + 1
+     C                   EVAL      NAME = ' '
+     C                   EVAL      BALANCE = 0
+     C                   EVAL      MSG = 'New customer'
+     C                   OTHER
+     C                   EVAL      MSG = 'Kept: ' + NAME
+     C                   ENDSL
+     C                   ENDDO
+     C                   EXFMT     CONFIRM
+     C     ANSWER        DSPLY
+     C                   SETON                                        LR
+
+== FILE CHARS 1559 NAME CUSTMNT.dspf
+     A* Customer maintenance: one record to edit, one to confirm a delete.
+     A                                      DSPSIZ(24 80 *DS3)
+     A          R CUSTREC
+     A                                      CA03(03 'Exit')
+     A                                      CF06(06)
+     A                                  1 30'Customer Maintenance'
+     A                                      DSPATR(HI)
+     A                                  1 72DATE
+     A                                      EDTCDE(Y)
+     A                                  4  5'Customer number:'
+     A            CUST#          6  0O  4 24EDTCDE(Z)
+     A                                  5  5'Name:'
+     A            NAME          30A  B  5 24CHECK(LC)
+     A* The balance is shown in red when indicator 40 is on.
+     A                                  6  5'Balance:'
+     A            BALANCE        9  2O  6 24EDTCDE(J)
+     A  40                                  COLOR(RED)
+     A                                  7  5'Credit limit:'
+     A            LIMIT          7  0B  7 24EDTCDE(3)
+     A                                    +2'whole pounds; it''s checked when a-
+     A                                      n order comes'
+     A            LASTKEY        6A  H
+     A            MSG           70A  O 22  5DSPATR(HI)
+     A                                 24  5'F3=Exit'
+     A                                 24 15'F6=Add'
+     A          R CONFIRM
+     A                                 10 10'Delete this customer?'
+     A            ANSWER         1A  I 10 33VALUES('Y' 'N')
+
+== FILE CHARS 1524 NAME CUSTSET.bms
+CUSTSET  DFHMSD TYPE=&SYSPARM,MODE=INOUT,LANG=ASM,CTRL=FREEKB,         X
+               TIOAPFX=YES
+CUSTREC  DFHMDI SIZE=(24,80)
+         DFHMDF POS=(1,29),LENGTH=20,ATTRB=(ASKIP,BRT),                X
+               INITIAL='Customer Maintenance'
+DAY      DFHMDF POS=(1,71),LENGTH=6,ATTRB=(ASKIP)
+         DFHMDF POS=(4,4),LENGTH=16,INITIAL='Customer number:'
+CUST#    DFHMDF POS=(4,23),LENGTH=6,ATTRB=(UNPROT,NUM,IC)
+         DFHMDF POS=(4,30),LENGTH=1,ATTRB=(ASKIP)
+         DFHMDF POS=(5,4),LENGTH=5,INITIAL='Name:'
+NAME     DFHMDF POS=(5,23),LENGTH=30,ATTRB=(UNPROT)
+         DFHMDF POS=(5,54),LENGTH=1,ATTRB=(ASKIP)
+         DFHMDF POS=(6,4),LENGTH=8,INITIAL='Balance:'
+BALANCE  DFHMDF POS=(6,23),LENGTH=13,ATTRB=(ASKIP)
+         DFHMDF POS=(7,4),LENGTH=13,INITIAL='Credit limit:'
+LIMIT    DFHMDF POS=(7,23),LENGTH=7,ATTRB=(UNPROT,NUM)
+         DFHMDF POS=(7,31),LENGTH=46,                                  X
+               INITIAL='whole pounds; it''s checked when an order comesX
+               '
+MSG      DFHMDF POS=(22,4),LENGTH=70,ATTRB=(ASKIP,BRT)
+         DFHMDF POS=(24,4),LENGTH=7,INITIAL='F3=Exit'
+         DFHMDF POS=(24,14),LENGTH=6,INITIAL='F6=Add'
+         DFHMDF POS=(24,23),LENGTH=9,INITIAL='F4=Delete'
+         DFHMDF POS=(24,35),LENGTH=7,INITIAL='F8=Next'
+CONFIRM  DFHMDI SIZE=(24,80)
+         DFHMDF POS=(10,9),LENGTH=21,INITIAL='Delete this customer?'
+ANSWER   DFHMDF POS=(10,32),LENGTH=1,ATTRB=(UNPROT,IC)
+         DFHMDF POS=(10,34),LENGTH=1,ATTRB=(ASKIP)
+         DFHMSD TYPE=FINAL
+         END
+
+== FILE CHARS 8453 NAME CHART.rpgle
+      * CHART.rpgle - RPG IV that draws with GDDM: press Run, then type F3 and press Send.
+      * Architecture: Tom Dyer.  Code: Claude (Opus 5.6).
+     D                 DS
+     D  N1                     1      4B 0
+     D  N2                     5      8B 0
+     D  KIND                   9     12B 0
+     D  KEY                   13     16B 0
+     D  CNT                   17     20B 0
+     D NAME            S              8
+     D SET             S              8
+     D X               S              7  2
+     D Y               S              7  2
+     D W               S              7  2
+     D H               S              7  2
+     D X2              S              7  2
+     D Y2              S              7  2
+     D TXT             S             32
+     D VAL             S              9  2 DIM(8)
+     D WHO             S              8    DIM(8)
+     D WH              S              3    DIM(8)
+     D I               S              3  0
+     D N               S              3  0
+     D TOP             S              9  2
+     C                   DOW       N < 4
+     C                   EVAL      N = N + 1
+     C                   EVAL      VAL(N) = 125 * N
+     C                   EVAL      WHO(N) = 'Item ' + %CHAR(N)
+     C                   IF        N > 2
+     C                   EVAL      WH(N) = 'GLA'
+     C                   ENDIF
+     C                   IF        VAL(N) > TOP
+     C                   EVAL      TOP = VAL(N)
+     C                   ENDIF
+     C                   ENDDO
+     C                   EVAL      NAME = 'FSINIT'
+     C                   EXSR      CALL0
+     C                   EVAL      SET = 'ADMUWCSP'
+     C                   EVAL      N2 = 65
+     C                   EXSR      LOADST
+     C                   EVAL      SET = 'ADMUWTRP'
+     C                   EVAL      N2 = 66
+     C                   EXSR      LOADST
+     C                   EVAL      NAME = 'GSWIN'
+     C                   EVAL      X = 0
+     C                   EVAL      X2 = 100
+     C                   EVAL      Y = 0
+     C                   EVAL      Y2 = 53
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    X
+     C                   PARM                    X2
+     C                   PARM                    Y
+     C                   PARM                    Y2
+     C                   EVAL      NAME = 'GSCM'
+     C                   EVAL      N1 = 3
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSCS'
+     C                   EVAL      N1 = 65
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSCOL'
+     C                   EVAL      N1 = 5
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSCB'
+     C                   EVAL      X = 4.4
+     C                   EVAL      Y = 6.6
+     C                   EXSR      CALL2
+     C                   EVAL      X = 32
+     C                   EVAL      Y = 45
+     C                   EVAL      TXT = 'Four values'
+     C                   EXSR      DRAWTX
+     C                   EVAL      NAME = 'GSCS'
+     C                   EVAL      N1 = 66
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSCB'
+     C                   EVAL      X = 2.4
+     C                   EVAL      Y = 3.2
+     C                   EXSR      CALL2
+     C                   DO        N             I
+     C                   EVAL      H = VAL(I) / TOP * 30
+     C                   EVAL      X = 10 + (I - 1) * 22
+     C                   EVAL      Y = 9
+     C                   IF        WH(I) = 'GLA'
+     C                   EVAL      N1 = 4
+     C                   EVAL      N2 = 0
+     C                   ELSE
+     C                   EVAL      N1 = 6
+     C                   EVAL      N2 = 11
+     C                   ENDIF
+     C                   EVAL      W = 14
+     C                   EXSR      BAR
+     C                   EVAL      NAME = 'GSCOL'
+     C                   EVAL      N1 = 7
+     C                   EXSR      CALL1
+     C                   EVAL      X = 10 + (I - 1) * 22
+     C                   EVAL      Y = 4
+     C                   EVAL      TXT = WHO(I)
+     C                   EXSR      DRAWTX
+     C                   EVAL      X = 10 + (I - 1) * 22
+     C                   EVAL      Y = H + 10
+     C                   EVAL      TXT = %TRIM(%EDITC(VAL(I):'1'))
+     C                   EXSR      DRAWTX
+     C                   ENDDO
+     C                   EVAL      NAME = 'GSCOL'
+     C                   EVAL      N1 = 7
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSMOVE'
+     C                   EVAL      X = 6
+     C                   EVAL      Y = 9
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSLINE'
+     C                   EVAL      X = 97
+     C                   EVAL      Y = 9
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSCM'
+     C                   EVAL      N1 = 0
+     C                   EXSR      CALL1
+     C                   EVAL      X = 6
+     C                   EVAL      Y = 0.5
+     C                   EVAL      TXT = 'F3=Exit'
+     C                   EXSR      DRAWTX
+     C                   EVAL      NAME = 'ASREAD'
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    KIND
+     C                   PARM                    KEY
+     C                   PARM                    CNT
+     C                   EVAL      NAME = 'FSTERM'
+     C                   EXSR      CALL0
+     C                   EVAL      *INLR = *ON
+     C     CALL0         BEGSR
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   ENDSR
+     C     CALL1         BEGSR
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    N1
+     C                   ENDSR
+     C     CALL2         BEGSR
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    X
+     C                   PARM                    Y
+     C                   ENDSR
+     C     LOADST        BEGSR
+     C                   EVAL      NAME = 'GSLSS'
+     C                   EVAL      N1 = 2
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    N1
+     C                   PARM                    SET
+     C                   PARM                    N2
+     C                   ENDSR
+     C     DRAWTX        BEGSR
+     C                   EVAL      NAME = 'GSCHAR'
+     C                   EVAL      N1 = %LEN(%TRIMR(TXT))
+     C                   CALL      'GDDM'
+     C                   PARM                    NAME
+     C                   PARM                    X
+     C                   PARM                    Y
+     C                   PARM                    N1
+     C                   PARM                    TXT
+     C                   ENDSR
+     C     BAR           BEGSR
+     C                   EVAL      NAME = 'GSCOL'
+     C                   EXSR      CALL1
+     C                   EVAL      N1 = N2
+     C                   EVAL      NAME = 'GSPAT'
+     C                   EXSR      CALL1
+     C                   EVAL      NAME = 'GSAREA'
+     C                   EVAL      N1 = 1
+     C                   EXSR      CALL1
+     C                   EVAL      X2 = X
+     C                   EVAL      Y2 = Y
+     C                   EVAL      NAME = 'GSMOVE'
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSLINE'
+     C                   EVAL      X = X2 + W
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSLINE'
+     C                   EVAL      Y = Y2 + H
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSLINE'
+     C                   EVAL      X = X2
+     C                   EXSR      CALL2
+     C                   EVAL      NAME = 'GSENDA'
+     C                   EXSR      CALL0
+     C                   ENDSR
+

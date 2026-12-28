@@ -1729,6 +1729,45 @@ def sc_pviews(pg):
     pg.uncheck('#pp-rules'); settle(pg, 1500); pg.click('#ppClose'); settle(pg, 600)
     expect('switched off: the Views button gone', pg.is_visible('#btnViews'), False)
 
+def sc_pterminals(pg):
+    """v0.85: the AS/400, MVS and RPG views on the page (oorexx_screen_designer,
+    lane screen-designer): an RPG IV program runs at its 5250 screen and is
+    answered; one draws with GDDM; a DDS and a BMS checked on their terminals."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.set_input_files('#projFile', str(ROOT / 'tests' / 'data' / 'customers.oodbundle')); settle(pg, 3000)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    for p in ('screens', 'rpg'): pg.check('#pp-' + p); settle(pg, 5000)
+    pg.click('#ppClose'); settle(pg, 600)
+    expect('Run is on the toolbar\'s first row with Views... there too', pg.evaluate("document.getElementById('btnRun').offsetTop - document.getElementById('btnOpen').offsetTop"), 0)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    names = pg.evaluate("[...document.querySelectorAll('#pvView option')].map((o) => o.textContent)")
+    expect('the three views are offered', [any(w in n for n in names) for w in ('5250', '3270', 'RPG')], [True] * 3)
+    def view(word): pg.select_option('#pvView', index=next(i for i, n in enumerate(names) if word in n)); settle(pg, 4000)
+    def row(word): pg.locator('#pvTable tbody tr', has_text=word).first.click(); settle(pg, 1500)
+    def press(act, text, said, secs=60):
+        pg.fill('#pvInput', text); pg.click('#pvActs button[data-act="%s"]' % act)
+        pg.wait_for_function("(w) => document.getElementById('pvStatus').innerText.includes(w)", arg=said, timeout=secs * 1000); settle(pg, 500)
+        return pg.inner_text('#pvDetail')
+    view('RPG'); row('MAINT')
+    t = press('run', '', 'MAINT line 9 waits')
+    expect('Run: the program waits at its screen, 1042 on it', '1042' in t, True)
+    pg.fill('#pvInput', 'NAME=Jones; F6'); pg.click('#pvActs button[data-act="send"]')
+    pg.wait_for_function("document.getElementById('pvDetail').textContent.includes('1043')", timeout=60000)
+    expect('Send F6: the next customer, 1043', '1043' in pg.inner_text('#pvDetail'), True)
+    cols = pg.evaluate("document.getElementById('pvDetail').textContent.split('\\n').filter((l) => /Name:|Balance:/.test(l)).map((l) => l.search(/[NB]a/))")
+    expect('  its columns stand under each other', len(cols) == 2 and cols[0] == cols[1], True)
+    expect('  in a fixed font, no line broken', pg.evaluate("""(() => { const d = document.getElementById('pvDetail'), s = getComputedStyle(d);
+      const n = d.textContent.replace(/\\n$/, '').split('\\n').length, r = document.createRange(); r.selectNodeContents(d);
+      const tops = new Set([...r.getClientRects()].map((q) => Math.round(q.top))); return s.fontFamily.includes('mono') && tops.size <= n; })()"""), True)
+    pg.screenshot(path=str(SHOTS / 'pterminals_rpg.png'))
+    press('send', 'F3', 'MAINT line 22 waits')
+    row('CHART'); t = press('run', '', 'waits at a picture', 120)
+    expect('GDDM: its picture is sketched', len(t.strip()) > 100, True)
+    pg.screenshot(path=str(SHOTS / 'pterminals_gddm.png'))
+    view('5250'); row('CUSTREC'); press('check', '', 'the Terminal Machine shows the same screen')
+    pg.screenshot(path=str(SHOTS / 'pterminals_5250.png'))
+    view('3270'); row('CUSTREC'); press('check', '', 'the Terminal Machine shows the same screen')
+
 def sc_treeclick(pg):
     """(v0.77) Code typed, then a slow click on another event in the tree: the
     code box is saved as it is left, and the tree must not be drawn again
@@ -1745,7 +1784,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

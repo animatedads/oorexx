@@ -537,7 +537,10 @@ none:
   out = to || "09"x || oodPageField(said)
   sd = v~showDoc                           -- (v0.76) a place in the row's document to choose: TAB start TAB length
   v~showDoc = .nil
-  if sd \== .nil then if sd[3] > 0 then out = out || "09"x || sd[2] || "09"x || sd[3]
+  if sd \== .nil then if sd[3] > 0 then if self~viewDoc(v, to) == sd[1] then do   -- (v0.85: only in the document it is about)
+    out = out || "09"x || sd[2] || "09"x || sd[3]
+    if sd[4] == "HERE" then out = out || "09"x || "HERE"     -- (the keyboard stays in the input line)
+  end
   return out
 ::method pageGraphs private                -- (v0.76) key -> the graph last drawn on the page
   expose pageGraphs

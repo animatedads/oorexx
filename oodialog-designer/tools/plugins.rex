@@ -73,7 +73,7 @@ do id over .array~of("svn", "cvs")
   call SysMkDir dst"/"id
   call copy src"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls", dst"/"id"/"id~left(1)~upper || id~substr(2)"Plugin.cls"
 end
-do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe", "reader", "queues", "storage", "clouseau", "rules")
+do id over .array~of("assist", "git", "ssc", "wire", "agentbox", "database", "portable", "logon", "mainframe", "reader", "queues", "storage", "clouseau", "rules", "screens", "rpg")
   call layoutPlugin id, estate
 end
 -- the wire plugin: all of Wire's ooRexx runtime, not only what its own files
@@ -98,18 +98,24 @@ call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
 do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
   if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
+-- character screens and RPG (v0.85; oorexx_screen_designer v0.1-dev13): what their views load by path
+call layoutWhole "screens", estate, "oorexx_crypto_v0.1/src"
+call layoutWhole "screens", estate, "alchemy_objects_v0.8/src"
+call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/src"
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/src"
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/isa", "ibm-*.isa"      -- (the instruction sets are data)
 call log "plugins: laid out in" dst
 return 0
 
--- every .cls of an estate folder, laid out under estate/ and added to the
+-- every .cls (or lwWhat) of an estate folder, laid out under estate/ and added to the
 -- plugin's files.txt
 layoutWhole: procedure expose dst
-  use arg lwId, estate, lwDir
+  use arg lwId, estate, lwDir, lwWhat = "*.cls"
   call makeDirs dst"/estate/"lwDir
   list = dst"/"lwId"/files.txt"
   have = .stream~new(list)~arrayIn
   added = 0
-  call SysFileTree estate"/"lwDir"/*.cls", "lw.", "FO"
+  call SysFileTree estate"/"lwDir"/"lwWhat, "lw.", "FO"
   do i = 1 to lw.0
     rel = "estate/"lwDir"/"lw.i~substr(lw.i~lastPos("/") + 1)
     if have~hasItem(rel) then iterate

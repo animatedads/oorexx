@@ -155,7 +155,7 @@
       // all asked for at once (v0.82: each waited for the one before)
       const loaded = ooRexx.load(); loaded.catch(() => {});    // (its failure is told where it is awaited)
       const files = {}, text = async (f) => { const r = await fetch(f); if (!r.ok) throw new Error(f + ': ' + r.status + ' ' + r.statusText); return r.text(); };
-      const need = ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodFlowModel.cls', 'OodFlowLayout.cls', 'OodFlowView.cls', 'OodFlowSvg.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls'];
+      const need = ['OodNls.cls', 'OodUi.cls', 'OxUi.cls', 'OodPlugins.cls', 'OodComponent.cls', 'OodComponents.cls', 'OodDesigner.cls', 'OodGraph.cls', 'ObjectEditor.cls', 'LibraryProviders.cls', 'OodProject.cls', 'OodLayout.cls', 'OodPluginViews.cls', 'OodLanguages.cls', 'OodFlowModel.cls', 'OodFlowLayout.cls', 'OodFlowView.cls', 'OodFlowSvg.cls', 'OodEditLang.cls', 'OodEditAssist.cls', 'OodEditModel.cls', 'OodEditGuard.cls'];
       // the code layouts (v0.71), beside the classes: OodLayout~available finds them there
       const layouts = text('layouts.txt').then((l) => Promise.all(l.split('\n').filter(Boolean).map(async (f) => { files['/home/rexx/' + f] = await text(f); })));
       await Promise.all([layouts, ...need.map(async (f) => { files['/home/rexx/' + f] = await text(f); })]);
