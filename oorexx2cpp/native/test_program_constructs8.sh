@@ -28,4 +28,9 @@ checkCases() {   # name program-path argument... : one build, a run per argument
 check condition_late "$OUT/src/condition_late.rex"   # the condition object, made when it is asked for (rx::LazyCondition)
 check condition_propagated "$OUT/src/condition_propagated.rex"   # INSTRUCTION and PROPAGATED
 checkCases uncaught "$OUT/src/uncaught.rex" 0 1 2 3 4 5 6 7 8 9 10 11   # errors nothing traps: their line, their exit code
+checkCases interpret_second_condition "$OUT/src/interpret_second_condition.rex" $(seq 11)   # (RX2CPP_ICALL's stub labels turn their traps off)
+check interpret_level "$OUT/src/interpret_level.rex"   # .CONTEXT, SOURCELINE and traps of a string
+check interpret_condition "$OUT/src/interpret_condition.rex"   # CONDITION() in a string
+checkCases interpret_method_errors "$OUT/src/interpret_method_errors.rex" $(seq 11)
+checkCases unknown_message "$OUT/src/unknown_message.rex" $(seq 22) $(seq 101 122)   # who sent it is in the traceback
 echo "PASS program constructs (8): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

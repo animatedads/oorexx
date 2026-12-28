@@ -19,7 +19,6 @@
   return \.RxCompoundAssignmentOps~isSupported(s~lookAheadText(1))
 ::method emit
   use arg ctx, depth
-  .local['RX2CPP.CLAUSEWORDS'] = 'ARRAY ADDITIONAL DESCRIPTION RETURN EXIT'   /* keywords of this clause end its expressions */
   s = ctx~stream
   s~expect('THROW')
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then s~fail('THROW needs the native library lane')
@@ -34,21 +33,30 @@
       t = s~peek
       if condition \== 'SYNTAX' & t~kind == 'OP' & wordpos(t~text, '+ -') > 0 then rc = .RxStmtRaise~signedCode(s)
       else if t~kind == 'NUMBER' | t~kind == 'INT' then do; s~next; rc = 'rx::Value::number(' || .RxQuote~cpp(t~text) || ')'; end
-      else rc = ctx~logicalExpr~parse(ctx)
+      else rc = .RxStmtRaise~constant(ctx, '35.1: Incorrect expression detected at ";"', 'Error 25.941: Unknown keyword on THROW instruction')
     end
     if condition == 'USER' then do
-      if s~peek~kind \= 'IDENT' then s~fail('Error 20.904: Symbol expected after USER keyword')
-      condition = 'USER' s~next~text
+      condition = 'USER' .RxStmtRaise~userName(s)
     end
   end
   description = ''; additional = ''; items = ''; isArray = .false
   do while s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF'
-    option = s~next~text
+    option = s~peek~text
+    if s~peek~kind \== 'IDENT' then option = ''
     select
-      when option == 'DESCRIPTION' then description = ctx~logicalExpr~parse(ctx)
-      when option == 'ADDITIONAL' then additional = ctx~logicalExpr~parse(ctx)
+      when option == 'DESCRIPTION' & description \== '' then s~fail('Error 25.908: Duplicate DESCRIPTION keyword found')
+      when (option == 'ADDITIONAL' | option == 'ARRAY') & (additional \== '' | isArray) then s~fail('Error 25.909: Duplicate ADDITIONAL or ARRAY keyword found')
+      when wordpos(option, 'DESCRIPTION ADDITIONAL ARRAY') = 0 then
+        s~fail('Error 25.941: Unknown keyword on THROW instruction; found "' || s~peek~text || '"')
+      otherwise nop
+    end
+    s~next
+    select
+      when option == 'DESCRIPTION' then description = .RxStmtRaise~constant(ctx, '35.938: Missing expression following DESCRIPTION keyword of a THROW instruction', 'Error 25.941: Unknown keyword on THROW instruction')
+      when option == 'ADDITIONAL' then additional = .RxStmtRaise~constant(ctx, '35.939: Missing expression following ADDITIONAL keyword of a THROW instruction', 'Error 25.941: Unknown keyword on THROW instruction')
       when option == 'ARRAY' then do
         isArray = .true
+        if \s~is('(') then s~fail('Error 35.924: Missing "(" on expression list of the ARRAY keyword')
         s~expect('(')
         do while \s~is(')')
           if s~is(',') then items = items || 'rx::Value::string(std::string()), '
@@ -57,7 +65,6 @@
         end
         s~expect(')')
       end
-      otherwise s~fail('Error 25.941: THROW must be followed by one of the keywords ADDITIONAL, ARRAY, DESCRIPTION; found "'option'"')
     end
   end
   s~separator

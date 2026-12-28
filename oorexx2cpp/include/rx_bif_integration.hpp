@@ -1389,7 +1389,8 @@ inline std::optional<MessageResult> quickStringMethod(const std::string &name, c
     }
     return std::nullopt;
 }
-inline MessageResult hostStringBif(const Value &receiver, const std::string &selector, const std::vector<Value> &args) {
+// passed: not answered here, but by the interpreter (from hostStringBif, which has nothing to destroy when that is an error).
+inline MessageResult ownStringBif(const Value &receiver, const std::string &selector, const std::vector<Value> &args, bool &passed) {
     static const std::unordered_set<std::string> mirrored{
         "C2D","C2X","X2C","X2D","D2C","D2X","B2X","X2B","LENGTH","SUBSTR","LEFT","RIGHT","CENTER","CENTRE","REVERSE","TRANSLATE",
         "BITAND","BITOR","BITXOR","STRIP","WORD","WORDS","SUBWORD","WORDINDEX","WORDLENGTH","SPACE","COPIES","COMPARE","DELSTR",
@@ -1452,14 +1453,14 @@ inline MessageResult hostStringBif(const Value &receiver, const std::string &sel
             if (auto r = numericBif(name, ns, currentNumeric ? *currentNumeric : defN)) return MessageResult(std::move(*r));
         }
     }
-    if (!mirrored.count(name)) return fallback();
+    if (!mirrored.count(name)) { passed = true; return std::nullopt; }
     std::vector<rxbif_breadth::Slot> slots;   // the receiver, then the arguments: one allocation
     slots.reserve(args.size() + 1);
     slots.emplace_back(receiver);
     for (const Value &a : args) {
         if (a.isObject()) {
             if (rx::envOf(a.object.get()) && static_cast<EnvObject *>(a.object.get())->handle == nullptr) slots.emplace_back(std::nullopt);
-            else return fallback();
+            else { passed = true; return std::nullopt; }
         } else slots.emplace_back(a);
     }
     static thread_local rxbif::Context native;
@@ -1472,9 +1473,19 @@ inline MessageResult hostStringBif(const Value &receiver, const std::string &sel
                                                     const rxbif_breadth::NumericContext &) -> Value { throw NotNativeBif(); };
     rxbif_breadth::Context ctx(native, refuse, std::nullopt, numeric);
     try { return MessageResult(rxbif_breadth::invoke(name, slots, ctx)); }
-    catch (const NotNativeBif &) { return fallback(); }
+    catch (const NotNativeBif &) {}
     catch (const SyntaxCondition &) { throw; }
-    catch (const std::runtime_error &) { return fallback(); }   // the native subset cannot do this one: the interpreter decides
+    catch (const std::runtime_error &) {}   // the native subset cannot do this one: the interpreter decides
+    passed = true;
+    return std::nullopt;
+}
+inline MessageResult hostStringBif(const Value &receiver, const std::string &selector, const std::vector<Value> &args) {
+    {
+        bool passed = false;
+        MessageResult answer = ownStringBif(receiver, selector, args, passed);
+        if (!passed) return answer;
+    }
+    return hostStringBifPrevious()(receiver, selector, args);
 }
 inline const bool hostStringBifInstalled = (hostStringBifPrevious() = stringMessageFallback(), stringMessageFallback() = &hostStringBif, true);
 // rx::sendIsA: a string's ISA of a class object answered before (quickStringMethod's cache), without the message

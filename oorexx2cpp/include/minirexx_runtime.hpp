@@ -587,11 +587,12 @@ inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias
 struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr; const ClauseInfo *table = nullptr; int rolledShift = 0; };
 struct ActivationScope;
 struct TraceFrames : std::vector<TraceFrame> { const ActivationScope *scope = nullptr; };   // (scope: the activation it was taken in)
+inline const ActivationScope *notForwarded(const ActivationScope *a);
 inline std::shared_ptr<TraceFrames> liveFrames() {
     ThreadState &t = threadState();
     if (!t.frames) return nullptr;
     auto out = std::make_shared<TraceFrames>();
-    out->scope = t.scope;
+    out->scope = notForwarded(t.scope);
     int base = t.traceIndent;
     for (CodeFrame *f = t.frames; f; f = f->up) {
         if (f->entry) out->push_back({nullptr, 0, f->entry, false});
@@ -739,6 +740,11 @@ struct ActivationScope {
         return s->seed;
     }
 };
+// The activation an error raised now is in: a method that ended with FORWARD is not there any more, the message is its caller's.
+inline const ActivationScope *notForwarded(const ActivationScope *a) {
+    while (a && a->forwarding && a->directCall && a->saved) a = a->saved;
+    return a;
+}
 // FORWARD, while its message runs. ends: without CONTINUE, the activation is no longer there for its conditions.
 struct Forwarding {
     ActivationScope *scope;
