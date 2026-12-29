@@ -1931,6 +1931,9 @@ unsaved:
   else if id == 151 | id == self~IDCODE then self~lastEditor = "CODE"
   self~agentRelabel
   forward class (super)
+::method ok unguarded                     -- Enter in a one-line field: in a plugin view's input line, the view's own button for it (v0.86); the studio stays
+  if self~pluginEnter then return 0
+  return 0
 ::method cancel unguarded                 -- Escape: the code editor, the canvas or the grid first (a list, an editor, a drag, a selection)
   if self~richEditTookEscape then return 0
   if self~surfaceTookEscape then return 0

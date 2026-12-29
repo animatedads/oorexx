@@ -30,6 +30,7 @@ without a dialog, and it looks the same on Windows, Linux Qt6 and the page.
 | `columns` | `.array` of `.array(title, width)` |
 | `rows` | `.array` of rows, each an `.array` of cells |
 | `detail(n)` | the text under the list for row n (0: none chosen) |
+| `enterAct` | (v0.86) the id of the button that Enter in the input line presses; "" (the default): Enter does nothing |
 | `detailFixed` | (v0.85) .true, the default: the studio shows the detail in a fixed font, so columns stand under each other; .false: in the normal font. The page always uses a fixed one |
 | `actions` | the buttons, at most eight: `.array(id, label)` |
 | `act(id, n, input)` | one button, given the chosen row and the input line; answers the status line's text |
@@ -115,6 +116,17 @@ is to agree with the game and PCB work.
   v0.8, crypto v0.1. `tools/plugins.rex` lays them out.
 - **A new release of the plugins:** copy its two folders over ours (without
   `index-entry.txt`), then `rexx tools/licence.rex .`
+
+### Networks (`plugins/cage`, v0.86)
+
+- **What it shows:** Steel Cage, `oorexx_steel_cage_v0.1-dev2`, with the
+  machines of `oorexx_steel_cage_machines_v0.1-dev4`. The model's format is in
+  the cage's README.
+- **New:** `NAME` gives a small network to start from; `NAME shop`,
+  `NAME hybrid` or `NAME 3am` one of the cage's own.
+- **Typing:** a line for the chosen machine, or `MACHINE: line` for any.
+- **Its classes** are 13 estate folders put in one (`CageEstate.cls` says why
+  and which). A new version of a package: change its folder there, run t43.
 
 ## Layout
 

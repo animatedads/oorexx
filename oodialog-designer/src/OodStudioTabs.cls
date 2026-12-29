@@ -741,6 +741,19 @@ skip:
 failed:
   self~status(oodTabsRefusal(condition("O")))
   return 0
+::method pluginEnter unguarded              -- (v0.86) Enter in the input line: .true when the shown view has a button for it
+  v = self~shownPluginView
+  if v == .nil then return .false
+  signal on syntax name no
+  if self~getFocus \== self~newEdit(self~IDPLI)~hwnd then return .false
+  id = v~enterAct
+  if id == "" then return .false
+  acts = v~actions
+  do i = 1 to acts~items
+    if acts[i][1] == id then do; self~pluginAct(i); return .true; end
+  end
+no:
+  return .false
 ::method focusPluginInput unguarded private -- the input line has the keyboard, its text chosen (typing replaces it)
   signal on syntax name skip
   e = self~newEdit(self~IDPLI)
