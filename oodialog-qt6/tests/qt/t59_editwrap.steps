@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t59_editwrap (Qt only): two 80-column lines in three narrow multi-line edits; only the plain one wraps
+wait .ood-dlg >> text=OK
+sleep 300
+expect editWraps ==> /^wrap ([4-9]|\d\d)\|nowrap 2\|nowrap 2$/
+shot t59_wrap
+click .ood-dlg button >> text=OK

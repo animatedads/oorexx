@@ -88,6 +88,9 @@
 #include <QTreeWidgetItemIterator>
 #include <QBuffer>
 #include <QImageReader>
+#include <QTextBlock>
+#include <QTextLayout>
+#include <QColorSpace>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -3359,6 +3362,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
             auto *t = new QPlainTextEdit(text, parent);
             editReadOnly(t, has(c.opts, "READONLY"));
             if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
+            if (has(c.opts, "HSCROLL") || has(c.opts, "AUTOSCROLLH")) { t->setLineWrapMode(QPlainTextEdit::NoWrap); if (!has(c.opts, "HSCROLL")) t->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); }   // (a bar only with HSCROLL) v0.38.0: no wrapping, as Windows (WS_HSCROLL, ES_AUTOHSCROLL) and the page; the designer chat, REQ-00016905
             if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
@@ -4648,6 +4652,34 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "dropFree") { drops.erase(arg(0).toInt()); return "1"; }
     if (name == "gdiShow") { gdiBuffered = true; return QString::number(gdiShowAll()); }   // v0.24.0: what was drawn appears, every layer in one step
+    if (name == "imagePPM") {                             // v0.38.0: a picture file Qt can read, as a binary PPM (the ooPaint chat, REQ-00016923).
+        /* (in, out, maxWidth, maxHeight): reads the file IN and writes OUT as "P6 w h 255", a newline, then w*h*3 bytes
+         * of R G B, rows from the top: on white (a transparent PNG is not black), turned as its EXIF orientation says,
+         * in sRGB when the picture names a colour space, and made smaller (never larger) to fit maxWidth x maxHeight;
+         * 0 for either: no limit.  '' when done, else a line "error: ..." with Qt's reason.  js.cls's imagePPM takes and
+         * gives the bytes; files carry them here, because a call's strings are text. */
+        QImageReader rd(arg(0));
+        rd.setAutoTransform(true);
+        rd.setDecideFormatFromContent(true);
+        QImage img = rd.read();
+        if (img.isNull()) return "error: not a picture Qt can read (" + rd.errorString() + ")";
+        if (img.colorSpace().isValid() && img.colorSpace() != QColorSpace(QColorSpace::SRgb)) img.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
+        const int mw = arg(2).toInt(), mh = arg(3).toInt();
+        QSize to = img.size();
+        if ((mw > 0 && to.width() > mw) || (mh > 0 && to.height() > mh)) to.scale(mw > 0 ? mw : to.width(), mh > 0 ? mh : to.height(), Qt::KeepAspectRatio);
+        if (to.width() < 1) to.setWidth(1);
+        if (to.height() < 1) to.setHeight(1);
+        if (to != img.size()) img = img.scaled(to, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        QImage flat(img.size(), QImage::Format_RGB888);
+        flat.fill(Qt::white);
+        { QPainter p(&flat); p.drawImage(0, 0, img); }
+        QFile out(arg(1));
+        if (!out.open(QIODevice::WriteOnly)) return "error: cannot write " + arg(1);
+        out.write(QByteArray("P6 ") + QByteArray::number(flat.width()) + " " + QByteArray::number(flat.height()) + " 255\n");
+        for (int y = 0; y < flat.height(); ++y) out.write((const char *)flat.constScanLine(y), flat.width() * 3);
+        out.close();
+        return "";
+    }
     if (name == "clipboard") {                            // v0.30.0: the system clipboard's text, for winsystm.cls's WindowsClipboard
         QClipboard *cb = QGuiApplication::clipboard();      // get: the text, '' for none; set TEXT and empty: 0 done, as rxwinsys; has: 1 or 0
         const QString op = arg(0);
@@ -6347,7 +6379,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "tipShown", "tipText", "tipTitle", "tipLines", "tipWidthSet", "tipBesideItem", "tipAtClient",
                                       "pages", "pagesSame", "pageDelta", "pageInTab", "pageCtlDelta",
                                       "inTab", "width", "lvColumn", "lvHeaders", "tabsWide", "tabCurrent", "disabled", "hasFocus",
-                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "trackSel", "deliverActions", "deliverPanels",
+                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "trackSel", "editWraps", "deliverActions", "deliverPanels",
                                       "lvRows", "lvFirsts", "stbDocked", "stbText", "stbPartWidths", "stbPartText", "stbPartTip",
                                       "clientBg", "buttonTexts", "counts", "lvColors",
                                       "tbDocked", "tbButtons", "tbPushed", "tbDisabled", "lvCd", "tvCd", "tvKids", "lvCount",
@@ -6511,6 +6543,17 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         const QRect f = top->frameGeometry();
         *got = QString::number(f.width()) + " " + QString::number(f.height());
         *ok = want.section(' ', 1) == "*" ? got->section(' ', 0, 0) == want.section(' ', 0, 0) : *got == want; return true;
+    }
+    if (what == "editWraps") {                            // v0.38.0: the top dialog's multi-line edits in control order: "wrap", or "nowrap" and the number of
+        Dlg *d = dialogOf(topDialog());                   // lines laid out (one a paragraph when nothing wraps)
+        if (!d) { *got = "no dialog"; *ok = false; return true; }
+        QStringList v;
+        for (int id : d->order) if (auto *t = qobject_cast<QPlainTextEdit *>(d->ctrls[id].main)) {
+            int lines = 0;
+            for (QTextBlock b = t->document()->begin(); b.isValid(); b = b.next()) lines += b.layout() ? std::max(1, b.layout()->lineCount()) : 1;
+            v << QString("%1 %2").arg(t->lineWrapMode() == QPlainTextEdit::NoWrap ? "nowrap" : "wrap").arg(lines);
+        }
+        *got = v.join("|"); *ok = *got == want; return true;
     }
     if (what == "editFrames") {                           // v0.33.0: the top dialog's edits in control order, each "frame" or "none"
         Dlg *d = dialogOf(topDialog());
@@ -7891,7 +7934,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.37.0",
+    "0.38.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

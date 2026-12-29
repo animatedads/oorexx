@@ -408,3 +408,11 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 ## The player's regular expressions (added 24 Dec 2026, v0.34.0)
 
 `expect WORD ... ==> /RE/` passes when the answer matches RE (a Qt regular expression), as `text=/RE/` does for a selector. For answers that hold handles, object paths or coordinates that change from run to run.
+
+## Pictures decoded (added 29 Dec 2026, v0.38.0)
+
+- `imagePPM(bytes, maxWidth, maxHeight)` on the renderer object (`.js~page["__ood"]`; `typeof("imagePPM")` is `function`): the bytes of a picture file as a binary PPM, `P6 w h 255`, one newline, then w*h*3 bytes R G B, rows from the top. On white; turned by its EXIF orientation; sRGB; made smaller, never larger, to fit maxWidth x maxHeight (0 or omitted: no limit). A failure answers `error: ` and the reason. The page has no such call (the browser decodes for it); ooPaint is its user.
+
+## Multi-line edits and wrapping (added 29 Dec 2026, v0.38.0)
+
+- A MULTILINE edit wraps at its width unless its options hold HSCROLL or AUTOSCROLLH, as Windows and the page. A horizontal scroll bar shows only with HSCROLL.
