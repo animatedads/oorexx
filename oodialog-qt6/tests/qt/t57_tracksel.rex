@@ -1,8 +1,7 @@
 /* t57: a track bar's selection range (v0.37.0).  With ENABLESELRANGE the range set by initSelRange, setSelStart
    and TBM_SETSELEND is drawn in the channel, as Windows; without the style it is kept and nothing is drawn.
-   Two of upstream's TrackBar methods are not used, because they fail on every platform (DialogControls.cls):
-   selRange answers "sr~start sr~end", and start is Object's method (Error 88.901); setSelEnd(max) sends the unset
-   variable min.  The test reads the range with getSelRange and sends TBM_SETSELEND by number.
+   v0.39.0: the range is read with selRange and its end set with setSelEnd.  Both failed in upstream's TrackBar
+   class on every platform (found here in v0.37.0); the layer patches them since ooDialog/WASM v0.43.2.
    This file is licensed under the Common Public License v1.0 (file LICENSE).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    Architecture: Tom Dyer.  Coding: Claude (Fable 5.2), 2026-12-29. */
@@ -31,7 +30,7 @@ return 0
 ::method onNarrow
   t = self~newTrackBar(100)
   t~setSelStart(40)
-  t~sendWinIntMsg(1036, 1, 60)             -- TBM_SETSELEND
+  t~setSelEnd(60)
   say "narrowed" self~sel(t)
 ::method onClear
   t = self~newTrackBar(100)
@@ -39,5 +38,4 @@ return 0
   say "cleared" self~sel(t)
 ::method sel
   use arg t
-  r = t~getSelRange
-  return r~at("START") r~at("END")
+  return t~selRange
