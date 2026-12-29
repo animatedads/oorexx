@@ -186,7 +186,7 @@ plugin rules
   summary.en = The project's business rules on a tab of the studio, on ChatGPT's business rules engine: each rule with its language (FEEL and the reference languages), its check and its tests; its graph on the chart with the path its last run took; its source on its own tab, highlighted, completed and checked by its language plugin as it is typed; Run, Run tests, Bind and Add test.  Rule runs: the engine's monitor on a tab.  A program run in the studio uses the same engine.
   summary.de = Die Geschäftsregeln des Projekts auf einer Karte des Studios, mit der Regel-Engine von ChatGPT: jede Regel mit ihrer Sprache (FEEL und die Referenzsprachen), ihrer Prüfung und ihren Tests; ihr Graph im Diagramm mit dem Weg ihres letzten Laufs; ihre Quelle auf einer eigenen Karte, beim Schreiben von ihrem Sprach-Plugin hervorgehoben, ergänzt und geprüft; Ausführen, Tests ausführen, Binden und Test hinzufügen.  Regelläufe: der Monitor der Engine auf einer Karte.  Ein im Studio laufendes Programm verwendet dieselbe Engine.
 
--- character screens (AS/400 display files first): design and code Claude (Opus 5.6), at Tom Dyer's brief (oorexx_screen_designer v0.1-dev13, lane screen-designer)
+-- character screens (AS/400 display files first): design and code Claude (Opus 5.6), at Tom Dyer's brief (oorexx_screen_designer v0.1-dev15, lane screen-designer)
 plugin screens
   class = ScreensPlugin
   main = screens/ScreensPlugin.cls
@@ -197,17 +197,17 @@ plugin screens
   summary.en = AS/400 screens drawn on the designer's own forms and written as the DDS of a display file, and read back from it.  Edit codes, conditions and comments the form cannot show are kept.  The screen can be checked on the estate's own 5250.  Another terminal is one file and one line in targets.txt.
   summary.de = AS/400-Bildschirme, auf den Formularen des Designers gezeichnet, als DDS einer Bildschirmdatei geschrieben und daraus gelesen.  Was das Formular nicht zeigen kann, bleibt erhalten.  Der Bildschirm kann auf dem 5250 des Bestands geprüft werden.  Ein weiteres Terminal ist eine Datei und eine Zeile in targets.txt.
 
--- RPG III, RPG IV and CL: design and code Claude (Opus 5.6), at Tom Dyer's brief; engine: lane rexxmas-asm (oorexx_screen_designer v0.1-dev13, lane screen-designer)
+-- RPG III, RPG IV and CL: design and code Claude (Opus 5.6), at Tom Dyer's brief; engine: lane rexxmas-asm (oorexx_screen_designer v0.1-dev15, lane screen-designer)
 plugin rpg
   class = RpgPlugin
   main = rpg/RpgPlugin.cls
   files = @rpg/files.txt
   paths = rpg
   provides = view
-  title.en = RPG III, RPG IV and CL
-  title.de = RPG III, RPG IV und CL
-  summary.en = Programs for the AS/400 and IBM i on a tab: RPG by its fields, so nobody counts columns; colours and completion that know the column; check, run, step forward and back, and tests, on the estate's own Machine Interface emulator.  Another engine is one file and one line in engines.txt.
-  summary.de = Programme für AS/400 und IBM i auf einer Karte: RPG nach Feldern, niemand zählt Spalten; Farben und Vervollständigung kennen die Spalte; prüfen, ausführen, vor und zurück gehen und testen auf dem eigenen Machine-Interface-Emulator des Bestands.  Ein weiteres Prüfwerk ist eine Datei und eine Zeile in engines.txt.
+  title.en = RPG, COBOL and CL
+  title.de = RPG, COBOL und CL
+  summary.en = Programs for the AS/400 and IBM i on a tab: RPG by its fields, so nobody counts columns; colours and completion that know the column; check, run, step forward and back, and tests, on the estate's own Machine Interface emulator.  COBOL/400 likewise; ANS COBOL by IBM's compiler on AlchemyOS3xx.  Decks for both machines.  Another engine is one file and one line in engines.txt.
+  summary.de = Programme für AS/400 und IBM i auf einer Karte: RPG nach Feldern, niemand zählt Spalten; Farben und Vervollständigung kennen die Spalte; prüfen, ausführen, vor und zurück gehen und testen auf dem eigenen Machine-Interface-Emulator des Bestands.  COBOL/400 ebenso; ANS COBOL mit dem Compiler von IBM auf AlchemyOS3xx.  Kartenstapel für beide Maschinen.  Ein weiteres Prüfwerk ist eine Datei und eine Zeile in engines.txt.
 
 -- Steel Cage (v0.86): a virtual network of emulated machines; the cage by lane steel-cage, unchanged; this plugin Claude (Opus 5.6), at Tom Dyer's brief
 plugin cage

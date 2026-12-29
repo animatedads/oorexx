@@ -35,8 +35,8 @@
 /*                                                                            */
 /*----------------------------------------------------------------------------*/
 
-/* RpgPlugin.cls -- RPG III, RPG IV and CL in the designer: a view plugin.
-     New    a member: NAME rpg | rpgle | clp | pf
+/* RpgPlugin.cls -- RPG III, RPG IV, CL and COBOL in the designer: a view plugin.
+     New    a member: NAME rpg | rpgle | clp | cbl (COBOL/400) | cob (ANS COBOL, MVS) | pf
      Line   a line by its fields: 12 shows it, 12 OP=ADD LEN=7 changes it,
             +12 C OP=MULT puts a new one behind it, -12 takes it away
      Check  is it right?  the engine says, and the place is shown
@@ -44,6 +44,7 @@
      Step   through the last run by statements: +1, -1, 25 (the line), start
      Send   when the program waits at a screen: NAME=Jones; QTY=5; F6
      Test   the project's tests; keep NAME makes one of the last run
+     Punch  the program and what it calls as a deck: JCL for AlchemyOS3xx, a job stream for AlchemyOS4
    The members are documents of the project; the engines are in engines.txt.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6).                          */
 
@@ -55,16 +56,18 @@
 ::requires "RpgLanguage.cls"
 ::requires "RpgEngine.cls"
 ::requires "RpgTests.cls"
+::requires "CobolLanguage.cls"
+::requires "Decks.cls"
 
 ::class RpgPlugin public subclass OodPlugin
 ::attribute columns get
 ::attribute folder get
 ::method module_version class
-  return "0.1-dev13"
+  return "0.1-dev15"
 ::method module_lastChanged class
   return "2026-12-27"
 ::method module_version
-  return "0.1-dev13"
+  return "0.1-dev15"
 ::method module_lastChanged
   return "2026-12-27"
 ::method resources
@@ -82,10 +85,15 @@
   .OodLanguages~register("rpg", folder"/RpgLanguage.cls", "oodUseRpg", "rpg rpg36 sqlrpg")
   .OodLanguages~register("rpgle", folder"/RpgLanguage.cls", "oodUseRpgle", "rpgle sqlrpgle")
   .OodLanguages~register("clp", folder"/RpgLanguage.cls", "oodUseClp", "clp cl clle")
+  .OodLanguages~register("cbl", folder"/CobolLanguage.cls", "oodUseCbl", "cbl cblle")
+  .OodLanguages~register("cob", folder"/CobolLanguage.cls", "oodUseCob", "cob cobol")
 ::method kit
   expose columns kits
   use strict arg dialect
-  if kits[dialect] == .nil then kits[dialect] = .RpgKit~new(columns, dialect)
+  if kits[dialect] == .nil then do
+    if wordpos(dialect, "cbl cob") > 0 then kits[dialect] = .CobolKit~new(columns, dialect)
+    else kits[dialect] = .RpgKit~new(columns, dialect)
+  end
   return kits[dialect]
 ::method workstation                       -- the screens of the project at work, or in words why there are none
   expose screens folder
@@ -109,15 +117,20 @@ none:
   if \var("ENGINES") then do
     dir = ""; if self~host \== .nil then dir = self~host~folder
     engines = .RpgEngines~load(folder, dir)
+    do e over engines; e~owner = self; end
   end
   return engines
 ::method settingLines                      -- which engine
   ids = ""
   do e over self~engines; ids = ids || "|" || e~id; end
-  return "engine" || "09"x || "choice:" || ids~substr(2) || "09"x || self~nls("g.engine")
-::method engine
+  t = "09"x; out = "engine" || t || "choice:" || ids~substr(2) || t || self~nls("g.engine")
+  do n over .array~of("home", "volumes", "work"); out = out || "0a"x || "os3."n || t || "text" || t || self~nls("g.os3."n); end
+  return out || "0a"x || "os4.library" || t || "text" || t || self~nls("g.os4.library")
+::method engine                            -- for a language: the one that is set, if it takes it; else the first that does
+  use strict arg dialect = "rpgle"
   want = self~setting("engine")
-  do e over self~engines; if e~id == want then return e; end
+  do e over self~engines; if e~id == want & e~takes(dialect) then return e; end
+  do e over self~engines; if e~takes(dialect) then return e; end
   return self~engines[1]
 ::method views
   return .array~of(.array~of("rpg", self~nls("g.label")))
@@ -199,7 +212,7 @@ bad:
     text = m[3]~text
     said = ""; slips = ""
     if \rpgIsData(m[2]) then do
-      slips = rpgSlips(self~plugin~kit(m[2]), text)~items
+      slips = self~plugin~kit(m[2])~slips(text)~items
       r = results[m[1]]
       if r \== .nil then do
         said = r[2]~status
@@ -225,21 +238,23 @@ bad:
   if n < 1 | n > ms~items then return out || p~nls("g.engineIs", self~plugin~engine~title)
   if rpgIsData(ms[n][2]) then return out || p~nls("g.engineIs", self~plugin~engine~title)
   k = 0
-  do s over rpgSlips(p~kit(ms[n][2]), ms[n][3]~text)
+  do s over p~kit(ms[n][2])~slips(ms[n][3]~text)
     k += 1; if k > 12 then do; out = out || "..." || "0a"x; leave; end
     out = out || p~nls("g.slip", s[5], s[4]) || "0a"x
   end
   if k = 0 then out = out || p~nls("g.noSlips") || "0a"x
-  return out || p~nls("g.engineIs", self~plugin~engine~title)
+  return out || p~nls("g.engineIs", p~engine(ms[n][2])~title)
 ::method doc
   use strict arg n
   ms = self~members
   if n < 1 | n > ms~items then return .nil
   return ms[n][3]
+::method detailFixed                       -- a screen is columns: the studio gives the box a fixed font (a designer that has REQ-00016423)
+  return .true
 ::method actions
   p = self~plugin
   return .array~of(.array~of("new", p~nls("g.act.new")), .array~of("line", p~nls("g.act.line")), .array~of("check", p~nls("g.act.check")), -
-    .array~of("run", p~nls("g.act.run")), .array~of("step", p~nls("g.act.step")), .array~of("send", p~nls("g.act.send")), .array~of("test", p~nls("g.act.test")))
+    .array~of("run", p~nls("g.act.run")), .array~of("step", p~nls("g.act.step")), .array~of("send", p~nls("g.act.send")), .array~of("test", p~nls("g.act.test")), .array~of("punch", p~nls("g.act.punch")))
 ::method inputCue
   return self~plugin~nls("g.cue")
 ::method act
@@ -262,6 +277,7 @@ bad:
     when "line" then return self~line(m, input)
     when "check" then return self~check(m)
     when "run" then return self~run(m, input)
+    when "punch" then return self~punch(m)
     otherwise return ""
   end
 failed:
@@ -275,7 +291,7 @@ failed:
   parse var input name kind .
   kind = kind~lower; if kind == "" then kind = "rpgle"
   if name == "" then return p~nls("g.needName")
-  if wordpos(kind, "rpg rpgle clp pf") = 0 then return p~nls("g.kinds")
+  if wordpos(kind, "rpg rpgle clp cbl cob pf") = 0 then return p~nls("g.kinds")
   if name~length > 10 | name~upper~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_#@$") > 0 | name~left(1)~datatype("W") then return p~nls("g.badName", name)
   pr = self~context~project
   if pr~docNamed(name) \== .nil then return p~nls("g.taken", name)
@@ -284,8 +300,11 @@ failed:
     when "rpg" then t = .array~of("      *" name, c~put("rpg", c~put("rpg", c~blank("rpg", "C"), "OP", "SETON"), "EQ", "LR"))
     when "rpgle" then t = .array~of("      *" name, c~put("rpgle", c~put("rpgle", c~blank("rpgle", "C"), "OP", "SETON"), "EQ", "LR"))
     when "clp" then t = .array~of("PGM", "ENDPGM")
+    when "cbl", "cob" then t = .array~of("IDENTIFICATION DIVISION.", "PROGRAM-ID." name~upper"." , "ENVIRONMENT DIVISION.", "DATA DIVISION.", "WORKING-STORAGE SECTION.", -
+      "PROCEDURE DIVISION.", "BEGIN.", "    STOP RUN.")
     otherwise t = .array~of("     A          R" name~upper"R")
   end
+  if wordpos(kind, "cbl cob") > 0 then do i = 1 to t~items; t[i] = "       "t[i]; end
   d = pr~addDoc(name~upper, name~upper"."kind, t~makeString("L", "0a"x) || "0a"x)
   i = 0
   do m over self~members; i += 1; if m[3] == d then self~chosenRow = i; end
@@ -310,6 +329,7 @@ failed:
   if mode == "-" then do
     lines~delete(at)
     self~store(m, lines)
+    self~showLine(m, lines, max(1, min(at, lines~items)))
     prompt = ""
     return p~nls("g.lineGone", at)
   end
@@ -338,20 +358,21 @@ failed:
     else lines[at] = l
     self~store(m, lines)
     prompt = rpgPrompt(c, st[3], l, at)
+    self~showLine(m, lines, at)
     return p~nls("g.lineSet", at)
   end
   prompt = rpgPrompt(c, st[3], l, at)
+  self~showLine(m, lines, at)
   return p~nls("g.shown", at)
 ::method store private
   use strict arg m, lines
   m[3]~setText(lines~makeString("L", "0a"x) || "0a"x, self)
-/* the source's own tab, the line chosen.  Only for what must be put right there: the studio leaves the view for it, and a
-   program that waits at its screen is answered IN the view (Send) */
-::method openLine private
+/* the line chosen in the source the view itself shows ("HERE", designer v0.85): the person stays where Check, Step and Send are */
+::method showLine private
   use strict arg m, lines, at
   if at < 1 | at > lines~items then return
   s = 1; do i = 1 to at - 1; s += lines[i]~length + 1; end
-  self~showDoc = .array~of(m[3], s, lines[at]~length)
+  self~showDoc = .array~of(m[3], s, lines[at]~length, "HERE")
 ::method unitOf private
   use strict arg m
   others = .array~new
@@ -361,16 +382,17 @@ failed:
   expose results prompt lastRun
   use strict arg m
   p = self~plugin
-  r = p~engine~check(self~unitOf(m))
+  e = p~engine(m[2])
+  r = e~check(self~unitOf(m))
   results[m[1]] = .array~of(m[3]~text, r)
   prompt = ""
-  if r~status == "OK" then return p~nls("g.right", m[1], p~engine~title)
-  return self~sayRefusal(r)
+  if r~status == "OK" then do; prompt = r~hint; return p~nls("g.right", m[1], e~title); end
+  return self~sayRefusal(r, e)
 ::method sayRefusal private
   expose prompt
-  use strict arg r
+  use strict arg r, e
   p = self~plugin
-  if r~status == "UNAVAILABLE" then return p~nls("g.noEngine", p~engine~title, r~message)
+  if r~status == "UNAVAILABLE" then return p~nls("g.noEngine", e~title, r~message)
   prompt = r~code || "0a"x || p~nls("g.at", r~member, r~line) || "0a"x || r~message || "0a"x || r~hint
   if r~line > 0 then do
     i = 0
@@ -380,7 +402,7 @@ failed:
       ls = o[3]~text~makeArray("0a"x)
       if r~line <= ls~items then do
         prompt = prompt || "0a0a"x || rpgPrompt(p~columns, self~lineState(p~kit(o[2]), ls, r~line)[3], ls[r~line], r~line)
-        self~chosenRow = i; self~openLine(o, ls, r~line)
+        self~chosenRow = i; self~showLine(o, ls, r~line)
       end
     end
   end
@@ -400,8 +422,8 @@ failed:
   ws = self~workstation
   if ws~isA(.String) then return ws
   self~ranMember = m[1]
-  self~ranText = m[3]~text
-  return self~cameTo(p~engine~run(self~unitOf(m), runLimit, ws))
+  self~ranText = m[3]~text; self~ranEngine = p~engine(m[2])
+  return self~cameTo(self~ranEngine~run(self~unitOf(m), runLimit, ws))
 ::method send private                      -- what is typed at the screen the program waits at
   expose lastRun runLimit
   use strict arg input
@@ -412,7 +434,23 @@ failed:
   if input~upper == "*PICTURE" then return self~keepPicture
   why = lastRun~workstation~answer(input)
   if why \== "" then return why
-  return self~cameTo(p~engine~resume(lastRun, runLimit))
+  return self~cameTo(self~ranEngine~resume(lastRun, runLimit))
+::method punch private                     -- the deck, as a document of the project
+  expose prompt
+  use strict arg m
+  p = self~plugin; pr = self~context~project
+  if m[2] == "cob" then do; cards = os3Deck(self~unitOf(m)); file = m[1]".jcl"; host = "AlchemyOS3xx"; end
+  else do; cards = os4Deck(self~unitOf(m), .true, p~setting("os4.library")); file = m[1]".jobs"; host = "AlchemyOS4"; end
+  text = cards~makeString("L", "0a"x) || "0a"x
+  d = .nil; do x over pr~docs; if x~file~caselessEquals(file) then d = x; end
+  if d == .nil then do
+    n = m[1]"-DECK"; i = 1
+    do while pr~docNamed(n) \== .nil; i += 1; n = m[1]"-DECK"i; end
+    d = pr~addDoc(n, file, text)
+  end
+  else d~setText(text, self)
+  prompt = text
+  return p~nls("g.punched", cards~items, file, host)
 ::method keepPicture private               -- the picture that stands there, as a document of the project
   expose lastRun
   p = self~plugin; ws = lastRun~workstation
@@ -427,7 +465,7 @@ failed:
   p = self~plugin
   lastRun = r
   results[self~ranMember] = .array~of(self~ranText, r)
-  if r~status == "UNAVAILABLE" then return p~nls("g.noEngine", p~engine~title, r~message)
+  if r~status == "UNAVAILABLE" then return p~nls("g.noEngine", self~ranEngine~title, r~message)
   out = r~output~makeString("L", "0a"x)
   ws = r~workstation
   if r~status == "WAITING" then do
@@ -451,12 +489,13 @@ failed:
     last = last || "0a"x
   end
   if r~status == "REFUSED" then do
-    said = self~sayRefusal(r)
+    said = self~sayRefusal(r, self~ranEngine)
     prompt = last || p~nls("g.printed") || "0a"x || out || "0a0a"x || prompt
     return said
   end
   prompt = last || p~nls("g.printed") || "0a"x || out || "0a0a"x || self~valueText(r~session)
   if r~status == "LIMIT" then return p~nls("g.limit", runLimit, r~member, r~line)
+  if r~session == .nil then do; prompt = prompt || r~hint; return p~nls("g.ranHost", self~ranMember, r~message)~strip; end
   return p~nls("g.ran", self~ranMember, r~steps)
 ::method fieldText private
   use strict arg ws
@@ -472,10 +511,12 @@ failed:
     ls = o[3]~text~makeArray("0a"x)
     if line < 1 | line > ls~items then iterate
     self~chosenRow = i
+    self~showLine(o, ls, line)
     return ls[line]
   end
   return ""
 ::attribute ranText
+::attribute ranEngine
 ::attribute ranMember
 ::method valueText private
   use strict arg s
@@ -535,7 +576,7 @@ failed:
   self~readTests
   if testsWhy \== "" then return p~nls("g.badTests", testsWhy)
   if tests~items = 0 then return p~nls("g.noTests")
-  ok = 0; prompt = ""; ran = 0
+  ok = 0; prompt = ""; ran = 0; used = .array~new
   ms = self~members
   do t over tests
     if input \== "" then if t~name~caselessPos(input) = 0 then iterate
@@ -545,15 +586,16 @@ failed:
     else do
       ws = self~workstation
       if ws~isA(.String) then t~said = "NOT RUN:" ws
-      else t~play(p~engine, self~unitOf(m), ws)
+      else do; e = p~engine(m[2]); if \used~hasItem(e) then used~append(e); t~play(e, self~unitOf(m), ws); end
     end
     if t~said == "PASS" then ok += 1
     prompt = prompt || t~said~word(1)~strip("T", ":")~left(5) t~name "("t~program"," t~from")" || "0a"x
     if t~said \== "PASS" then prompt = prompt || "      "t~said || "0a"x
   end
   kept = 0; do t over tests; if t~from == "kept" then kept += 1; end
-  if kept > 0 & \p~engine~real then prompt = prompt || "0a"x || p~nls("g.keptMeans", kept)
-  return p~nls("g.tested", ok, ran, p~engine~title)
+  real = used~items > 0; with = ""; do e over used; if \e~real then real = .false; with = with", "e~title; end
+  if kept > 0 & \real then prompt = prompt || "0a"x || p~nls("g.keptMeans", kept)
+  return p~nls("g.tested", ok, ran, with~substr(3))
 
 /* a line by its fields: what stands where */
 ::routine rpgPrompt public
@@ -579,13 +621,15 @@ failed:
     when wordpos(t, "rpg rpg36 sqlrpg") > 0 then return "rpg"
     when wordpos(t, "rpgle sqlrpgle") > 0 then return "rpgle"
     when wordpos(t, "clp cl clle") > 0 then return "clp"
+    when wordpos(t, "cbl cblle") > 0 then return "cbl"
+    when wordpos(t, "cob cobol") > 0 then return "cob"
     when t == "pf" then return "dds"
     when t == "dspf" then return "dspf"
     otherwise return ""
   end
 
 ::resource strings.en
-g.label = RPG programs
+g.label = Programs (RPG, COBOL, CL)
 g.engine = What checks and runs programs
 g.col.member = Member
 g.col.kind = Language
@@ -596,6 +640,8 @@ g.col.tests = Tests
 g.kind.rpg = RPG III
 g.kind.rpgle = RPG IV
 g.kind.clp = CL
+g.kind.cbl = COBOL/400
+g.kind.cob = ANS COBOL (MVS)
 g.kind.dds = file (DDS)
 g.kind.dspf = screens (DDS)
 g.changed = (changed since)
@@ -606,8 +652,15 @@ g.act.run = Run
 g.act.step = Step
 g.act.send = Send
 g.act.test = Test
-g.cue = New: NAME rpg, rpgle, clp or pf.  Line: 12, or 12 OP=ADD LEN=7, or +12 C OP=MULT, or -12.  Step: +1, -1, 25, start.  Send: NAME=Jones; F6.  Test: keep NAME.
-g.howTo = No programs yet.  Type a name and a language (PAY rpgle) and press New, or add a .rpg, .rpgle or .clp document to the project.
+g.act.punch = Punch
+g.os3.home = AlchemyOS3xx: its folder alchemyos3xx
+g.os3.volumes = AlchemyOS3xx: the disks of TK5
+g.os3.work = AlchemyOS3xx: its work folder
+g.os4.library = AlchemyOS4: the library for punched jobs (CURLIB)
+g.punched = %1 cards punched for %3: %2 of the project.
+g.ranHost = %1 ran to its end. %2
+g.cue = New: NAME rpg, rpgle, clp, cbl, cob or pf.  Line: 12, or 12 OP=ADD LEN=7, or +12 C OP=MULT, or -12.  Step: +1, -1, 25, start.  Send: NAME=Jones; F6.  Test: keep NAME.
+g.howTo = No programs yet.  Type a name and a language (PAY rpgle) and press New, or add a .rpg, .rpgle, .clp, .cbl or .cob document to the project.
 g.badTests = The tests cannot be read.  %1
 g.engineIs = Check and Run use: %1.
 g.slip = Line %1: %2
@@ -615,8 +668,8 @@ g.noSlips = Nothing stands outside its columns.
 g.noProject = Open or save a project first.
 g.choose = Choose a member first.
 g.isFile = %1 describes a file; the programs that use it take it along.
-g.needName = Type the member's name, and rpg, rpgle, clp or pf.
-g.kinds = The languages are rpg, rpgle, clp and pf.
+g.needName = Type the member's name, and rpg, rpgle, clp, cbl, cob or pf.
+g.kinds = The languages are rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL for MVS) and pf.
 g.badName = %1 is no name: 10 letters or digits at most, a letter first.
 g.taken = There is a document %1 already.
 g.made = %1 made, in %2.
@@ -663,7 +716,7 @@ g.noTerminal = The Terminal Machine is not here (%1), so no screen can be shown.
 g.noScreens = The project's screens cannot be used: %1
 ::END
 ::resource strings.de
-g.label = RPG-Programme
+g.label = Programme (RPG, COBOL, CL)
 g.engine = Was Programme prüft und ausführt
 g.col.member = Teildatei
 g.col.kind = Sprache
@@ -674,6 +727,8 @@ g.col.tests = Tests
 g.kind.rpg = RPG III
 g.kind.rpgle = RPG IV
 g.kind.clp = CL
+g.kind.cbl = COBOL/400
+g.kind.cob = ANS COBOL (MVS)
 g.kind.dds = Datei (DDS)
 g.kind.dspf = Bildschirme (DDS)
 g.changed = (seither geändert)
@@ -684,8 +739,15 @@ g.act.run = Ausführen
 g.act.step = Schritt
 g.act.send = Senden
 g.act.test = Testen
-g.cue = Neu: NAME rpg, rpgle, clp oder pf.  Zeile: 12, 12 OP=ADD LEN=7, +12 C OP=MULT oder -12.  Schritt: +1, -1, 25, start.  Senden: NAME=Jones; F6.  Testen: keep NAME.
-g.howTo = Noch keine Programme.  Einen Namen und eine Sprache eingeben (PAY rpgle) und Neu drücken, oder dem Projekt ein Dokument .rpg, .rpgle oder .clp hinzufügen.
+g.act.punch = Stanzen
+g.os3.home = AlchemyOS3xx: sein Ordner alchemyos3xx
+g.os3.volumes = AlchemyOS3xx: die Platten von TK5
+g.os3.work = AlchemyOS3xx: sein Arbeitsordner
+g.os4.library = AlchemyOS4: die Bibliothek für gestanzte Jobs (CURLIB)
+g.punched = %1 Karten gestanzt für %3: %2 im Projekt.
+g.ranHost = %1 lief bis zum Ende. %2
+g.cue = Neu: NAME rpg, rpgle, clp, cbl, cob oder pf.  Zeile: 12, 12 OP=ADD LEN=7, +12 C OP=MULT oder -12.  Schritt: +1, -1, 25, start.  Senden: NAME=Jones; F6.  Testen: keep NAME.
+g.howTo = Noch keine Programme.  Einen Namen und eine Sprache eingeben (PAY rpgle) und Neu drücken, oder dem Projekt ein Dokument .rpg, .rpgle, .clp, .cbl oder .cob hinzufügen.
 g.badTests = Die Tests sind nicht lesbar.  %1
 g.engineIs = Prüfen und Ausführen mit: %1.
 g.slip = Zeile %1: %2
@@ -693,8 +755,8 @@ g.noSlips = Nichts steht außerhalb seiner Spalten.
 g.noProject = Zuerst ein Projekt öffnen oder speichern.
 g.choose = Zuerst eine Teildatei wählen.
 g.isFile = %1 beschreibt eine Datei; die Programme, die sie verwenden, nehmen sie mit.
-g.needName = Den Namen eingeben, und rpg, rpgle, clp oder pf.
-g.kinds = Die Sprachen sind rpg, rpgle, clp und pf.
+g.needName = Den Namen eingeben, und rpg, rpgle, clp, cbl, cob oder pf.
+g.kinds = Die Sprachen sind rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL für MVS) und pf.
 g.badName = %1 ist kein Name: höchstens 10 Buchstaben oder Ziffern, zuerst ein Buchstabe.
 g.taken = Es gibt schon ein Dokument %1.
 g.made = %1 angelegt, in %2.

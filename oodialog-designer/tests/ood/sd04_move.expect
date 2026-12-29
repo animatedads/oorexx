@@ -1,0 +1,8 @@
+chosen: AS/400 display file (DDS, 5250) 1
+chosen: Screens (MVS, 3270) 1
+form Shopfront
+form CUSTREC
+form ORDER
+CUSTMNT.dspf: 1 in reverse
+SHOP.bms: 15 fields, 1 of no length, 1
+sd04 ended

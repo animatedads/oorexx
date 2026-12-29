@@ -1730,7 +1730,7 @@ refused:
   else rc = r~call(lang)
   if rc == .nil then rc = ""
   self~runOutputEnd
-  self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc))
+  self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc), src, self~newEdit(self~IDOUT)~getText)
   return
 halted:
   self~runOutputEnd
@@ -1745,7 +1745,9 @@ failed:
   end
   msg = c~at("MESSAGE")
   if msg == .nil then msg = c~at("ERRORTEXT")
-  self~runEnded(name, traced, .OodUi~text("studio.runFailed", name, "Error" c~at("CODE") "line" c~at("POSITION")":" msg))
+  at = c~at("POSITION"); said = ""
+  if at~dataType("W") then if at >= 1 & at <= lines~items then said = at "*-*" lines[at]~strip || "0a"x || "Error" c~at("CODE")":" msg
+  self~runEnded(name, traced, .OodUi~text("studio.runFailed", name, "Error" c~at("CODE") "line" at":" msg), src, said)
 ::method runOutputEnd unguarded private   -- the console again; the dialog forgotten
   if .output~isA(.Monitor) then .output~destination
   if .error~isA(.Monitor) then .error~destination
@@ -1771,7 +1773,7 @@ failed:
 gone:
   self~status(.OodUi~text("studio.notRunning"))
 ::method runEnded unguarded private
-  use strict arg name, traced, text
+  use strict arg name, traced, text, src = "", said = ""
   if traced then .local~remove("OOD.TRACE")
   self~running = .false
   self~liveNode = .nil
@@ -1780,6 +1782,17 @@ gone:
     self~status(text "" self~stepText(self~sink~count))
   end
   else self~status(text)
+  if said~pos("*-*") > 0 then self~showError(src, said)
+::method showError unguarded private       -- (v0.88) an error in the person's own code: its event open, its line chosen, both said
+  use strict arg src, said
+  at = self~design~placeOfError(src, said)
+  if at == "" then return
+  parse var at kind "09"x ctl "09"x ev "09"x line "09"x msg
+  if kind == "EVENT" then self~openCode(.array~of("EVENT", ctl, ev))
+  else self~openCode(.array~of("METHOD", ev))
+  self~editor~gotoLine(line)
+  what = ev; if kind == "EVENT" then what = ctl ev
+  self~status(.OodUi~text("st.errorAt", what, line, msg))
 ::method traceStep unguarded              -- the sink, on the program's thread: the block lit on the chart if its method is open
   use arg sink, n
   st = sink~steps[n]

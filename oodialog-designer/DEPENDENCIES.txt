@@ -60,7 +60,8 @@ The plugins (plugins/, optional, none loaded until switched on):
   (tests/fakeagent.rex), and the real programs and Code-Assist where they
   are, skipping each, saying so, where not.
 - OodFlowChart (src/OodFlow*.cls, flowdemo.rex, slamwatch.rex, rexxwatch.rex,
-  dbdemo.rex; tests/ood/fc01_chart): v0.6.0 from oodialog-flowchart on the
+  dbdemo.rex; tests/ood/fc01_chart): v0.6.1 from oodialog-flowchart on main (v0.88;
+  v0.6.0 from v0.74), first from oodialog-flowchart on the
   ooDialog/WASM chat's branch oodialog-wasm-v0.40, taken unchanged but for
   the licence notice (v0.74; v0.1.0 from v0.35 to v0.73).  OodFlowJson needs
   ooRexx's json.cls.

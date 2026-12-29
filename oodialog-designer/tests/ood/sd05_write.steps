@@ -1,0 +1,75 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Programs (RPG, COBOL, CL)
+sleep 800
+click .ood-dlg >> button:text-is("Run")
+sleep 800
+press Control+A
+type HELLO
+click .ood-dlg >> button:text-is("New")
+wait .ood-dlg >> text=HELLO made
+sleep 500
+shot sd05_new
+press Control+A
+type +1 D NAME=N DEF=S TO=5 TYPE=P DEC=0 KEYWORDS=INZ(6)
+click .ood-dlg >> button:text-is("Line")
+sleep 2500
+sleep 500
+press Control+A
+type +2 C OP=EVAL EXPR="N = N * 7"
+click .ood-dlg >> button:text-is("Line")
+sleep 2500
+sleep 500
+press Control+A
+type +3 C F1=N OP=DSPLY
+click .ood-dlg >> button:text-is("Line")
+sleep 2500
+sleep 500
+shot sd05_line
+press Control+A
+press Delete
+click .ood-dlg >> button:text-is("Run")
+wait .ood-dlg >> text=ran to its end
+sleep 500
+press Control+A
+type start
+click .ood-dlg >> button:text-is("Step")
+wait .ood-dlg >> text=Before HELLO line 3
+sleep 500
+shot sd05_step
+press Control+A
+type +1
+click .ood-dlg >> button:text-is("Step")
+wait .ood-dlg >> text=Before HELLO line 4
+sleep 500
+press Control+A
+type +99
+click .ood-dlg >> button:text-is("Step")
+sleep 2500
+sleep 500
+press Control+A
+type keep seven sixes
+click .ood-dlg >> button:text-is("Test")
+sleep 2500
+sleep 500
+press Control+A
+press Delete
+click .ood-dlg >> button:text-is("Test")
+sleep 2500
+sleep 500
+shot sd05_test
+press Control+A
+type +3 C OP=BAD
+click .ood-dlg >> button:text-is("Line")
+sleep 2500
+sleep 500
+press Control+A
+press Delete
+click .ood-dlg >> button:text-is("Check")
+sleep 2500
+sleep 500
+shot sd05_check
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -67,7 +67,7 @@
   return "2026-12-27"
 ::attribute host                           -- the designer's plugin folder, for estate packages
 ::method init
-  self~host = ""
+  self~host = ""; self~owner = .nil
 ::method id abstract
 ::method title abstract
 ::method real
@@ -76,11 +76,15 @@
   return ""
 ::method languages
   return "rpg rpgle clp"
+::method takes
+  use strict arg dialect
+  return self~languages~wordPos(dialect) > 0
 ::method check abstract
 ::method run abstract
 ::method resume
   use strict arg ran, limit
   return ran
+::attribute owner                          -- the plugin, for its settings; or .nil
 ::attribute packages                       -- the estate packages it can use, the best first (engines.txt)
 
 ::class RpgResult public
@@ -105,11 +109,13 @@
 ::attribute name get
 ::attribute dialect get
 ::attribute lines get
+::attribute members get                    -- .Array of .Array(name, dialect, text): the program first, then what it calls and uses
 ::method init
-  expose name dialect lines map
+  expose name dialect lines map members
   use strict arg name, dialect, text, others = (.array~new)      -- others: .Array of .Array(name, dialect, text)
   name = name~upper
   lines = .array~new; map = .array~new
+  members = .array~of(.array~of(name, dialect, text))
   self~add(name, text)
   wanted = .array~of(text~upper); have = .set~of(name)
   do while wanted~items > 0
@@ -117,10 +123,11 @@
     do o over others
       n = o[1]~upper
       if have~hasItem(n) then iterate
+      if (o[2] == "cob") \= (dialect == "cob") then iterate          -- (two machines: neither calls the other)
       if wordpos(o[2], "dds dspf") > 0 then uses = rpgUsesFile(t, n)
       else uses = rpgCalls(t, n)
       if \uses then iterate
-      have~put(n)
+      have~put(n); members~append(o)
       self~mark(o[2], n)
       self~add(n, o[3])
       wanted~append(o[3]~upper)
@@ -129,7 +136,7 @@
 ::method mark private
   expose lines map
   use strict arg dialect, n
-  verb = word("CRTRPGPGM CRTBNDRPG CRTCLPGM CRTPF CRTDSPF", wordpos(dialect, "rpg rpgle clp dds dspf"))
+  verb = word("CRTRPGPGM CRTBNDRPG CRTCLPGM CRTPF CRTDSPF CRTCBLPGM CRTCBLPGM", wordpos(dialect, "rpg rpgle clp dds dspf cbl cob"))
   lines~append("/*" verb":" n "*/"); map~append(.array~of(n, 0))
 ::method add private
   expose lines map
@@ -150,6 +157,7 @@
 ::routine rpgCalls
   use strict arg text, n
   if text~pos("'"n"'") > 0 then return .true
+  if text~pos('"'n'"') > 0 then return .true                          -- COBOL
   if text~pos("CALL PGM("n")") > 0 then return .true
   p = 1
   do forever

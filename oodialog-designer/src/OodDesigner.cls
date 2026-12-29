@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.87.0"
+  return "0.88.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.87.0"
+  return "0.88.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -1105,6 +1105,65 @@
 -- piece starts with a heading line: "@@" TAB kind (EVENT or METHOD) TAB
 -- control TAB event (or method name) TAB generated method TAB thread; the
 -- code follows as it is.  The page shows it to read straight through.
+-- (v0.88) Where in the design is the error that a run printed?  PROGRAM is the
+-- text that ran (with a filter's probes or without), OUTPUT what it said.
+-- The first traced clause ("    42 *-* say x") that stands in an event's or a
+-- method's code counts: a clause of ooDialog's own has other text at its line.
+-- Answers KIND CONTROL EVENT-or-METHOD LINE MESSAGE with TABs between, or "".
+::method placeOfError
+  expose methods
+  use strict arg program, output
+  tab = "09"x; lines = program~changeStr("0d"x, "")~makeArray("0a"x)
+  said = output~changeStr("0d"x, "")~makeArray("0a"x)
+  do i = 1 to said~items
+    parse value said[i] with n "*-*" clause
+    n = n~strip; clause = clause~strip
+    if clause == "" | \n~dataType("W") then iterate
+    if n < 1 | n > lines~items then iterate
+    if lines[n]~pos(clause) = 0 then iterate
+    do m = n by -1 to 1 while lines[m]~left(2) \== "::"; end
+    if m < 1 then iterate
+    if lines[m]~word(1)~lower \== "::method" then iterate
+    place = self~placeOfMethod(lines[m]~word(2))
+    if place == .nil then iterate
+    code = place[4]~makeArray("0a"x)
+    do k = min(n - m, code~items) by -1 to 1      -- a probe can have a line of its own, so the text decides
+      if code[k]~strip \== "" then if lines[n]~pos(code[k]~strip) > 0 then return place[1] || tab || place[2] || tab || place[3] || tab || k || tab || self~errorSaid(said, i)
+    end
+  end
+  return ""
+::method placeOfMethod private            -- the event or method with that name in the program: .array(kind, control, event or name, code), or .nil
+  expose methods controls
+  use strict arg method
+  names = .array~of("form")
+  do c over controls; names~append(c~name); end
+  do n over names
+    do ev over self~eventNames(n)~makeArray(" ")
+      if ev \== "" then if self~methodName(n, ev)~caselessEquals(method) then return .array~of("EVENT", n, ev, self~getEventCode(n, ev))
+    end
+  end
+  do m over methods
+    if m["NAME"]~caselessEquals(method) then return .array~of("METHOD", "form", m["NAME"], m["CODE"])
+  end
+  return .nil
+::method errorSaid private                -- the message that goes with the traced clause at line I: "Error 6.3: ..." after it, or ooDialog's own before it
+  use strict arg said, i
+  best = ""
+  do j = i + 1 to said~items
+    l = said[j]~strip
+    if l~left(6) == "Error " then do
+      if l~pos(" running ") = 0 then return l~space
+      if best == "" then best = l~substr(l~pos(": ") + 1)~strip
+    end
+  end
+  if best \== "" then return best
+  do j = i - 1 by -1 to 1
+    l = said[j]~strip
+    if l == "" | l~pos("*-*") > 0 then iterate
+    if l~left(6) == "Error " & l~pos(" running ") > 0 then l = l~substr(l~pos(": ") + 1)~strip
+    return l
+  end
+  return ""
 ::method allCode
   expose events methods controls
   out = .array~new

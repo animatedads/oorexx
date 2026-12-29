@@ -1836,6 +1836,36 @@ def sc_pcage(pg):
     press('judge', '10 of 10', 180)
     pg.screenshot(path=str(SHOTS / 'pcage_match.png'))
 
+def sc_newcomer(pg):
+    """v0.88: what somebody does who has not read anything: clicks a kind, double-clicks a
+    kind, double-clicks a button and types, presses Run at once; then makes mistakes."""
+    ready(pg); names = lambda: [c['name'] for c in snap(pg)['controls']]
+    pg.dblclick('#kinds div:text-is("Entry field")'); settle(pg, 700)
+    expect('a double click on a kind adds one', names(), ['txt1'])
+    drop_kind(pg, 'Push button', 40, 70); drop_kind(pg, 'Text', 40, 110)
+    pg.dblclick('#client .dz[data-name="lbl1"]'); settle(pg, 500)
+    expect('a text has no events: said', status(pg), 'lbl1 has no events.')
+    pg.dblclick('#client .dz[data-name="btn1"]'); settle(pg, 800)
+    expect('a double click on the button: its event', pg.get_attribute('#tree .ev.cur', 'data-ev'), 'btn1.CLICKED')
+    expect('  the keyboard is in the code', pg.evaluate('document.activeElement.id'), 'code')
+    pg.keyboard.type('self~lbl1~setText("Hello," self~txt1~getText)')
+    run(pg); pg.fill('.ood-dlg input', 'Ann'); press(pg, 'Button'); settle(pg)
+    expect_in('Run took what was just typed', 'Hello, Ann', dlg_text(pg)); pg.keyboard.press('Escape'); wait_end(pg)
+    chosen = lambda: pg.evaluate("(() => { const c = document.getElementById('code'); return c.value.slice(c.selectionStart, c.selectionEnd); })()")
+    type_code(pg, 'a = 1\nsay "hello'); pick_event(pg, 'form', 'INIT')
+    pg.click('#btnRun'); pg.wait_for_function("document.getElementById('status').textContent.includes('line 2')", timeout=60000); settle(pg, 700)
+    expect('a program that cannot be read: where', status(pg), 'btn1 · CLICKED, line 2: Error 6.3: Unmatched double quote (").')
+    expect('  its event is open again', pg.get_attribute('#tree .ev.cur', 'data-ev'), 'btn1.CLICKED')
+    expect('  its line is chosen', chosen(), 'say "hello')
+    type_code(pg, 'a = 1\nb = a / 0'); pick_event(pg, 'form', 'INIT')
+    run(pg); press(pg, 'Button'); pg.wait_for_function("document.getElementById('status').textContent.includes('line 2')", timeout=20000); settle(pg, 600)
+    expect('an error while it runs: said while the dialog is still there', [pg.locator('.ood-dlg').count(), 'btn1 · CLICKED, line 2: ' in status(pg), chosen()], [1, True, 'b = a / 0'])
+    pg.screenshot(path=str(SHOTS / 'newcomer_error.png'))
+    pg.keyboard.press('Escape'); wait_end(pg); settle(pg, 500)
+    expect('  and after it', 'btn1 · CLICKED, line 2: ' in status(pg), True)
+    type_code(pg, 'say "fine"'); run(pg); press(pg, 'Button'); pg.keyboard.press('Escape'); wait_end(pg); settle(pg, 500)
+    expect_in('mended: no error is said', 'ended, rc', status(pg))
+
 def sc_treeclick(pg):
     """(v0.77) Code typed, then a slow click on another event in the tree: the
     code box is saved as it is left, and the tree must not be drawn again
@@ -1852,7 +1882,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick, 'newcomer': sc_newcomer}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

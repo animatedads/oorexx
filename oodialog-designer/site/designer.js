@@ -201,7 +201,7 @@
       const div = D.createElement('div'); div.textContent = kindLabel(t); div.draggable = true;
       div.dataset.kind = t; div.title = t;
       div.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-ood-kind', t); e.dataTransfer.effectAllowed = 'copy'; });
-      div.addEventListener('click', () => addAt(t, null, null));
+      div.addEventListener('click', (e) => { if (e.detail < 2) addAt(t, null, null); });   // (v0.88) a double click adds one, not two
       box.appendChild(div);
     }
     await drawComponents();
@@ -216,7 +216,8 @@
     for (const c of comps) {
       const div = D.createElement('div'); div.textContent = c.label; div.draggable = true; div.dataset.component = c.id; div.title = c.id;
       div.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/x-ood-component', c.id); e.dataTransfer.effectAllowed = 'copy'; });
-      div.addEventListener('click', () => {      // clicked: below what the form already has, so its members don't land on another's
+      div.addEventListener('click', (ev) => {      // clicked: below what the form already has, so its members don't land on another's
+        if (ev.detail > 1) return;
         const y = st.snap.controls.filter((o) => !st.kinds[o.type] || st.kinds[o.type].nonvisual !== '1').reduce((m, o) => Math.max(m, Number(o.y) + Number(o.h)), 0);
         OodComponentsPage.place(c.id, 8, y ? y + 8 : 8).catch((e) => status(errText(e), true));
       });
@@ -758,6 +759,20 @@
     for (const e of st.snap.events) if (e.control.toLowerCase() === name.toLowerCase()) k++;
     return k;
   }
+  // (v0.88) a double click on a control: its code, as in the studio (its first event, or the first that has code)
+  function openCodeOf(name) {
+    const c = findCtl(name); if (!c) return;
+    const evs = eventsOf(c);
+    if (!evs.length) { status(T('studio.noEvents', name)); return; }
+    const has = (ev) => st.snap.events.some((e) => e.control.toLowerCase() === name.toLowerCase() && e.event === ev);
+    st.cur = { type: 'event', ctl: c.name, ev: evs.find(has) || evs[0] };
+    select(c.name); showCode().then(() => $('code').focus());
+  }
+  for (const box of ['client', 'tray']) $(box).addEventListener('dblclick', (e) => {
+    const el = e.target.closest('[data-name]');
+    if (el && !e.target.dataset.page) openCodeOf(el.dataset.name);
+  });
+  const eventsOf = (c) => c.role ? [] : String((c.type === 'COMPONENT' ? c.events : st.kinds[c.type].events) || '').split(/\s+/).filter(Boolean);   // a component's own events (v0.59)
   function openInTree(name) { st.open.add(name.toLowerCase()); }
   /* (v0.77) While the pointer is down on the tree, or drags a control out of it, the tree is not
      drawn again: leaving the code box saves it, and the redraw took the pressed line away, so the
@@ -829,7 +844,7 @@
       box.appendChild(o);
     };
     obj('form', st.snap.form.name, st.formEvents.filter((ev) => ev !== 'SAVED' || st.snap.binding));   // SAVED: after a bound dialog's commit
-    for (const c of st.snap.controls) obj(c.name, c.type, c.role ? [] : String((c.type === 'COMPONENT' ? c.events : st.kinds[c.type].events) || '').split(/\s+/).filter(Boolean));   // a component's own events (v0.59)
+    for (const c of st.snap.controls) obj(c.name, c.type, eventsOf(c));
     // the form's methods: DrDialog's global procedures
     const o = D.createElement('div'); o.className = 'obj';
     const n = D.createElement('span'); n.className = 'name'; n.textContent = T('tree.methods'); n.style.cursor = 'default';
@@ -1060,13 +1075,18 @@
       }
       const comps = await OodComponentsPage.runFiles();   // components: their runtimes, samples, estate files (v0.59)
       const files = Object.assign({}, st.oodFiles, await OxLibraries.installedFiles(st.sess), st.snap.binding ? await dataFiles() : {}, comps.files, { ['/home/rexx/' + name]: src });
-      const add = (t) => { $('out').textContent += t; $('out').scrollTop = $('out').scrollHeight; };
+      let errorTimer = null; st.errorText = '';
+      const add = (t) => {
+        $('out').textContent += t; $('out').scrollTop = $('out').scrollHeight;
+        if (!st.errorText && $('out').textContent.includes('*-*')) { clearTimeout(errorTimer); errorTimer = setTimeout(() => showError(src), 400); }
+      };
       status(T(verb, name));
       st.run = st.rexx.run({ args: st.lang ? [name, st.lang] : [name], files, env: comps.env, js: { page: true, worker: true }, onOut: add, onErr: add });
       window.oodDone = null; $('btnStop').disabled = false;
       const r = await st.run.done;
+      clearTimeout(errorTimer); await showError(src);
       window.oodDone = { rc: r.rc };
-      status(T('st.ended', name, r.rc));
+      if (st.errorText) status(st.errorText, true); else status(T('st.ended', name, r.rc));
     } catch (e) { status(T('st.runFailed', errText(e)), true); }
     // what the run left on the page: dialogs, backdrops, menus, tool tips.  The
     // runtime's cleanup() (ooDialog/WASM v0.28.1+), then anything an older one
@@ -1074,6 +1094,21 @@
     if (window.__ood && window.__ood.cleanup) window.__ood.cleanup();
     D.querySelectorAll('body > [class^="ood-"]').forEach((el) => el.remove());
     $('btnRun').disabled = false; $('btnTrace').disabled = false; $('btnStop').disabled = true; st.run = null;
+  }
+  // (v0.88) an error in the person's own code: said by its event and line, with
+  // that event open and the line chosen (the design finds it: placeOfError)
+  async function showError(src) {
+    if (st.errorText || !$('out').textContent.includes('*-*')) return;
+    const at = String(await rx(() => st.d.placeOfError(src, $('out').textContent)).catch(() => ''));
+    if (!at || st.errorText) return;
+    const [kind, ctl, ev, line, ...msg] = at.split('\t');
+    st.errorText = T('st.errorAt', kind === 'EVENT' ? ctl + ' · ' + ev : ev, line, msg.join(' '));
+    st.cur = kind === 'EVENT' ? { type: 'event', ctl, ev } : { type: 'method', name: ev };
+    if (kind === 'EVENT') { openInTree(ctl); await select(ctl); } else drawTree();
+    await showCode();
+    const rows = $('code').value.split('\n'), from = rows.slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0);
+    $('code').setSelectionRange(from, from + (rows[line - 1] || '').length);
+    status(st.errorText, true);
   }
   st.runProgram = runProgram;
   // a bound design's run: the object layer (MappedObjects, NoSQLServer) and the

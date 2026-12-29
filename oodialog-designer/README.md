@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.87.0
+# ooDialog Designer — v0.88.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,32 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-29, v0.88.0)
+
+v0.88: **COBOL, and what a newcomer does first.** COBOL, RPG and screens:
+Claude (Opus 5.6), lane screen-designer (`oorexx_screen_designer` v0.1-dev15,
+taken in unchanged but for our licence notice); its COBOL/400: Claude (Fable
+5.2). The rest: Claude (Opus 5.6).
+
+- **COBOL on the programs tab**, now "Programs (RPG, COBOL, CL)". COBOL/400
+  (`.cbl`) is checked, run and stepped in the studio and on the page. ANS COBOL
+  (`.cob`) is compiled by IBM's compiler on AlchemyOS3xx, which needs that
+  system on the computer; the deck for it can be punched anywhere.
+- **An error says where.** A mistake in an event's code is said by its event
+  and line, "btn1 CLICKED, line 2: Arithmetic overflow", with that event open
+  and the line found, while the dialog runs and after it. Before: "ended, rc
+  -6", and a line number of the generated program. The design works it out
+  (`OodDesign~placeOfError`), for the page and the studio.
+  Not covered: a message to an object that ooDialog itself answers with a box,
+  such as `self~nosuch`; that box names the method, not the event.
+- **The page:** a double click on a control opens its code, as in the studio; a
+  double click on a kind adds one control, not two.
+- **OodFlowChart v0.6.1:** the labels of two edges do not run into each other.
+- Qt6 renderer v0.38.0 is what the Qt6 tests ran on.
+- Tests: t44_errorplace, st27_error, the page scenario `newcomer`, and the
+  lane's sd04_move, sd05_write and sd06_cobol. t02 needs no exception for the
+  lane's plugins any more.
 
 ## State (2026-12-29, v0.87.0)
 
