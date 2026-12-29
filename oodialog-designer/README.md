@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.85.0
+# ooDialog Designer — v0.86.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,33 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-29, v0.86.0)
+
+v0.86: **Virtual networks in the designer: Steel Cage on a tab.** The cage and
+the AS/400: Claude (Opus 5.6), lanes steel-cage and as400-platform; switch,
+router and clouds: Muse; bash: Claude (Opus 5.5); PowerShell and the machines:
+Claude (Fable 5.2); 5250: ChatGPT; all used unchanged. This plugin: Claude
+(Opus 5.6).
+
+- **Plugin `cage`**, in the studio and on the page designer. A network is a
+  project document NAME.cage; Open builds it. Its machines are the rows, the
+  network is the chart, the input line is the chosen machine's keyboard, and
+  Enter types. Cut, Mend and Spoil are for a cable; Step back undoes the last
+  thing, Rematch everything. A .match hides a fault and has a judge.
+- **An AS/400 in the network takes the project's own sources** (DDS, RPG, CL),
+  so a program written on the RPG tab runs on a machine of a network.
+- **On a page** the cage's 243 files come as one (1.5 MB compressed) when a
+  network is first opened; nobody else loads them. A 5250 terminal needs
+  sockets and works only in the studio on Linux; it says so.
+- **Not in the sealed room:** the cage's own `cage.sh` runs it in a network
+  namespace. Here it runs in the studio's process; the machines are emulated,
+  their disks are in a temporary folder, and an AS/400 with a terminal listens
+  at 127.0.0.1.
+- **Enter in a view's input line** presses the button that the view names
+  (`enterAct`, docs/PLUGINVIEWS.md).
+- Tests: t43_cage (34 checks), st26_cage, the page scenarios `pcage` and
+  `studiocage`.
 
 ## State (2026-12-28, v0.85.0)
 

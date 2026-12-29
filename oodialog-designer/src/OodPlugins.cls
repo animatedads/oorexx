@@ -498,6 +498,7 @@ notLoaded:                                -- (v0.80) a folder missing from REXX_
   out = .array~new
   out~append("label" || tab || oodPageField(v~label))
   out~append("cue" || tab || oodPageField(v~inputCue))
+  out~append("enter" || tab || oodPageField(v~enterAct))    -- (v0.86)
   do c over v~columns
     out~append("col" || tab || oodPageField(c[1]) || tab || c[2])
   end

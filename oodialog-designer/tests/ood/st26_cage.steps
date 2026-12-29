@@ -1,0 +1,37 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Networks
+sleep 500
+type office
+click .ood-dlg >> button:text-is("New")
+wait .ood-dlg >> text=office made
+sleep 500
+click .ood-dlg >> button:text-is("Open")
+wait .ood-dlg >> text=office is open: 5 machines
+sleep 800
+mouse down .ood-dlg >> .ood-lv @ 40 30
+mouse up .ood-dlg >> .ood-lv @ 40 30
+sleep 800
+click .ood-dlg >> button:text-is("Type")
+wait .ood-dlg >> text=CORE:
+sleep 500
+type ADMIN: ping -c 1 10.0.20.40
+press Enter
+wait .ood-dlg >> text=1 received, 0% packet loss
+sleep 500
+shot st26_ping
+type WEB: ip addr
+press Enter
+sleep 800
+click .ood-dlg >> button:text-is("Cut")
+wait .ood-dlg >> text=link-down
+sleep 500
+shot st26_cut
+click .ood-dlg >> button:text-is("Rematch")
+wait .ood-dlg >> text=as it was
+click .ood-dlg >> button:text-is("Close")
+wait .ood-dlg >> text=The network is closed
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

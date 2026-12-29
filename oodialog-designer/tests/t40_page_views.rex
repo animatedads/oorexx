@@ -128,6 +128,7 @@ call check "a plugin without views: refused by name", result~pos("bostoncrab") >
 pr~addDoc("other", "other.txt", "elsewhere")
 hv = .T40View~new(ctx)
 host~takeView("t40/here", hv)
+call check "(v0.86) Enter presses no button of a view that names none", d["enter"]~items == 1 & d["enter"][1] == ""
 call check "(v0.85) a place with HERE: the page is told to keep the keyboard in the input line", host~viewAct("t40/here", "here", 1, "") == 1 || tab || "said" || tab || 2 || tab || 3 || tab || "HERE"
 call check "  without HERE: the place alone, as before", host~viewAct("t40/here", "plain", 1, "") == 1 || tab || "said" || tab || 2 || tab || 3
 call check "  a place in another document than the row's: none is chosen in the row's", host~viewAct("t40/here", "other", 1, "") == 1 || tab || "said"
@@ -145,7 +146,7 @@ check: procedure expose checks fails
 ::routine oodT40Data                        -- viewData's lines by their first word: a directory of arrays (the rest of each line)
   use strict arg text
   d = .directory~new
-  do w over .array~of("label", "cue", "col", "act", "row", "chosen", "detail", "doc")
+  do w over .array~of("label", "cue", "enter", "col", "act", "row", "chosen", "detail", "doc")
     d[w] = .array~new
   end
   do l over text~makeArray("0a"x)

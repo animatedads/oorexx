@@ -87,6 +87,8 @@
 ::method detail                            -- the text under the list for row n (0: none chosen)
   use strict arg n
   return ""
+::method enterAct                          -- (v0.86) the button that Enter in the input line presses: its id; "" for none
+  return ""
 ::method detailFixed                       -- (v0.85) .true: the detail in a fixed font, its columns under each other, as on the page; .false: in the dialog's own (the studio)
   return .true
 ::method actions                           -- .array of .array(id, label): the buttons, at most eight

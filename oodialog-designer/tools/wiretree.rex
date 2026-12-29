@@ -108,6 +108,7 @@ if plugins \== "" then do                -- and the laid-out plugins as a folder
   address system 'rm -rf "'dst'/plugins"'   -- (v0.69: a second build put them in plugins/plugins as well)
   address system 'cp -R "'plugins'" "'dst'/plugins"'
   if rc \= 0 then do; say "wiretree: could not copy" plugins; return 1; end
+  call SysFileDelete dst"/plugins/steelcage.data"      -- (v0.86: 6 MB that studio.html fetches only when a network is opened)
 end
 say "wiretree:" n "files in" dst
 return 0

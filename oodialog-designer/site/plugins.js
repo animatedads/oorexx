@@ -466,11 +466,12 @@
   }
   let vw = null, vKey = '', vRow = 0, vNode = '', vTimer = null, vDocTimer = null, vOpts = null;
   function vData(text) {
-    const d = { label: '', cue: '', cols: [], acts: [], rows: [], chosen: 0, detail: '', doc: null };
+    const d = { label: '', cue: '', enter: '', cols: [], acts: [], rows: [], chosen: 0, detail: '', doc: null };
     for (const l of String(text).split('\n')) {
       const f = l.split('\t');
       if (f[0] === 'label') d.label = unfield(f[1]);
       else if (f[0] === 'cue') d.cue = unfield(f[1]);
+      else if (f[0] === 'enter') d.enter = unfield(f[1]);
       else if (f[0] === 'col') d.cols.push({ title: unfield(f[1]), width: Number(f[2]) || 60 });
       else if (f[0] === 'act') d.acts.push({ id: unfield(f[1]), label: unfield(f[2]) });
       else if (f[0] === 'row') d.rows.push(f.slice(1).map(unfield));
@@ -536,6 +537,11 @@
     }
     await vChart();
     const inp = vw.querySelector('#pvInput'); inp.placeholder = d.cue; inp.title = d.cue;
+    inp.onkeydown = (e) => {                       // (v0.86) Enter presses the view's own button for it, and what was typed is chosen: the next line replaces it
+      if (e.key !== 'Enter' || e.isComposing || !d.enter) return;
+      const b = vw.querySelector('#pvActs button[data-act="' + d.enter + '"]'); if (!b) return;
+      e.preventDefault(); b.dataset.enter = '1'; b.click();
+    };
     const acts = vw.querySelector('#pvActs'); acts.textContent = '';
     for (const a of d.acts) {
       const b = el('button', { textContent: a.label }); b.dataset.act = a.id;
@@ -545,6 +551,7 @@
         vRow = Number(out[0]) || 0;
         await vDraw();
         vSay(unfield(out[1]));
+        if (b.dataset.enter) { inp.focus(); inp.select(); }
         if (out.length > 3) {                      // (v0.76) a place in the row's document (Edit after a click on the chart)
           const ta2 = vw.querySelector('#pvDoc'), from = Number(out[2]) - 1;
           if (!ta2.hidden) { ta2.focus(); ta2.setSelectionRange(from, from + Number(out[3])); if (out[4] === 'HERE') inp.focus(); }

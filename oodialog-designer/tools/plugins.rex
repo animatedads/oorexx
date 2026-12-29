@@ -104,6 +104,18 @@ call layoutWhole "screens", estate, "alchemy_objects_v0.8/src"
 call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/src"
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/src"
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/isa", "ibm-*.isa"      -- (the instruction sets are data)
+-- Steel Cage (v0.86): its classes in one folder, and for the pages as one file, fetched when a network is first opened
+call makeDirs dst"/cage"
+do f over .array~of("CagePlugin.cls", "CageEstate.cls"); call copy src"/cage/"f, dst"/cage/"f; end
+call write dst"/cage/files.txt", "cage/CagePlugin.cls" || "0a"x || "cage/CageEstate.cls" || "0a"x
+cageEstate = .context~package~loadPackage(.File~new(src"/cage/CageEstate.cls")~absolutePath)~findClass("CageEstate")
+if dst~right(12) == "site/plugins" then do
+  tmp = SysTempFileName("/tmp/steelcage????")
+  n = cageEstate~gather(estate, tmp)
+  call log "plugins: cage:" cageEstate~pack(tmp, dst"/steelcage.data") "files in steelcage.data"
+  address system 'rm -r "'tmp'"'
+end
+else call log "plugins: cage:" cageEstate~gather(estate, dst"/estate/steelcage") "files"
 call log "plugins: laid out in" dst
 return 0
 

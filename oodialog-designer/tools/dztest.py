@@ -1544,6 +1544,28 @@ def sc_studioplugins(pg):
     body = pg.evaluate("[...document.querySelectorAll('.ood-dlg option')].map(o => o.text).join(' ')"); expect('the agent box says it cannot run agents in a browser', 'not in a browser' in body, True)
     pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
 
+def sc_studiocage(pg):
+    """v0.86: Steel Cage in the studio on the page: its
+    classes fetched when a network is opened, Enter typing at a machine."""
+    asked = []; pg.on('request', lambda r: asked.append(r.url) if 'steelcage.data' in r.url else None)
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-dlg', timeout=120000); pg.wait_for_selector('.ood-menubar', timeout=60000); settle(pg, 3000)
+    menu = lambda bar, item: (pg.locator('.ood-menubar >> text=' + bar).first.click(), settle(pg, 400), pg.locator('.ood-menu >> text=' + item).first.click(), settle(pg, 2000))
+    menu('Tools', 'Plugin views')                              # (the studio offers every plugin's views)
+    dlg = pg.locator('.ood-dlg').last; box = dlg.locator('select').first
+    box.select_option(index=next(i for i in range(box.locator('option').count()) if 'Steel Cage' in box.locator('option').nth(i).inner_text())); settle(pg, 300)
+    dlg.locator('button', has_text='Open').first.click(); settle(pg, 2000)
+    body = lambda w, secs=90: pg.locator('.ood-dlg >> text=' + w).first.wait_for(timeout=secs * 1000)
+    but = lambda w: (pg.locator('.ood-dlg >> button:text-is("%s")' % w).first.click(), settle(pg, 500))
+    pg.screenshot(path=str(SHOTS / 'dz_studiocage.png'))
+    pg.keyboard.type('office'); but('New'); body('office made')
+    expect('nothing fetched yet', len(asked), 0)
+    but('Open'); body('office is open: 5 machines')
+    expect('its classes fetched when it was opened', len(asked), 1)
+    pg.keyboard.type('ADMIN: ping -c 1 10.0.20.40'); pg.keyboard.press('Enter'); body('1 received, 0% packet loss')
+    settle(pg, 3000); expect('nothing of it among the person\'s files', 'Files (0)' in pg.inner_text('body'), True)
+    pg.screenshot(path=str(SHOTS / 'dz_studiocage.png'))
+
 def sc_tls(pg):
     """oodserve.mjs --tls (v0.66): HTTPS with a self-signed certificate made at start, naming
     localhost and --name; the page cross-origin isolated over it; --log writes a line a request."""
@@ -1768,6 +1790,42 @@ def sc_pterminals(pg):
     pg.screenshot(path=str(SHOTS / 'pterminals_5250.png'))
     view('3270'); row('CUSTREC'); press('check', '', 'the Terminal Machine shows the same screen')
 
+def sc_pcage(pg):
+    """v0.86: Steel Cage on the page: a network from a document, typed at with
+    Enter, a cable cut and mended on the chart, wound back; a cloud; its
+    classes come only when a network is first opened."""
+    asked = []; pg.on('request', lambda r: asked.append(r.url) if 'steelcage.data' in r.url else None)
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-cage'); settle(pg, 3000); pg.click('#ppClose'); settle(pg, 600)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    say = lambda w, secs=90: pg.wait_for_function("(w) => document.getElementById('pvStatus').innerText.includes(w)", arg=w, timeout=secs * 1000)
+    press = lambda a, w, secs=90: (pg.click('#pvActs button[data-act="%s"]' % a), say(w, secs), settle(pg, 400))
+    pg.fill('#pvInput', 'office'); press('new', 'office made')
+    expect('its text is there to be changed', 'router   EDGE' in pg.input_value('#pvDoc'), True)
+    expect('the cage has not been fetched yet', len(asked), 0)
+    press('open', '5 machines')
+    expect('it was fetched when the network was opened', len(asked), 1)
+    expect('five machines in the list', pg.locator('#pvTable tbody tr').count(), 5)
+    def at(name): pg.locator('#pvTable tbody tr', has_text=name).first.click(); settle(pg, 600)
+    def typed(line, w): pg.fill('#pvInput', line); pg.press('#pvInput', 'Enter'); say(w); settle(pg, 400)
+    at('ADMIN'); typed('ping -c 1 10.0.20.40', '0% packet loss')
+    expect('Enter typed it at ADMIN', 'ADMIN> ping -c 1 10.0.20.40' in pg.inner_text('#pvDetail'), True)
+    expect('  the keyboard stays in the input line', pg.evaluate("document.activeElement.id"), 'pvInput')
+    at('WEB'); press('cut', 'link-down')
+    expect('the chart says there is no link', 'no link' in pg.inner_text('#pvChart') if pg.locator('#pvChart').count() else pg.evaluate("document.querySelector('#viewPanel svg').textContent.includes('no link')"), True)
+    pg.screenshot(path=str(SHOTS / 'pcage_cut.png'))
+    at('ADMIN'); typed('ping -c 1 10.0.20.40', '100% packet loss')
+    press('back', 'Undone: ADMIN'); press('back', 'Undone: WEB')
+    typed('ssh user@10.0.20.40 hostname', 'ADMIN: web'); typed('ping -c 1 10.0.20.40', ' 0% packet loss')
+    at('CORE'); typed('show vlan brief', 'CORE:')
+    pg.screenshot(path=str(SHOTS / 'pcage_switch.png'))
+    press('rematch', 'as it was'); press('close', 'closed')
+    pg.fill('#pvInput', 'far hybrid'); press('new', 'far made'); press('open', 'machines', 120)
+    typed('WEB: ping -c 1 10.3.1.10', '0% packet loss')
+    typed('PLANT: DSPLIBL', 'PLANT:'); typed('PC1: connect PROD', 'needs network sockets')
+    pg.screenshot(path=str(SHOTS / 'pcage_cloud.png'))
+
 def sc_treeclick(pg):
     """(v0.77) Code typed, then a slow click on another event in the tree: the
     code box is saved as it is left, and the tree must not be drawn again
@@ -1784,7 +1842,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'treeclick': sc_treeclick}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

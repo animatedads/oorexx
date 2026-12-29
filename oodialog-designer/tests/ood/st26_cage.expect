@@ -1,0 +1,9 @@
+Networks (Steel Cage): button 2, rows 1, row 1
+Networks (Steel Cage): button 1, rows 5, row 1, chart 5 nodes
+Networks (Steel Cage): button 1, rows 5, row 1, last: CORE> office, chart 5 nodes
+Networks (Steel Cage): button 1, rows 5, row 4, last: ADMIN> ping -c 1 10.0.20.40, chart 5 nodes
+Networks (Steel Cage): button 1, rows 5, row 3, last: WEB> ip addr, chart 5 nodes
+Networks (Steel Cage): button 2, rows 5, row 3, last: WEB> cut, chart 5 nodes
+Networks (Steel Cage): button 6, rows 5, row 3, chart 5 nodes
+Networks (Steel Cage): button 7, rows 1, row 0
+st26 ended

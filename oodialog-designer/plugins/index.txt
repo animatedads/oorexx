@@ -208,3 +208,14 @@ plugin rpg
   title.de = RPG III, RPG IV und CL
   summary.en = Programs for the AS/400 and IBM i on a tab: RPG by its fields, so nobody counts columns; colours and completion that know the column; check, run, step forward and back, and tests, on the estate's own Machine Interface emulator.  Another engine is one file and one line in engines.txt.
   summary.de = Programme für AS/400 und IBM i auf einer Karte: RPG nach Feldern, niemand zählt Spalten; Farben und Vervollständigung kennen die Spalte; prüfen, ausführen, vor und zurück gehen und testen auf dem eigenen Machine-Interface-Emulator des Bestands.  Ein weiteres Prüfwerk ist eine Datei und eine Zeile in engines.txt.
+
+-- Steel Cage (v0.86): a virtual network of emulated machines; the cage by lane steel-cage, unchanged; this plugin Claude (Opus 5.6), at Tom Dyer's brief
+plugin cage
+  class = CagePlugin
+  main = cage/CagePlugin.cls
+  files = @cage/files.txt
+  provides = view
+  title.en = Networks (Steel Cage)
+  title.de = Netze (Steel Cage)
+  summary.en = A virtual network from a few lines of text in the project: a Cisco switch and router, Linux, Windows and macOS shells, AS/400s and clouds, all emulated.  The network is on the chart; type at any machine, cut and mend its cable, spoil it, and wind everything back.  A match hides a fault and has a judge.  An AS/400 in it takes the project's own DDS and RPG sources.
+  summary.de = Ein virtuelles Netz aus wenigen Textzeilen im Projekt: Cisco-Switch und -Router, Linux-, Windows- und macOS-Shells, AS/400 und Clouds, alles emuliert.  Das Netz steht im Diagramm; an jeder Maschine tippen, ihr Kabel trennen und verbinden, stören und alles zurückspulen.  Eine Aufgabe verbirgt einen Fehler und hat einen Prüfer.  Eine AS/400 darin nimmt die DDS- und RPG-Quellen des Projekts.
