@@ -48,7 +48,7 @@ parse arg plugins
 checks = 0; fails = 0
 .OodUi~use("en")
 if plugins == "" then plugins = filespec("location", .context~package~name)"../site/plugins"
-host = .OodPluginHost~new(plugins)
+host = .T40Host~new(plugins)
 tmp = value("TMPDIR", , "ENVIRONMENT"); if tmp == "" then tmp = "/tmp"
 dir = tmp"/ood-t40-"random(1, 99999)
 call SysMkDir dir
@@ -125,6 +125,12 @@ call check "closed: asked for again, refused with its key", result~pos(key) > 0
 call oodT40Refused2 host
 call check "a plugin without views: refused by name", result~pos("bostoncrab") > 0
 
+pr~addDoc("other", "other.txt", "elsewhere")
+hv = .T40View~new(ctx)
+host~takeView("t40/here", hv)
+call check "(v0.85) a place with HERE: the page is told to keep the keyboard in the input line", host~viewAct("t40/here", "here", 1, "") == 1 || tab || "said" || tab || 2 || tab || 3 || tab || "HERE"
+call check "  without HERE: the place alone, as before", host~viewAct("t40/here", "plain", 1, "") == 1 || tab || "said" || tab || 2 || tab || 3
+call check "  a place in another document than the row's: none is chosen in the row's", host~viewAct("t40/here", "other", 1, "") == 1 || tab || "said"
 say "t40_page_views:" checks - fails "of" checks "checks passed"
 call SysFileDelete dir"/eligible.feel"; call SysFileDelete dir"/Loans.rules"; call SysRmDir dir
 exit fails
@@ -174,6 +180,26 @@ said:
   return ""
 said:
   return condition("O")~message
+
+::class T40Host subclass OodPluginHost
+::method takeView
+  use strict arg key, v
+  self~pageViews[key] = v
+::class T40View subclass OodPluginView
+::method rows
+  return .array~of(.array~of("a"))
+::method doc
+  use strict arg n
+  return self~context~project~docs[1]
+::method act
+  use strict arg id, n, input
+  docs = self~context~project~docs
+  select case id
+    when "here" then self~showDoc = .array~of(docs[1], 2, 3, "HERE")
+    when "plain" then self~showDoc = .array~of(docs[1], 2, 3)
+    otherwise self~showDoc = .array~of(docs[docs~items], 2, 3)
+  end
+  return "said"
 
 ::requires "OodPlugins.cls"
 ::requires "OodPluginViews.cls"

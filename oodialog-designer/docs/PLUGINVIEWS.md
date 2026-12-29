@@ -30,7 +30,8 @@ without a dialog, and it looks the same on Windows, Linux Qt6 and the page.
 | `columns` | `.array` of `.array(title, width)` |
 | `rows` | `.array` of rows, each an `.array` of cells |
 | `detail(n)` | the text under the list for row n (0: none chosen) |
-| `actions` | the buttons, at most six: `.array(id, label)` |
+| `detailFixed` | (v0.85) .true, the default: the studio shows the detail in a fixed font, so columns stand under each other; .false: in the normal font. The page always uses a fixed one |
+| `actions` | the buttons, at most eight: `.array(id, label)` |
 | `act(id, n, input)` | one button, given the chosen row and the input line; answers the status line's text |
 | `inputCue` | what the input line is for |
 | `refresh`, `close` | its data read again; its tab closed |
@@ -39,7 +40,7 @@ without a dialog, and it looks the same on Windows, Linux Qt6 and the page.
 | `graph(n)` | (v0.64) an `OodFlowGraph` for row n, or .nil. When there is one, the studio puts it on the chart beside the view and puts the form away |
 | `graphEvent(event, node, n)` | (v0.64) a click on that chart; answers the status line's text |
 | `doc(n)` | (v0.64) a project document for row n, or .nil. The studio edits it in the view's pane, between the detail and the buttons, with the document's own kit |
-| `showDoc` | (v0.64) set after an action to `.array(doc, start, length)`: the studio opens that project document on its tab and chooses the span |
+| `showDoc` | (v0.64) set after an action to `.array(doc, start, length)`: the studio opens that project document on its tab and chooses the span. `.array(doc, start, length, "HERE")` (v0.85): when the view already shows that document (`doc(n)`), the span is chosen there and the person stays in the view, the keyboard in the input line; when it does not, as without "HERE" |
 
 - **The studio.**
   - **Opening a view.** Tools > Plugin views... lists the views of every
@@ -59,7 +60,7 @@ is the data-driven form: lists and buttons cover the three views here. A
 view that must draw (a world canvas, a PCB) can still have a surface. That
 is to agree with the game and PCB work.
 
-## The three views
+## The views
 
 ### Queue Fabric (`plugins/queues`)
 
@@ -104,6 +105,16 @@ is to agree with the game and PCB work.
 - **Observation only:** Clouseau's probes stay off, and ooRexx's own package
   is not followed.
 - **Package:** `oorexx_inspector_clouseau` (authority v1.4.2).
+
+### Screens and RPG programs (`plugins/screens`, `plugins/rpg`, v0.85)
+
+- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev13. Its
+  README and sphere describe the buttons.
+- **Packages:** `oorexx_terminal_machine_v0.22-candidate27`,
+  `oorexx_asm_machine_v0.1-dev45` (with its `isa/ibm-*.isa`), Alchemy Objects
+  v0.8, crypto v0.1. `tools/plugins.rex` lays them out.
+- **A new release of the plugins:** copy its two folders over ours (without
+  `index-entry.txt`), then `rexx tools/licence.rex .`
 
 ## Layout
 

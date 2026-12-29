@@ -495,7 +495,7 @@ failed:
 ::method pid private
   expose ids
   i = self~newComboBox(100)~selectedIndex
-  if i < 1 | i > ids~items then raise syntax 93.900 array(.OodUi~text("studio.repoNoPlugin"))
+  if i < 1 | i > ids~items then do; refusal = .OodUi~text("studio.repoNoPlugin"); raise syntax 93.900 array(refusal); end
   return ids[i]
 ::method scm private                       -- one operation, its lines
   expose host studio

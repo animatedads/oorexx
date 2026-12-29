@@ -97,10 +97,10 @@
       when f["*"] == "setting" then e["SETTINGS"]~append(f)
       when f["*"] == "member" then e["MEMBERS"]~append(f)
       when f["*"] == "handles" then e["HANDLES"] = (e["HANDLES"] f["ROLE"]"."f["EVENT"]~upper"="f["CALL"])~strip
-      otherwise raise syntax 93.900 array(oodT("comp.err.line", plugin"/"id"-component.txt", l))
+      otherwise call oodRefuse oodT("comp.err.line", plugin"/"id"-component.txt", l)
     end
   end
-  if oodAt(e, "CLASS") == "" | oodAt(e, "FILE") == "" then raise syntax 93.900 array(oodT("comp.err.descriptor", plugin"/"id"-component.txt"))
+  if oodAt(e, "CLASS") == "" | oodAt(e, "FILE") == "" then call oodRefuse oodT("comp.err.descriptor", plugin"/"id"-component.txt")
   return e
 
 ::method entry                            -- a component's descriptor by its id
@@ -109,7 +109,7 @@
   do e over entries
     if e["ID"]~caselessEquals(id) then return e
   end
-  raise syntax 93.900 array(oodT("comp.err.none", id))
+  call oodRefuse oodT("comp.err.none", id)
 
 ::method label                            -- in the designer's language
   use strict arg id, lang = "en"
@@ -319,7 +319,7 @@ noEntry:
 ::routine oodShelfText
   use strict arg f
   s = .stream~new(f)
-  if s~query("exists") == "" then raise syntax 93.900 array(oodT("comp.err.read", f))
+  if s~query("exists") == "" then call oodRefuse oodT("comp.err.read", f)
   s~open("read")
   t = s~charIn(1, s~chars)
   s~close

@@ -97,7 +97,11 @@
   return "0.12.0"
 ::method module_lastChanged
   return "2026-12-12"
-::attribute design
+::attribute design get
+::method "design=" unguarded              -- its history starts as it is shown (v0.84)
+  expose design
+  use strict arg design
+  if design~isA(.OodDesign) then design~history
 ::attribute bridge
 ::attribute canvas
 ::attribute grid
@@ -356,6 +360,9 @@ noDialogLib:
   m~addSeparator(314)
   m~addItem(315, T~text("studio.exit"), "END", "onExit")
   m~addPopup(302, T~text("studio.menu.edit"))
+  m~addItem(322, T~text("studio.undo"), "", "onUndo")
+  m~addItem(323, T~text("studio.redo"), "", "onRedo")
+  m~addSeparator(324)
   m~addItem(320, T~text("studio.delete"), "", "onDelete")
   m~addItem(321, T~text("studio.selectAll"), "END", "onSelectAll")
   m~addPopup(303, T~text("studio.menu.layout"))
@@ -465,6 +472,7 @@ skip:
 ::method changed unguarded private        -- the design changed: the canvas and the tree follow, the title shows it
   use strict arg treeToo = .true
   self~dirty = .true
+  self~design~noteChange                   -- a step for Undo (v0.84)
   self~bridge~syncModel(self~canvas~model)
   self~canvas~refresh
   if treeToo then self~fillTree
@@ -787,6 +795,7 @@ refused:
     d~setMethod(t[2], code)
   end
   self~dirty = .true
+  self~design~noteChange
   self~showTitle
   self~bridge~chrome(self~canvas~model)    -- the code marks follow (v0.52)
   self~canvas~redraw
@@ -1969,6 +1978,44 @@ skip:
   self~dirty = .true
   self~showTitle
   self~status(.OodUi~text("studio.recovered", r))
+-- Undo and Redo (v0.84): the design's own history; the code in the editor is kept
+-- first, and shown again as the design then has it
+::method onUndo unguarded
+  self~historyStep("UNDO")
+  return 0
+::method onRedo unguarded
+  self~historyStep("REDO")
+  return 0
+::method historyStep unguarded private
+  use strict arg way
+  if \self~commitCode then return
+  d = self~design
+  if way == "UNDO" then what = d~undo
+  else what = d~redo
+  if what == "" then do
+    if way == "UNDO" then self~status(.OodUi~text("undo.none"))
+    else self~status(.OodUi~text("undo.noneRedo"))
+    return
+  end
+  t = self~codeTarget
+  self~codeTarget = .nil                   -- (what the editor holds is the state undone: not to be kept)
+  self~changed
+  self~showProperties("form")
+  open = .false
+  if t \== .nil then do
+    signal on syntax name noTarget         -- its control or method may be gone
+    if t[1] == "EVENT" then open = t[2]~caselessEquals("form") | d~control(t[2]) \== .nil
+    else open = (" "d~methodNames" ")~caselessPos(" "t[2]" ") > 0
+  end
+noTarget:
+  signal off syntax
+  if open then self~openCode(t)
+  else if t \== .nil then self~closeCode
+  if way == "UNDO" then self~status(.OodUi~text("undo.undone", what))
+  else self~status(.OodUi~text("undo.redone", what))
+::method canvasUndo unguarded             -- Ctrl+Z, Ctrl+Y on the form
+  use arg cv, way
+  self~historyStep(way)
 ::method onDelete unguarded
   sel = self~canvas~selection
   if sel~items > 0 then self~canvasDelete(self~canvas, sel~copy)

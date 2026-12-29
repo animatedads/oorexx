@@ -547,7 +547,7 @@
         vSay(unfield(out[1]));
         if (out.length > 3) {                      // (v0.76) a place in the row's document (Edit after a click on the chart)
           const ta2 = vw.querySelector('#pvDoc'), from = Number(out[2]) - 1;
-          if (!ta2.hidden) { ta2.focus(); ta2.setSelectionRange(from, from + Number(out[3])); }
+          if (!ta2.hidden) { ta2.focus(); ta2.setSelectionRange(from, from + Number(out[3])); if (out[4] === 'HERE') inp.focus(); }
         }
         if (vOpts && vOpts.changed) vOpts.changed();
       });

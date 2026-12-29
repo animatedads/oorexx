@@ -56,6 +56,8 @@
     <option value="examples/Mover.rex" data-nls="ex.mover">A box the arrow keys move (drawing area, timer, keys)</option>
     <option value="examples/Platformer.rex" data-nls="ex.platformer">Platformer on ChatGPT's game core (install it with Libraries…)</option>
   </select>
+  <button id="btnRun" class="go" data-nls="btn.run" data-nls-title="btn.run.tip" title="Run it with ooDialog on ooRexx/WASM">▶ Run</button>
+  <button id="btnStop" disabled data-nls="btn.stop">Stop</button>
   <button id="btnOpen" data-nls="btn.open" data-nls-title="btn.open.tip" title="Open a .rex made with the designer">Open…</button>
   <button id="btnSave" data-nls="btn.save" data-nls-title="btn.save.tip" title="Download the program (it carries its design)">Save .rex</button>
   <button id="btnProject" data-nls="proj.btn" data-nls-title="proj.btn.tip" title="The project's forms and pages, kept together and saved as one file">Project…</button>
@@ -66,9 +68,9 @@
   <button id="btnViews" hidden data-nls="views.btn" data-nls-title="views.btn.tip">Views…</button>
   <button id="btnStrings" data-nls="btn.strings" data-nls-title="btn.strings.tip" title="The texts in each language: ::RESOURCE strings.&lt;language&gt;">Strings…</button>
   <label id="langBox" hidden data-nls-title="lang.tip" title="Show the design, and run it, in this language"><span data-nls="lang.label">Language</span> <select id="lang"></select></label>
+  <button id="btnUndo" disabled data-nls-aria="undo.btn" aria-label="Undo">↶</button>
+  <button id="btnRedo" disabled data-nls-aria="undo.redo" aria-label="Redo">↷</button>
   <button id="btnTrace" data-nls="btn.trace" data-nls-title="btn.trace.tip" title="Run it, recording each step of the event code with its variables">▶ Trace</button>
-  <button id="btnRun" class="go" data-nls="btn.run" data-nls-title="btn.run.tip" title="Run it with ooDialog on ooRexx/WASM">▶ Run</button>
-  <button id="btnStop" disabled data-nls="btn.stop">Stop</button>
   <label id="uiLangBox" data-nls-title="ui.lang.tip" title="The designer's own language"><span aria-hidden="true">🌐</span> <select id="uiLang"></select></label>
   <input id="file" type="file" accept=".rex,.txt" hidden>
   <input id="projFile" type="file" accept=".oodbundle,.txt" hidden>

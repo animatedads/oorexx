@@ -174,7 +174,7 @@ failed:
   return out~makeString("L", "0a"x)~strip
 
 ::method needsPrograms private              -- (v0.81) in a browser there are none: said, not a missing setting
-  if .RexxInfo~platform~caselessPos("EMSCRIPTEN") > 0 then if \SysFileExists("/bin/sh") then -
+  if wordPos(.RexxInfo~platform~upper, "EMSCRIPTEN NODE BROWSER") > 0 then if \SysFileExists("/bin/sh") then -
     raise syntax 93.900 array("the reader runs a program on this computer, which a browser does not allow: run the form outside a browser")
   return
 

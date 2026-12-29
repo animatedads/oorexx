@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.83.0
+# ooDialog Designer — v0.85.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,69 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-28, v0.85.0)
+
+v0.85: **AS/400 and MVS screens, and RPG programs, in the designer.** Code of
+the two plugins: Claude (Opus 5.6), lane screen-designer
+(`oorexx_screen_designer` v0.1-dev13, taken in unchanged but for our licence
+notice). Terminal Machine: ChatGPT. The rest: Claude (Opus 5.6).
+
+- **Plugins `screens` and `rpg`**, in the studio and on the page designer:
+  display files (DDS, 5250) and BMS map sets (3270) drawn on forms, written,
+  read back and checked on the estate's Terminal Machine; RPG III, RPG IV and
+  CL checked, run and answered at their screens on the estate's Machine
+  Interface emulator (`oorexx_asm_machine` v0.1-dev45), GDDM drawings as a
+  sketch.
+- **The page designer** did not ship `OodLanguages.cls`, which the RPG plugin
+  requires: it could not be switched on there. It is shipped now.
+- **A view's detail in the studio** has a fixed font, as on the page, so the
+  columns of a screen stand under each other; a long one gets up to half of
+  the pane (a 24-line screen had six lines). A view that shows prose can answer
+  .false to `detailFixed` (the method is lane screen-designer's).
+- **A view can show a place and stay** (`showDoc` with "HERE",
+  docs/PLUGINVIEWS.md). Without it the document's tab opens, as before: Edit
+  of the business rules wants that. On the page, a place in another document
+  than the row's is no longer chosen in the row's.
+- **Run and Stop** stand beside the examples, so they stay on the first row
+  with every button shown.
+- The studio's first load is 0.67 MB more (2.1 MB, compressed).
+- Tests: sd01 to sd03 (the lane's own), st25_here, the page scenario
+  `pterminals`, t40.
+
+## State (2026-12-24, v0.84.0)
+
+v0.84: **Undo and Redo, and the page designer opens with your work.** Code:
+Claude (Opus 5.6).
+
+- **Undo and Redo** in the page designer (buttons; Ctrl+Z, Ctrl+Y or
+  Ctrl+Shift+Z on the form) and the studio (Edit; the same keys on the form).
+  A text field and the code editor keep their own. A design keeps its own
+  history (`OodDesign~undo`, `~redo`, `~noteChange`, class `OodHistory`), 100
+  steps, each with words for what it undoes. Nudges of a control, and typing
+  in one event's code, within two seconds are one step; nothing else is
+  joined. The history ends with the page or the studio.
+- **The page designer opens with the project it was left with**, and says so.
+  Before, it opened empty, offered the kept project only in a menu, and wrote
+  over it at the first change. New project and Open project... put the
+  project aside: Project..., The project before this one. A program opened
+  over a form of its name can be undone.
+- Storage off or full: said, once.
+- The page and the demo are built on ooDialog/WASM v0.43.1 (main), which
+  sends the last mouse move of a drag; tested on the Qt6 renderer v0.33.0.
+- **A refusal always has its own message.** ooRexx/WASM 0.2.5 does not keep the
+  error's number from the garbage collector while the items of `RAISE SYNTAX
+  ... ARRAY(...)` are evaluated: with a collection at that moment a refusal
+  became "Unknown error number". 143 places in the designer and its plugins made the text
+  there; now it is made first (`oodRefuse`, OodUi.cls). ooRexx/WASM 0.4.1 has
+  the interpreter's own fix. t02 keeps the pattern out.
+- From ooRexx/WASM 0.3.0 `.RexxInfo~platform` is NODE or BROWSER, not
+  EMSCRIPTEN; the designer knows all three (`oodOnWasm`). run_all passes on
+  0.2.5 and 0.4.1 under Node, and six page scenarios on 0.4.1. The page still
+  ships 0.2.5, the one ooDialog/WASM is qualified on.
+- Undo and Redo are small buttons, so that Run stays on the first row at 1280
+  pixels.
+- Tests: t42_undo, t02_graph (the pattern), the page scenarios `undo` and `studioundo`.
 
 ## State (2026-12-24, v0.83.0)
 
