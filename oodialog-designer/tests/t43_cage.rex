@@ -41,7 +41,7 @@
    source; a match and its judge; the classes as one file.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 estate = value("ESTATE_PACKAGES", , "ENVIRONMENT")
-if estate == "" | \SysIsFileDirectory(estate"/oorexx_steel_cage_v0.1-dev2") then do
+if estate == "" | \SysIsFileDirectory(estate"/oorexx_steel_cage_v0.1-dev4") then do
   say "t43_cage: skipped, no Steel Cage in ESTATE_PACKAGES"; exit 0
 end
 checks = 0; fails = 0
@@ -49,6 +49,8 @@ work = SysTempFileName("/tmp/t43????"); call SysMkDir work
 pr = .OodProject~new("Net")
 p = .CagePlugin~new; p~host = .nil
 v = p~openView("cage", .T43Context~new(pr, work))
+ignore = .CageClasses~home("", work)   -- its classes gathered from the estate, and from here on there is none, as on a page: whatever still looks for the estate's folders fails here too
+call value "ESTATE_PACKAGES", "", "ENVIRONMENT"
 call check "without a network: no rows, and what to do", v~rows~items == 0 & v~detail(0)~pos("New") > 0
 call check "Enter does nothing yet", v~enterAct == ""
 call check "a name is needed, and a plain one", v~act("new", 0, "") \== "" & v~act("new", 0, "../x")~pos("../x") == 1 & pr~docs~items == 0
@@ -62,9 +64,11 @@ call check "a ping over the router", v~act("type", 4, "ping -c 1 10.0.20.40")~po
 call check "  what it showed is in the detail, the last first", v~detail(4)~pos("ADMIN> ping -c 1 10.0.20.40") > 0
 call check "NAME: line, wherever one is", v~act("type", 0, "OFFICE: Test-NetConnection 10.0.20.40 -Port 22")~pos("True") > 0 & v~chosenRow == 5
 call check "ssh from machine to machine", v~act("type", 4, "ssh user@10.0.20.40 hostname") == "ADMIN: web"
-v~act("cut", 3, "")
-call check "Cut: the row and the chart say so", v~rows[3][4]~pos("NO LINK") > 0 & v~graph(0)~node("M_WEB")~state == "FAILED"
+v~act("cable", 3, "")
+call check "Cut / mend: the row and the chart say so", v~rows[3][4]~pos("NO LINK") > 0 & v~graph(0)~node("M_WEB")~state == "FAILED"
 call check "  and the ping fails", v~act("type", 4, "ping -c 1 10.0.20.40")~pos("100% packet loss") > 0
+v~act("cable", 3, "")
+call check "  the same button mends it", v~rows[3][4]~pos("NO LINK") == 0 & v~act("back", 0, "")~pos("mended") > 0 & v~rows[3][4]~pos("NO LINK") > 0
 call check "Step back twice: the cable is whole", v~act("back", 0, "")~pos("ping") > 0 & v~act("back", 0, "")~pos("WEB") > 0 & v~rows[3][4]~pos("NO LINK") == 0
 call check "  the ping works", v~act("type", 4, "ping -c 1 10.0.20.40")~pos(" 0% packet loss") > 0
 v~act("type", 1, "configure terminal; interface GigabitEthernet0/3; shutdown; end")
@@ -73,6 +77,13 @@ call check "Spoil without a fault names them; with one it is done", v~act("spoil
 v~act("rematch", 0, "")
 call check "Rematch: all as at the start", v~rows[3][4]~pos("NO LINK") == 0 & v~detail(4)~pos("ADMIN>") == 0 & v~act("back", 0, "")~pos("Nothing") == 1
 call check "the router has no console, and it says so", v~act("type", 2, "show ip route")~pos("EDGE") == 1
+call check "  it has a cable for each leg: which one is asked for", v~act("cable", 2, "")~pos("EDGE:1, EDGE:2") > 0 & v~act("cable", 2, "EDGE:2")~pos("EDGE:2") == 1
+call check "  that leg gone, the other network is out of reach", v~act("type", 4, "ping -c 1 10.0.20.40")~pos("100% packet loss") > 0
+v~act("cable", 2, "EDGE:2")
+v~act("power", 3, "")
+call check "Power off: the row and the chart say so, and nobody can type there", v~rows[3][4] == "POWER OFF" & v~graph(0)~node("M_WEB")~state == "FAILED" & v~act("type", 3, "hostname")~pos("is off") > 0
+v~act("power", 3, "")
+call check "  and on again", v~act("type", 4, "ping -c 1 10.0.20.40")~pos(" 0% packet loss") > 0
 g = v~graph(1)
 call check "the chart: five nodes, four lines, the chosen one marked", g~nodes~items == 5 & g~edges~items == 4 & g~node("M_CORE")~state == "CURRENT"
 v~graphEvent("CLICK", g~node("M_ADMIN"), 1)
@@ -95,14 +106,27 @@ v~act("type", 0, "IBMC: create-instance NEW1 back 10.3.1.30 plant az-a vsi")
 call check "  a server started in the cloud is a machine to type at", v~rows~items == k + 1 & v~act("type", 0, "NEW1: hostname") == "NEW1: NEW1"
 v~act("back", 0, ""); v~act("back", 0, "")
 call check "  and is gone again when that is undone", v~rows~items == k
-if oodOnWasm() then call check "a terminal says why it cannot connect on a page", v~act("type", 0, "PC1: connect PROD")~pos("sockets") > 0
+call check "a terminal that is not connected says what to do", v~act("type", 0, "PC1: QSECOFR; SESAME")~pos("connect") > 0
+call check "  connect: the sign on display", v~act("type", 0, "PC1: connect PROD") == "PC1: Sign On"
+s = v~act("type", 0, "PC1: QSECOFR; SESAME"); d = v~detail(v~plan~find("PC1"))
+call check "  the fields in their order, Enter pressed" s, s~pos("Main Menu") > 0
+call check "  a hidden field is not shown", d~pos("SESAME; ENTER") == 0 & d~pos("*****; ENTER") > 0
+call check "  too many fields, too long a text: said, and nothing is sent", v~act("type", 0, "PC1: 1; 2; 3")~pos("only") > 0
+call check "  a key alone", v~act("type", 0, "PC1: F3")~pos("Main Menu") == 0
 v~act("close", 0, "")
 
-if oodOnWasm() then do
-  v~act("new", 0, "night 3am")
-  call check "a match that needs a terminal says so on a page", v~act("open", v~chosenRow, "")~pos("sockets") > 0
-end
-else do
+v~act("new", 0, "round ring"); v~act("open", v~chosenRow, "")
+k = v~plan~find("CORE1-CORE2")
+call check "ring: three switches, their cables have rows and lines", k > 0 & v~graph(0)~edges~items == 6
+v~act("cable", k, "")
+call check "  one of them cut: the others carry it", v~rows[k][4]~pos("CUT") > 0 & v~act("type", 0, "B: ping -c 1 10.0.10.3")~pos(" 0% packet loss") > 0
+v~act("close", 0, "")
+v~act("new", 0, "both terminals"); v~act("open", v~chosenRow, "")
+v~act("type", 0, "BLUE: connect PROD")
+call check "a 3270 signs on as well", v~act("type", 0, "BLUE: QSECOFR; SESAME")~pos("Main Menu") > 0
+v~act("close", 0, "")
+
+do
   pr2 = .OodProject~new("Night"); v2 = p~openView("cage", .T43Context~new(pr2, work))
   v2~act("new", 0, "night 3am")
   call check "3am brings its network too, and it has the machines it was written for", pr2~docs~items == 2
@@ -114,7 +138,7 @@ else do
   v2~act("type", 0, "CORE: configure terminal; ip access-list extended EDGE; no 15; end")
   s = v2~act("judge", 0, "")
   call check "  mended:" s, s~pos("10 of 10") > 0
-  call check "  the clerk's terminal shows the sign on display", v2~act("type", 0, "PC1: connect PROD") \== "" & v2~detail(v2~plan~find("PC1"))~pos("Sign On") > 0
+  call check "  the clerk's terminal shows the sign on display", v2~act("type", 0, "PC1: connect PROD")~pos("Sign On") > 0
 end
 
 -- its classes as one file, for the pages
@@ -122,7 +146,7 @@ home = .CageClasses~home("", work)
 n = .CageEstate~pack(home, work"/pack.data")
 .CageEstate~unpack(cageRead(work"/pack.data"), work"/again")
 call SysFileTree work"/again/*", "a.", "FOS"
-call check "packed and unpacked:" n "files, the same", a.0 == n & cageRead(work"/again/src/SteelCage.cls") == cageRead(estate"/oorexx_steel_cage_v0.1-dev2/src/SteelCage.cls")
+call check "packed and unpacked:" n "files, the same", a.0 == n & cageRead(work"/again/src/SteelCage.cls") == cageRead(estate"/oorexx_steel_cage_v0.1-dev4/src/SteelCage.cls")
 
 say "t43_cage:" checks - fails "of" checks "checks passed"
 return fails

@@ -119,13 +119,21 @@ is to agree with the game and PCB work.
 
 ### Networks (`plugins/cage`, v0.86)
 
-- **What it shows:** Steel Cage, `oorexx_steel_cage_v0.1-dev2`, with the
-  machines of `oorexx_steel_cage_machines_v0.1-dev4`. The model's format is in
+- **What it shows:** Steel Cage, `oorexx_steel_cage_v0.1-dev4`, with the
+  machines of `oorexx_steel_cage_machines_v0.1-dev9`. The model's format is in
   the cage's README.
 - **New:** `NAME` gives a small network to start from; `NAME shop`,
-  `NAME hybrid` or `NAME 3am` one of the cage's own.
+  `NAME hybrid`, `NAME ring`, `NAME pair`, `NAME terminals` or `NAME 3am` one
+  of the cage's own.
 - **Typing:** a line for the chosen machine, or `MACHINE: line` for any.
-- **Its classes** are 13 estate folders put in one (`CageEstate.cls` says why
+- **At a terminal** (5250, 3270): `connect NAME`, then the texts for the input
+  fields in their order, separated by `;`, and at the end a key if it is not
+  Enter. An empty part leaves its field as it is. The cage's own form,
+  `KEY row column text / row column text`, works as well.
+- **Cables:** Cut / mend and Spoil work on the chosen machine's cable. A
+  machine with several asks which (`EDGE:1`); between two switches the cable
+  is a row (`CORE1-CORE2`).
+- **Its classes** are 14 estate folders put in one (`CageEstate.cls` says why
   and which). A new version of a package: change its folder there, run t43.
 
 ## Layout

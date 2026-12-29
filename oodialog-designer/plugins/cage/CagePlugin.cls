@@ -49,7 +49,8 @@
 
    It runs in the studio's own process, not in the sealed room of the cage's
    cage.sh.  The machines are emulated and their disks are in a temporary
-   folder; an AS/400 with a terminal listens at 127.0.0.1.
+   folder; since Steel Cage v0.1-dev3 (here v0.87) an AS/400 talks only on the
+   virtual switch, so nothing of a network listens at the computer's own.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6).  Steel Cage and the AS/400:
    Claude (Opus 5.6); switch, router, clouds: Muse; bash: Claude (Opus 5.5);
    PowerShell, machines: Claude (Fable 5.2); 5250: ChatGPT. */
@@ -111,13 +112,21 @@
 ::method lineOf private                    -- where a machine is plugged in, and whether the line is alive
   use strict arg m
   p = self~plugin
+  if self~cage~has(m~name) then if self~cage~isOff(m~name) then return p~nls("g.off")
+  if m~kind == "cable" then do
+    s = self~cage~cableState(m~name)
+    if s == "" then return m~port
+    return p~nls("g.cable."s, m~port)
+  end
   if m~cloud \== "" then return p~nls("g.line.cloud", m~cloud)
   if m~port == "" then return ""
   if self~isDead(m) then return p~nls("g.line.dead", m~vlan, m~port)
   return p~nls("g.line", m~vlan, m~port)
-::method isDead private                    -- no link: the cable cut or broken, or the port shut
+::method isDead private                    -- no link: the cable cut or without power at an end, or the port shut
   use strict arg m
-  if m~port == "" then return .false
+  if self~cage~has(m~name) then if self~cage~isOff(m~name) then return .true
+  if self~cage~cableNames~hasItem(m~name) then if wordPos(self~cage~cableState(m~name), "cut dark") > 0 then return .true
+  if m~port == "" | m~kind == "cable" then return .false
   signal on syntax name no
   t = self~cage~thing(m~name)
   if m~kind \== "cloud" then t = t~nic
@@ -140,7 +149,7 @@ no:
   m = self~plan~machines[n]
   out~append(m~name "-" m~about || copies("," m~address, m~address \== ""))
   hint = "g.hint."m~kind
-  if wordPos(m~kind, "switch cloud as400 terminal linux windows mac") > 0 then out~append(cageWrap(p~nls(hint)))
+  if wordPos(m~kind, "switch router cloud as400 terminal terminal3270 linux windows mac cable") > 0 then out~append(cageWrap(p~nls(hint)))
   shown = 0
   do i = self~played~items to 1 by -1 while shown < 30     -- the last first: a long history does not hide it
     e = self~played[i]
@@ -164,7 +173,7 @@ no:
 ::method actions
   p = self~plugin
   if self~cage == .nil then ids = "open new"
-  else ids = "type cut mend spoil back rematch" copies("judge", self~match \== .nil) "close"
+  else ids = "type cable spoil power back rematch" copies("judge", self~match \== .nil) "close"
   out = .array~new
   do a over ids~makeArray(" "); if a \== "" then out~append(.array~of(a, p~nls("g.act."a))); end
   return out
@@ -184,7 +193,8 @@ no:
   end
   select case id
     when "type" then return self~typeAt(n, input)
-    when "cut", "mend", "spoil" then return self~fault(id, n, input~strip)
+    when "cable", "spoil" then return self~fault(id, n, input~strip)
+    when "power" then return self~power(n)
     when "back" then return self~back
     when "rematch" then return self~again
     when "judge" then return self~judge
@@ -244,6 +254,9 @@ failed:
   own = cage~kinds~copy
   .context~package~loadPackage(home"/src/CageMachines.cls")
   engine = .array~of(m, own, cage~kinds~copy, cage)
+  -- an AS/400's session asks the screen designer's screenTerminal() for the Terminal Machine, and that looks in the estate's
+  -- own folders, which a page has not: it is given the cage's copy, unless somebody has found one already
+  if \.local~hasIndex("OOD.SCREEN.TERMINAL") then .local["OOD.SCREEN.TERMINAL"] = .context~package~loadPackage(home"/src/DataStream5250.cls")
   return engine
 ::method use class                         -- the classes, with the machines that the model asks for: a kind once taken over stays so, and the next model may not say "uses"
   use strict arg home, newer
@@ -256,7 +269,6 @@ failed:
   p = self~plugin; ms = self~models
   if n < 1 | n > ms~items then return p~nls("g.chooseModel")
   d = ms[n]
-  if oodOnWasm() then if cageType(d~file) == "MATCH" then if d~text~pos(": connect ") > 0 then return p~nls("g.noTerminal")   -- (its judge signs on at a terminal)
   base = self~folder"/steelcage"
   k = 1; do while SysIsFileDirectory(base"/"k); k += 1; end            -- each opening its own folder: an AS/400 keeps its disk there
   work = base"/"k
@@ -332,20 +344,75 @@ failed:
   end
   m = self~plan~machines[self~plan~find(name)]
   if m~kind == "router" then return p~nls("g.router", name)
-  if m~kind == "terminal" & oodOnWasm() then return p~nls("g.noTerminal")
-  o = self~step(name, name":" line, line)
+  if m~kind == "cable" then return p~nls("g.hint.cable")
+  shown = line
+  if m~kind~abbrev("terminal") then do
+    parse value self~atTerminal(name, line) with line "0a"x shown
+    if line == "" then return shown
+  end
+  o = self~step(name, name":" line, shown)
   if self~chosenRow == 0 then self~chosenRow = self~plan~find(name)
+  if m~kind~abbrev("terminal") then do                     -- (a screen: its title is at the top)
+    do l over o~makeArray("0a"x); if l~strip \== "" then return name":" l~space; end
+  end
   return name":" cageLast(o)
 ::method fault private
   use strict arg id, n, words
   p = self~plugin
   if n < 1 | n > self~plan~machines~items then return p~nls("g.chooseMachine")
   m = self~plan~machines[n]
-  if m~port == "" then return p~nls("g.noCable", m~name)
+  cables = self~cage~cablesAt(m~name); cable = m~name
+  if \self~cage~cableNames~hasItem(cable) then do        -- a router has one for each leg, a switch those of others: the input line says which
+    cable = words~word(1)~upper
+    if cables~items = 0 & m~kind \== "cable" then return p~nls("g.noCable", m~name)
+    if \cables~hasItem(cable) then return p~nls("g.whichCable", m~name, cables~makeString("L", ", "))
+    words = words~subword(2)
+  end
   if id == "spoil" & words == "" then return p~nls("g.needFault", self~cage~class~package~findClass("NetworkConnection")~faultTypes~makeString("L", ", "))
-  if id \== "spoil" & m~kind \== "cloud" then words = ""
-  o = self~step(m~name, (id m~name words)~strip, (p~nls("g.act."id)~lower words)~strip)
-  return m~name":" cageLast(o)
+  if id == "cable" then do                 -- one button: cut when it is well, else mended
+    words = ""; id = "cut"
+    if self~cage~cableState(cable) \== "" then id = "mend"
+  end
+  o = self~step(m~name, (id cable words)~strip, (p~nls("g.did."id) cable words)~strip)
+  return cable":" cageLast(o)
+::method power private                     -- off, or on again
+  use strict arg n
+  p = self~plugin
+  if n < 1 | n > self~plan~machines~items then return p~nls("g.chooseMachine")
+  m = self~plan~machines[n]
+  if m~kind == "cable" then return p~nls("g.hint.cable")
+  to = "off"; if self~cage~isOff(m~name) then to = "on"
+  o = self~step(m~name, "power" to m~name, p~nls("g.did.power"to))
+  return cageLast(o)
+::method atTerminal private                -- what is typed at a 5250 or 3270, as the cage's line, a line end, and as it is shown; or "" and why not
+  use strict arg name, line
+  p = self~plugin; w = line~word(1)~upper; lf = "0a"x
+  if wordPos(w, "CONNECT SHOW OFF") > 0 then return line || lf || line
+  if self~isKey(w) & line~words > 1 then if line~word(2)~dataType("W") then return line || lf || line      -- the cage's own: KEY row column text / ...
+  t = self~cage~thing(name)
+  scr = t~screen
+  if scr == .nil then return "" || lf || p~nls("g.notConnected", name)
+  parts = line~makeArray(";"); key = "ENTER"; last = parts[parts~items]~strip~upper
+  if self~isKey(last) then do; key = last; parts = parts~section(1, parts~items - 1); end
+  fields = scr["FIELDS"]
+  if parts~items > fields~items then return "" || lf || p~nls("g.fewFields", fields~items)
+  out = ""; shown = ""
+  do i = 1 to parts~items                  -- the input fields in their order; an empty part leaves its field as it is
+    x = parts[i]~strip; f = fields[i]
+    if x == "" then iterate
+    if x~length > f["LENGTH"] then return "" || lf || p~nls("g.longField", i, f["LENGTH"])
+    if x~pos(" / ") > 0 then return "" || lf || p~nls("g.slash")
+    out = out copies("/ ", out \== "") || f["ROW"] f["COL"] x
+    if f["HIDDEN"] then x = "*****"
+    shown = shown || x"; "
+  end
+  return (key out)~strip || lf || shown || key
+::method isKey private
+  use strict arg w
+  if wordPos(w, "ENTER PAGEUP PAGEDOWN HELP CLEAR PA1 PA2 PA3") > 0 then return .true
+  n = w~strip("L", "P"); if n~left(1) \== "F" then return .false
+  n = n~substr(2); if \n~dataType("W") then return .false
+  return n >= 1 & n <= 24
 ::method back private                      -- the last thing done, undone (the cage builds itself again and repeats what was before)
   p = self~plugin; k = self~played~items
   if k = 0 then return p~nls("g.nothing")
@@ -385,11 +452,12 @@ failed:
   if across then g~direction = "LR"            -- (many side by side do not fit: under each other)
   hub = ""
   do m over self~plan~machines
+    if m~kind == "cable" then iterate
     kind = "STEP"
-    if m~kind == "switch" then do; kind = "SUB"; hub = m~name; end
+    if m~kind == "switch" then do; kind = "SUB"; if hub == "" then hub = m~name; end
     if m~kind == "router" then kind = "DECISION"
     if m~kind == "cloud" then kind = "IO"
-    if m~kind == "terminal" then kind = "START"
+    if m~kind~abbrev("terminal") then kind = "START"
     dead = self~isDead(m)
     text = m~name || copies("0a"x || m~address, m~address \== "" & m~kind \== "router")
     if across then do                        -- (its VLAN in the box: between boxes side by side a label has no room)
@@ -402,13 +470,18 @@ failed:
   do m over self~plan~machines
     select
       when m~kind == "switch" then iterate
+      when m~kind == "cable" then do       -- between two switches
+        ed = g~addEdge(cageId(m~name~makeArray("-")[1]), cageId(m~name~makeArray("-")[2]), copies(self~plugin~nls("g.dead"), self~isDead(m)))
+        ed~weight = 0.5
+      end
       when m~kind == "router" then ed = g~addEdge(cageId(m~name), cageId(hub), copies("VLAN" m~vlan, \across))
       when m~cloud \== "" then ed = g~addEdge(cageId(m~cloud), cageId(m~name), "")
       otherwise do
         label = "VLAN" m~vlan
         if self~isDead(m) then label = self~plugin~nls("g.dead")
         if across then label = ""
-        ed = g~addEdge(cageId(hub), cageId(m~name), label)
+        at = hub; if m~port~pos(":") > 0 then parse value m~port~upper with at ":" .
+        ed = g~addEdge(cageId(at), cageId(m~name), label)
       end
     end
   end
@@ -472,7 +545,7 @@ failed:
   machines = .array~new
   do l over cage~model
     parse var l l "#"; parse value l~space with kind name rest; kind = kind~lower; name = name~upper
-    if kind == "" | wordPos(kind, "vlan uses in") > 0 then iterate
+    if kind == "" | wordPos(kind, "vlan uses in at pair cable") > 0 then iterate
     if self~find(name) > 0 then iterate
     m = .CageMachineRow~new(name, kind)
     select case kind
@@ -495,6 +568,11 @@ failed:
     machines~append(m)
   end
   do m over machines~copy; if m~kind == "cloud" then self~grown(m~name); end
+  do c over cage~cableNames                -- those between two switches are nobody's own: a row each
+    if cage~has(c) | c~pos("-") = 0 | c~pos(":") > 0 then iterate
+    m = .CageMachineRow~new(c, "cable"); m~about = "trunk"; m~port = c~changeStr("-", " - ")
+    machines~append(m)
+  end
 ::method grown                             -- a server that was started in a cloud is a machine now
   expose machines cage
   use strict arg name
@@ -585,29 +663,41 @@ g.kind.match = match: find the fault
 g.line = VLAN %1, port %2
 g.line.dead = VLAN %1, port %2: NO LINK
 g.line.cloud = in %1
+g.off = POWER OFF
+g.cable.cut = %1: CUT
+g.cable.dark = %1: no power at one end
+g.cable.spoiled = %1: spoiled
 g.dead = no link
 g.start = A virtual network of emulated machines: a Cisco switch and router, Linux, Windows and macOS shells, AS/400s, clouds.  Type at any of them, cut a cable, and wind it all back.  Nothing real is behind it.  Type a name in the input line and press New.
 g.ready = %1: its text is below.  Open builds the network (a few seconds).
 g.opened = %1 is open, with %2 machines.
-g.howTo = Choose a machine in the list or on the chart, type in the input line and press Enter.  Cut and Mend are for its cable.  Step back undoes the last thing; Rematch undoes everything.
+g.howTo = Choose a machine in the list or on the chart, type in the input line and press Enter.  Cut / mend is for its cable, Power for the machine.  Step back undoes the last thing; Rematch undoes everything.
 g.hint.switch = The switch: show vlan brief; show mac address-table; configure terminal; interface GigabitEthernet0/3; shutdown (lines separated by ;)
+g.hint.router = The router carries the traffic between the networks.  It has no console here.
+g.hint.cable = A cable between two switches: Cut / mend, or Spoil with a fault.
 g.hint.cloud = The cloud: show; audit; test FROM TO tcp 22; or its own commands
 g.hint.as400 = AS/400 commands: DSPLIBL; RUNSQL SQL('SELECT * FROM CUSTOMER')
-g.hint.terminal = connect NAME; then ENTER 8 52 USER / 9 52 PASSWORD (row, column, text); F3; show
+g.hint.terminal = connect NAME; then what goes into the fields, in their order: QSECOFR; SESAME (Enter is pressed), or a key: F3; show
+g.hint.terminal3270 = connect NAME; then what goes into the fields, in their order: QSECOFR; SESAME (Enter is pressed), or a key: PF3, PA1, CLEAR; show
 g.hint.linux = bash: ping -c 1 ADDRESS; ip addr; ls -l; ssh USER@ADDRESS
 g.hint.windows = PowerShell: Test-NetConnection ADDRESS -Port 22; Get-NetIPAddress; Get-Service
 g.hint.mac = zsh: ping -c 1 ADDRESS; ifconfig; sw_vers
 g.act.open = Open
 g.act.new = New
 g.act.type = Type
-g.act.cut = Cut
-g.act.mend = Mend
+g.act.cable = Cut / mend
 g.act.spoil = Spoil
+g.act.power = Power
 g.act.back = Step back
 g.act.rematch = Rematch
 g.act.judge = Judge
 g.act.close = Close
-g.cue.new = New: a name; or a name and one of the cage's own: shop, hybrid, 3am
+g.did.cut = cut
+g.did.mend = mended
+g.did.spoil = spoiled
+g.did.poweroff = power off
+g.did.poweron = power on
+g.cue.new = New: a name; or a name and one of the cage's own: shop, hybrid, ring, pair, 3am
 g.cue.type = What to type at the machine; for Spoil, a fault: loss 30, latency 5
 g.noProject = There is no project open.
 g.needName = Type the new network's name in the input line.
@@ -621,8 +711,12 @@ g.closed = The network is closed.
 g.chooseMachine = Choose a machine first.
 g.needLine = Type something in the input line first.
 g.router = %1 has no console in Steel Cage; the switch has.
-g.noTerminal = A 5250 terminal needs network sockets, which a page has not: use the studio on Linux.  The AS/400's own commands work here.
 g.noCable = %1 has no cable of its own.
+g.whichCable = %1 has more than one cable.  Type which in the input line: %2
+g.notConnected = %1 is not connected: type connect and the name of an AS/400.
+g.fewFields = The screen has only %1 input fields.
+g.longField = Field %1 has only %2 places.
+g.slash = A slash with a blank on each side separates fields in the cage: leave the blanks out.
 g.needFault = Type the fault in the input line: %1
 g.nothing = Nothing has been done yet.
 g.undone = Undone: %1, %2.
@@ -642,29 +736,41 @@ g.kind.match = Aufgabe: Fehler finden
 g.line = VLAN %1, Port %2
 g.line.dead = VLAN %1, Port %2: KEINE VERBINDUNG
 g.line.cloud = in %1
+g.off = STROM AUS
+g.cable.cut = %1: GETRENNT
+g.cable.dark = %1: an einem Ende kein Strom
+g.cable.spoiled = %1: gestört
 g.dead = keine Verbindung
 g.start = Ein virtuelles Netz aus emulierten Maschinen: Cisco-Switch und -Router, Linux-, Windows- und macOS-Shells, AS/400, Clouds.  Tippen Sie an jeder, trennen Sie ein Kabel, und spulen Sie alles zurück.  Dahinter ist nichts Echtes.  Namen in die Eingabezeile schreiben und Neu drücken.
 g.ready = %1: der Text steht unten.  Öffnen baut das Netz auf (einige Sekunden).
 g.opened = %1 ist offen, mit %2 Maschinen.
-g.howTo = Eine Maschine in der Liste oder im Diagramm wählen, in die Eingabezeile tippen, Eingabetaste.  Trennen und Verbinden gelten ihrem Kabel.  Schritt zurück nimmt das Letzte zurück, Von vorn alles.
+g.howTo = Eine Maschine in der Liste oder im Diagramm wählen, in die Eingabezeile tippen, Eingabetaste.  Kabel trennt und verbindet, Strom schaltet die Maschine.  Schritt zurück nimmt das Letzte zurück, Von vorn alles.
 g.hint.switch = Der Switch: show vlan brief; show mac address-table; configure terminal; interface GigabitEthernet0/3; shutdown (Zeilen durch ; getrennt)
+g.hint.router = Der Router leitet zwischen den Netzen.  Eine Konsole hat er hier nicht.
+g.hint.cable = Ein Kabel zwischen zwei Switches: Kabel trennt und verbindet, Stören mit einem Fehler.
 g.hint.cloud = Die Cloud: show; audit; test VON NACH tcp 22; oder ihre eigenen Befehle
 g.hint.as400 = AS/400-Befehle: DSPLIBL; RUNSQL SQL('SELECT * FROM CUSTOMER')
-g.hint.terminal = connect NAME; dann ENTER 8 52 BENUTZER / 9 52 KENNWORT (Zeile, Spalte, Text); F3; show
+g.hint.terminal = connect NAME; dann was in die Felder kommt, der Reihe nach: QSECOFR; SESAME (die Eingabetaste wird gedrückt), oder eine Taste: F3; show
+g.hint.terminal3270 = connect NAME; dann was in die Felder kommt, der Reihe nach: QSECOFR; SESAME (die Eingabetaste wird gedrückt), oder eine Taste: PF3, PA1, CLEAR; show
 g.hint.linux = bash: ping -c 1 ADRESSE; ip addr; ls -l; ssh BENUTZER@ADRESSE
 g.hint.windows = PowerShell: Test-NetConnection ADRESSE -Port 22; Get-NetIPAddress; Get-Service
 g.hint.mac = zsh: ping -c 1 ADRESSE; ifconfig; sw_vers
 g.act.open = Öffnen
 g.act.new = Neu
 g.act.type = Tippen
-g.act.cut = Trennen
-g.act.mend = Verbinden
+g.act.cable = Kabel
 g.act.spoil = Stören
+g.act.power = Strom
 g.act.back = Schritt zurück
 g.act.rematch = Von vorn
 g.act.judge = Prüfen
 g.act.close = Schließen
-g.cue.new = Neu: ein Name; oder ein Name und ein Modell des Käfigs: shop, hybrid, 3am
+g.did.cut = getrennt:
+g.did.mend = verbunden:
+g.did.spoil = gestört:
+g.did.poweroff = Strom aus
+g.did.poweron = Strom an
+g.cue.new = Neu: ein Name; oder ein Name und ein Modell des Käfigs: shop, hybrid, ring, pair, 3am
 g.cue.type = Was an der Maschine getippt wird; für Stören ein Fehler: loss 30, latency 5
 g.noProject = Es ist kein Projekt offen.
 g.needName = Den Namen des neuen Netzes in die Eingabezeile schreiben.
@@ -678,8 +784,12 @@ g.closed = Das Netz ist geschlossen.
 g.chooseMachine = Zuerst eine Maschine wählen.
 g.needLine = Zuerst etwas in die Eingabezeile schreiben.
 g.router = %1 hat in Steel Cage keine Konsole; der Switch hat eine.
-g.noTerminal = Ein 5250-Terminal braucht Netzwerk-Sockets, die eine Seite nicht hat: im Studio unter Linux geht es.  Die Befehle der AS/400 selbst gehen hier.
 g.noCable = %1 hat kein eigenes Kabel.
+g.whichCable = %1 hat mehrere Kabel.  In die Eingabezeile schreiben, welches: %2
+g.notConnected = %1 ist nicht verbunden: connect und den Namen einer AS/400 tippen.
+g.fewFields = Der Bildschirm hat nur %1 Eingabefelder.
+g.longField = Feld %1 hat nur %2 Stellen.
+g.slash = Ein Schrägstrich mit Leerzeichen trennt im Käfig die Felder: bitte ohne Leerzeichen.
 g.needFault = Den Fehler in die Eingabezeile schreiben: %1
 g.nothing = Es wurde noch nichts getan.
 g.undone = Zurückgenommen: %1, %2.
