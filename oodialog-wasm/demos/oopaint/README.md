@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.8.0)
+# ooPaint: natural-media painting in ooDialog (v0.9.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -216,11 +216,29 @@ cleared to the paper. The layers are then drawn bottom first:
 - The layer that changed is rebuilt from its record: all its commands are worked, and those
   found are drawn.
 - A layer above it is rebuilt the same way where it holds a command found, because its glazes
-  and opacity were mixed with what lay underneath.
+  and opacity were mixed with what lay underneath. A sketch layer is not: its marks are kept in
+  their own colour and blended as they are drawn, so they never mixed with what lay under them
+  (v0.9.0).
 - Every other layer draws the commands found from their recorded marks.
 
-Undo of the last stroke in the demo: 1.7 to 2.1 s in the browser (it was 7 s when every layer
-in the region was worked again). Undo, show/hide, opacity,
+**Undo in place (v0.9.0).** Rebuilding the layer was nearly all of an undo's time: undoing a
+stroke on the demo's paint layer worked its 13 strokes again (2.08 s under Node with a renderer
+that draws nothing; 10,000 drawing calls cost far less). Now a stroke made with the pointer
+keeps a journal: while it paints, its layer's grid notes each cell's colour, wetness,
+thickness and wet flag before the cell's first change (`PigmentGrid~startJournal`, `note`,
+`stopJournal`); the layer's drying clock and its command count are kept with it. Undoing that
+stroke, when it is the last command on its layer, puts the cells back
+(`PaintDocument~undoInPlace`) and only draws: the layer is not dirty, it is the lowest that
+changed. Anything else (a stroke from a loaded file, a Dry, a Clear, a journal no longer kept)
+is undone by the rebuild, as before. Journals are kept for the last 16 strokes made with the
+pointer. `undotest` (below) checks that after two strokes, oil and eraser, are undone in place
+every cell's colour, wetness and thickness, the wet cells and the drying clocks are as in a
+picture that never had them.
+
+Undo of a stroke on the demo picture (t42), measured on this machine: 2.29 s on v0.8.0, 0.67 s
+on v0.9.0 in Chromium, 0.74 s in Firefox 155 and in WebKit 26.6; what is left is the drawing of
+the 3,763 marks in the region. Under Node, the undo test: 0.07 to 0.17 s in place against 1.45
+s by rebuilding. Undo, show/hide, opacity,
 clear, the eraser and a stroke under other layers all repaint this way. `regiontest` (below)
 checks that every grid cell after a region repaint equals a full replay.
 
@@ -266,6 +284,7 @@ and Qt; a platform library would not promise that.
 | Port v0.37.0 (batched drawing) | the port lane measured ooPaint's full repaint at 5.9 s for 12,161 marks, against 11.3 s before |
 | v0.2.0, demo at 1200 x 800 | 22 commands, 9,187 marks; replay 4.84 s, redraw from the record 0.33 s (WASM interpreter on Node) |
 | v0.2.0, undo of the last demo stroke | 1.7 to 2.1 s in the browser |
+| v0.9.0, undo of a stroke on the demo picture (t42) | 0.67 s in Chromium, 0.74 s in Firefox and WebKit; 2.29 s on v0.8.0 |
 | v0.4.0 against v0.3.0, WASM interpreter on Node | demo replay 2.41 s (4.68 s); trace of the 2340 x 1080 screenshot 2.80 s (18.74 s); trace of the test sketch 0.72 s (14.31 s) |
 | v0.4.0, ooRexx kernels only | trace of the screenshot 4.6 to 6.0 s over two runs (byte strings in place of arrays) |
 | v0.5.0, a 720 x 1280 phone photo of a pencil sketch, WASM interpreter on Node | taken as a photo; 144 lines in 0.75 s (JavaScript), 3.83 s (ooRexx), the same record |
@@ -304,7 +323,9 @@ Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest
 `rexx tests/kerneltest.rex ../../tests/t54_oopaint_sketch.files/sketch.bmp` and
 `rexx tests/phototest.rex` (the clean test drawing is not taken as a photo;
 `sketch_photo.bmp`, the same drawing made dim, uneven and faint, is, and traces to at least
-half its lines; every provider gives the same record).
+half its lines; every provider gives the same record) and `rexx tests/undotest.rex` (undo in
+place leaves every grid as a picture without the strokes; with the restore switched off it
+fails: 7,510 wet cells against 7,198).
 
 **A test bundle for someone else.** `bundle/` holds the page, the local servers and the start
 scripts of a zip that runs ooPaint in a browser with nothing installed: `start-windows.bat`

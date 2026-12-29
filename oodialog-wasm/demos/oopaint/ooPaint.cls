@@ -336,8 +336,8 @@
    The pseudo bit-level surface of a layer
    ====================================================================== */
 ::class PigmentGrid public
-::constant module_version "0.2.0"
-::constant module_lastChanged "2026-12-12"
+::constant module_version "0.3.0"
+::constant module_lastChanged "2026-12-29"
 ::attribute cell get
 ::attribute cols get
 ::attribute rows get
@@ -348,8 +348,36 @@
   rows = (height + cell - 1) % cell
   discs = .table~new
   self~clear
+::method startJournal              -- from now each cell's state before its first change is kept
+  expose journal
+  journal = .table~new
+::method stopJournal               -- the cells changed since startJournal, each as it was: for restore
+  expose journal
+  j = journal
+  journal = .nil
+  return j
+::method note private              -- cell i is about to change: keep what it was, once
+  expose journal colour wet thick wetCells
+  use arg i
+  if journal~hasIndex(i) then return
+  journal[i] = .array~of(colour[i], wet[i], thick[i], wetCells~hasIndex(i))
+::method restore                   -- the cells of a journal as they were
+  expose colour wet thick wetCells
+  use strict arg j
+  do i over j~allIndexes
+    was = j[i]
+    if was[1] == .nil then colour~remove(i)
+    else colour[i] = was[1]
+    if was[2] == .nil then wet~remove(i)
+    else wet[i] = was[2]
+    if was[3] == .nil then thick~remove(i)
+    else thick[i] = was[3]
+    if was[4] then wetCells~put(i)
+    else wetCells~remove(i)
+  end
 ::method clear
-  expose cols rows colour wet thick wetCells
+  expose cols rows colour wet thick wetCells journal
+  journal = .nil
   colour = .array~new(cols * rows)
   wet = .array~new(cols * rows)
   thick = .array~new(cols * rows)
@@ -445,9 +473,10 @@
   discs[key] = d
   return d
 ::method deposit                   -- paint on the cells under a mark
-  expose colour wet thick wetCells
+  expose colour wet thick wetCells journal
   use arg x, y, r, c, wetness, thickAdd, thickScale, base
   do i over self~cellsIn(x, y, r)
+    if journal \== .nil then self~note(i)
     if base \== .nil then if \base~hasIndex(i) then do   -- what was there before this stroke
       old = colour[i]
       if old == .nil then base[i] = "BELOW"
@@ -465,10 +494,11 @@
     thick[i] = min(3, t * thickScale + thickAdd)
   end
 ::method erase
-  expose colour wet thick wetCells
+  expose colour wet thick wetCells journal
   use arg x, y, r
   gone = self~cellsIn(x, y, r)
   do i over gone
+    if journal \== .nil then self~note(i)
     colour~remove(i)
     wet~remove(i)
     thick~remove(i)
@@ -488,9 +518,10 @@
   cy = (i - 1) % cols
   return (cx * cell) (cy * cell) (cx * cell + cell) (cy * cell + cell)
 ::method dry                       -- every wet cell keeps factor of its water
-  expose wet wetCells
+  expose wet wetCells journal
   use arg factor
   do i over wetCells~allItems
+    if journal \== .nil then self~note(i)
     w = wet[i] * factor
     if w < 0.03 then do
       wet~remove(i)
@@ -499,8 +530,9 @@
     else wet[i] = w
   end
 ::method dryAll
-  expose wet wetCells
+  expose wet wetCells journal
   do i over wetCells~allItems
+    if journal \== .nil then self~note(i)
     wet~remove(i)
   end
   wetCells = .set~new
@@ -556,8 +588,8 @@
 
 
 ::class PaintDocument public
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-29"
 ::attribute width get
 ::attribute height get
 ::attribute cell get
@@ -567,9 +599,10 @@
 ::attribute active                 -- index of the layer painted on
 ::attribute changed                -- .true when there is work that is not saved
 ::method init
-  expose width height cell paper layers history active startTime clockBase changed
+  expose width height cell paper layers history active startTime clockBase changed undoKept
   use strict arg width, height
   changed = .false
+  undoKept = .queue~new
   cell = 3
   paper = .PaintPaper~new(.PaintColour~new(246, 241, 228))
   layers = .array~new
@@ -672,6 +705,28 @@
   end
   history~append(pairs)
   self~changed = .true
+::constant UNDO_KEPT 16             -- live commands whose grid journals are kept: undoing one of them puts its cells back
+::method keepUndo                  -- cmd was made live; state is its undoState
+  expose undoKept
+  use strict arg cmd, state
+  cmd~undoState = state
+  undoKept~queue(cmd)
+  do while undoKept~items > self~UNDO_KEPT
+    undoKept~pull~undoState = .nil
+  end
+::method undoInPlace               -- after undo: put back the cells of a command it took back; .false if they cannot be
+/* Possible when the command was made live (its journal is kept) and it was the
+   last command on its layer: its layer's grid is then just as the journal left
+   it.  The grid's changed cells and the layer's drying clock go back to what
+   they were before the command. */
+  use strict arg layer, cmd
+  state = cmd~undoState
+  if state == .nil then return .false
+  if layer~commands~items \== state[3] - 1 then return .false
+  layer~grid~restore(state[1])
+  layer~lastTime = state[2]
+  cmd~undoState = .nil
+  return .true
 ::method undo                      -- answers the step taken back, or .nil
   expose history
   if history~items == 0 then return .nil
@@ -820,7 +875,7 @@
       if \paintMeets(e[2]~bbox, region) then iterate
       found[e[2]] = .true
       holds~put(e[1])
-      if e[1] > low then rebuild~put(e[1])
+      if e[1] > low then if \layers[e[1]]~isSketch then rebuild~put(e[1])   -- a sketch's marks never mixed with what lay under it
       if e[2]~marks == .nil then rebuild~put(e[1])           -- never drawn: it must be worked
       region = paintUnion(region, e[2]~bbox)
       grown = .true
@@ -1052,8 +1107,8 @@
    Commands: the vector record
    ====================================================================== */
 ::class PaintCommand public
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-29"
 ::attribute bbox                   -- what it drew when it last ran, "x1 y1 x2 y2"; .nil if nothing or not yet run
 ::attribute marks                  -- the marks it drew when it last ran, with their colours; .nil if not yet run
 ::method init                      -- both start empty: an object variable never set answers its own name, not .nil
@@ -1080,6 +1135,7 @@
     end
   end
 ::method execute abstract          -- execute(context)
+::attribute undoState              -- for a command made live: .array(journal of its layer's grid, the layer's lastTime before it, the layer's command count with it); not saved
 ::method makeString
   return self~kind
 ::method fromString class
@@ -2024,8 +2080,8 @@
    repaint and a paint request never run at once.  It sends the window drawing
    calls only, never a window message, so it may be called from a mouse
    handler that the window waits on. */
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-11"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-29"
 ::attribute document
 ::attribute busy unguarded
 ::attribute lastDraws unguarded
@@ -2087,7 +2143,7 @@
   r~view(ox, oy, viewWidth, viewHeight, document~width, document~height)
   return r
 ::method beginStroke               -- x, y in the window; answers .false when the active layer is hidden
-  expose win document stroke ctx dc renderer start
+  expose win document stroke ctx dc renderer start priorTime
   use strict arg tool, x, y
   if stroke \== .nil then return .false
   L = document~activeLayer
@@ -2097,6 +2153,8 @@
   start = document~clock
   stroke = .StrokeCommand~new(tool~brush, tool~size, tool~medium, tool~mixer, tool~colour, random(1, 999999), tool~tilt, start)
   ctx = .PaintContext~new(document, document~active, renderer)
+  priorTime = L~lastTime                                 -- for undo: the layer as it was before this stroke
+  L~grid~startJournal
   stroke~begin(ctx)
   ctx~fresh = .nil
   stroke~addLive(ctx, self~docX(x), self~docY(y), 0)
@@ -2115,7 +2173,7 @@
   stroke~addLive(ctx, self~docX(x), self~docY(y), document~clock - start)
   self~overlay
 ::method endStroke                 -- answers the finished command, or .nil
-  expose win document stroke ctx dc renderer start lastDraws
+  expose win document stroke ctx dc renderer start lastDraws priorTime
   use strict arg x, y
   if stroke == .nil then return .nil
   stroke~addLive(ctx, self~docX(x), self~docY(y), document~clock - start)
@@ -2123,7 +2181,10 @@
   done = stroke
   stroke = .nil
   k = document~active
-  document~record(.array~of(.array~of(document~activeLayer, done)))
+  L = document~activeLayer
+  journal = L~grid~stopJournal
+  document~record(.array~of(.array~of(L, done)))
+  document~keepUndo(done, .array~of(journal, priorTime, L~commands~items))
   if done~needsRepaint | document~paintAbove(k) then          -- an eraser, or layers above that must cover it again
     document~repaintRegion(renderer, done~bbox, .set~of(k))
   else if \ctx~layer~isSketch then if document~hasSketch then   -- the stroke's last marks (a flick, a wash's rims) under the sketch
