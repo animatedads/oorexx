@@ -115,7 +115,10 @@ end
 -- tests that drive another program's windows over AT-SPI (v0.31.0): only where the estate's D-Bus connector
 -- (dbus.cls on REXX_PATH), at-spi2-core, dbus-run-session and xvfb-run are all here
 atspiWhy = atspiMissing()
-if atspiWhy == "" then groups~append(.array~of("", files(filespec("location", .context~package~name)"../tests/qtatspi/*.rex")))
+if atspiWhy == "" then do
+  groups~append(.array~of("", files(filespec("location", .context~package~name)"../tests/qtatspi/*.rex")))
+  groups~append(.array~of(s"/winsystem", files(filespec("location", .context~package~name)"../tests/qtatspi/winsystem/*.rex")))   -- upstream's, unchanged (v0.34.0)
+end
 groups~append(.array~of(s"/ooRexxTry", files(filespec("location", .context~package~name)"../tests/qtsamples/ooRexxTry*.rex")))   -- upstream's ooRexxTry, unchanged (v0.30.0)
 own = filespec("location", .context~package~name)"../tests/qt"   -- the renderer's own tests (v0.23.0); t49 needs the Fira Code font
 fira = .array~new

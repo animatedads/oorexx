@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.33.0)
+# ooDialog on Linux: Qt6 renderer (v0.34.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,17 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.34.0 (24 Dec 2026): upstream's winsystem samples drive windows on Linux
+
+Coding: Claude (Opus 5.5).  Layer v0.43.0, on main since 24 Dec (merged with renderer v0.30.0 to v0.33.0).
+
+- **Two more of upstream's winsystem samples run unchanged** over AT-SPI with winsystm.cls (v0.31.0) and the estate's D-Bus connector, against t54_target's window, each in its own X display, session bus and accessibility bus:
+  - `displayWindowTree.rex` (an ooDialog program) lists the desktop's top-level windows and shows the picked one as a tree: its text, handle, class (#32770), id, coordinates, state, and its controls. Test `tests/qtatspi/winsystem/displayWindowTree_run`.
+  - `quickShowAllMenus.rex` (a console program) prints every window's menus: popups, items, separators. Test `tests/qtatspi/winsystem/quickShowAllMenus_run` (it runs the sample as its own process and prints ids and handles, which change from run to run, as N and H).
+  - The suite runs them as a group on `$SAMPLES/winsystem`, beside tests/qtatspi, where the AT-SPI kit is present.
+- **Player**: `expect ... ==> /RE/` matches the answer as a regular expression (as `text=/RE/`), for answers that hold handles or coordinates.
+- displayWindowTree lists only t54_target: it makes its list in initDialog, before its own window is shown, and it leaves out invisible windows, as on Windows.
 
 ## v0.33.0 (24 Dec 2026): a multi-line edit's NOBORDER and NOWANTRETURN
 
