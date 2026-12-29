@@ -76,6 +76,7 @@
 #include <QStyleHints>
 #include <QScrollBar>
 #include <QStyleOptionSlider>
+#include <QStylePainter>
 #include <QPainter>
 #include <QListView>
 #include <QPainterPath>
@@ -660,6 +661,45 @@ public:
 
 /* A multi-line edit without ES_WANTRETURN (v0.33.0; the cornerman-teach chat, REQ-00014341): Enter is the
  * dialog's (its default button), as on Windows; Ctrl+Enter still puts in a new line.  The page does the same. */
+/* v0.37.0: a track bar with ENABLESELRANGE draws its selection range (TBM_SETSEL and friends), as Windows: the part
+ * of the channel from the start to the end in the highlight colour.  Without the style Windows keeps the range and
+ * draws nothing, and so does this. */
+class SelSlider : public QSlider {
+public:
+    using QSlider::QSlider;
+    QRect selRect() const {                               // the highlighted part of the channel, empty when there is none
+        if (!property("oodSelRange").toBool()) return QRect();
+        const int a = std::max(minimum(), property("oodSelStart").toInt()), b = std::min(maximum(), property("oodSelEnd").toInt());
+        if (b <= a) return QRect();
+        QStyleOptionSlider o; initStyleOption(&o);
+        const QRect g = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderGroove, this);
+        const QRect h = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderHandle, this);
+        if (orientation() == Qt::Horizontal) {
+            const int span = g.width() - h.width(), x0 = g.left() + h.width() / 2;
+            const int xa = x0 + QStyle::sliderPositionFromValue(minimum(), maximum(), a, span, o.upsideDown);
+            const int xb = x0 + QStyle::sliderPositionFromValue(minimum(), maximum(), b, span, o.upsideDown);
+            return QRect(QPoint(std::min(xa, xb), g.center().y() - 2), QPoint(std::max(xa, xb), g.center().y() + 2));
+        }
+        const int span = g.height() - h.height(), y0 = g.top() + h.height() / 2;
+        const int ya = y0 + QStyle::sliderPositionFromValue(minimum(), maximum(), a, span, o.upsideDown);
+        const int yb = y0 + QStyle::sliderPositionFromValue(minimum(), maximum(), b, span, o.upsideDown);
+        return QRect(QPoint(g.center().x() - 2, std::min(ya, yb)), QPoint(g.center().x() + 2, std::max(ya, yb)));
+    }
+protected:
+    void paintEvent(QPaintEvent *e) override {
+        const QRect r = selRect();
+        if (r.isEmpty()) { QSlider::paintEvent(e); return; }
+        QStyleOptionSlider o; initStyleOption(&o);
+        QStylePainter p(this);
+        o.subControls = QStyle::SC_SliderGroove | (tickPosition() != NoTicks ? QStyle::SC_SliderTickmarks : QStyle::SC_None);
+        p.drawComplexControl(QStyle::CC_Slider, o);       // the channel and tics, then the range, then the thumb over it
+        p.fillRect(r, palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Highlight));
+        o.subControls = QStyle::SC_SliderHandle;
+        if (isSliderDown()) { o.activeSubControls = QStyle::SC_SliderHandle; o.state |= QStyle::State_Sunken; }
+        p.drawComplexControl(QStyle::CC_Slider, o);
+    }
+};
+
 class NoReturn : public QObject {
 public:
     using QObject::QObject;
@@ -3435,7 +3475,8 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         if (has(c.opts, "SUNKEN") || has(c.opts, "BORDER")) l->setFrameStyle(QFrame::Box | QFrame::Plain);
         c.el = c.main = l;
     } else if (c.kind == "TRACKBAR") {
-        auto *s = new QSlider(has(c.opts, "VERTICAL") ? Qt::Vertical : Qt::Horizontal, parent);
+        auto *s = new SelSlider(has(c.opts, "VERTICAL") ? Qt::Vertical : Qt::Horizontal, parent);
+        if (has(c.opts, "ENABLESELRANGE")) s->setProperty("oodSelRange", true);   // v0.37.0: the selection range is drawn
         s->setRange(0, 100); s->setPageStep(20); s->setSingleStep(1);
         if (has(c.opts, "AUTOTICKS")) s->setTickPosition(has(c.opts, "VERTICAL") ? QSlider::TicksRight : QSlider::TicksBelow);
         if (has(c.opts, "VERTICAL")) s->setInvertedAppearance(true);
@@ -4858,12 +4899,12 @@ QString call(const QString &name, const QString &payload) {
             case 0x417: { const int old = s->singleStep(); s->setSingleStep(l); return QString::number(old); } // TBM_SETLINESIZE
             case 0x418: return QString::number(s->singleStep());
             case 0x414: s->setTickInterval(w); return "0";                               // TBM_SETTICFREQ
-            case 0x40A: s->setProperty("oodSelStart", (int)(l & 0xFFFF)); s->setProperty("oodSelEnd", (int)((unsigned)l >> 16)); return "0";   // TBM_SETSEL (v0.24.0: kept, not drawn)
-            case 0x40B: s->setProperty("oodSelStart", (int)l); return "0";                 // TBM_SETSELSTART
-            case 0x40C: s->setProperty("oodSelEnd", (int)l); return "0";                   // TBM_SETSELEND
+            case 0x40A: s->setProperty("oodSelStart", (int)(l & 0xFFFF)); s->setProperty("oodSelEnd", (int)((unsigned)l >> 16)); s->update(); return "0";   // TBM_SETSEL (v0.37.0: drawn with ENABLESELRANGE)
+            case 0x40B: s->setProperty("oodSelStart", (int)l); s->update(); return "0";                 // TBM_SETSELSTART
+            case 0x40C: s->setProperty("oodSelEnd", (int)l); s->update(); return "0";                   // TBM_SETSELEND
             case 0x411: return QString::number(s->property("oodSelStart").toInt());         // TBM_GETSELSTART
             case 0x412: return QString::number(s->property("oodSelEnd").toInt());           // TBM_GETSELEND
-            case 0x413: s->setProperty("oodSelStart", 0); s->setProperty("oodSelEnd", 0); return "0";   // TBM_CLEARSEL
+            case 0x413: s->setProperty("oodSelStart", 0); s->setProperty("oodSelEnd", 0); s->update(); return "0";   // TBM_CLEARSEL
             case 0x403: {                                                                // TBM_GETTIC (v0.29.0): the tic w set by TBM_SETTIC, in order
                 QList<int> t; for (const QVariant &v : s->property("oodTics").toList()) t << v.toInt();
                 std::sort(t.begin(), t.end());
@@ -6306,7 +6347,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "tipShown", "tipText", "tipTitle", "tipLines", "tipWidthSet", "tipBesideItem", "tipAtClient",
                                       "pages", "pagesSame", "pageDelta", "pageInTab", "pageCtlDelta",
                                       "inTab", "width", "lvColumn", "lvHeaders", "tabsWide", "tabCurrent", "disabled", "hasFocus",
-                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "deliverActions", "deliverPanels",
+                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "trackSel", "deliverActions", "deliverPanels",
                                       "lvRows", "lvFirsts", "stbDocked", "stbText", "stbPartWidths", "stbPartText", "stbPartTip",
                                       "clientBg", "buttonTexts", "counts", "lvColors",
                                       "tbDocked", "tbButtons", "tbPushed", "tbDisabled", "lvCd", "tvCd", "tvKids", "lvCount",
@@ -6606,6 +6647,18 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             *ok = *got == want; return true;
         }
         *got = f.name + "|" + f.mime + "|" + f.title + "|" + f.magic; *ok = *got == want; return true;
+    }
+    if (what == "trackSel") {                             // v0.37.0: each track bar of the top dialog: START-END and drawn (the middle of the range's
+        QStringList v;                                    // part of the channel is the highlight colour) or none (nothing is drawn)
+        QWidget *top = topDialog();
+        for (QSlider *q : top ? top->findChildren<QSlider *>() : QList<QSlider *>()) {
+            auto *t = static_cast<SelSlider *>(q);
+            const QRect r = t->selRect();
+            QString state = "none";
+            if (!r.isEmpty()) state = t->grab().toImage().pixelColor(r.center()).rgb() == t->palette().color(QPalette::Active, QPalette::Highlight).rgb() ? "drawn" : "hidden";
+            v << QString("%1-%2 %3").arg(t->property("oodSelStart").toInt()).arg(t->property("oodSelEnd").toInt()).arg(state);
+        }
+        *got = v.join("|"); *ok = *got == want; return true;
     }
     if (what == "dialogs") {                              // v0.36.0: the dialogs shown, as the page's count of .ood-dlg (t56)
         int n = 0; for (auto &kv : dialogs) if (kv.second->win->isVisible() && kv.second->win->isWindow()) ++n;
@@ -7838,7 +7891,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.36.0",
+    "0.37.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

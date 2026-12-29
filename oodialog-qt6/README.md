@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.36.0)
+# ooDialog on Linux: Qt6 renderer (v0.37.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,14 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.37.0 (29 Dec 2026): a track bar's selection range; qualified on main cd3b490
+
+Coding: Claude (Fable 5.2).  Layer: animatedads/oorexx main at `cd3b490` (layer v0.43.1, unchanged since `66b5ce6`; the designer is v0.85).
+
+- **A track bar with ENABLESELRANGE draws its selection range** (`initSelRange`, `setSelStart`, TBM_SETSEL and friends): the part of the channel from the start to the end, in the highlight colour, as Windows. Without the style the range is kept and nothing is drawn, as before. It was the one item RENDERER_CONTRACT.md listed as kept and not drawn. Test `tests/qt/t57_tracksel`; player word `trackSel`. Suite 128 of 128, offscreen and on xcb.
+- **Two faults in upstream's TrackBar class, found by that test** (DialogControls.cls; they fail on Windows too, and are reported, not worked round): `selRange` answers `sr~start sr~end`, and `start` is Object's method, so it raises Error 88.901; `setSelEnd(max)` sends the unset variable `min`, so the end is not set.
+- **Checked, nothing to change:** OodFlowChart v0.6.1 (PR #44, the WASM chat's): fc01 to fc09 pass, offscreen and on xcb. The sweep: 113 of 122 shown, as v0.32.0. The designer v0.85's 45 dialog tests through its own `tools/dialogtests.rex`: 45 of 45 (st05 needs the built site's examples; an unbuilt checkout has none).
 
 ## v0.36.0 (24 Dec 2026): main 66b5ce6 (oodialog-wasm v0.43.1 with ooPaint v0.8.0)
 
@@ -579,4 +587,5 @@ Other kinds show as labelled placeholders, as the page does. The runner kills a 
 ## Not yet
 
 - A run of the whole suite on a physical desktop: Tom's run of kit 0.4 (13 of 13, 10 Dec 2026) is the first on one; the suite's own X runs are on Xvfb, with no window manager.
-- The sweep's 20 errors are `winsystm.cls` (18) and OLE (2): Windows itself, which neither oodWeb nor this renderer provides. The patch in `proposals/` is all in oodialog-wasm v0.35.1 or not needed.
+- The sweep (`sweep/sweep-v0.37.0.md`, 113 of 122 shown): 8 of the 9 that do not come up need Windows itself, the registry (2), the Program Manager (1) and OLE (5). The ninth, displayWindowTree, needs an accessibility bus, which the sweep does not start; it runs in the suite (`tests/qtatspi/winsystem`).
+- ooPaint on Linux reads BMP only: it decodes JPEG and PNG through the browser. A renderer call that decodes them with Qt is offered to the ooPaint chat (REQ-00015363).

@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t57_tracksel (Qt only): a track bar's selection range is drawn with ENABLESELRANGE, and only then
+wait .ood-dlg >> text=OK
+expect trackSel ==> 30-70 drawn|30-70 none
+shot t57_range
+click .ood-dlg button >> text=Narrow
+sleep 400
+expect trackSel ==> 40-60 drawn|30-70 none
+click .ood-dlg button >> text=Clear
+sleep 300
+expect trackSel ==> 0-0 none|30-70 none
+click .ood-dlg button >> text=OK
