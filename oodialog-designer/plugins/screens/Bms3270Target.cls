@@ -178,7 +178,7 @@
       call bmsPut out, f~name, "DFHMDF", ops
       if self~stopper(file, placed, i) > 0 then do                           -- where typing stops
         p = at + self~cells(f) + 1
-        call bmsPut out, "", "DFHMDF", .array~of("POS=("p % file~columns + 1","p // file~columns + 1")", "LENGTH=1", "ATTRB=(ASKIP)")
+        call bmsPut out, "", "DFHMDF", .array~of("POS=("p % file~columns + 1","p // file~columns + 1")", "LENGTH=" || (2 - self~stopper(file, placed, i)), "ATTRB=(ASKIP)")
       end
     end
   end
@@ -192,7 +192,7 @@
   out = .array~new
   do k over keyed~sort; out~append(record~fields[k~right(4) + 1]); end
   return out
-::method stopper                           -- behind entry field i: 0 the next field's attribute ends it, 1 one is needed, 2 needed, and the next attribute follows at once
+::method stopper                           -- behind entry field i: 0 the next field's attribute ends it, 1 one is needed, 2 needed, and the next attribute follows at once: LENGTH=0, which IBM gives (DFHMDF, LENGTH) for a field without a name, to delimit an input field
   use strict arg file, placed, i
   f = placed[i]; if \f~inputCapable then return 0
   p = self~place(file, f~row, f~column) + self~cells(f)
@@ -239,7 +239,6 @@
       end
       if f~hasWord("ATTRB", "IC") then cursors += 1
       c = f~valueOf("COLOR")~upper; if c \== "" & c \== "DEFAULT" & self~COLOURS~wordPos(c) = 0 then out~append(.ScreenProblem~new("ERROR", f~label, "there is no colour" c))
-      if self~stopper(file, placed, i) = 2 then out~append(.ScreenProblem~new("ERROR", f~label, "one blank to the next field is too few: BMS needs two cells behind an entry field, or none"))
       endAt = p + w; before = f~label
     end
     if cursors > 1 then out~append(.ScreenProblem~new("NOTE", r~name, "ATTRB=IC stands" cursors "times; the last one gets the cursor"))

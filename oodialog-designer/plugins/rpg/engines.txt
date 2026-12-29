@@ -1,4 +1,6 @@
 -- What can check and run a program: id, file, class, and the estate packages it
 -- can use, the best first.  The first engine is the default.  A new release of
 -- oorexx_asm_machine is a word here, not a change of code.
-ibm-mi MachineInterfaceEngine.cls MachineInterfaceEngine oorexx_asm_machine_v0.1-dev45 oorexx_asm_machine_v0.1-dev32 oorexx_asm_machine_v0.1-dev31 oorexx_asm_machine_v0.1-dev30
+ibm-mi MachineInterfaceEngine.cls MachineInterfaceEngine oorexx_asm_machine_v0.1-dev52 oorexx_asm_machine_v0.1-dev45 oorexx_asm_machine_v0.1-dev32 oorexx_asm_machine_v0.1-dev31 oorexx_asm_machine_v0.1-dev30
+-- IBM's ANS COBOL on AlchemyOS3xx: what it needs is in Os3Engine.cls
+os3xx Os3Engine.cls Os3Engine

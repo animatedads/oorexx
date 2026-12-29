@@ -47,6 +47,8 @@
 ::class MachineInterfaceEngine public subclass RpgEngine
 ::method id
   return "ibm-mi"
+::method languages
+  return "rpg rpgle clp cbl"
 ::method title
   if self~used == "" then return "Machine Interface emulator"
   return "Machine Interface emulator ("self~used~substr(self~used~lastPos("-") + 1)")"
@@ -75,7 +77,8 @@ no:
 ::method translate private                 -- the program as source of the Machine Interface
   expose engine
   use strict arg unit
-  chip = word("ibm-rpg ibm-rpgle ibm-cl", wordpos(unit~dialect, "rpg rpgle clp"))
+  chip = word("ibm-rpg ibm-rpgle ibm-cl ibm-cobol", wordpos(unit~dialect, "rpg rpgle clp cbl"))
+  if unit~dialect == "cbl" then if \self~cls("IbmLanguages")~isLanguage(chip) then do; t = "this version of oorexx_asm_machine has no COBOL; it is there since dev49"; raise syntax 93.900 array(t); end
   return self~cls("IbmLanguages")~translate(unit~lines, chip)
 ::method build private
   use strict arg unit

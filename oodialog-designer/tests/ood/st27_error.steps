@@ -1,0 +1,16 @@
+# The native designer: a mistake in an event's code is found by its event and
+# line, in a dialog that runs.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> button:text-is("Divide")
+sleep 800
+click .ood-dlg >> button:text-is("Divide")
+sleep 800
+click .ood-dlg >> button:text-is("Close")
+wait .ood-dlg >> text=btn1 CLICKED, line 2:
+sleep 500
+shot st27_error
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

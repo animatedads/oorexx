@@ -62,6 +62,10 @@
 
 /* The state a line begins in: DIALECT, or DIALECT and a word: FREE (all of it),
    BLOCK (between /FREE and /END-FREE), DATA (behind **), REM (in a CL comment). */
+::method slips
+  use strict arg text
+  return rpgSlips(self, text)
+
 ::class RpgLanguage public subclass OodLanguage
 ::attribute dialect get
 ::method init

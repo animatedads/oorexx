@@ -61,11 +61,11 @@
 ::class ScreensPlugin public subclass OodPlugin
 ::attribute targets get
 ::method module_version class
-  return "0.1-dev13"
+  return "0.1-dev15"
 ::method module_lastChanged class
   return "2026-12-27"
 ::method module_version
-  return "0.1-dev13"
+  return "0.1-dev15"
 ::method module_lastChanged
   return "2026-12-27"
 ::method resources
@@ -89,7 +89,10 @@
   expose targets
   use strict arg kind, context
   t = targets[kind~upper]
-  if t == .nil then raise syntax 93.900 array(self~nls("c.noTarget", kind))
+  if t == .nil then do
+    text = self~nls("c.noTarget", kind)      -- (made first: ooRexx/WASM 0.2.5 can lose the number of a RAISE whose ARRAY calls)
+    raise syntax 93.900 array(text)
+  end
   return .ScreensView~new(self, context, t)
 
 /* the Terminal Machine's 5250 reads what the target sends.  "" or what differs */
@@ -254,6 +257,8 @@ bad:
   return self~document(.false)
 
 /* ---- the buttons ---- */
+::method detailFixed                       -- a screen is columns: the studio gives the box a fixed font (a designer that has REQ-00016423)
+  return .true
 ::method actions
   p = self~plugin
   return .array~of(.array~of("new", p~nls("c.act.new")), .array~of("tosource", p~nls("c.act.tosource")), .array~of("toform", p~nls("c.act.toform")), -

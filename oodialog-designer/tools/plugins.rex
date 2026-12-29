@@ -98,12 +98,12 @@ call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
 do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
   if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
--- character screens and RPG (v0.85; oorexx_screen_designer v0.1-dev13): what their views load by path
+-- character screens and RPG (v0.85; v0.88 with COBOL: oorexx_screen_designer v0.1-dev15): what their views load by path
 call layoutWhole "screens", estate, "oorexx_crypto_v0.1/src"
 call layoutWhole "screens", estate, "alchemy_objects_v0.8/src"
 call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/src"
-call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/src"
-call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev45/isa", "ibm-*.isa"      -- (the instruction sets are data)
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/src"
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/isa", "ibm-*.isa"      -- (the instruction sets are data)
 -- Steel Cage (v0.86): its classes in one folder, and for the pages as one file, fetched when a network is first opened
 call makeDirs dst"/cage"
 do f over .array~of("CagePlugin.cls", "CageEstate.cls"); call copy src"/cage/"f, dst"/cage/"f; end
@@ -158,6 +158,14 @@ layoutPlugin: procedure expose src dst
     if name == "files.txt" then iterate
     call copy own.i, dst"/"bpId"/"name
     listed~append(bpId"/"name)
+  end
+  if dst~right(12) \== "site/plugins" then do              -- (v0.88) programs that a view starts as a process of their own: not on a page
+    call SysFileTree src"/"bpId"/*.rex", "own.", "FO"
+    do i = 1 to own.0
+      name = own.i~substr(own.i~lastPos("/") + 1)
+      call copy own.i, dst"/"bpId"/"name
+      listed~append(bpId"/"name)
+    end
   end
   main = src"/"bpId"/"bpId~left(1)~upper || bpId~substr(2)"Plugin.cls"
   if bpId == "ssc" then main = src"/ssc/SscPlugin.cls"

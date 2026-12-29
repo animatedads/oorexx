@@ -107,12 +107,12 @@ is to agree with the game and PCB work.
   is not followed.
 - **Package:** `oorexx_inspector_clouseau` (authority v1.4.2).
 
-### Screens and RPG programs (`plugins/screens`, `plugins/rpg`, v0.85)
+### Screens and programs in RPG, COBOL and CL (`plugins/screens`, `plugins/rpg`, v0.85; COBOL v0.88)
 
-- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev13. Its
+- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev15. Its
   README and sphere describe the buttons.
 - **Packages:** `oorexx_terminal_machine_v0.22-candidate27`,
-  `oorexx_asm_machine_v0.1-dev45` (with its `isa/ibm-*.isa`), Alchemy Objects
+  `oorexx_asm_machine_v0.1-dev52` (with its `isa/ibm-*.isa`), Alchemy Objects
   v0.8, crypto v0.1. `tools/plugins.rex` lays them out.
 - **A new release of the plugins:** copy its two folders over ours (without
   `index-entry.txt`), then `rexx tools/licence.rex .`

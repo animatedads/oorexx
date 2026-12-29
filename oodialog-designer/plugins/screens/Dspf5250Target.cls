@@ -351,6 +351,7 @@
   do k over toks
     if k~left(1) == "'" then return "Change a constant's text on the form or in the DDS."
     word = k~upper; if word~pos("(") > 0 then word = word~left(word~pos("(") - 1)
+    if word~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") > 0 | word~length > 10 then return "'"k"' is no keyword of DDS.  Nothing is set."
     kept = .array~new
     do e over f~entries
       if e~condition \== "" | (e~text~upper \== word & \e~text~upper~abbrev(word"(")) then kept~append(e)

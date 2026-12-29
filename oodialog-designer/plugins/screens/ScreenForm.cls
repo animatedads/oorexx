@@ -73,7 +73,10 @@
   cw = self~target~CELLW; ch = self~target~CELLH
   self~report = .array~new
   size = self~sizeOf(design)
-  if size == "" then raise syntax 93.900 array("The form is" design~getProp("form", "w") "by" design~getProp("form", "h") "dialog units; a screen is" self~sizeWords"." "Set its w and h, or make one with New screen.")
+  if size == "" then do
+    text = "The form is" design~getProp("form", "w") "by" design~getProp("form", "h") "dialog units; a screen is" self~sizeWords"." "Set its w and h, or make one with New screen."
+    raise syntax 93.900 array(text)
+  end
   parse var size rows columns
   if file~records~items = 0 then do; file~rows = rows; file~columns = columns; end
   else if file~rows \= rows | file~columns \= columns then raise syntax 93.900 array("The form is" rows"x"columns", the file" file~rows"x"file~columns".")
