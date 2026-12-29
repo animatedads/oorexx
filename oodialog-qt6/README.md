@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.34.0)
+# ooDialog on Linux: Qt6 renderer (v0.35.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,13 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.35.0 (24 Dec 2026): oodialog-wasm v0.43.1; one source for winsystm.cls and SysIni
+
+Coding: Claude (Opus 5.5).  Layer: oodialog-wasm v0.43.1 (`2695b0e`, PR #41), which carries this renderer's winsystm.cls and winrexxutil.cls of v0.32.1 byte for byte (REQ-00015183).
+
+- **One source** (agreed with the WASM chat, REQ-00014915 and REQ-00015183): `src/winsystm.cls` and `src/winrexxutil.cls` are gone from this tree. The layer's `dist/winsystm.cls` is the only copy, and SysIni comes inside its `dist/oodWeb.cls`. The test runner no longer puts a copy of its own beside each program; `rekit.rex` copies the layer's `dist/winsystm.cls` into the kit's `rexx/` (it stops if the layer has none: v0.43.1 or later) and removes the kit's old `rexx/winrexxutil.cls`. `tests/steps/t53_clipboard.qt.expect` is gone: the layer's expected output now has the new message. Changes to either file go to the WASM chat as diffs. **Needs layer v0.43.1 (PR #41) merged before this renderer.**
+- **Qt dialects for v0.43.1's new tests**: `t56_lastmove` (one-pixel player moves, as t55: two drags, two more, the last at the release's point), `t57_sbarend` (scroll bar keys at the ends of the range: the page now sends them, as Wine does and this renderer always did; the player's focus word in place of the page's JavaScript), `t58_sizingmin` (the player sizes the dialog in, the program answers RESIZING with its minimum; the whole window then has exactly the size the program gave, 455 x 210: RESIZING's rectangle is the whole window, frame included, as on Windows, so on Qt the client area is smaller by the frame).
 
 ## v0.34.0 (24 Dec 2026): upstream's winsystem samples drive windows on Linux
 

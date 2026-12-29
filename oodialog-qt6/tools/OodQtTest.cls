@@ -178,9 +178,7 @@
   address system 'mkdir -p "'work'"'
   if tree \== "" then address system 'cp -r "'tree'"/. "'work'"/'
   address system 'cp "'path'" "'work'"/'
-  -- v0.32.0: the renderer's own winsystm.cls beside the program, as in the kit's rexx/: from v0.43.0 the layer's
-  -- dist/ carries a copy too, which may be older (v0.43.0 has the v0.30.0 one, without WindowsManager)
-  address system 'cp "'filespec("location", .context~package~name)'../src/winsystm.cls" "'work'"/'
+  -- winsystm.cls: the layer's dist/ (on REXX_PATH) carries the only copy from ooDialog/WASM v0.43.1 (v0.35.0)
   dist = filespec("location", SysSearchPath("REXX_PATH", "oodWeb.cls"))
   do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
     address system 'cp "'dist || f'" "'work'"/'

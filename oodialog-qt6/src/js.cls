@@ -189,8 +189,8 @@
   end
   return out~makeString("L", self~FS)
 
--- SysIni: from ooDialog/WASM v0.43.0 the layer's oodWeb.cls carries the routines of src/winrexxutil.cls (copied byte
--- for byte), so js.cls no longer requires it (v0.32.0): one copy loaded, not two.  src/winrexxutil.cls stays the
--- master the layer copies, and the kit's rexx/ has it for programs that do not load ooDialog.
+-- SysIni and winsystm.cls: from ooDialog/WASM v0.43.1 the layer carries the only copies (v0.35.0): SysIni inside its
+-- oodWeb.cls, winsystm.cls in its dist/.  This renderer wrote them (v0.30.0 to v0.32.1) and sends changes to the
+-- WASM chat as diffs.  winsystm.cls's WindowsClipboard calls this renderer's clipboard below.
 ::routine oodqt_call public external "LIBRARY oodqt oodqt_call"
 ::routine oodqt_next public external "LIBRARY oodqt oodqt_next"

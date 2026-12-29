@@ -1,0 +1,23 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# page steps: sha256 e73080fe76b1ab67a08545fd6146b6aa8e93ef3c29977aa5898c3ee03b22eca1 (oodialog-wasm v0.43.1 2695b0e)
+# Qt dialect of t57_sbarend (v0.35.0): the page focuses the scroll bar with JavaScript; here the player's focus word.
+wait .ood-dlg >> text=Close
+focus .ood-sbar >> nth=0
+press ArrowLeft
+wait .ood-dlg >> text=/code 0 position 0 count 1/
+press PageUp
+wait .ood-dlg >> text=/code 2 position 0 count 3/
+press Home
+wait .ood-dlg >> text=/code 6 position 0 count 5/
+press End
+wait .ood-dlg >> text=/code 7 position 10 count 7/
+press ArrowDown
+wait .ood-dlg >> text=/code 1 position 10 count 9/
+press PageDown
+wait .ood-dlg >> text=/code 3 position 10 count 11/
+press End
+wait .ood-dlg >> text=/code 7 position 10 count 13/
+sleep 200
+click .ood-dlg >> text=Close
