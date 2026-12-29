@@ -1,7 +1,10 @@
 # Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
 # Made available under the terms of the Common Public License v1.0
 # (CPLv1.0.txt; https://www.oorexx.org/license.html).
-# page steps: sha256 c6059edff0d4807152e7bd6277d459043bedb3cf37ca310e92e720ba05b53160 (ooPaint v0.3.0: oodialog-wasm a34ec04 to 99933d4)
+# page steps: sha256 a83650ca0b8a64563c0985ac3d8e5a1490ff34d87d9d59d24bc0e89f8fe677f4 (oodialog-wasm v0.43.1 on main 66b5ce6, ooPaint v0.8.0: the mixing strokes glide)
+# v0.36.0: made from t43_oopaint_tools@oopaint-0.3.qt.steps (now that file) with the page's two changes to the mixing check:
+# its strokes glide (4 pixels every 40 ms, the player's mouse glide) to each point and to the release's point, and a
+# green pixel is 10% greener than its red and blue and darker than the paper (canvasCount darkgreen).
 # Qt dialect of oodialog-wasm tests/t43_oopaint_tools.steps (ooPaint v0.3.0, a34ec04): every tool, pigment against light
 # mixing counted on the canvas, layers, save and open, SVG.  greenPixels X Y: the page's count of green pixels in
 # the 25 x 80 box around X-12, Y-40 of the canvas; the page checks pigment > 40 and light < pigment / 4.
@@ -14,16 +17,18 @@ sleep 1500
 mouse down .ood-dlg .ood-c >> nth=3 @ 48 15
 mouse up .ood-dlg .ood-c >> nth=3 @ 48 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 40 80
-mouse move .ood-dlg .ood-c >> nth=0 @ 120 82
-mouse move .ood-dlg .ood-c >> nth=0 @ 200 79
+mouse glide .ood-dlg .ood-c >> nth=0 @ 120 82
+mouse glide .ood-dlg .ood-c >> nth=0 @ 200 79
+mouse glide .ood-dlg .ood-c >> nth=0 @ 280 80
 mouse up .ood-dlg .ood-c >> nth=0 @ 280 80
 sleep 700
 # Ultramarine across it while it is wet
 mouse down .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse up .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 160 30
-mouse move .ood-dlg .ood-c >> nth=0 @ 161 70
-mouse move .ood-dlg .ood-c >> nth=0 @ 160 110
+mouse glide .ood-dlg .ood-c >> nth=0 @ 161 70
+mouse glide .ood-dlg .ood-c >> nth=0 @ 160 110
+mouse glide .ood-dlg .ood-c >> nth=0 @ 161 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 161 150
 sleep 700
 # the same with light mixing (RGB)
@@ -31,23 +36,24 @@ select .ood-dlg select >> nth=2 => Light (RGB average)
 mouse down .ood-dlg .ood-c >> nth=3 @ 48 15
 mouse up .ood-dlg .ood-c >> nth=3 @ 48 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 330 80
-mouse move .ood-dlg .ood-c >> nth=0 @ 410 82
-mouse move .ood-dlg .ood-c >> nth=0 @ 490 79
+mouse glide .ood-dlg .ood-c >> nth=0 @ 410 82
+mouse glide .ood-dlg .ood-c >> nth=0 @ 490 79
+mouse glide .ood-dlg .ood-c >> nth=0 @ 570 80
 mouse up .ood-dlg .ood-c >> nth=0 @ 570 80
 sleep 700
 mouse down .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse up .ood-dlg .ood-c >> nth=3 @ 176 15
 mouse down .ood-dlg .ood-c >> nth=0 @ 450 30
-mouse move .ood-dlg .ood-c >> nth=0 @ 451 70
-mouse move .ood-dlg .ood-c >> nth=0 @ 450 110
+mouse glide .ood-dlg .ood-c >> nth=0 @ 451 70
+mouse glide .ood-dlg .ood-c >> nth=0 @ 450 110
+mouse glide .ood-dlg .ood-c >> nth=0 @ 451 150
 mouse up .ood-dlg .ood-c >> nth=0 @ 451 150
 sleep 1500
-# ooPaint keeps each stroke's timing, so how much the blue picks up the wet yellow follows how fast the player's
-# events come, which varies with the machine's load.  Measured (11 Dec 2026, oodialog-wasm 16f76f0, offscreen and xcb):
-# pigment 14 to 91 green pixels in nine runs; light 0 in every run.  The page's bar of 40 is inside that range, so
-# this dialect checks the property itself: pigment makes green, light makes none.
-expect canvasCount green 148,60 173,140 ==> >4
-expect canvasCount green 438,60 463,140 ==> 0
+# Measured with the glide (24 Dec 2026, main 66b5ce6, offscreen): pigment 64 to 640 dark-green pixels in three runs,
+# light 0 in every run.  The checks are the page's: pigment more than 20; light mixing makes no green (the page's
+# "less than a quarter of pigment": the page measured light 0 in every run too, and no green is the property it names).
+expect canvasCount darkgreen 148,60 173,140 ==> >20
+expect canvasCount darkgreen 438,60 463,140 ==> 0
 shot t43_mixing
 # watercolour, round brush, the canvas tilted
 select .ood-dlg select >> nth=2 => Pigment (Kubelka-Munk)

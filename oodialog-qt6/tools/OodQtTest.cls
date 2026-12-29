@@ -40,9 +40,11 @@
 ::class OodQtTest public
 ::attribute passed get       -- the last run's count of passing tests
 ::attribute failed get       -- the last run's failing tests, an array
+::attribute stale get        -- v0.36.0: the page steps that no Qt dialect names, over every run (a dialect to review)
 ::method init
-  expose log
+  expose log stale
   log = .LogNullLogger~instance
+  stale = .array~new
 ::method useLogger
   expose log
   use strict arg log
@@ -126,6 +128,9 @@
     if verdict == "PASS" then do
       passed += 1
       log~log(.Log~INFO, "PASS" test)
+      do l over problems~makeArray("0a"x)                -- v0.36.0: the measures the steps took (expect ... ==> >N), as the page logs its evals
+        if l~startsWith("oodqt: step ") & l~pos(" got ") > 0 then log~log(.Log~INFO, "   " l)
+      end
     end
     else do
       failed~append(test)
@@ -208,7 +213,7 @@
  * page steps it translates with a line "# page steps: sha256 HEX"; the one whose HEX is the page steps' own is
  * taken, else BASE.qt.steps. */
 ::method dialect private
-  expose log
+  expose log stale
   use strict arg base, pageSteps
   dir = filespec("location", .context~package~name)"../tests/steps/"
   plain = dir || base".qt.steps"
@@ -238,6 +243,7 @@
     end
     if hex \== "" then named~append(filespec("name", f))
   end
+  if named~items > 0 then stale~append(filespec("name", pageSteps))   -- v0.36.0: counted for the suite's summary
   if named~items > 0 then                   -- v0.25.0: said, not passed over: the page's steps have changed since the dialect was written
     log~log(.Log~WARN, "   the page steps" filespec("name", pageSteps) "(sha256" sha~left(12)"...) are none of those the Qt dialects were written for:" named~makeString("L", ", "))
   if sysFileExists(plain) then return plain

@@ -4,7 +4,8 @@
 # Qt dialect of oodialog-wasm tests/t50_messages.steps (v0.40.1, the messages upstream's classes send):
 # the page reads the edit's font with getComputedStyle; here fontFamily reads the widget's.
 # Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
-# page steps: sha256 26f1a5593753ea6b3c60f28ddffc12eae4dc3ea682af31b6099dfd1d4279f02d
+# v0.36.0: the page's steps of v0.43.0 (1b30108) read the font without its quotes; the Qt check is the same.
+# page steps: sha256 cc97ff0c9a4bfbccc554c6f6bf06e70ede3ce7f5e452fb48cb508bcbc96e6102 (v0.43.0 1b30108 to main 66b5ce6)
 wait .ood-dlg >> text="Ok"
 expect fontFamily .ood-dlg input >> nth=0 ==> Courier New
 click .ood-dlg input >> nth=0
