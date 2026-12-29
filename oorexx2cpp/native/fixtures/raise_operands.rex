@@ -17,6 +17,8 @@ do word over .array~of('raise', 'throw')
   do o over .array~of('5', '-5', '+5', '- 5', '-x', '5+1', '(5+1)', 'x', ''); forms~append(word 'error' o); forms~append(word 'failure' o); end
   do t over tails; forms~append(word 'syntax 93.900' t); forms~append(word 'user x' t); end
   do e over ends; forms~append(word 'syntax 93.900' e); forms~append(word 'user x' e); end
+  do t over tails; forms~append(word 'propagate' t); end
+  do e over ends; forms~append(word 'propagate' e); end
   do o over .array~of('user', 'user "x"', 'user 5x', 'user .x', 'user 1e5', 'syntax 93.900(1)', 'syntax .nil (1)', 'halt', 'halt description "x"', 'novalue description "x"', 'nomethod', 'foo', '"syntax" 5', '', 'any'); forms~append(word o); end
 end
 good = .array~new; bad = .array~new; errors = .array~new
