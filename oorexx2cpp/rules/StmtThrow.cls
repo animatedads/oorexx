@@ -39,6 +39,8 @@
       condition = 'USER' .RxStmtRaise~userName(s)
     end
   end
+  omitted = 'rx::Value::string(std::string())'
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then omitted = 'rx::omittedArgument()'
   description = ''; additional = ''; items = ''; isArray = .false
   do while s~peek~kind \= 'SEP' & s~peek~kind \= 'EOF'
     option = s~peek~text
@@ -59,7 +61,7 @@
         if \s~is('(') then s~fail('Error 35.924: Missing "(" on expression list of the ARRAY keyword')
         s~expect('(')
         do while \s~is(')')
-          if s~is(',') then items = items || 'rx::Value::string(std::string()), '
+          if s~is(',') then items = items || omitted || ', '
           else items = items || ctx~logicalExpr~parse(ctx) || ', '
           if \s~accept(',') then leave
         end

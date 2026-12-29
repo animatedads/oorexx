@@ -129,7 +129,7 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
         const rx::Value &v = e.substitutions[i];
 #ifdef RX2CPP_HOST_API
         if (v.isObject()) {
-            if (auto *env = rx::envOf(v.object.get())) { t->ArrayPut(subs, (RexxObjectPtr)env->handle, i + 1); continue; }
+            if (auto *env = rx::envOf(v.object.get())) { if (env->handle) t->ArrayPut(subs, (RexxObjectPtr)env->handle, i + 1); continue; }   // (none: omitted)
         }
 #endif
         const std::string text = v.isObject() ? v.object->display() : v.bytes.str();
@@ -1345,11 +1345,23 @@ public:
         }
         if (pendingScope_) { pendingScope_->lock(); pendingScope_ = nullptr; }
     }
+    // An error in a message to SELF: thrown as that of any other message (EnvObject::sendMessage), so that its traceback
+    // gets the clauses of this method. (It was left pending for the interpreter, which had none of them to show.)
+    [[noreturn]] void sendFailed(const std::string &selector) {
+#ifdef RX2CPP_HOST_API
+        std::string code, text;
+        rxobj::takePending(ctx_->threadContext, code, text, "error in message " + selector);
+        rx::EnvObject::sendError().code = std::move(code); rx::EnvObject::sendError().text = std::move(text);
+        rx::EnvObject::throwSendError();
+#else
+        (void)selector; throw PendingCondition();
+#endif
+    }
     std::string forward(const std::string &selector) override {
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_);
           result = viaInterpreter([&] { return ctx_->ForwardMessage(self_, selector.c_str(), NULLOBJECT, ctx_->GetArguments()); }); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT)
             throw std::runtime_error("FORWARD returned no scalar result");
         return stringValue(ctx_, result);
@@ -1359,7 +1371,7 @@ public:
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_);
           result = viaInterpreter([&] { return ctx_->ForwardMessage(self_, selector.c_str(), NULLOBJECT, ctx_->GetArguments()); }); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT) return std::nullopt;
         if (rxobj::isPlainString(ctx_->threadContext, result)) return rx::Value::string(stringValue(ctx_, result));
         return rx::EnvObject::adopt((void *)rxobj::pinRef(ctx_->threadContext, result));
@@ -1386,7 +1398,7 @@ public:
         }
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_); result = ctx_->SendMessage(self_, selector.c_str(), arr); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT) return std::nullopt;
         temps(result);
         if (rxobj::isPlainString(ctx_->threadContext, result)) return rx::Value::string(stringValue(ctx_, result));
@@ -1415,6 +1427,21 @@ void guardImpl(int op) {
 [[maybe_unused]] const bool guardInstalled = (rx::guardHook() = &guardImpl, true);
 void replyLocksImpl(bool guarded) { if (auto *f = dynamic_cast<Frame *>(static_cast<SelfSender *>(detail::currentSender))) f->afterReply(guarded); }
 [[maybe_unused]] const bool replyLocksInstalled = (rx::replyLocksHook() = &replyLocksImpl, true);
+}
+#endif
+#ifdef RX2CPP_HOST_API
+// A method with a RAISE that goes to its caller, called from interpreted code: the interpreted frame its native entry runs
+// in (NativeLibraryEmitter's stub: conditions of the interpreter during the method stop there) would be that caller. The
+// entry leaves the condition here, and this method, which called the frame under the method's own name, raises it.
+static std::unique_ptr<rx::RaiseToCaller> &raisedThrough() { static thread_local std::unique_ptr<rx::RaiseToCaller> r; return r; }
+[[maybe_unused]] static RexxObjectPtr raiseThrough(RexxMethodContext *ctx, RexxArrayObject args, const char *frame) {
+    raisedThrough().reset();
+    RexxObjectPtr result = ctx->ForwardMessage(NULLOBJECT, frame, NULLOBJECT, args);
+    const std::unique_ptr<rx::RaiseToCaller> raised = std::move(raisedThrough());
+    if (!raised) return result;
+    rxobj::Scope raiseScope(ctx->threadContext);
+    rx::raiseToCaller(*raised);
+    return NULLOBJECT;
 }
 #endif
 static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObjectPtr selfObj,
@@ -1572,7 +1599,7 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
         // caller does not hold the lock) and whether the caller holds the object's locks (a nested call: the method
         // runs under them until the reply, then takes its own, rx::replyInstruction).
         // guardMode: bit 1 guarded, bit 2 REPLY, bit 4 GUARD statements (the method manages its lock: declared
-        // UNGUARDED, a guarded one takes the lock here).
+        // UNGUARDED, a guarded one takes the lock here), bit 8 a RAISE is raised by raiseThrough.
         const bool guardedMethod = guardMode & 1, replyMethod = guardMode & 2, managedGuard = (guardMode & 4) && !replyMethod;
         logical_t locked = 0, nested = 0;
         if (replyMethod && count > 0) {
@@ -1646,6 +1673,16 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
         return NULLOBJECT;
 #ifdef RX2CPP_HOST_API
     } catch (const rx::RaiseToCaller &r) {
+        if (guardMode & 8) {   // (raiseThrough)
+            raisedThrough() = std::make_unique<rx::RaiseToCaller>(r);
+            static thread_local std::unordered_set<std::string> names;   // (this entry's name ends with it)
+            if (r.frames) {
+                auto frames = std::make_shared<rx::TraceFrames>(*r.frames);
+                for (auto &f : *frames) if (f.entry == selector.c_str()) f.entry = names.insert(selector).first->c_str();
+                raisedThrough()->frames = frames;
+            }
+            return NULLOBJECT;
+        }
         rxobj::Scope raiseScope(ctx->threadContext);   // the entry's scope has ended: the raise needs the interpreter
         rx::raiseToCaller(r);
         return NULLOBJECT;

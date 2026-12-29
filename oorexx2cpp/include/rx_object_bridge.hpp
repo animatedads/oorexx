@@ -749,7 +749,7 @@ inline void *conditionObject(const std::string &code, const std::vector<Arg> &su
         static const char source[] =
             "use arg code, subs\n"
             "signal on syntax\n"
-            "if subs~items = 0 then raise syntax (code)\n"
+            "if subs~size = 0 then raise syntax (code)\n"
             "raise syntax (code) additional (subs)\n"
             "syntax: return condition('O')\n";
         RexxRoutineObject made = rxobj::internalRoutine(t, t->NewRoutine("rx2cpp_condition", source, sizeof(source) - 1));
@@ -759,7 +759,7 @@ inline void *conditionObject(const std::string &code, const std::vector<Arg> &su
     LocalRefs temps(t);
     RexxArrayObject array = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(subs.size()));
     for (std::size_t i = 0; i < subs.size(); i++)
-        t->ArrayPut(array, subs[i].obj ? (RexxObjectPtr)subs[i].obj : temps((RexxObjectPtr)t->NewString(subs[i].bytes.data(), subs[i].bytes.size())), i + 1);
+        if (!subs[i].omitted) t->ArrayPut(array, subs[i].obj ? (RexxObjectPtr)subs[i].obj : temps((RexxObjectPtr)t->NewString(subs[i].bytes.data(), subs[i].bytes.size())), i + 1);
     RexxArrayObject args = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(2));
     t->ArrayPut(args, temps((RexxObjectPtr)t->NewString(code.data(), code.size())), 1);
     t->ArrayPut(args, (RexxObjectPtr)array, 2);
@@ -1230,7 +1230,7 @@ struct EnvObject final : ObjectDispatch {
     // The message sent: its answer, or false with the error in sendError(), to be thrown (throwSendError) by a caller that
     // has nothing left to destroy: each frame with something to destroy costs the unwinding of an error some 23,000
     // instructions, as much as a third of the interpreter's own work for it.
-    struct SendError { std::string code, text; };
+    struct SendError { std::string code, text; std::shared_ptr<ObjectDispatch> object; };
     static SendError &sendError() { static thread_local SendError e; return e; }
     static bool sent(void *handle, const std::string &selector, const std::vector<Value> &args, MessageResult &answer) {
         std::vector<rxobj::Arg> in; convert(args, in);
@@ -1245,21 +1245,30 @@ struct EnvObject final : ObjectDispatch {
         if (r.kind != 0) answer = wrap(r);
         return true;
     }
+    static bool sendErrorThrown();
     static NoMethod unknownMessage() {
         NoMethod missing(sendError().text);
         for (const std::string &a : rxobj::lastAdditional()) missing.substitutions.push_back(Value::string(a));
         missing.conditionObject = takeKeptCondition();
         return missing;
     }
-    [[noreturn, gnu::noinline]] static void throwSendRaised() {
+    static SyntaxCondition raisedError() {
         SyntaxCondition condition(sendError().code, sendError().text, false);
         for (const std::string &a : rxobj::lastAdditional()) condition.substitutions.push_back(Value::string(a));
-        condition.conditionObject = takeKeptCondition();
+        condition.conditionObject = std::move(sendError().object);
+        return condition;
+    }
+    [[noreturn, gnu::noinline]] static void throwSendThrown() {   // (throwRaised looks at what was thrown)
+        SyntaxCondition condition = raisedError();
         throwRaised(condition);
     }
     [[noreturn, gnu::noinline]] static void throwSendError() {
         if (sendError().code == "97.1") throw unknownMessage();
-        throwSendRaised();
+        throwCallError();
+    }
+    [[noreturn, gnu::noinline]] static void throwCallError() {
+        if (sendErrorThrown()) throwSendThrown();
+        throw raisedError();
     }
     // == and \== of an object that runs Object's own (a Routine compared with .nil: once per clause in the Rexx
     // Parser): identity, answered here for a string, .nil or another interpreter object (asked once per object).
@@ -1464,7 +1473,7 @@ inline void rolledClause(TraceFrame &f, const std::string &line) {
     for (CodeFrame *live = threadState().frames; live; live = live->up)
         if (live->rolled == f.rolled) { live->at = at; if (live->rolledLine) *live->rolledLine = f.table[at].line; break; }
 }
-inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceFrames> &raisedIn, bool helper = false) {
+inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<TraceFrames> &raisedIn, bool helper) {
     RexxThreadContext *t = rxobj::need();
     if (object == NULLOBJECT || !t->IsDirectory(object)) return;
     RexxDirectoryObject d = (RexxDirectoryObject)object;
@@ -1551,11 +1560,12 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
         if (native && name == "SENDWITH" && next < ours->size() && (*ours)[next].forwards) { drop(); continue; }   // (a FORWARD's)
         if (native) {
             // the entry's name: a routine's or method's own, or RX2CPP_N_LIBRARY:CLASS:METHOD behind an interpreted stub
+            // (RX2CPP_M_...: with a native method in front of the stub)
             std::size_t k = next;
             while (k < ours->size() && !(*ours)[k].entry) ++k;
             if (k < ours->size()) {
                 const std::string entry = (*ours)[k].entry;
-                const bool stub = starts(name, "RX2CPP_N_");
+                const bool raising = starts(name, "RX2CPP_M_"), stub = raising || starts(name, "RX2CPP_N_");
                 if (name == entry || (stub && name.size() > entry.size() && name.compare(name.size() - entry.size() - 1, std::string::npos, ":" + entry) == 0)) {
                     drop();
                     for (; next < k; ++next) {
@@ -1569,7 +1579,7 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
                     // what called the entry: the method's stub, or the program's launcher (CALLWITH, its code)
                     // (RX2CPP_ICALL: the INTERPRET string's stub label)
                     if (name == "RX2CPP_ICALL") { ++i; continue; }
-                    const std::size_t skip = stub ? 1 : name == "RX2CPP_MAIN" ? 2 : 0;
+                    const std::size_t skip = raising ? 2 : stub ? 1 : name == "RX2CPP_MAIN" ? 2 : 0;
                     for (std::size_t s = 0; s < skip && i < n; ++s) {
                         ++i;
                         if (!program.empty() || s + 1 < skip) continue;
@@ -1636,6 +1646,26 @@ inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceF
     const std::string was = text(temps(t->DirectoryAt(d, "PROGRAM")));
     if (!program.empty() && (foreignTop || was == "INTERPRET")) t->DirectoryPut(d, temps((RexxObjectPtr)t->NewString(program.data(), program.size())), "PROGRAM");
     if (foreignTop && !position.empty()) t->DirectoryPut(d, temps((RexxObjectPtr)t->NewString(position.data(), position.size())), "POSITION");
+}
+// A condition that RAISE PROPAGATE raised in an interpreted caller has that caller's clause as its POSITION, whatever its
+// traceback says (MethodTraps::propagate puts it here).
+struct PropagatedPosition { std::shared_ptr<ObjectDispatch> object; std::string line; };
+inline PropagatedPosition &propagatedPosition() { static thread_local PropagatedPosition p; return p; }
+inline void compiledTraceback(RexxObjectPtr object, const std::shared_ptr<TraceFrames> &raisedIn, bool helper = false) {
+    compiledTracebackLines(object, raisedIn, helper);
+    const PropagatedPosition &p = propagatedPosition();
+    if (!p.object || object == NULLOBJECT) return;
+    EnvObject *env = envOf(p.object.get());
+    if (!env || !env->handle) return;
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    // (the interpreter raises a copy of the object, with the same TRACEBACK list)
+    if ((RexxObjectPtr)env->handle != object) {
+        if (!t->IsDirectory(object)) return;
+        RexxObjectPtr mine = temps(t->DirectoryAt((RexxDirectoryObject)env->handle, "TRACEBACK"));
+        if (mine == NULLOBJECT || mine == t->Nil() || temps(t->DirectoryAt((RexxDirectoryObject)object, "TRACEBACK")) != mine) return;
+    }
+    t->DirectoryPut((RexxDirectoryObject)object, temps((RexxObjectPtr)t->NewString(p.line.data(), p.line.size())), "POSITION");
 }
 // The condition object of a trapped condition, made when something asks for it: most handlers never do, and making it was
 // over half of a trapped error's cost. The clauses running at the error (its traceback) are taken at the error. raw: the interpreter's object, when there is one already and
@@ -1759,6 +1789,13 @@ inline std::string raiseCommand(const RaiseToCaller &r, std::vector<Value> &args
 inline void raiseToCaller(const RaiseToCaller &r) {
     RexxThreadContext *t = rxobj::need();
     rxobj::LocalRefs temps(t);
+#if THREAD_INTERFACE_VERSION >= 104
+    if (auto *env = r.object ? envOf(r.object.get()) : nullptr; env && env->handle) {   // RAISE PROPAGATE: the same object
+        t->RaiseConditionObject((RexxDirectoryObject)env->handle);
+        if (RexxDirectoryObject kept = t->GetConditionInfo()) t->DirectoryPut(kept, t->True(), "PROPAGATED");
+        return;
+    }
+#endif
     std::vector<rxobj::Arg> conv;
     auto object = [&](const Value &v) -> RexxObjectPtr {
         conv.clear(); EnvObject::convert({v}, conv);
@@ -1773,10 +1810,23 @@ inline void raiseToCaller(const RaiseToCaller &r) {
     RexxObjectPtr result = r.result ? object(*r.result) : NULLOBJECT;
     RexxObjectPtr rc = r.rc ? object(*r.rc) : NULLOBJECT;
     t->RaiseCondition(r.name.c_str(), description, additional, result);
+#if THREAD_INTERFACE_VERSION >= 104
+    // (the object it made has the lines of this native activation: raised again with those of the RAISE)
+    if (RexxDirectoryObject kept = t->GetConditionInfo(); kept != NULLOBJECT && r.frames) {
+        temps((RexxObjectPtr)kept);
+        t->ClearCondition();
+        if (rc != NULLOBJECT) t->DirectoryPut(kept, rc, "RC");
+        compiledTraceback((RexxObjectPtr)kept, r.frames);
+        if (t->CheckCondition()) t->ClearCondition();
+        t->RaiseConditionObject(kept);
+        return;
+    }
+#endif
     if (rc != NULLOBJECT) if (RexxDirectoryObject kept = t->GetConditionInfo()) t->DirectoryPut(kept, rc, "RC");
 }
 // The same condition as an object, for a compiled caller that traps it (describeRaised).
 inline std::shared_ptr<ObjectDispatch> raisedConditionObject(const RaiseToCaller &r) {
+    if (r.object) return r.object;
     RexxThreadContext *t = rxobj::need();
     rxobj::LocalRefs temps(t);
     std::vector<Value> args;
@@ -1941,6 +1991,11 @@ inline bool isTrueEntry(const std::shared_ptr<ObjectDispatch> &object, const cha
         if (!name.isObject() && name.bytes.str() != "SYNTAX") throw ThrownCondition{name.bytes.str(), raised.conditionObject, {}};
     }
     throw raised;
+}
+inline bool EnvObject::sendErrorThrown() {
+    std::shared_ptr<ObjectDispatch> &object = sendError().object;
+    object = takeKeptCondition();
+    return object && isTrueEntry(object, "THROWN");
 }
 // A SYNTAX condition object as the SyntaxCondition compiled code carries (its CODE, ADDITIONAL and MESSAGE).
 inline SyntaxCondition syntaxConditionOf(const std::shared_ptr<ObjectDispatch> &object) {
@@ -2450,35 +2505,10 @@ struct MethodTraps {
     }
     // RAISE PROPAGATE: the trapped condition again, to the caller. Any condition but SYNTAX is raised there, as RAISE
     // raises it (one level; a thrown one too, raised now: RexxActivation::raiseExit).
-    [[noreturn]] void propagate() const {
-        // no active condition: 98.918 "No active condition available for PROPAGATE." (RaiseInstruction::execute,
-        // Error_Execution_propagate; was 93.900 with no substitution, shown as "&1.")
-        if (!has) throw SyntaxCondition("98.918", "No active condition available for PROPAGATE.", false);
-        if (name != "SYNTAX") {
-            RaiseToCaller r;
-            r.name = name;
-            r.exitForm = true;
-            auto entry = [&](const char *key) -> std::optional<Value> {
-                Value v = conditionEntry(object, key);
-                if (v.isObject() && dynamic_cast<NilObject *>(v.object.get())) return std::nullopt;
-                return v;
-            };
-            r.rc = entry("RC"); r.description = entry("DESCRIPTION"); r.additional = entry("ADDITIONAL");
-            if (r.description && !r.description->isObject() && r.description->bytes.empty()) r.description.reset();
-            throw r;
-        }
-        Value code = conditionEntry(object, "CODE");
-        // (a RAISE without RETURN: in an internal routine for the top level only, RexxActivation::raiseExit)
-        SyntaxCondition again(code.isObject() ? std::string("98.900") : code.bytes.str(), name, true);
-        again.propagated = true;
-        // ... whose own traps and CATCH clauses do not take it: it is raised in the caller of the method or program
-        if (internal) { const MethodTraps *top = this; while (top->internal && top->caller) top = top->caller; again.leaving = top; }
-        Value additional = conditionEntry(object, "ADDITIONAL");
-        if (additional.isObject() && !dynamic_cast<NilObject *>(additional.object.get()))
-            for (const Value &item : arrayItems(additional)) again.substitutions.push_back(item);
-        again.conditionObject = object;
-        throw again;
-    }
+    // It is the same condition object, with DESCRIPTION, ADDITIONAL and RESULT replaced if they are given
+    // (RexxInstructionRaise::execute, RexxActivation::raise), so its POSITION and TRACEBACK stay.
+    [[noreturn]] void propagate(const std::optional<Value> &description, std::optional<Value> additional,
+                                const std::optional<Value> &result, bool returnForm, bool exitKeyword) const;
     // THROW PROPAGATE [DESCRIPTION d] [ADDITIONAL a | ARRAY (...)]: the condition being handled (by a CATCH clause or a
     // trap), raised or thrown, thrown on from here with DESCRIPTION and ADDITIONAL replaced if given
     // (RexxInstructionRaise::throwCondition); none: 98.918.
@@ -2916,6 +2946,7 @@ inline std::optional<Value> raisedInCaller(const RaiseToCaller &r) {
         }
         if (use >= 0) {
             if (!m.callMode[use]) { RaiseToCaller d = r; d.delivered = true; throw d; }
+            if (m.delayed[use]) return r.result;   // (its handler is running: ignored)
             if (auto o = raisedConditionObject(r)) m.enqueue(use, r.name, o);
             return r.result;
         }
@@ -2953,6 +2984,91 @@ inline void raiseBecomesError(RaiseToCaller &r) {
     if (sender && willTrap(*sender, r)) return;
     if (internal && r.exitForm) { r.becomesError = true; return; }
     untrappedRaiseError(r);
+}
+inline Value nativeArrayClass();
+[[noreturn]] inline void MethodTraps::propagate(const std::optional<Value> &description, std::optional<Value> additional,
+                            const std::optional<Value> &result, bool returnForm, bool exitKeyword) const {
+    // no active condition: 98.918 "No active condition available for PROPAGATE." (RaiseInstruction::execute,
+    // Error_Execution_propagate; was 93.900 with no substitution, shown as "&1.")
+    if (!has) throw SyntaxCondition("98.918", "No active condition available for PROPAGATE.", false);
+    const bool syntax = name == "SYNTAX";
+    // (an error's ADDITIONAL is an array: the substitutions of its message)
+    if (syntax && additional) {
+        const std::vector<Value> items = additionalItems(*additional);
+        if (!additional->isObject()) additional = messageValue(nativeArrayClass(), "OF", items, false);
+    }
+    if (exitKeyword) finallyBodyCheck("RAISE");
+    auto put = [&](const char *key, const Value &v) { object->sendMessage("PUT", {v, Value::string(key)}); };
+    if (description) put("DESCRIPTION", requestString(*description));
+    if (additional) put("ADDITIONAL", *additional);
+    if (result) put("RESULT", *result);
+    auto entry = [&](const char *key) -> std::optional<Value> {
+        Value v = conditionEntry(object, key);
+        if (v.isObject() && dynamic_cast<NilObject *>(v.object.get())) return std::nullopt;
+        return v;
+    };
+    if (!syntax) {
+        MessageResult made = object->sendMessage("COPY", {});   // (made, when it was not yet; the handler's stays)
+        RaiseToCaller r;
+        r.name = name;
+        r.exitForm = !returnForm;
+        r.exitKeyword = exitKeyword;
+        r.object = made && made->isObject() ? made->object : object;
+        putLogical(r.object, "PROPAGATED", true);
+        putLogical(r.object, "THROWN", false);
+        r.rc = entry("RC"); r.description = entry("DESCRIPTION"); r.additional = entry("ADDITIONAL"); r.result = entry("RESULT");
+        if (r.description && !r.description->isObject() && r.description->bytes.empty()) r.description.reset();
+        raiseBecomesError(r);
+        throw r;
+    }
+    Value code = conditionEntry(object, "CODE");
+    // (a RAISE without RETURN: in an internal routine for the top level only, RexxActivation::raiseExit)
+    SyntaxCondition again(code.isObject() ? std::string("98.900") : code.bytes.str(), name, !returnForm);
+    again.propagated = true;
+    // ... whose own traps and CATCH clauses do not take it: it is raised in the caller of the method or program, and
+    // with RETURN in the caller of this internal routine
+    if (internal) {
+        const MethodTraps *left = this;
+        if (!returnForm) while (left->internal && left->caller) left = left->caller;
+        again.leaving = left;
+    }
+    Value all = conditionEntry(object, "ADDITIONAL");
+    if (all.isObject() && !dynamic_cast<NilObject *>(all.object.get()))
+        again.substitutions = additionalItems(all);
+    // (the message again, from the substitutions given: Activity::reraiseException)
+    if (additional && numericCode(again.code)) {
+        std::vector<rxobj::Arg> subs; EnvObject::convert(again.substitutions, subs);
+        auto fresh = std::make_shared<EnvObject>(rxobj::conditionObject(again.code, subs));
+        put("MESSAGE", conditionEntry(fresh, "MESSAGE"));
+    }
+    // POSITION: the caller's clause (Activity::reraiseException); a compiled trap that takes it, or an interpreter caller,
+    // puts its own
+    int levels = 1;
+    if (!returnForm) for (const MethodTraps *l = this; l->internal && l->caller; l = l->caller) ++levels;
+    const CodeFrame *f = threadState().frames;
+    while (f && f->entry) f = f->up;
+    const int own = levels;
+    for (; f && levels > 0; --levels) f = f->up;
+    propagatedPosition() = {};
+    if (f && !f->entry) put("POSITION", Value::number(std::to_string(f->table[f->at].line)));
+    else {
+        // an interpreted caller: its clause, from the lines of the code running now
+        auto now = std::make_shared<EnvObject>(rxobj::conditionObject("93.900", {}));
+        compiledTraceback((RexxObjectPtr)now->handle, nullptr, true);
+        const Value lines = messageValue(conditionEntry(now, "TRACEBACK"), "ALLITEMS", {}, false);
+        const std::size_t count = std::strtoull(messageValue(lines, "ITEMS", {}, false).bytes.str().c_str(), nullptr, 10);
+        int left = own;
+        for (std::size_t i = 1; i <= count; ++i) {
+            const std::string line = messageValue(lines, "AT", {Value::number(std::to_string(i))}, false).bytes.str();
+            const std::size_t from = line.find_first_not_of(' '), to = from == std::string::npos ? from : line.find_first_not_of("0123456789", from);
+            if (to == std::string::npos || to == from || left-- > 0) continue;   // (a native method's line has no number)
+            propagatedPosition() = {object, line.substr(from, to - from)};
+            put("POSITION", Value::string(propagatedPosition().line));
+            break;
+        }
+    }
+    again.conditionObject = object;
+    throw again;
 }
 // NOSTRING (RexxObject::requestString used STRING): raised in the running activation when it traps it.
 inline void raiseNoString(const Value &text, const Value &object) {
@@ -3222,6 +3338,7 @@ inline Value argumentArray(const std::vector<std::optional<Value>> &args) {
 #endif
 // An omitted argument slot (CALL f(,x) / obj~m(,x)).
 inline Value omittedArgument() { return Value::fromObject(std::make_shared<EnvObject>(nullptr)); }
+inline const bool omittedItemInstalled = (omittedItemHook() = &omittedArgument, true);
 // SELF inside a native method is the receiver, as the interpreter sees it.
 inline Value selfObject() {
     if (selfObjectHook) if (auto v = selfObjectHook()) return *v;
@@ -4394,9 +4511,9 @@ inline std::optional<Value> call(Fn f, const std::vector<std::optional<Value>> &
 // mergeImports false: the routine is one the package declares ::ROUTINE ... EXTERNAL "LIBRARY ...". The interpreter resolves
 // it as a package routine and merges nothing after it (mergeRequired is CALL of an external program only), so the helper's
 // imports are not looked at.
-inline MessageResult interpreterCall(Variables &vars, const std::string &name, const std::vector<std::optional<Value>> &args,
-                                     const std::optional<Value> &dynamicName = std::nullopt, bool mergeImports = true,
-                                     const char *declared = nullptr) {
+// failed: an error, in EnvObject::sendError (interpreterCall throws it, with nothing left to destroy).
+inline MessageResult interpreterCallMade(Variables &vars, const std::string &name, const std::vector<std::optional<Value>> &args,
+                                         const std::optional<Value> &dynamicName, bool mergeImports, const char *declared, bool &failed) {
     RexxThreadContext *t = rxobj::need();
     // rxmath, when the call would run it (a function call, which the library lane makes in the dynamic form, or CALL;
     // by an RxCalc name or a name declared for one). A name computed at run time is taken as written only when it is in
@@ -4523,10 +4640,9 @@ inline MessageResult interpreterCall(Variables &vars, const std::string &name, c
     if (t->CheckCondition()) {
         std::string code, text;
         rxobj::takePending(t, code, text, "error in " + name);
-        SyntaxCondition raised(code, text, false);
-        for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(Value::string(a));
-        raised.conditionObject = takeKeptCondition();
-        throwRaised(raised);
+        EnvObject::sendError().code = std::move(code); EnvObject::sendError().text = std::move(text);
+        failed = true;
+        return std::nullopt;
     }
     // The merge looks at the helper's imports after every call (five interpreter sends) until a call that ended normally
     // found nothing new: from then on that routine name, resolved the same way each time (a routine of the package or one
@@ -4568,6 +4684,16 @@ inline MessageResult interpreterCall(Variables &vars, const std::string &name, c
     RexxObjectPtr res = temps(t->ArrayAt(out, 1));
     if (res == NULLOBJECT) return std::nullopt;
     return valueOf(res);
+}
+inline MessageResult interpreterCall(Variables &vars, const std::string &name, const std::vector<std::optional<Value>> &args,
+                                     const std::optional<Value> &dynamicName = std::nullopt, bool mergeImports = true,
+                                     const char *declared = nullptr) {
+    {
+        bool failed = false;
+        MessageResult answer = interpreterCallMade(vars, name, args, dynamicName, mergeImports, declared, failed);
+        if (!failed) return answer;
+    }
+    EnvObject::throwCallError();
 }
 // ADDRESS environment command: the interpreter that loaded this library runs the command with its own environment
 // handlers (same shell, same output, same RC); RC is then set in the compiled method's variables.
@@ -5613,7 +5739,8 @@ struct InterpretFrame {
 // calls has them in the object: one variable, as interpreted ('count = count + 1; self~report'). So each is reached by a
 // variable reference of the helper: its value goes to the object when the string's code enters compiled code, and the
 // object's comes back when that returns (InterpretShare, at the native entries). last: the object both had last, kept alive
-// by the directory `in`; a variable that still has it was not assigned since. Stems are shared by their stem object.
+// by the directory `in`; a variable that still has it was not assigned since. A stem is its stem object, which both have:
+// only another one (S. = value, DROP S.) is handed over.
 struct InterpretShared {
     struct One { std::string name; RexxVariableReferenceObject reference; RexxObjectPtr last; };
     Variables &vars;
@@ -5637,6 +5764,7 @@ struct InterpretShared {
         for (One &o : all) {
             RexxObjectPtr item = temps(t->VariableReferenceValue(o.reference));
             if (item == NULLOBJECT || item == o.last) continue;
+            if (o.name.back() == '.') { keep(t, o, item); assignStem(vars, o.name, EnvObject::adopt((void *)rxobj::pinRef(t, item))); continue; }
             const bool plain = rxobj::isPlainString(t, item);
             // (a variable without a value answers its name)
             if (plain && t->StringLength((RexxStringObject)item) == o.name.size() && o.name.compare(0, std::string::npos, t->StringData((RexxStringObject)item), o.name.size()) == 0) { drop(vars, o.name); o.last = NULLOBJECT; continue; }
@@ -5652,8 +5780,10 @@ struct InterpretShared {
         rxobj::LocalRefs temps(t);
         std::vector<rxobj::Arg> conv;
         for (One &o : all) {
-            const Value *v = lookup(vars, o.name);
-            if (!v) { if (o.last != NULLOBJECT) { dropped.insert(o.name); } continue; }
+            std::optional<Value> stem;
+            if (o.name.back() == '.') stem.emplace(stemArg(vars, o.name));   // (a dropped one: a new, empty stem)
+            const Value *v = stem ? &*stem : lookup(vars, o.name);
+            if (!v) { if (o.last != NULLOBJECT) dropInHelper(t, temps, o); continue; }
             if (o.last != NULLOBJECT && !v->isObject() && rxobj::isPlainString(t, o.last)) {   // (unchanged: nothing to do)
                 RexxStringObject so = (RexxStringObject)o.last;
                 if (t->StringLength(so) == v->bytes.size() && std::memcmp(t->StringData(so), v->bytes.data(), v->bytes.size()) == 0) continue;
@@ -5663,11 +5793,25 @@ struct InterpretShared {
             if (item == o.last) continue;
             keep(t, o, item);
             t->SetVariableReferenceValue(o.reference, item);
-            dropped.erase(o.name);
         }
     }
-    // (a variable a method dropped: the reference cannot drop it; the string sees its old value, the object keeps it dropped)
-    std::unordered_set<std::string> dropped;
+    // A variable a method dropped: the API has no DROP for a reference, but DROP of a variable reference argument drops
+    // the variable itself (RexxVariable is one for both).
+    void dropInHelper(RexxThreadContext *t, rxobj::LocalRefs &temps, One &o) {
+        static thread_local RexxRoutineObject helper = NULLOBJECT;
+        static const char source[] = "use arg >rx2cppVariable\ndrop rx2cppVariable\n";
+        if (helper == NULLOBJECT) {
+            helper = rxobj::helperRoutine(t, t->NewRoutine("rx2cpp_drop", source, sizeof(source) - 1));
+            if (helper == NULLOBJECT) { t->ClearCondition(); return; }   // (called from a destructor: nothing may be thrown)
+            rxobj::pinRef(t, (RexxObjectPtr)helper);
+        }
+        RexxArrayObject args = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(1));
+        t->ArrayPut(args, (RexxObjectPtr)o.reference, 1);
+        temps(t->CallRoutine(helper, args));
+        if (t->CheckCondition()) t->ClearCondition();
+        t->DirectoryRemove(in, o.name.c_str());
+        o.last = NULLOBJECT;
+    }
     void keep(RexxThreadContext *t, One &o, RexxObjectPtr item) { t->DirectoryPut(in, item, o.name.c_str()); o.last = item; }
 };
 // At a native entry from the interpreter, after its rxobj::Scope: see InterpretShared.
@@ -6280,7 +6424,14 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             if ((found = interpretUsedSymbols(code.bytes.view(), calls ? labels : nullptr))) used = &*found;
         // (each name looked up: a walk through the level's variables made every INTERPRET cost as much as there are)
         if (used) { for (const std::string &nm : *used) if (interpretVisible(vars, nm)) names.push_back(nm); else if (vars.outer) reached.push_back(nm); }
-        else names = interpretVisibleNames(vars);
+        else {
+            names = interpretVisibleNames(vars);
+            if (vars.outer) vars.exposed.any([&](const char *e, std::size_t len) {   // (named by a string: VAR('X'))
+                const std::string n(e, len);
+                if (!n.empty() && n.back() != '.' && !lookup(vars, n)) reached.push_back(n);
+                return false;
+            });
+        }
     }
     for (const std::string &st : names) if (st.back() == '.') (void)stemArg(vars, st);
     RexxDirectoryObject in = (RexxDirectoryObject)temps((RexxObjectPtr)t->NewDirectory());
@@ -6306,7 +6457,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
     }
     if (vars.outer && interpreterHasFinally(t) && (loop || code.bytes.view().find('~') != std::string_view::npos || !interpretedString(code.bytes.view(), labels).plain)) {
         std::vector<std::string> exposed;
-        for (const std::string &n : names) if (n.back() != '.' && vars.isExposed(n)) exposed.push_back(n);
+        for (const std::string &n : names) if (vars.isExposed(n)) exposed.push_back(n);
         for (const std::string &n : reached) if (n.back() != '.' && vars.isExposed(n) && !interpretVisible(vars, n)) exposed.push_back(n);
         if (!exposed.empty()) { shared.emplace(vars, in); shared->names = std::move(exposed); }
     }
@@ -6710,7 +6861,7 @@ inline std::optional<Value> interpretInActivation(Variables &vars, const Value &
             RexxObjectPtr item = temps(items != NULLOBJECT ? t->ArrayAt((RexxArrayObject)items, i) : t->SendMessage1(after, "AT", nameObj));
             if (shared) {   // (what both had last: the object has it)
                 bool same = false;
-                for (const auto &o : shared->all) if (o.name == name) same = (o.last != NULLOBJECT && o.last == item) || shared->dropped.count(name);
+                for (const auto &o : shared->all) if (o.name == name) same = o.last != NULLOBJECT && o.last == item;
                 if (same) { seen.insert(name); continue; }
             }
             else if (!given.empty()) {
@@ -6953,7 +7104,7 @@ inline RexxObjectPtr interpretRoll(RexxCallContext *context, const char *key, in
         conv.clear(); EnvObject::convert({*v}, conv);
         context->SetContextVariable(name.c_str(), conv[0].obj ? (RexxObjectPtr)conv[0].obj : temps((RexxObjectPtr)t->NewString(conv[0].bytes.data(), conv[0].bytes.size())));
         loop->names->push_back(name);
-        if (InterpretShared::innermost() && name.back() != '.' && vars->isExposed(name)) {
+        if (InterpretShared::innermost() && vars->isExposed(name)) {
             InterpretShared &s = *InterpretShared::innermost();
             bool there = false;
             for (const auto &o : s.all) if (o.name == name) there = true;

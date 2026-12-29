@@ -1735,20 +1735,35 @@ inline int uncaughtStatus(const std::string &what) {
     return 2;
 }           // EXIT executed inside an internal routine
 // RAISE ... ADDITIONAL(value): an array's items, or a string's lines (the interpreter applies MAKEARRAY).
+// (an array item left out, as the object bridge has it: rx::omittedArgument)
+inline Value (*&omittedItemHook())() { static Value (*hook)() = nullptr; return hook; }
 inline std::vector<Value> additionalItems(const Value &v) {
     std::vector<Value> out;
     if (v.isObject()) {
-        MessageResult items = v.object->sendMessage("MAKEARRAY", {});
-        if (items && items->isObject()) {
-            MessageResult n = items->object->sendMessage("ITEMS", {});
-            const long count = n && !n->isObject() ? std::stol(n->bytes.str()) : 0;
-            for (long i = 1; i <= count; ++i) {
-                MessageResult item = items->object->sendMessage("[]", {Value::string(std::to_string(i))});
-                out.push_back(item ? *item : Value::string(""));
-            }
-            return out;
+        // (RexxObject::requestArray; what has no array form, or one of several dimensions: 98.939)
+        auto wrong = [] { return SyntaxCondition("98.939", "Additional information for SYNTAX errors must be a single-dimensional array of values.", false); };
+        auto number = [](const MessageResult &n) { return n && !n->isObject() ? std::stol(n->bytes.str()) : 0L; };
+        if (dynamic_cast<NilObject *>(v.object.get())) throw wrong();
+        MessageResult items;
+        MessageResult array = v.object->sendMessage("HASMETHOD", {Value::string("DIMENSION")});
+        if (array && !array->isObject() && array->bytes == "1") items = v;   // (itself: MAKEARRAY of an array closes its gaps)
+        else {
+            try { items = v.object->sendMessage("MAKEARRAY", {}); }
+            catch (const NoMethod &) { throw wrong(); }
         }
-        out.push_back(v);
+        if (!items || !items->isObject()) throw wrong();
+        const long count = number(items->object->sendMessage("ITEMS", {}));
+        if (number(items->object->sendMessage("DIMENSION", {})) > 1) throw wrong();
+        const long last = number(items->object->sendMessage("SIZE", {}));
+        for (long i = 1; i <= last; ++i) {
+            const Value at = Value::string(std::to_string(i));
+            if (count != last) {   // (an item left out: nothing to put in the message)
+                MessageResult there = items->object->sendMessage("HASINDEX", {at});
+                if (!there || there->isObject() || there->bytes != "1") { out.push_back(omittedItemHook() ? omittedItemHook()() : Value::string("")); continue; }
+            }
+            MessageResult item = items->object->sendMessage("[]", {at});
+            out.push_back(item ? *item : Value::string(""));
+        }
         return out;
     }
     const std::string_view s = v.bytes.view();
@@ -1774,6 +1789,7 @@ struct RaiseToCaller {
     // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
     bool becomesError = false;
     std::shared_ptr<TraceFrames> frames = liveFrames();   // the compiled code running at the RAISE, for the TRACEBACK
+    std::shared_ptr<ObjectDispatch> object;   // RAISE PROPAGATE: the condition object, the one that was being handled
 };
 // THROW of a condition other than SYNTAX (RFE #31, trunk r13547+), or one the interpreter threw: raised where it was
 // thrown, it goes from caller to caller until a CATCH clause or a SIGNAL ON trap takes it, as a SYNTAX error does

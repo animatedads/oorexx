@@ -260,12 +260,12 @@
   if controlDepth <= 0 then self~stream~fail('control stack underflow')
   controlDepth -= 1
 /* processTraps for CALL ON: each queued condition whose trap is not delayed calls its handler, an internal routine,
-   with the condition object as its argument (the trap delayed meanwhile, SIGL = the clause's line, RESULT untouched). */
+   with the condition object as its argument; one queued meanwhile waits for the next clause boundary (the trap delayed meanwhile, SIGL = the clause's line, RESULT untouched). */
 ::method emitCallOnDispatch
   use arg method, calls
   method~addRaw('/* RX2CPP CALL ON routine handlers */')
   slot = method~instructions~items
-  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { _rxTrap.orderTraps(); while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
+  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { _rxTrap.orderTraps(); for (std::size_t _rxN = _rxTrap.queue.size(); _rxN > 0 && _rxTrap.ready(); --_rxN) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
   code = code || 'struct _rxUndelay { rx::MethodTraps &m; int slot; ~_rxUndelay() { m.undelay(slot); } } _rxU{_rxTrap, _rxQ.slot}; '
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
   code = code || 'std::vector<std::optional<rx::Value>> _rxQa{std::optional<rx::Value>(rx::Value::fromObject(_rxQ.object))}; '
@@ -297,6 +297,9 @@
   /* an EXIT in a handler ends the program: the other pending handlers are dropped, also when the EXIT runs FINALLY
      clauses first (RexxActivation::processTraps, discardTraps: bugs #2212, #2217) */
   code = code || '} catch (const rx::MethodExit &) { _rxTrap.discardTraps(); throw; } '
+  /* RAISE ... RETURN in the handler: it returns, and the condition is raised here (an EXIT form goes on) */
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then -
+    code = code || 'catch (const rx::RaiseToCaller &_rxR) { if (_rxR.becomesError && !_rxTrap.internal) rx::untrappedRaiseError(_rxR); if (_rxR.exitForm || _rxR.delivered) throw; (void)rx::raisedInCaller(_rxR); } '
   code = code || 'rx::noResultPending() = false; vars.numeric = _rxSavedNumeric; } }; (void)_rxCallOn;'
   method~addRaw(code)
   return slot

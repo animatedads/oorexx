@@ -845,25 +845,65 @@ inline bool isolatedBif(const std::string &name) {
         "DATATYPE","SIGN","FORMAT","MAX","MIN","XRANGE","USERID","ERRORTEXT","QUALIFY"};
     return isolated.count(name) != 0;
 }
+// Can the arguments be right for the native form of this built-in? One that is not a plain whole number in range where one
+// is wanted (or an odd one that is: "2.0"), too many or too few: the interpreter answers, or raises the error, at once.
+// Otherwise the native attempt raised it first and the interpreter raised it again, two C++ exceptions for one error.
+// The specification, after the string itself: how many arguments are needed, then one letter for each: p 1 or more, n 0 or
+// more, c one character, . anything. nullptr: not looked at.
+inline const char *plainArgSpec(std::string_view name) {
+    static const std::unordered_map<std::string_view, const char *> specs{
+        {"SUBSTR", "1pnc"}, {"LEFT", "1nc"}, {"RIGHT", "1nc"}, {"CENTER", "1nc"}, {"CENTRE", "1nc"}, {"SUBWORD", "1pn"},
+        {"WORD", "1p"}, {"WORDINDEX", "1p"}, {"WORDLENGTH", "1p"}, {"SPACE", "0nc"}, {"COPIES", "1n"}, {"DELSTR", "0pn"},
+        {"DELWORD", "1pn"}, {"COMPARE", "1.c"}, {"REVERSE", "0"}, {"WORDS", "0"}, {"LENGTH", "0"}, {"ABBREV", "1.n"}};
+    const auto it = specs.find(name);
+    return it == specs.end() ? nullptr : it->second;
+}
+// (at(i): argument i after the string, nullptr when omitted)
+template <class At> inline bool plainArgs(const char *spec, std::size_t count, At &&at) {
+    const std::size_t needed = static_cast<std::size_t>(spec[0] - '0');
+    const std::string_view kinds(spec + 1);
+    if (count < needed || count > kinds.size()) return false;
+    for (std::size_t i = 0; i < count; ++i) {
+        const Value *v = at(i);
+        if (!v) { if (i < needed) return false; continue; }
+        if (v->isObject()) return false;
+        if (kinds[i] == '.') continue;
+        const std::string_view s = v->bytes.view();
+        if (kinds[i] == 'c') { if (s.size() != 1) return false; continue; }
+        if (s.empty() || s.size() > 9 || s.find_first_not_of("0123456789") != std::string_view::npos) return false;
+        if (kinds[i] == 'p' && s.find_first_not_of('0') == std::string_view::npos) return false;
+    }
+    return true;
+}
 // A built-in function's name with what dispatch asks about it, worked out once: a compiled call site keeps one
 // (static), so a call does not look its name up in the tables again (as the interpreter binds a built-in when it
 // parses the clause).
 struct BifName {
     std::string name;
     bool pure, languageState, numericEdge, radix, isolated;
+    const char *spec;   // (plainArgSpec)
     explicit BifName(std::string n)
         : name(std::move(n)), pure(pureBif(name)), languageState(languageStateBif(name)), numericEdge(numericEdgeName(name)),
-          radix(radixBifName(name)), isolated(isolatedBif(name)) {}
+          radix(radixBifName(name)), isolated(isolatedBif(name)), spec(plainArgSpec(name)) {}
 };
 inline Value dispatchBifNative(BifRuntime& bif, Variables& vars, const BifName& n, const std::vector<BifSlot>& slots);
 inline Value dispatchBif(BifRuntime& bif, Variables& vars, const BifName& n, const std::vector<BifSlot>& slots) {
 #ifdef RX2CPP_HOST_API
     const std::string &name = n.name;
     if (n.pure) {
+        if (n.spec && (slots.empty() || (slots[0] && !slots[0]->isObject())) &&
+            (slots.empty() || !plainArgs(n.spec, slots.size() - 1, [&](std::size_t i) { return slots[i + 1] ? &*slots[i + 1] : nullptr; }))) {
+            bool object = false;
+            for (const auto &slot : slots) if (slot && slot->isObject()) object = true;
+            if (!object) {   // (an object: as below, its NOSTRING first)
+                if (MessageResult result = interpreterCall(vars, name, slots)) return std::move(*result);
+                throw std::runtime_error("BIF " + name + ": no result");
+            }
+        }
         try { return dispatchBifNative(bif, vars, n, slots); }
         catch (const NotReadyCondition &) { throw; }   // (NOSTRING on its way to this activation's trap: trappedBif)
         catch (const SyntaxCondition &c) {
-            if (c.ported) throw;   // (the interpreter's own error, raised here)
+            if (c.ported || c.conditionObject) throw;   // (the interpreter's own error, raised here or there)
             auto result = interpreterCall(vars, name, slots);
             if (!result) throw std::runtime_error("BIF " + name + ": no result");
             return std::move(*result);
@@ -1389,6 +1429,13 @@ inline std::optional<MessageResult> quickStringMethod(const std::string &name, c
     }
     return std::nullopt;
 }
+inline bool plainMethodArgs(const std::string &name, const std::vector<Value> &args) {
+    const char *spec = plainArgSpec(name);
+    return !spec || plainArgs(spec, args.size(), [&](std::size_t i) -> const Value * {
+        const Value &v = args[i];
+        return v.isObject() && rx::envOf(v.object.get()) && static_cast<EnvObject *>(v.object.get())->handle == nullptr ? nullptr : &v;
+    });
+}
 // passed: not answered here, but by the interpreter (from hostStringBif, which has nothing to destroy when that is an error).
 inline MessageResult ownStringBif(const Value &receiver, const std::string &selector, const std::vector<Value> &args, bool &passed) {
     static const std::unordered_set<std::string> mirrored{
@@ -1453,7 +1500,7 @@ inline MessageResult ownStringBif(const Value &receiver, const std::string &sele
             if (auto r = numericBif(name, ns, currentNumeric ? *currentNumeric : defN)) return MessageResult(std::move(*r));
         }
     }
-    if (!mirrored.count(name)) { passed = true; return std::nullopt; }
+    if (!mirrored.count(name) || !plainMethodArgs(name, args)) { passed = true; return std::nullopt; }
     std::vector<rxbif_breadth::Slot> slots;   // the receiver, then the arguments: one allocation
     slots.reserve(args.size() + 1);
     slots.emplace_back(receiver);

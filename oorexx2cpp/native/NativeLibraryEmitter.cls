@@ -211,6 +211,11 @@
       guards = .false
       if method~hasMethod('GUARDS') then guards = method~guards
       guardMode = guarded + 2 * replies + 4 * guards
+      framed = .false
+      if \replies then framed = self~needsRexxFrame(method)
+      raises = framed
+      if framed then raises = self~raisesToCaller(method)
+      if raises then guardMode = guardMode + 8
       cpp = cpp || 'RexxMethod2(RexxObjectPtr, ' || symbol || ', OSELF, self, ARGLIST, args)' || '0a'x
       cpp = cpp || '{ return rx2cpp::call(context, args, self, ' || .RxQuote~cpp(name) || ', ' || .RxQuote~cpp(selector) || ', ' || ,
             (selector == 'INIT')~string || ', ' || method~attributeSetter~string || ', ' || slotIndex || ', ' || isRoot~string || ', ' || .RxQuote~cpp(rootName) || ', ' || classSide~string || ', ' || guardMode || '); }' || '0a'x
@@ -277,12 +282,27 @@
         source = source || '  rx2cppBox~wait' || '0a'x
         source = source || '  if var("RESULT") then return result' || '0a'x
       end
-      else if self~needsRexxFrame(method) then do
+      else if framed then do
         /* The entry's name is unique to this library, class and method: FORWARD MESSAGE looks it up from the receiver's
            class, so a subclass that overrides the same method (a SUPER chain) must not find its own entry first. */
-        hidden = '"RX2CPP_N_' || (packageName || ':' || name || ':' || selector)~upper~changeStr('"', '""') || '"'
+        entryName = (packageName || ':' || name || ':' || selector)~upper
+        hidden = '"RX2CPP_N_' || entryName~changeStr('"', '""') || '"'
+        stub = declared
+        stubOption = guardOption
+        /* A method with a RAISE that goes to the caller: that frame would be the caller, and ignore it. The native entry
+           (RX2CPP_M_...) keeps the condition, and a native method under the method's own name, which calls the frame
+           (RX2CPP_F_...), raises it in its caller when the frame has returned (rx2cpp::raiseThrough). */
+        if raises then do
+          hidden = '"RX2CPP_M_' || entryName~changeStr('"', '""') || '"'
+          stub = '"RX2CPP_F_' || entryName~changeStr('"', '""') || '"'
+          stubOption = ' private unguarded'
+          cpp = cpp || 'RexxMethod1(RexxObjectPtr, ' || symbol || '_raise, ARGLIST, args) { return rx2cpp::raiseThrough(context, args, ' || ,
+                .RxQuote~cpp('RX2CPP_F_' || entryName) || '); }' || '0a'x
+          entries = entries || '    REXX_METHOD(' || symbol || '_raise, ' || symbol || '_raise),' || '0a'x
+          source = source || '::method ' || declared || classOption || guardOption || ' external "LIBRARY ' || packageName || ' ' || symbol || '_raise"' || '0a'x
+        end
         source = source || '::method ' || hidden || classOption || ' private unguarded external "LIBRARY ' || packageName || ' ' || symbol || '"' || '0a'x
-        source = source || '::method ' || declared || classOption || guardOption || '0a'x
+        source = source || '::method ' || stub || classOption || stubOption || '0a'x
         /* FORWARD CONTINUE: the stub stays a real frame (a plain FORWARD makes it a phantom that conditions pass). */
         source = source || '  forward message (' || hidden || ') continue' || '0a'x
         source = source || '  if var("RESULT") then return result' || '0a'x
@@ -545,16 +565,20 @@
   if mode == '0' then return .false
   if mode == '1' then return .true
   do line over method~instructions
-    /* RAISE of a condition other than SYNTAX goes to the caller: a Rexx frame would be that caller and ignore it */
-    if line~pos('rx::RaiseToCaller _rxRaise;') > 0 then return .false   /* (a catch of one from a callee is no reason) */
-  end
-  do line over method~instructions
     /* (Operators on values, rx::sendBinary / sendUnary, are arithmetic and comparison: not a reason.) */
     do probe over .array~of('sendMessage', 'messageValue', 'messageInstruction', 'selfSend', 'forwardMessage', 'interpreter', -
                             'envClass', 'dispatchBif', 'Class(', 'libraryContext', 'selfObject', 'say(', 'argumentArray', -
                             'callInstruction', 'stemArg', 'useStemArgument', 'interpretInActivation')
       if line~pos(probe) > 0 then return .true
     end
+  end
+  return .false
+/* RAISE of a condition other than SYNTAX, or RAISE PROPAGATE: it goes to the caller (see the stub above) */
+::method raisesToCaller private
+  use arg method
+  do line over method~instructions
+    if line~pos('rx::RaiseToCaller _rxRaise;') > 0 then return .true   /* (a catch of one from a callee is no reason) */
+    if line~pos('_rxTrap.propagate(') > 0 then return .true
   end
   return .false
 ::method identifier private
