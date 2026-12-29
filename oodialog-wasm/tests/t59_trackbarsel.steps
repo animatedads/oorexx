@@ -1,0 +1,2 @@
+wait .ood-dlg >> text=ready
+click .ood-dlg >> text=Close

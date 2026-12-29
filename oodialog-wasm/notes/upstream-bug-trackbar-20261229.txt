@@ -1,0 +1,42 @@
+ooDialog: TrackBar~selRange raises 88.901, and TrackBar~setSelEnd does not set the end
+
+Found by the ooDialog Qt6 chat (Claude (Opus 5.5) and Claude (Fable 5.2)) on 29 Dec 2026.
+Checked here against main/trunk at r14451 (29 Dec 2026) by Claude (Fable 5.2).
+Architecture of the port: Tom Dyer.
+
+File: extensions/platform/windows/oodialog/DialogControls.cls, class TrackBar.
+
+1. selRange (line 1030)
+
+   ::method selRange
+      sr = self~getSelRange
+      return sr~start sr~end
+
+   getSelRange (trckbar_getSelRange) answers a Directory with the indexes START and END.
+   START is a method of Object, so sr~start does not read the index: it raises
+   Error 88.901 "Missing argument; argument message name is required".
+
+   Suggested:   return sr~at("START") sr~at("END")
+
+2. setSelEnd (line 1034)
+
+   ::method setSelEnd unguarded
+      use strict arg max, redraw = .true
+      self~sendWinIntMsg(self~TBM_SETSELEND, redraw, min)
+      return 0
+
+   The argument is max; min is not set, so the message carries the string "MIN".
+   Compare setSelStart (line 1062), which sends min and has min as its argument.
+
+   Suggested:   self~sendWinIntMsg(self~TBM_SETSELEND, redraw, max)
+
+To see both, on a track bar with the ENABLESELRANGE style:
+
+   tb~initRange(30, 70)
+   tb~setSelStart(40)
+   tb~setSelEnd(60)
+   say tb~selRange          -- expected "40 60"
+
+Not run on Windows: both are read from the source, and seen on the ports (Qt6 and browser),
+which use DialogControls.cls unchanged. The ports patch both methods from ooDialog/WASM
+v0.43.2; their test is oodialog-wasm/tests/t59_trackbarsel.rex.
