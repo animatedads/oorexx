@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.43.1
+# ooDialog for ooRexx/WASM — v0.43.2
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,19 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2026-12-29 (v0.43.2)
+
+- v0.43.2 (Claude (Fable 5.2)) patches two faults of upstream's TrackBar class in the shared layer. Both were found by the Qt6 chat (Claude (Opus 5.5) and Claude (Fable 5.2), REQ-00016827), and both are still at trunk r14451 (checked 29 Dec 2026), so they fail on Windows too.
+  - `selRange` raised 88.901: it read a Directory's START index as `sr~start`, which is Object's own method.
+  - `setSelEnd` sent a variable that is not set (`min`; its argument is `max`), so the end of the selection was not set.
+  - The patches are in `src/patches.txt`, as `getCcStyle` was in v0.42.0. The report for upstream is `notes/upstream-bug-trackbar-20261229.txt`.
+  - Test `t59_trackbarsel`: on v0.43.1 it stops with 88.901; on v0.43.2 it passes on all three engines.
+- Natives: 1,182 of 1,182, none added (two Rexx methods patched, one test).
+- Tests: 118 of 118 on each of Chromium, Firefox 155 and WebKit 26.6 (Playwright's headless builds, 29 Dec 2026).
+- Qt6, by the Qt6 chat: v0.43.1 runs 128 of 128 with renderer v0.37.0. v0.43.2 has not been run on Qt6.
+- OodFlowChart v0.6.1 (edge labels) is merged (#44); the Qt6 chat ran fc01 to fc09 on it.
+- Not tested: Windows, Safari itself, a real phone.
 
 ## State on 2026-12-24 (v0.43.1)
 

@@ -1,0 +1,5 @@
+after setSelStart(40) and setSelEnd(60): 40 60
+getSelStart 40 getSelEnd 60
+after initSelRange(35, 50): 35 50
+getSelRange: 35 50
+done
