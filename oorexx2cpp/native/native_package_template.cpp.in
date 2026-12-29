@@ -579,31 +579,19 @@ void *materializeState(const std::shared_ptr<InstanceState> &st, ProxyHold *hold
 }
 std::optional<rx::Value> interpreterSend(const std::shared_ptr<InstanceState> &st, const std::string &selector,
                                          const std::vector<rx::Value> &args) {
-    ProxyHold hold;
-    // RX2CPP_BIF_STATS: which message makes a native instance's interpreter object
-    static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
-    if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
-    void *h = materializeState(st, &hold);
-    // an operator (.Object's || and the like ask for its string): NOSTRING raised in it goes to this activation's trap
-    if (!selector.empty() && !std::isalpha(static_cast<unsigned char>(selector[0])) && rx::trappedSendHook())
-        if (auto trapped = rx::trappedSendHook()(h, selector, args)) return *trapped;
-    std::vector<rxobj::Arg> in; rx::EnvObject::convert(args, in);
-    rxobj::Result r; std::string code, text;
-    if (!rxobj::send(h, selector, in, r, code, text)) {
-        if (code.compare(0, 3, "97.") == 0) rx::raiseNoMethod(h, selector, args, code);
-        if (code == "97.1") {
-            rx::NoMethod missing(text);
-            for (const std::string &a : rxobj::lastAdditional()) missing.substitutions.push_back(rx::Value::string(a));
-            missing.conditionObject = rx::takeKeptCondition();
-            throw missing;
-        }
-        rx::SyntaxCondition raised(code, text, false);
-        for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(rx::Value::string(a));
-        raised.conditionObject = rx::takeKeptCondition();
-        rx::throwRaised(raised);
+    {
+        ProxyHold hold;
+        // RX2CPP_BIF_STATS: which message makes a native instance's interpreter object
+        static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
+        if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
+        void *h = materializeState(st, &hold);
+        // an operator (.Object's || and the like ask for its string): NOSTRING raised in it goes to this activation's trap
+        if (!selector.empty() && !std::isalpha(static_cast<unsigned char>(selector[0])) && rx::trappedSendHook())
+            if (auto trapped = rx::trappedSendHook()(h, selector, args)) return *trapped;
+        rx::MessageResult answer;
+        if (rx::EnvObject::sent(h, selector, args, answer)) return answer;
     }
-    if (r.kind == 0) return std::nullopt;
-    return rx::EnvObject::wrap(r);
+    rx::EnvObject::throwSendError();   // (from here: nothing is left to destroy)
 }
 std::optional<rx::Value> runNative(const std::shared_ptr<InstanceState> &st, Resolved &method,
                                    const std::vector<std::optional<rx::Value>> &args, rx::ThreadState &ts);
@@ -2095,10 +2083,10 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_take, CSTRING, key, OPTIONAL_CSTRING, keep) {
 }
 // RX2CPP_ICALL(key, label): a label of the method reached from the code of its INTERPRET (rx::interpretCallback); the
 // compiled internal routine's conditions are raised in the caller, as a compiled routine's are.
-RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
+RexxRoutine3(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label, OPTIONAL_CSTRING, how) {
 #ifdef RX2CPP_HOST_API
     try {
-        return rx::interpretCallback(context, key, label);
+        return rx::interpretCallback(context, key, label, how);
     } catch (const rx2cpp::PendingCondition &) {
         return NULLOBJECT;
     } catch (const rx::NotReadyCondition &n) {
@@ -2124,7 +2112,7 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
         return NULLOBJECT;
     }
 #else
-    (void)key; (void)label;
+    (void)key; (void)label; (void)how;
     context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_ICALL needs the native library lane"));
     return NULLOBJECT;
 #endif
@@ -2172,6 +2160,9 @@ RX2CPP_STATE_BIF("RX2CPP_1_TIME", rx2cpp_1_time)
 RX2CPP_STATE_BIF("RX2CPP_0_DATE", rx2cpp_0_date)
 RX2CPP_STATE_BIF("RX2CPP_1_DATE", rx2cpp_1_date)
 RX2CPP_STATE_BIF("RX2CPP_1_RANDOM", rx2cpp_1_random)
+RX2CPP_STATE_BIF("RX2CPP_1_SOURCELINE", rx2cpp_1_sourceline)
+RX2CPP_STATE_BIF("RX2CPP_1_CONTEXT", rx2cpp_1_context)
+RX2CPP_STATE_BIF("RX2CPP_1_CONDITION", rx2cpp_1_condition)
 RX2CPP_STATE_BIF("RX2CPP_1_LINEIN", rx2cpp_1_linein)
 RX2CPP_STATE_BIF("RX2CPP_1_LINEOUT", rx2cpp_1_lineout)
 RX2CPP_STATE_BIF("RX2CPP_1_LINES", rx2cpp_1_lines)

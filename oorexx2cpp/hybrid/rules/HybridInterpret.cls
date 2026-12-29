@@ -76,6 +76,15 @@
   labelArg = ', ' || labelPart || ', ' || callPart || ', ' || linePart || ', ' || finallyLine || ', ' || exitPart || ', ' || boundaryPart
   /* (the clause's line and trace depth: TRACE of a command that fails in the string shows them) */
   labelArg = labelArg || ', ' || .local['RX2CPP.CLAUSELINE'] || ', ' || ctx~traceDepth
+  /* what SOURCELINE and .CONTEXT~NAME, ~PACKAGE, ~EXECUTABLE in the string answer (rx::InterpretSite) */
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' & ctx~hasMethod('SOURCENAME') then if ctx~sourceName \== '' then do
+    path = .RxExprAtom~filePath
+    if path == '' then path = 'nullptr'
+    else path = .RxQuote~cpp(path)
+    table = table || 'const auto _rxIQ = [&]() -> rx::Value { return RX_ENV_SPECIAL("CONTEXT", ' || .RxExprAtom~contextOf(ctx, 'NAME') || '); }; ' || -
+            'const rx::InterpretSite _rxIW(_rxIQ, &rx::sourceLineBif, &rx2cpp::sourceLines, ' || .RxHybridFunctionCall~sourceFileId(ctx~sourceName) || ', ' || path || '); '
+    labelArg = labelArg || ', nullptr, &_rxIW'
+  end
   ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || ');' || exitCode || ' if (_rxInterpreted)' leave '}')
   s~separator
 /* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */
@@ -113,3 +122,5 @@
   code = code || 'if (_rxNone) return std::nullopt; return _rxIr; }; '
   return code
 ::requires 'core/RxQuote.cls'
+::requires 'rules/ExprAtom.cls'
+::requires 'hybrid/rules/HybridFunctionCall.cls'

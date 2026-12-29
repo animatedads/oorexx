@@ -221,13 +221,7 @@
   if name == 'SOURCELINE' & value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then do
     sourceFile = ctx~sourceName
     if sourceFile == '' then s~fail('SOURCELINE needs the name of the source file')
-    if \.local['RX2CPP.SOURCEFILES']~isA(.array) then .local['RX2CPP.SOURCEFILES'] = .array~new
-    files = .local['RX2CPP.SOURCEFILES']
-    id = files~index(sourceFile)
-    if id == .nil then do
-      files~append(sourceFile)
-      id = files~items
-    end
+    id = .RxHybridFunctionCall~sourceFileId(sourceFile)
     return code || 'return rx::sourceLineBif(rx2cpp::sourceLines(' || id || '), _rxSlots); }())'
   end
   /* ARG reads this activation's own argument slots (omitted slots stay omitted). */
@@ -261,6 +255,17 @@
   if name \== 'VALUE' then return .RxNative~pureCall(code)
   return code
 -- rx::QuickBif of a built-in that rx::bifDirect takes, else ''
+/* The number of a source file whose lines the library has (rx2cpp::sourceLines, rx2cpp_native_library.rex): SOURCELINE's. */
+::method sourceFileId class
+  use arg sourceFile
+  if \.local['RX2CPP.SOURCEFILES']~isA(.array) then .local['RX2CPP.SOURCEFILES'] = .array~new
+  files = .local['RX2CPP.SOURCEFILES']
+  id = files~index(sourceFile)
+  if id == .nil then do
+    files~append(sourceFile)
+    id = files~items
+  end
+  return id
 ::method directCode private
   use arg name
   codes = 'LENGTH Length LASTPOS Lastpos LEFT Left POS Pos RIGHT Right SUBSTR Substr WORD Word WORDS Words ABS Abs'
