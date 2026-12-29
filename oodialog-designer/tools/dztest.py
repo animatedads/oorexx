@@ -1812,7 +1812,7 @@ def sc_pcage(pg):
     at('ADMIN'); typed('ping -c 1 10.0.20.40', '0% packet loss')
     expect('Enter typed it at ADMIN', 'ADMIN> ping -c 1 10.0.20.40' in pg.inner_text('#pvDetail'), True)
     expect('  the keyboard stays in the input line', pg.evaluate("document.activeElement.id"), 'pvInput')
-    at('WEB'); press('cut', 'link-down')
+    at('WEB'); press('cable', 'link-down')
     expect('the chart says there is no link', 'no link' in pg.inner_text('#pvChart') if pg.locator('#pvChart').count() else pg.evaluate("document.querySelector('#viewPanel svg').textContent.includes('no link')"), True)
     pg.screenshot(path=str(SHOTS / 'pcage_cut.png'))
     at('ADMIN'); typed('ping -c 1 10.0.20.40', '100% packet loss')
@@ -1823,8 +1823,18 @@ def sc_pcage(pg):
     press('rematch', 'as it was'); press('close', 'closed')
     pg.fill('#pvInput', 'far hybrid'); press('new', 'far made'); press('open', 'machines', 120)
     typed('WEB: ping -c 1 10.3.1.10', '0% packet loss')
-    typed('PLANT: DSPLIBL', 'PLANT:'); typed('PC1: connect PROD', 'needs network sockets')
+    typed('PLANT: DSPLIBL', 'PLANT:'); 
+    typed('PC1: connect PROD', 'PC1: Sign On'); typed('PC1: QSECOFR; SESAME', 'AlchemyOS4 Main Menu')
+    expect('a 5250 signed on to an AS/400, in the browser', 'Select one of the following' in pg.inner_text('#pvDetail'), True)
+    expect('  its 80 columns are not wrapped', pg.evaluate("getComputedStyle(document.getElementById('pvDetail')).whiteSpace"), 'pre')
+    expect('  the password is not shown', 'SESAME; ENTER' in pg.inner_text('#pvDetail'), False)
     pg.screenshot(path=str(SHOTS / 'pcage_cloud.png'))
+    press('close', 'closed'); pg.fill('#pvInput', 'night 3am'); press('new', 'night made'); press('open', 'machines', 180)
+    press('judge', '6 of 10', 180)
+    typed('CORE: configure terminal; interface GigabitEthernet0/1; switchport access vlan 20; end', 'CORE:')
+    typed('CORE: configure terminal; ip access-list extended EDGE; no 15; end', 'CORE:')
+    press('judge', '10 of 10', 180)
+    pg.screenshot(path=str(SHOTS / 'pcage_match.png'))
 
 def sc_treeclick(pg):
     """(v0.77) Code typed, then a slow click on another event in the tree: the

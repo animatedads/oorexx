@@ -73,6 +73,7 @@ end
 call SysMkDir dst"/examples"                      -- the components' example screens (v0.57)
 call SysMkDir dst"/examples/components"
 call SysFileTree root"/site/examples/*.rex", "f.", "FO"   -- File, Open an example (v0.81: before, none could be opened)
+if f.0 = 0 then say "wiretree: no examples in site/examples; build the site first (rexx tools/build.rex), or File, Open an example has none"
 do i = 1 to f.0
   if SysFileCopy(f.i, dst"/examples/"filespec("name", f.i)) = 0 then n += 1
 end

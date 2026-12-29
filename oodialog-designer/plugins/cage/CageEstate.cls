@@ -37,9 +37,9 @@
 
 /* CageEstate.cls -- where the Steel Cage plugin has its classes from (v0.86).
 
-   Steel Cage (lane steel-cage) stands on some 210 class files of 13 estate
+   Steel Cage (lane steel-cage) stands on some 240 class files of 14 estate
    folders, which name each other in ::requires.  ooRexx reads REXX_PATH only
-   as it starts, so a studio that is running cannot add 13 folders to it.  No
+   as it starts, so a studio that is running cannot add 14 folders to it.  No
    two of the files have the same name: all are put in ONE folder, where each
    finds the others beside it, as ooRexx looks there first.
      HOME/src      the classes and their tables; HOME/isa: ibm-....isa (the AS/400's processor)
@@ -53,10 +53,10 @@
    The packages' files are not changed.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 ::class CageEstate public
-::method FOLDERS class                     -- the estate's folders, the first with a name first (oorexx_steel_cage_v0.1-dev2/bin/needs.txt has the versions)
-  return .array~of("oorexx_steel_cage_machines_v0.1-dev4/src", "oorexx_steel_cage_v0.1-dev2/src", "oorexx_cisco_switch_v3.5/src", -
-    "oorexx_cloud_emulator_v1.4.0/src", "oorexx_as400_platform_v0.1-dev34/src", "nosqlserver_v0.94-dev1/src", "alchemy_objects_v0.8/src", -
-    "oorexx_crypto_v0.1/src", "oorexx_asm_machine_v0.1-dev43/src", "oorexx_screen_designer_v0.1-dev10/plugins/screens", -
+::method FOLDERS class                     -- the estate's folders, the first with a name first (oorexx_steel_cage_v0.1-dev4/bin/needs.txt has the versions)
+  return .array~of("oorexx_steel_cage_machines_v0.1-dev9/src", "oorexx_steel_cage_v0.1-dev4/src", "oorexx_cisco_switch_v3.5/src", -
+    "oorexx_cloud_emulator_v1.5.1/src", "oorexx_as400_platform_v0.1-dev40/src", "nosqlserver_v0.94-dev1/src", "alchemy_objects_v0.8/src", -
+    "oorexx_crypto_v0.1/src", "oorexx_asm_machine_v0.1-dev49/src", "oorexx_pl1_interpreter_v0.6/src", "oorexx_screen_designer_v0.1-dev10/plugins/screens", -
     "oorexx_terminal_machine_v0.22-candidate27/src", "oorexx_snmp_wire_v0.1-dev1/src", "oorexx_queue_fabric_v0.9-dev15/src")
 ::method gather class                      -- from the estate's packages into dst; two different files of one name are refused
   use strict arg estate, dst
@@ -67,11 +67,11 @@
     n += self~take(estate"/"d"/*.cls", dst"/src", .true)
     n += self~take(estate"/"d"/*.txt", dst"/src", .false)
   end
-  n += self~take(estate"/oorexx_asm_machine_v0.1-dev43/isa/ibm-*.isa", dst"/isa", .true)
-  n += self~take(estate"/oorexx_as400_platform_v0.1-dev34/screens/*.dspf", dst"/screens", .true)
-  n += self~take(estate"/oorexx_steel_cage_v0.1-dev2/models/*.cage", dst"/models", .true)
-  n += self~take(estate"/oorexx_steel_cage_v0.1-dev2/models/shop/*", dst"/models/shop", .true)
-  n += self~take(estate"/oorexx_steel_cage_v0.1-dev2/matches/*.match", dst"/matches", .true)
+  n += self~take(estate"/oorexx_asm_machine_v0.1-dev49/isa/ibm-*.isa", dst"/isa", .true)
+  n += self~take(estate"/oorexx_as400_platform_v0.1-dev40/screens/*.dspf", dst"/screens", .true)
+  n += self~take(estate"/oorexx_steel_cage_v0.1-dev4/models/*.cage", dst"/models", .true)
+  n += self~take(estate"/oorexx_steel_cage_v0.1-dev4/models/shop/*", dst"/models/shop", .true)
+  n += self~take(estate"/oorexx_steel_cage_v0.1-dev4/matches/*.match", dst"/matches", .true)
   return n
 ::method take class private
   use strict arg mask, dst, strictly

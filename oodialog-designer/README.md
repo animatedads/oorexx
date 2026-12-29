@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.86.0
+# ooDialog Designer — v0.87.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,32 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-29, v0.87.0)
+
+v0.87: **The 5250 in the browser, several switches, and power.** The network
+view now stands on Steel Cage v0.1-dev4 (Claude (Opus 5.6), lane steel-cage),
+whose AS/400 talks only on the virtual switch; it and the machines are used
+unchanged. The view: Claude (Opus 5.6).
+
+- **Terminals work on the page** as in the studio: `connect PROD`, then what
+  goes into the fields, in their order: `QSECOFR; SESAME`. Enter is pressed, or
+  a key that ends the line (`1; F3`). A 5250, or a 3270 (`PF3`, `PA1`). A hidden
+  field shows as stars. No socket is opened on the computer.
+- **The match 3am can be played in a browser**, judge and all.
+- **Several switches:** a cable between two of them is a row and a line of its
+  own. `NAME ring`, `NAME pair` (two AS/400s in a cluster) and
+  `NAME terminals` give the cage's own.
+- **Power** switches a machine off and on. **Cut / mend** is one button; a
+  router has a cable for each leg, and the input line says which (`EDGE:1`).
+- **The page's detail box no longer wraps**: an 80-column screen keeps its
+  columns and scrolls sideways, as in the studio.
+- `tools/wiretree.rex` says so when there are no built examples to copy.
+- **One seam:** an AS/400's session asks the screen designer's
+  `screenTerminal()` for the Terminal Machine, which looks in the estate's
+  folders. A page has none, so the view gives it the cage's copy.
+- Tests: t43_cage (48 checks, now without an estate, as on a page), and `pcage`
+  signs on and solves 3am in each browser.
 
 ## State (2026-12-29, v0.86.0)
 
