@@ -1,0 +1,8 @@
+typeof function
+clear.png P6 40 30 255 1 at 0,0 FF0000 at 30,20 FFFFFF
+side.jpg P6 40 60 255 1 at 20,10 blue at 20,50 white
+wide.png in 100 x 100 P6 100 50 255 1 at 50,25 00A000
+wide.png in 1000 x 1000 P6 400 200 255 1
+wide.png in any x 50 P6 100 50 255 1
+notes.txt error: not a picture Qt can read (
+t58 ended 1

@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.37.0)
+# ooDialog on Linux: Qt6 renderer (v0.38.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,16 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.38.0 (29 Dec 2026): pictures decoded for ooPaint; a multi-line edit with HSCROLL does not wrap
+
+Coding: Claude (Fable 5.2).  Two requests from other chats, both answered in the renderer.  On main `a2f8cfd`, which has renderer v0.37.0 since 29 Dec (#39, #42, #45, #48 merged at Tom Dyer's instruction).
+
+- **`imagePPM(bytes, maxWidth, maxHeight)`** (the ooPaint chat, REQ-00016923): a picture file's bytes come back as a binary PPM (`P6 w h 255`, a newline, w*h*3 bytes of R G B from the top). Qt reads the picture (here JPEG, PNG, GIF, BMP, ICO and SVG; WebP where Qt's image formats plugin is installed). It is drawn on white, turned as its EXIF orientation says, converted to sRGB when it names a colour space, and made smaller, never larger, to fit the size (0: no limit). A failure answers a line `error: ...`, so only a picture starts with `P6`.
+  - A program reaches it as `winsystm.cls` reaches the clipboard: `r = .js~page["__ood"]`, and `r~typeof("imagePPM") == "function"` says the renderer has it. It is not a method of `.oodn`, which is the layer's object and the same class on every renderer.
+  - `js.cls` carries the bytes through two temporary files (in `$TMPDIR` or `/tmp`), because a renderer call's strings are text. Test `tests/qt/t58_imageppm`.
+- **A multi-line edit with HSCROLL or AUTOSCROLLH does not wrap** (the designer chat, REQ-00016905), as Windows (WS_HSCROLL, ES_AUTOHSCROLL) and the page; before, every multi-line edit wrapped at its width, and the studio's 80-column AS/400 and MVS screens broke their lines in a narrow window. A horizontal scroll bar shows only with HSCROLL. Test `tests/qt/t59_editwrap`; player word `editWraps`.
+- **Checks:** suite 130 of 130, offscreen and on xcb. The designer v0.85's 45 dialog tests pass through its `tools/dialogtests.rex` with the new wrapping.
 
 ## v0.37.0 (29 Dec 2026): a track bar's selection range; qualified on main cd3b490
 
