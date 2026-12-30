@@ -11,7 +11,6 @@ HERE=$(cd "$(dirname "$0")" && pwd); T=$(cd "$HERE/../../tests" && pwd)
 OUT=$1; shift; [ $# -eq 0 ] && set -- $T/t*.rex
 W=$(mktemp -d); cp -r $T/. $W/; : > "$OUT"
 cp -r $HERE/../../demos/oopaint/. $W/                      # ooPaint's tests call ooPaint.rex beside them
-cp $HERE/../../dist/winsystm.cls $W/winsystm.cls; cp $HERE/../../dist/winsystm.cls $W/winSystm.cls   # the kit does not stage it yet
 for prog in "$@"; do
   name=$(basename $prog .rex); steps=$W/$name.steps; mode=PROBE
   if [ ! -f $steps ]; then mode=NOSTEPS

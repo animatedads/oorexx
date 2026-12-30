@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 stage=${1:-build/kit}
 mkdir -p "$stage"
 stage=$(cd "$stage" && pwd)
-for f in ooDialog.cls oodWeb.cls ooShapes.cls oodKdeIcons.txt oodPrint.cls; do
+for f in ooDialog.cls oodWeb.cls ooShapes.cls oodKdeIcons.txt oodPrint.cls winsystm.cls; do   # winsystm.cls: dev23
     cp "../oodialog-wasm/dist/$f" "$stage/$f"
     cmp "../oodialog-wasm/dist/$f" "$stage/$f"
 done

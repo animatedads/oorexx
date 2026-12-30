@@ -29,7 +29,6 @@ public final class SwingRenderer implements AutoCloseable {
     private final javax.swing.Timer gdiTimer = new javax.swing.Timer(250,e->publishGdi());
     private final BlockingQueue<String> events = new LinkedBlockingQueue<>();
     private final boolean headless;
-    private String editClipboard="";
     private final FileDrops drops;
     private final Delivery delivery;
     private boolean closed;
@@ -178,6 +177,24 @@ public final class SwingRenderer implements AutoCloseable {
     }
     private static double fx(FontMetrics m) {return Math.max(.25,Math.floor((m.stringWidth("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")/26.0+1)/2)/4);}
     private static double fy(FontMetrics m) {return m.getHeight()/8.0;}
+    /* (dev23, Claude (Fable 5.2)) The call winsystm.cls's WindowsClipboard makes on a renderer:
+       get: the text, "" for none; set TEXT and empty: "0" done, as rxwinsys; has: "1" or "0".
+       The system clipboard; where there is none (a headless JVM) the renderer keeps the text itself. */
+    private String ownClip=null;
+    private String clipboard(String op,String text) {
+        java.awt.datatransfer.Clipboard cb=null;
+        if(!headless)try{cb=Toolkit.getDefaultToolkit().getSystemClipboard();}catch(RuntimeException e){cb=null;}
+        switch(op) {
+            case "set": ownClip=text; if(cb!=null)try{cb.setContents(new java.awt.datatransfer.StringSelection(text),null);}catch(RuntimeException e){} return "0";
+            case "empty": ownClip=null; if(cb!=null)try{cb.setContents(new java.awt.datatransfer.StringSelection(""),null);}catch(RuntimeException e){} return "0";
+            case "get": case "has": {
+                String t=ownClip;
+                if(cb!=null)try{ if(cb.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.stringFlavor)){t=(String)cb.getData(java.awt.datatransfer.DataFlavor.stringFlavor);if(t.isEmpty()&&ownClip==null)t=null;} else t=null; }catch(Exception e){t=ownClip;}
+                return op.equals("get")?(t==null?"":t):yes(t!=null&&!t.isEmpty());
+            }
+            default: throw unsupported("clipboard "+op);
+        }
+    }
     private String create(String[] a) {
         Map<String,String> spec=record(a[0]); String key=get(spec,"key");
         if(dialogs.containsKey(key))throw new IllegalArgumentException("duplicate dialog "+key);
@@ -359,6 +376,7 @@ public final class SwingRenderer implements AutoCloseable {
         String key=at(a,0),id=at(a,1);
         switch(name){
             case "create":return create(a);
+            case "clipboard":return clipboard(at(a,0),at(a,1));
             case "dropPath":return drops.path(key,num(id));
             case "dropName":return drops.name(key,num(id));
             case "dropSize":return drops.size(key,num(id));
@@ -983,8 +1001,9 @@ public final class SwingRenderer implements AutoCloseable {
             case 0xC5->{if(c.textLimit!=null)c.textLimit.maximum=Math.max(0,w);yield "0";}
             case 0xC6->yes(c.textLimit.undo!=null);
             case 0xC7->{if(c.textLimit.undo==null)yield "0";String now=t.getText();c.mute=true;try{t.setText(c.textLimit.undo);t.setCaretPosition(0);}finally{c.mute=false;}c.textLimit.undo=now;c.textLimit.typing=false;c.modified=true;yield "1";}
-            case 0x301->{editClipboard=Objects.toString(t.getSelectedText(),"");yield "0";}
-            case 0x300,0x302->{if(n==0x300)editClipboard=Objects.toString(t.getSelectedText(),"");c.mute=true;try{t.replaceSelection(n==0x300?"":editClipboard);}finally{c.mute=false;}c.modified=true;yield "0";}
+            // dev23: WM_COPY, WM_CUT and WM_PASTE use the clipboard WindowsClipboard uses (one clipboard, as on Windows)
+            case 0x301->{clipboard("set",Objects.toString(t.getSelectedText(),""));yield "0";}
+            case 0x300,0x302->{if(n==0x300)clipboard("set",Objects.toString(t.getSelectedText(),""));c.mute=true;try{t.replaceSelection(n==0x300?"":clipboard("get",""));}finally{c.mute=false;}c.modified=true;yield "0";}
             case 0xCE->s(c.view instanceof JScrollPane p?p.getViewport().getViewPosition().y/Math.max(1,t.getFontMetrics(t.getFont()).getHeight()):0);
             case 0xB6->{if(!(c.view instanceof JScrollPane p))yield "0";Point q=p.getViewport().getViewPosition();FontMetrics fm=t.getFontMetrics(t.getFont());q.translate(w*Math.max(1,fm.charWidth('m')),l*fm.getHeight());Dimension ext=p.getViewport().getExtentSize();q.x=Math.max(0,Math.min(q.x,Math.max(0,t.getWidth()-ext.width)));q.y=Math.max(0,Math.min(q.y,Math.max(0,t.getHeight()-ext.height)));p.getViewport().setViewPosition(q);yield "1";}
             case 0xD3->{Insets margin=t.getMargin();if(margin==null)margin=new Insets(0,0,0,0);if(w==0xffff||(w==0&&l==0xffff))t.setMargin(null);else t.setMargin(new Insets(margin.top,(w&1)!=0?l&65535:margin.left,margin.bottom,(w&2)!=0?l>>>16:margin.right));yield "0";}

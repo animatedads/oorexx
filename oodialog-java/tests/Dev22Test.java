@@ -16,6 +16,7 @@ public final class Dev22Test {
             SwingUtilities.invokeAndWait(()->{
                 act(r,"create",spec("1"),ctl("DATETIMEPICKER","21","",""),
                     rec("kind","TOOLBAR","id","10","x","FLAT","y","","cx","","cy","","text","","opts",""),
+                    ctl("EDIT","30","one two",""),
                     rec("kind","STATUSBAR","id","11","x","","y","","cx","","cy","","text","","opts",""));
                 // 1. a range of two dates, as oodWeb.cls's dtp_setRange sends it
                 same(op(r,"1","21","dtp.set","2026-11-15T10:00:00"),"1");
@@ -33,8 +34,18 @@ public final class Dev22Test {
                 // 2. the tool bar exists, and its style word is its style
                 same(r.componentForTest("1","10") instanceof CommonControls.Toolbar,true);
                 same(r.componentForTest("1","11") instanceof CommonControls.Status,true);
+                // dev23: the clipboard call of winsystm.cls (headless: the renderer's own text)
+                same(act(r,"clipboard","empty",""),"0");same(act(r,"clipboard","has",""),"0");same(act(r,"clipboard","get",""),"");
+                same(act(r,"clipboard","set","Gr\u00fc\u00dfe \u2603"),"0");same(act(r,"clipboard","has",""),"1");
+                same(act(r,"clipboard","get",""),"Gr\u00fc\u00dfe \u2603");
+                same(act(r,"clipboard","empty",""),"0");same(act(r,"clipboard","get",""),"");
+                // dev23: an edit control's WM_COPY, WM_CUT, WM_PASTE use that clipboard
+                javax.swing.text.JTextComponent ed=(javax.swing.text.JTextComponent)r.componentForTest("1","30");
+                act(r,"msg","1","30","177","0","3");act(r,"msg","1","30","769","0","0");same(act(r,"clipboard","get",""),"one");
+                act(r,"msg","1","30","177","3","7");act(r,"msg","1","30","768","0","0");same(ed.getText(),"one");same(act(r,"clipboard","get","")," two");
+                act(r,"msg","1","30","177","0","0");act(r,"msg","1","30","770","0","0");same(ed.getText()," twoone");
             });
         }
-        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only");
+        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call");
     }
 }

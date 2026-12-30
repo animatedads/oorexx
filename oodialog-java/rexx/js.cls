@@ -97,9 +97,10 @@
 ::method dropSize;   return self~send("dropSize", arg(1, "A"))
 ::method dropFile;   return self~send("dropFile", arg(1, "A"))
 ::method dropFree;   return self~send("dropFree", arg(1, "A"))
+::method clipboard;  use strict arg op, text = ""; return self~send("clipboard", .array~of(op, text))   -- dev23: for winsystm.cls
 ::method typeof
   use strict arg name
-  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree"~caselessWordPos(name) > 0 then return "function"
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
 
 ::method send private
