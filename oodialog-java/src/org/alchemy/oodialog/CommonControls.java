@@ -327,10 +327,17 @@ final class CommonControls {
             format("");spinner.addChangeListener(e->{if(!mute){if(check!=null)check.setSelected(true);enableChildren(isEnabled());changed();refreshFields();ask();}});
         }
         static LocalDateTime local(Date d){return LocalDateTime.ofInstant(d.toInstant(),ZoneId.systemDefault());}
-        static Date date(String s){return Date.from(LocalDateTime.parse(s).atZone(ZoneId.systemDefault()).toInstant());}
+        /* (dev22, Claude (Fable 5.2)) A range's limit comes as a date without a time ("2026-11-01"): the
+           low limit is that day's start, the high limit its end.  Until dev22 such a text raised
+           DateTimeParseException, so setRange failed. */
+        static Date date(String s){return date(s,false);}
+        static Date date(String s,boolean dayEnd){
+            LocalDateTime t=s.length()<=10?(dayEnd?LocalDate.parse(s).atTime(23,59,59):LocalDate.parse(s).atStartOfDay()):LocalDateTime.parse(s);
+            return Date.from(t.atZone(ZoneId.systemDefault()).toInstant());
+        }
         String get(){return local((Date)spinner.getValue()).format(ISO);}
         void changed(){if(!mute)note.send("DATETIMECHANGE",get()+FS+yes(check==null||check.isSelected()));}
-        Date clamp(Date d){if(!low.isEmpty()&&d.before(date(low)))return date(low);if(!high.isEmpty()&&d.after(date(high)))return date(high);return d;}
+        Date clamp(Date d){if(!low.isEmpty()&&d.before(date(low)))return date(low);if(!high.isEmpty()&&d.after(date(high,true)))return date(high,true);return d;}
         void set(String s,boolean user){
             String before=get();boolean wasValid=check==null||check.isSelected();
             mute=true;try{spinner.setValue(clamp(date(s)));if(check!=null)check.setSelected(true);enableChildren(isEnabled());}finally{mute=false;}
@@ -439,7 +446,7 @@ final class CommonControls {
                 case "none":if(check!=null){check.setSelected(false);enableChildren(isEnabled());}return "1";
                 case "setUser":if(a.equals("NONE")){if(check!=null){check.setSelected(false);enableChildren(isEnabled());changed();}}else set(a,true);return "1";
                 case "range":{
-                    Date min=a.isEmpty()?null:date(a),max=b.isEmpty()?null:date(b);if(min!=null&&max!=null&&min.after(max))return "0";
+                    Date min=a.isEmpty()?null:date(a),max=b.isEmpty()?null:date(b,true);if(min!=null&&max!=null&&min.after(max))return "0";
                     low=a;high=b;mute=true;try{SpinnerDateModel model=(SpinnerDateModel)spinner.getModel();model.setStart(min);model.setEnd(max);spinner.setValue(clamp((Date)spinner.getValue()));}finally{mute=false;}refreshFields();ask();return "1";
                 }
                 case "getRange":return low+FS+high;

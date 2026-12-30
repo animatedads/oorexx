@@ -5,6 +5,21 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev22 (30 December 2026, Claude (Fable 5.2))
+
+First run under a real interpreter off Tom's desktop: native ooRexx 5.3 with BSF4ooRexx, and Josep Maria
+Blasco's ooRexxjava (`rexxj`), both on Linux with a virtual display, on layer v0.43.2 (this branch is
+merged with main). Tools, tables and how to run it again: `oodialog-wasm/tools/oodjava/`.
+
+- Of the port's 52 tests that were probed, all show their dialog and end cleanly on both interpreters
+  (one on `rexxj` only when the probe waits for the program's drawing to finish).
+- Two faults found and fixed: a date-time picker's range given as dates without a time
+  (`CommonControls.DateTime.date`), and a bar created with its style where the rectangle would be
+  (`SwingRenderer.barRecord`). Test: `tests/Dev22Test.java`, 14 assertions, in `build.sh`.
+- Gate: 25 programs, 1,885 assertions.
+- Still to do: `clipboard(op, text)` and staging `winsystm.cls`; Windows file names; Java dialects of
+  the port's steps, so that its tests are played and not only probed.
+
 ## Design
 
 ```

@@ -240,7 +240,21 @@ public final class SwingRenderer implements AutoCloseable {
         b.setIconTextGap(0);
     }
     private static String label(String v){return v.replace("&&","\u0000").replace("&","").replace("\u0000","&");}
-    private void add(Dialog d,Map<String,String> r) {
+    /* (dev22, Claude (Fable 5.2)) A bar may be created with its style where the rectangle would be:
+       createToolBar(10, "FLAT").  The bar docks, so it needs no rectangle; the words are its style.
+       Until dev22 the word was read as a number and create failed (NumberFormatException). */
+    private static Map<String,String> barRecord(Map<String,String> r) {
+        String kind=get(r,"kind").toUpperCase(Locale.ROOT);
+        if(!(kind.equals("TOOLBAR")||kind.equals("STATUSBAR")||kind.equals("REBAR")))return r;
+        StringBuilder words=new StringBuilder(get(r,"opts"));boolean any=false;
+        for(String k:new String[]{"x","y","cx","cy"}){String v=get(r,k).trim();if(!v.isEmpty()&&!v.matches("[-+]?\\d+")){words.append(' ').append(v);any=true;}}
+        if(!any)return r;
+        Map<String,String> n=new HashMap<>(r);n.put("opts",words.toString().trim());
+        for(String k:new String[]{"x","y","cx","cy"})if(!get(r,k).trim().matches("[-+]?\\d+"))n.put(k,"");
+        return n;
+    }
+    private void add(Dialog d,Map<String,String> r0) {
+        Map<String,String> r=barRecord(r0);
         Control c=new Control(get(r,"id"),get(r,"kind").toUpperCase(Locale.ROOT),get(r,"opts"),get(r,"text"));
         if(has(c.opts,"GROUP"))d.group=new ButtonGroup();
         switch(c.kind) {
