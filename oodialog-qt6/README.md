@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.39.0)
+# ooDialog on Linux: Qt6 renderer (v0.40.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.40.0 (30 Dec 2026): ooPaint v0.10.0 opens JPEG and PNG on Linux
+
+Coding: Claude (Fable 5.2).  Qualified on animatedads/oorexx main `60782f5` with the ooPaint chat's PR #57 (branch `oopaint-v0.10`, `1556005`) merged into it locally.  **Merge this after #57:** on ooPaint v0.9.0 the t55 dialect below fails, because v0.9.0 still says it has no decoder.
+
+- **ooPaint v0.10.0 calls this renderer's `imagePPM`** (v0.38.0), so a dropped or opened JPEG, PNG or GIF is decoded on Linux and traced, as in the browser. The `t55_oopaint_drop` dialect now expects what the page expects: the PNG and the JPEG each traced onto its own sketch layer, 5 to 9 lines and no hatching. The page's steps did not change, so the dialect names the same steps file; it is the program that changed.
+- `tests/qt/t58_imageppm` has a phone's photo: 4000 x 3000 stored on its side (EXIF orientation 6) comes back upright and fitted, 600 x 800 in 1200 x 800. Dropped on ooPaint v0.10.0 by hand, such a photo is traced upright.
+- No change in the renderer's code but its version.
+- **Checks:** suite 131 of 131, offscreen and on xcb, on main `60782f5` with #57 merged in; ooPaint v0.10.0's six tests, `undotest` and `phototest` pass.
 
 ## v0.39.0 (29 Dec 2026): oodialog-wasm v0.43.2 (main 377283a)
 

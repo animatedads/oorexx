@@ -6,8 +6,8 @@
 # same way (a 300 x 200 house in 3-pixel black lines; the PNG on a transparent ground, the JPEG at quality 90), and
 # the player's dropfiles sends Qt's drag-enter, drag-move and drop.  The saved picture is the file Save as wrote in
 # the program's folder, not the delivery panel's copy.  The page's oopaintRows is the word listItems.
-# One difference, ooPaint's own: JPEG and PNG are decoded by the browser (HostImageReader through JsKernels).  With
-# the ooRexx kernels, as on Windows, ooPaint says it has no decoder for them and changes nothing; that is checked here.
+# v0.40.0: ooPaint v0.10.0 has JPEG and PNG decoded by this renderer's imagePPM, so they are traced as on the page.
+# With ooPaint to v0.9.0 (no decoder off the browser) this dialect fails at the PNG.
 # Qt (24 Dec 2026, v0.36.0), Claude (Opus 5.5).
 # page steps: sha256 978836f3166a228a8031483c121992f2ba4f6ddc18b80861412f98e29225cf38 (main 66b5ce6)
 wait .ood-dlg >> text=Paint the demo
@@ -41,18 +41,21 @@ wait .ood-dlg >> text=/Opened dropped.oop, dropped on the window/
 expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 expect title ==> ooPaint - dropped.oop
 shot t55_dropped_record
-# a PNG and a JPEG: no decoder with the ooRexx kernels, so ooPaint says so and the layers stay as they were
+# a PNG and a JPEG: ooPaint v0.10.0 has them decoded by the renderer's imagePPM (v0.38.0), so each is traced onto
+# its own sketch layer, as on the page: 5 to 9 lines and no hatching.  (ooPaint to v0.9.0 said it had no decoder.)
 dropfiles .ood-dlg .ood-c >> nth=0 @ 120 120 house.png
-wait .ood-dlg >> text=/PNG picture: ooPaint has PNG decoded by the browser, and the ooRexx kernels here have no decoder/
-expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+sleep 6000
+wait .ood-dlg >> text=/Sketch traced from house.png \([5-9] lines, 0 hatching strokes/
+expect listItems ==> [x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 dropfiles .ood-dlg .ood-c >> nth=0 @ 120 120 house.jpg
-wait .ood-dlg >> text=/JPEG picture: ooPaint has JPEG decoded by the browser, and the ooRexx kernels here have no decoder/
-expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+sleep 6000
+wait .ood-dlg >> text=/Sketch traced from house.jpg \([5-9] lines, 0 hatching strokes/
+expect listItems ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 shot t55_dropped_png_jpeg
 # a file of another kind is named, and nothing changes
 dropfiles .ood-dlg .ood-c >> nth=0 @ 200 150 notes.txt
 wait .ood-dlg >> text=/notes.txt is not a picture ooPaint can read/
-expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect listItems ==> [x] house.jpg (sketch) - 70%|[x] house.png (sketch) - 70%|[x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
 click .ood-menubar >> text=File
 click .ood-menu >> text=Exit
 wait .ood-msgbox >> text=No
