@@ -1,4 +1,4 @@
-# ooPaint: natural-media painting in ooDialog (v0.9.0)
+# ooPaint: natural-media painting in ooDialog (v0.10.0)
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
@@ -353,13 +353,17 @@ reason they send no window message (status text is set only from button and list
   seconds.
 - **Mixing happens within a layer, as in ArtRage.**
 - **The scroll bars follow the view when the thumb is let go,** not while it is dragged.
-- **JPEG, PNG, GIF and WebP are read only in the browser (v0.7.0).** `HostImageReader` hands
-  them to the worker's `createImageBitmap` through `JsKernels~decode` (with `js.cls`'s `~await`):
-  the browser applies the picture's orientation and colour space; ooPaint draws it on white (a
-  transparent PNG would otherwise be black), fits it within 1200 x 800 (the tracer uses no
-  more) and reads the result as a binary PPM. `RexxKernels` has no decoder, so on Windows and
-  Qt such a picture is refused with that reason; a Qt decoder (QImage) would be one more
-  `decode`.
+- **JPEG, PNG, GIF and WebP are read in the browser (v0.7.0) and on the Qt6 renderer
+  (v0.10.0), not on Windows.** `HostImageReader` asks the kernels to `decode`. `JsKernels`
+  gives the file to the worker's `createImageBitmap` (with `js.cls`'s `~await`): the browser
+  applies the picture's orientation and colour space; ooPaint draws it on white (a transparent
+  PNG would otherwise be black), fits it within 1200 x 800 (the tracer uses no more) and reads
+  the result as a binary PPM. A provider with no decoder of its own (`RexxKernels`, which the
+  Qt6 renderer and Windows use) asks the renderer: from Qt6 renderer v0.38.0,
+  `.js~page["__ood"]~imagePPM(bytes, maxWidth, maxHeight)` answers the same PPM from QImage
+  (on white, EXIF orientation, sRGB; JPEG, PNG, GIF, BMP, ICO, SVG, and WebP where Qt's image
+  formats plugin is installed). Where there is none (Windows: no `js.cls`; the page: no
+  `imagePPM`) such a picture is refused with that reason.
 - **Check boxes set in initDialog do not reach the page on ooDialog/WASM** (and setCheckState
   there does not return). ooPaint sets them again on the dialog's first activation
   (connectActivate). Reported to the port; both still so on v0.42.1 (checked 22 Dec 2026).
