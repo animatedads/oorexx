@@ -32,8 +32,11 @@ checkCases raise_in_handler "$OUT/src/raise_in_handler.rex" $(seq 10)
 checkCases raise_additional "$OUT/src/raise_additional.rex" $(seq 10)
 cases=(); for k in 1 2 3 4 5 6; do for n in r b p; do cases+=("$k $n"); done; done
 checkCases raise_to_string "$OUT/src/raise_to_string.rex" "${cases[@]}"   # (rx2cpp::raiseThrough)
-checkCases raise_through_string "$OUT/src/raise_through_string.rex" $(seq 2 10)
+checkCases raise_through_string "$OUT/src/raise_through_string.rex" $(seq 10)
 checkCases unknown_to_self "$OUT/src/unknown_to_self.rex" 1 2
+checkCases routine_from_string "$OUT/src/routine_from_string.rex" $(seq 16)   # (rx2cpp_routine_entry: RX2CPP_FRAME)
+checkCases context_value "$OUT/src/context_value.rex" $(seq 10) 13 14 15 16   # (rx::liveContext)
+checkCases context_frames "$OUT/src/context_frames.rex" $(seq 14)   # (rx::compiledStackFrame)
 check interpret_drop "$OUT/src/interpret_drop.rex"
 check method_arguments "$OUT/src/method_arguments.rex"   # (plainArgSpec)
 echo "PASS program constructs (9): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

@@ -150,7 +150,7 @@
     else lines~append('      rx::ActivationScope _rxActivation(rx::ActivationScope::Routine);')
     /* its clauses, for tracebacks (a body with internal routines has them inside: one frame a level) */
     if method~hasMethod('CLAUSES') then if method~clauses~items > 0 & \method~hasInternalCalls then
-      lines~append('      ' || method~clauseTable~changeStr('_rxCF(_rxCT)', '_rxCF(_rxActivation.ts, _rxCT)'))
+      lines~append('      ' || method~clauseTable(unit~className, unit~className == 'RX2CPP_ROUTINE_IMPL' & method~selector == 'RX2CPP_MAIN')~changeStr('_rxCF(_rxCT)', '_rxCF(_rxActivation.ts, _rxCT)'))
     /* a compiled program's main code (compile_program.sh): its launcher traps nothing (rx::raiseBecomesError) */
     if unit~className == 'RX2CPP_ROUTINE_IMPL' & method~hasMethod('SELECTOR') then if method~selector == 'RX2CPP_MAIN' then
       lines~append('      _rxActivation.programMain = true;')
@@ -285,7 +285,7 @@ dispatchLine:
       lines~append('      if (arguments.size() > ' || (position - 1) || ' && arguments[' || (position - 1) || '])')
       lines~append('        rx::set(vars, ' || .RxQuote~cpp(name) || ', rx::Value::string(*arguments[' || (position - 1) || ']));')
     end
-    if method~hasMethod('CLAUSES') then if method~clauses~items > 0 & \method~hasInternalCalls then lines~append('      ' || method~clauseTable)
+    if method~hasMethod('CLAUSES') then if method~clauses~items > 0 & \method~hasInternalCalls then lines~append('      ' || method~clauseTable('RX2CPP_ROUTINE_IMPL'))
     /* The shared method body returns an rx::Value; a package routine's ABI is a scalar string. */
     lines~append('      auto _rxBody = [&]() -> rx::Value {')
     do statement over method~instructions

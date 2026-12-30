@@ -553,7 +553,10 @@ inline ThreadState &threadState() {
 // ---- Tracebacks (RexxActivation::getTraceBack, PackageClass::traceBack) ----
 // A clause of a compiled body: its line, its depth in the body's blocks and its source text. Each body has a table of
 // them, and a frame that says which one runs; an entry from the interpreter is a frame with the entry's name.
+// The table's element -1 says whose body it is, for STACKFRAMES: line 1 for a class method, depth a BodyKind, text its name,
+// a NUL and a method's class.
 struct ClauseInfo { unsigned line; int depth; const char *text; };
+enum BodyKind { BodyMethod = 1, BodyRoutine = 2, BodyProgram = 3 };
 // A loop whose INTERPRETs run in the interpreter with the loop round them (rx::rollLoop): the entries of its clauses in
 // the body's table, DO to END. A static of the generated code.
 struct RolledClauses { unsigned first, last; };
@@ -569,12 +572,17 @@ struct CodeFrame {
     const RolledClauses *rolled = nullptr;   // such a loop is running there now,
     int rolledShift = 0;                     // how much deeper the helper's blocks put its DO,
     std::size_t *rolledLine = nullptr;       // and the body's line variable (SIGL), when it has one
+    const char *label = nullptr;             // an internal routine's level: its label
+    const std::vector<std::optional<Value>> *args = nullptr;   // the level's arguments
+    void *self;                              // the method's instance (ThreadState::currentState)
+    std::shared_ptr<ObjectDispatch> *context = nullptr;        // its .CONTEXT, once the program has it as a value (rx::liveContext)
     explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : CodeFrame(threadState(), t, e) {}
-    CodeFrame(ThreadState &state, const ClauseInfo *t, const char *e = nullptr) : ts(state), up(ts.frames), table(t), entry(e) {
+    CodeFrame(ThreadState &state, const ClauseInfo *t, const char *e = nullptr) : ts(state), up(ts.frames), table(t), entry(e), self(state.currentState) {
         if (e && up) up->base = ts.traceIndent;
         ts.frames = this;
     }
-    ~CodeFrame() { ts.frames = up; }
+    ~CodeFrame() { ts.frames = up; if (__builtin_expect(context != nullptr, 0)) contextEnds(this); }
+    static void contextEnds(CodeFrame *f);
     CodeFrame(const CodeFrame &) = delete;
     CodeFrame &operator=(const CodeFrame &) = delete;
     // a loop of block depth `depth` ended by its own test: saved is the indentation it began with
@@ -584,7 +592,16 @@ struct CodeFrame {
     }
 };
 inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
-struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr; const ClauseInfo *table = nullptr; int rolledShift = 0; };
+struct TraceFrame {
+    const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr;
+    const ClauseInfo *table = nullptr; int rolledShift = 0;
+    const char *label = nullptr;
+    std::shared_ptr<const std::vector<std::optional<Value>>> args = nullptr;   // (none: no arguments)
+    std::shared_ptr<void> self = nullptr;
+};
+// The owner of a method's instance (CodeFrame::self), so that a frame kept for later can still name its SELF.
+inline Value (*&instanceValueHook())(const std::shared_ptr<void> &) { static Value (*h)(const std::shared_ptr<void> &) = nullptr; return h; }
+inline std::shared_ptr<void> (*&instanceOwnerHook())(void *) { static std::shared_ptr<void> (*h)(void *) = nullptr; return h; }
 struct ActivationScope;
 struct TraceFrames : std::vector<TraceFrame> { const ActivationScope *scope = nullptr; };   // (scope: the activation it was taken in)
 inline const ActivationScope *notForwarded(const ActivationScope *a);
@@ -596,7 +613,12 @@ inline std::shared_ptr<TraceFrames> liveFrames() {
     int base = t.traceIndent;
     for (CodeFrame *f = t.frames; f; f = f->up) {
         if (f->entry) out->push_back({nullptr, 0, f->entry, false});
-        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards, f->rolled, f->table, f->rolledShift});
+        else {
+            out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards, f->rolled, f->table, f->rolledShift, f->label, nullptr, nullptr});
+            TraceFrame &kept = out->back();
+            if (f->args && !f->args->empty()) kept.args = std::make_shared<const std::vector<std::optional<Value>>>(*f->args);
+            if (f->self && !f->label && f->table[-1].depth == BodyMethod && instanceOwnerHook()) kept.self = instanceOwnerHook()(f->self);
+        }
         if (f->up) base = f->up->base;
     }
     return out;

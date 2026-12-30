@@ -1069,6 +1069,13 @@ std::optional<rx::Value> selfObjectImpl() {
         if (auto cls = adoptClass(currentState->handle)) return cls;
     return rx::Value::fromObject(std::make_shared<NativeInstanceRef>(currentState->shared_from_this()));
 }
+// SELF of a frame kept for later (rx::TraceFrame::self)
+std::shared_ptr<void> instanceOwnerImpl(void *state) { return static_cast<InstanceState *>(state)->shared_from_this(); }
+rx::Value instanceValueImpl(const std::shared_ptr<void> &owner) {
+    auto state = std::static_pointer_cast<InstanceState>(owner);
+    if (state->classSide && state->handle) if (auto cls = adoptClass(state->handle)) return *cls;
+    return rx::Value::fromObject(std::make_shared<NativeInstanceRef>(state));
+}
 std::string dynamicClassOf(RexxMethodContext *ctx, RexxObjectPtr self) {
     RexxObjectPtr cls = ctx->SendMessage0(self, "CLASS");
     RexxObjectPtr id = cls == NULLOBJECT ? NULLOBJECT : ctx->SendMessage0(cls, "ID");
@@ -1076,6 +1083,7 @@ std::string dynamicClassOf(RexxMethodContext *ctx, RexxObjectPtr self) {
     return upperOf(ctx->ObjectToStringValue(id));
 }
 [[maybe_unused]] const bool hooksInstalled = (rx::packageClassHook = &packageClassImpl, rx::selfObjectHook = &selfObjectImpl,
+                                              rx::instanceOwnerHook() = &instanceOwnerImpl, rx::instanceValueHook() = &instanceValueImpl,
                                               rx::adoptHook = &adoptImpl, rx::pendingConditionHook = &pendingConditionImpl, true);
 }
 /* A state whose interpreter object holds nothing of its own: an instance of a class of this library whose state is all
@@ -1788,7 +1796,8 @@ static rx::MessageResult routineCallImpl(void *routine, const std::string &selec
 }
 [[maybe_unused]] static const bool routineCallInstalled = (rx::routineCallHook() = &routineCallImpl, true);
 #endif
-static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObject args, const char *name) {
+static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObject args, const char *name, bool framed = false) {
+    (void)framed;
     rx::CodeFrame entryFrame(nullptr, name);
     try {
 #ifdef RX2CPP_HOST_API
@@ -1842,6 +1851,7 @@ static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObjec
         return NULLOBJECT;
 #ifdef RX2CPP_HOST_API
     } catch (const rx::RaiseToCaller &r) {
+        if (framed) { rx2cpp::raisedThrough() = std::make_unique<rx::RaiseToCaller>(r); return NULLOBJECT; }   // (rx2cpp_routine_entry)
         rxobj::Scope raiseScope(context->threadContext);   // the entry's scope has ended: the raise needs the interpreter
         rx::raiseToCaller(r);
         return NULLOBJECT;
@@ -1854,6 +1864,31 @@ static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObjec
         context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
         return NULLOBJECT;
     }
+}
+#ifdef RX2CPP_HOST_API
+static RexxObjectPtr rx2cpp_routine_frame(RexxCallContext *context) {   // (found once: the package keeps its routines)
+    static std::atomic<RexxObjectPtr> frame{NULLOBJECT};
+    RexxObjectPtr f = frame.load(std::memory_order_acquire);
+    if (f != NULLOBJECT || rxobj::libraryPackage() == NULLOBJECT) return f;
+    RexxDirectoryObject all = context->GetPackageRoutines((RexxPackageObject)rxobj::libraryPackage());
+    if (all != NULLOBJECT) f = context->DirectoryAt(all, "RX2CPP_FRAME");
+    if (context->CheckCondition()) { context->ClearCondition(); return NULLOBJECT; }
+    if (f != NULLOBJECT) frame.store(f, std::memory_order_release);
+    return f;
+}
+#endif
+// What rx2cpp_routine_entry hands to RX2CPP_ENTER through the frame, and gets back: the frame's one clause is
+// RETURN RX2CPP_ENTER(), so that a call costs as little as it can.
+struct RoutineEntered { RexxArrayObject args; const char *name; bool noResult; };
+static RoutineEntered *&rx2cpp_entered() { static thread_local RoutineEntered *e = nullptr; return e; }
+RexxRoutine0(RexxObjectPtr, rx2cpp_enter)
+{
+    RoutineEntered *e = std::exchange(rx2cpp_entered(), nullptr);
+    if (!e) return NULLOBJECT;
+    RexxObjectPtr r = rx2cpp_routine_run(context, e->args, e->name, true);
+    if (r != NULLOBJECT || context->CheckCondition()) return r;
+    e->noResult = true;
+    return context->Nil();
 }
 // An error that nothing traps in a compiled program run as the main program: shown here, with the line it happened on. It
 // would go on through the launcher (native/compile_program.sh), whose own line the interpreter puts in its place on the way
@@ -1899,7 +1934,27 @@ static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
     return NULLOBJECT;
 }
 #endif
-static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+// framed: the routine runs in a Rexx frame (the declaration package's RX2CPP_FRAME, which calls RX2CPP_ENTER), as a
+// method does (NativeLibraryEmitter's stub): a native routine has no Rexx activation, and a condition the interpreter
+// raises while it runs (NOMETHOD, NOSTRING, ...) would go to the interpreted caller. Its own RAISE is raised here, in
+// front of that frame (rx2cpp::raiseThrough does it for a method).
+static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name, bool framed) {
+#ifdef RX2CPP_HOST_API
+    if (framed) if (RexxObjectPtr frame = rx2cpp_routine_frame(context)) {
+        rx2cpp::raisedThrough().reset();
+        RoutineEntered entered{args, name, false};
+        rx2cpp_entered() = &entered;
+        RexxObjectPtr r = context->CallRoutine((RexxRoutineObject)frame, NULLOBJECT);
+        rx2cpp_entered() = nullptr;
+        const std::unique_ptr<rx::RaiseToCaller> raised = std::move(rx2cpp::raisedThrough());
+        if (!raised) return entered.noResult ? NULLOBJECT : r;
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::raiseToCaller(*raised);
+        return NULLOBJECT;
+    }
+#else
+    (void)framed;
+#endif
     RexxObjectPtr r = rx2cpp_routine_run(context, args, name);
 #if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
     if (std::strcmp(name, "RX2CPP_MAIN") == 0 && context->CheckCondition()) return rx2cpp_uncaught(context);
@@ -2111,6 +2166,29 @@ static void RexxEntry loadPackage(RexxThreadContext *ctx) {
 
 // RX2CPP_CALLER_CONTEXT (a private routine of the declaration package): the context of the routine that calls it.
 RexxRoutine0(RexxObjectPtr, rx2cpp_caller_context) { return (RexxObjectPtr)context->GetCallerContext(); }
+// RX2CPP_CONTEXT(what, message): a stand-in for a compiled activation's RexxContext or StackFrame asks (rx::standInAnswer).
+RexxRoutine2(RexxObjectPtr, rx2cpp_context, CSTRING, what, CSTRING, message) {
+#ifdef RX2CPP_HOST_API
+    try {
+        rxobj::Scope hostScope(context->threadContext);
+        const rx::CodeFrame entryFrame(nullptr, "RX2CPP_CONTEXT");
+        std::string m(message);
+        for (char &c : m) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const rx::Value v = rx::standInAnswer(what, m);
+        std::vector<rxobj::Arg> conv;
+        rx::EnvObject::convert({v}, conv);
+        return conv[0].obj ? (RexxObjectPtr)rxobj::returnPin(conv[0].obj) : (RexxObjectPtr)context->NewString(conv[0].bytes.data(), conv[0].bytes.size());
+    } catch (const rx2cpp::PendingCondition &) {
+    } catch (const rx::SyntaxCondition &e) {
+        rx2cpp::raiseSyntaxIn(context->threadContext, e);
+    } catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+    }
+#else
+    (void)context; (void)what; (void)message;
+#endif
+    return NULLOBJECT;
+}
 // RX2CPP_TAKE(key[, keep]): the .local entry compiled code left for the code of an INTERPRET (taken out unless keep).
 RexxRoutine2(RexxObjectPtr, rx2cpp_take, CSTRING, key, OPTIONAL_CSTRING, keep) {
     RexxDirectoryObject local = context->GetLocalEnvironment();
