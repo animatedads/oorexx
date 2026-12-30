@@ -209,6 +209,7 @@ public final class SwingRenderer implements AutoCloseable {
             for(int i=1;i<a.length;i++)add(d,record(a[i]));
             if(d.parent!=null){
                 d.root.setBounds(num(get(spec,"px")),num(get(spec,"py")),w,h);
+                d.root.setName("ood-child");   // dev24: a child dialog is named as the page names it, for tests that read Swing's tree
                 d.parent.panel.add(d.root);d.parent.panel.setComponentZOrder(d.root,0);d.root.setVisible(false);d.root.doLayout();d.root.getLayeredPane().doLayout();
             } else if(!headless) {
                 Window owner=KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();

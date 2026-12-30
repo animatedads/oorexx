@@ -21,6 +21,7 @@ public class OodJavaPlayer extends Thread {
     private PrintWriter log;
     public OodJavaPlayer(String steps, String logPath) { this.steps = steps; this.logPath = logPath; setDaemon(true); setName("OodJavaPlayer"); }
 
+    private volatile Window keyWindow;          // the window a focus step named: keys go to it while it shows
     private void say(String s) { log.println(s); log.flush(); }
     private static <T> T edt(java.util.concurrent.Callable<T> c) throws Exception {
         if (SwingUtilities.isEventDispatchThread()) return c.call();
@@ -109,6 +110,8 @@ public class OodJavaPlayer extends Thread {
         if (vk == KeyEvent.VK_ESCAPE && edt(() -> { MenuSelectionManager msm = MenuSelectionManager.defaultManager(); if (msm.getSelectedPath().length == 0) return false; msm.clearSelectedPath(); return true; })) return true;
         edt(() -> {
             Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            Window kw = keyWindow;                      // without a window manager (Xvfb) the focus does not follow toFront
+            if (kw != null && kw.isShowing() && (f == null || SwingUtilities.getWindowAncestor(f) != kw && f != kw)) { f = kw.getMostRecentFocusOwner(); if (f == null) f = kw; }
             if (f == null) { List<Window> ws = windows(); if (ws.isEmpty()) return null; f = ws.get(ws.size() - 1); }
             long t = System.currentTimeMillis();
             f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_PRESSED, t, m, vk, ch));
@@ -118,11 +121,39 @@ public class OodJavaPlayer extends Thread {
         });
         return true;
     }
+    /** the Qt6 runner's named probes that Swing's own components can answer (on the event thread) */
+    private static String probe(String what, String arg) {
+        List<Window> ws = windows(); List<Component> all = new ArrayList<>(), top = new ArrayList<>();
+        for (Window w : ws) walk(w, all);
+        if (!ws.isEmpty()) walk(ws.get(ws.size() - 1), top);
+        List<String> v = new ArrayList<>();
+        switch (what) {
+            case "dlgCount": return String.valueOf(ws.size());
+            case "childCount": case "childShown": {     // the child dialogs shown (the renderer names them ood-child): their number, or the first static text of each, sorted, joined by |
+                int count = 0;
+                for (Component c : top) if ("ood-child".equals(c.getName()) && c.isShowing()) { count++; List<Component> in = new ArrayList<>(); walk(c, in); for (Component k : in) if (k instanceof JLabel && !"ood-child".equals(k.getName())) { v.add(plain(((JLabel) k).getText())); break; } }
+                if (what.equals("childCount")) return String.valueOf(count);
+                Collections.sort(v); return String.join("|", v); }
+            case "tabsCur":                              // every tab of the top window's tab controls, the current one with *
+                for (Component c : top) if (c instanceof JTabbedPane && c.isShowing()) { JTabbedPane p = (JTabbedPane) c; for (int i = 0; i < p.getTabCount(); i++) v.add(plain(p.getTitleAt(i)) + (i == p.getSelectedIndex() ? "*" : "")); }
+                return String.join(" ", v);
+            case "statics":                              // the static texts of every dialog that start with ARG, joined by ,
+                for (Component c : all) if (c instanceof JLabel && plain(((JLabel) c).getText()).startsWith(arg) && !plain(((JLabel) c).getText()).isEmpty()) v.add(plain(((JLabel) c).getText()));
+                return String.join(",", v);
+            case "lvRows": case "lvFirsts":              // every row's cells joined by /, rows by a space; or only the first cells
+                for (Component c : top) if (c instanceof JTable && c.isShowing()) { JTable t = (JTable) c;
+                    for (int r = 0; r < t.getRowCount(); r++) { List<String> cells = new ArrayList<>(); for (int k = 0; k < (what.equals("lvRows") ? t.getColumnCount() : 1); k++) cells.add(plain(String.valueOf(t.getValueAt(r, k)))); v.add(String.join("/", cells)); }
+                    return String.join(" ", v); }
+                return "no list-view";
+            default: return null;
+        }
+    }
     /** the kind a selector names: edit, check, static, sbar; null when the player does not know it */
     private static String kindOf(String sel) {
         String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
         if (s.matches("\\.ood-dlg (input|input\\.ood-edit|\\.ood-edit|textarea)")) return "edit";
-        if (s.matches("(\\.ood-dlg )?\\.ood-check( input)?")) return "check";
+        if (s.matches("(\\.ood-(dlg|child) )?\\.ood-check( input)?")) return "check";
+        if (s.equals(".ood-dlg > .ood-client > button")) return "ownbutton";
         if (s.matches("(\\.ood-dlg )?\\.ood-static")) return "static";
         if (s.matches("(\\.ood-dlg )?\\.ood-sbar")) return "sbar";
         return null;
@@ -140,6 +171,7 @@ public class OodJavaPlayer extends Thread {
                     if (c instanceof Window || !c.isShowing()) continue;
                     boolean is = kind.equals("edit") ? c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
+                               : kind.equals("ownbutton") ? c instanceof JButton && !inChild(c)
                                : kind.equals("sbar") ? c instanceof JScrollBar && !(c.getParent() instanceof JScrollPane)
                                : c instanceof JLabel || (c instanceof JTextComponent && !((JTextComponent) c).isEditable());
                     if (is && filled && String.join("", texts(c)).isEmpty()) is = false;
@@ -150,6 +182,7 @@ public class OodJavaPlayer extends Thread {
             return null;
         });
     }
+    private static boolean inChild(Component c) { for (Component p = c; p != null; p = p.getParent()) if ("ood-child".equals(p.getName())) return true; return false; }
     private void typeChar(char ch) throws Exception {
         edt(() -> {
             Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner(); if (f == null) return null;
@@ -212,14 +245,14 @@ public class OodJavaPlayer extends Thread {
                 String text = null; int at = rest.indexOf(">> text="); if (at >= 0) text = rest.substring(at + 8).trim();
                 if (text != null && text.length() > 1 && text.startsWith("\"") && text.endsWith("\"")) text = "/^" + Pattern.quote(text.substring(1, text.length() - 1)) + "$/";   // text="Ok" is the whole text
                 String sel = (at >= 0 ? rest.substring(0, at) : rest).trim();
-                boolean plainSel = sel.matches("\\.ood-(dlg|msgbox|menubar|menu|tabbtn)( button(\\.ood-def)?)?") ;
+                boolean plainSel = (sel.matches("\\.ood-(dlg|msgbox|menubar|menu|tabbtn)( button(\\.ood-def)?)?") || (text != null && sel.matches("\\.ood-(child|lv|tb|tv)"))) ;
                 if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
                 if (verb.equals("shot")) { shot(rest.replaceAll("[^A-Za-z0-9_.-]", "_") + ".png"); continue; }
                 if (verb.equals("press")) { if (!press(rest)) { say("RESULT UNSUPPORTED line " + n + ": " + line); return; } Thread.sleep(150); continue; }
                 if ((verb.equals("wait") || verb.equals("click")) && plainSel && (text != null || verb.equals("wait") || sel.endsWith("ood-def"))) {
                     if (text == null && verb.equals("click")) {
-                        List<Window> ws = edt(OodJavaPlayer::windows); Window top = ws.get(ws.size() - 1);
-                        JButton def = edt(() -> ((RootPaneContainer) top).getRootPane().getDefaultButton());
+                        /* the front window that has a default button (an owned palette in front may have none) */
+                        JButton def = edt(() -> { List<Window> ws = windows(); Collections.reverse(ws); for (Window w : ws) if (w instanceof RootPaneContainer) { JButton b = ((RootPaneContainer) w).getRootPane().getDefaultButton(); if (b != null && b.isShowing()) return b; } return null; });
                         if (def == null) { say("RESULT STEPFAILED line " + n + " no default button: " + line); return; }
                         click(def, ""); Thread.sleep(150); continue;
                     }
@@ -232,18 +265,32 @@ public class OodJavaPlayer extends Thread {
                 if (verb.equals("type")) { for (char ch : rest.toCharArray()) typeChar(ch); Thread.sleep(150); continue; }
                 String value = null; String target = rest;
                 if (verb.equals("expect")) {
-                    String what = rest.split("\\s+")[0]; int cut = rest.indexOf(" ==> ");
-                    if (cut < 0 || !what.matches("text|value|title")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
-                    value = rest.substring(cut + 5).trim(); target = rest.substring(what.length(), cut).trim();
-                    long end = System.currentTimeMillis() + 5000; String got = null;
+                    int cut = rest.indexOf(" ==> ");
+                    if (cut < 0 && rest.endsWith(" ==>")) { cut = rest.length() - 4; rest = rest + " "; }
+                    String left = cut < 0 ? rest : rest.substring(0, cut).trim(); String what = left.split("\\s+")[0];
+                    final String parg = left.substring(what.length()).trim();
+                    if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
+                    if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
+                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    value = rest.substring(Math.min(rest.length(), cut + 5)).trim(); target = parg;
+                    if (what.matches("text|value") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    long end = System.currentTimeMillis() + 5000; String got = null; final String w = what;
                     while (System.currentTimeMillis() < end) {
                         if (what.equals("title")) { List<Window> ws = edt(OodJavaPlayer::windows); got = ws.isEmpty() ? null : texts(ws.get(ws.size() - 1)).stream().findFirst().orElse(""); }
-                        else { Component c = control(target); got = c == null ? null : edt(() -> String.join(" ", texts(c))); }
+                        else if (what.matches("text|value")) { Component c = control(target); got = c == null ? null : edt(() -> String.join(" ", texts(c))); }
+                        else got = edt(() -> probe(w, parg));
                         if (value.equals(got)) break;
                         Thread.sleep(100);
                     }
                     if (!value.equals(got)) { say("RESULT STEPFAILED line " + n + ": " + line + " | got: " + got); closeAll(6000); return; }
                     continue;
+                }
+                if (verb.equals("focus") && sel.equals(".ood-dlg") && text != null) {
+                    if (!waitFor(text, 10000)) { say("RESULT STEPFAILED line " + n + ": " + line); closeAll(6000); return; }
+                    final Component hit = find(text).get(0);
+                    boolean ok = edt(() -> { Window w = hit instanceof Window ? (Window) hit : SwingUtilities.getWindowAncestor(hit); if (w == null) return false; w.toFront(); w.requestFocus(); keyWindow = w; return true; });
+                    if (!ok) { say("RESULT STEPFAILED line " + n + ": " + line); closeAll(6000); return; }
+                    Thread.sleep(300); continue;
                 }
                 if (verb.equals("fill") || verb.equals("select")) { int cut = rest.indexOf(" => "); if (cut >= 0) { value = rest.substring(cut + 4); target = rest.substring(0, cut).trim(); } }
                 if (verb.equals("fill") || verb.equals("focus") || verb.equals("click") || verb.equals("wait")) {
