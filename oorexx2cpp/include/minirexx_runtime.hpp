@@ -556,7 +556,7 @@ inline ThreadState &threadState() {
 // The table's element -1 says whose body it is, for STACKFRAMES: line 1 for a class method, depth a BodyKind, text its name,
 // a NUL and a method's class.
 struct ClauseInfo { unsigned line; int depth; const char *text; };
-enum BodyKind { BodyMethod = 1, BodyRoutine = 2, BodyProgram = 3 };
+enum BodyKind { BodyMethod = 1, BodyRoutine = 2, BodyProgram = 3, BodyCompile = 4 };   // (BodyCompile: an INTERPRET string's own error)
 // A loop whose INTERPRETs run in the interpreter with the loop round them (rx::rollLoop): the entries of its clauses in
 // the body's table, DO to END. A static of the generated code.
 struct RolledClauses { unsigned first, last; };

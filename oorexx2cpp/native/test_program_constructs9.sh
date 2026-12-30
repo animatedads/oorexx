@@ -37,6 +37,7 @@ checkCases unknown_to_self "$OUT/src/unknown_to_self.rex" 1 2
 checkCases routine_from_string "$OUT/src/routine_from_string.rex" $(seq 16)   # (rx2cpp_routine_entry: RX2CPP_FRAME)
 checkCases context_value "$OUT/src/context_value.rex" $(seq 10) 13 14 15 16   # (rx::liveContext)
 checkCases context_frames "$OUT/src/context_frames.rex" $(seq 14)   # (rx::compiledStackFrame)
+checkCases compile_frame "$OUT/src/compile_frame.rex" $(seq 8)
 check interpret_drop "$OUT/src/interpret_drop.rex"
 check method_arguments "$OUT/src/method_arguments.rex"   # (plainArgSpec)
 echo "PASS program constructs (9): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

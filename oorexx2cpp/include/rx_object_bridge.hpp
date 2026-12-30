@@ -1516,13 +1516,13 @@ inline void rolledClause(TraceFrame &f, const std::string &line) {
         if (live->rolled == f.rolled) { live->at = at; if (live->rolledLine) *live->rolledLine = f.table[at].line; break; }
 }
 // The frame of a clause that rx2cpp changed, with the clause as it was written.
-inline RexxObjectPtr rewrittenStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, RexxObjectPtr frame, const std::string &line) {
+inline RexxObjectPtr rewrittenStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, RexxObjectPtr frame, const std::string &line, const std::string &name) {
     rxobj::LocalRefs temps(t);
     RexxArrayObject a = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(7));
     std::size_t i = 0;
     for (const char *what : {"TYPE", "NAME", "", "TARGET", "ARGUMENTS", "LINE"}) {
         ++i;
-        RexxObjectPtr v = *what ? temps(t->SendMessage0(frame, what)) : (RexxObjectPtr)t->NullString();
+        RexxObjectPtr v = i == 2 && !name.empty() ? temps((RexxObjectPtr)t->NewString(name.data(), name.size())) : *what ? temps(t->SendMessage0(frame, what)) : (RexxObjectPtr)t->NullString();
         t->ArrayPut(a, v != NULLOBJECT ? v : t->Nil(), i);
     }
     t->ArrayPut(a, temps((RexxObjectPtr)t->NewString(line.data(), line.size())), 7);
@@ -1550,6 +1550,7 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
     auto starts = [](const std::string &s, const char *p) { return s.compare(0, std::strlen(p), p) == 0; };
     struct Shown {   // a line, and the interpreter's frame when it is its own; or a compiled one
         std::string first; RexxObjectPtr second; const TraceFrame *own = nullptr;
+        bool compile = false;     // (a string's translation error: its frame has the program's name)
         bool rewritten = false;   // (a clause of an INTERPRET string that interpretStateCalls changed: its frame has the changed text)
         Shown(std::string l, RexxObjectPtr f, const TraceFrame *o = nullptr) : first(std::move(l)), second(f), own(o) {}
     };
@@ -1667,7 +1668,9 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
         if (!native && packageName == "INTERPRET") { stringLines.push_back(out.size()); ownStrings.insert(out.size()); }
         viaHelper = native && (name == "SEND" || name == "CALLWITH" || name == "SENDWITH");
         out.emplace_back(line, f);
-        out.back().rewritten = !native && line.size() != asItWas;
+        // (a string's: its frame has no executable, and the helper's name)
+        out.back().compile = !native && packageName.empty() && text(temps(t->SendMessage0(f, "TYPE"))) == "COMPILE" && text(temps(t->SendMessage0(f, "NAME"))) == "INTERPRET";
+        out.back().rewritten = out.back().compile || (!native && line.size() != asItWas);
     }
     if (t->CheckCondition()) { t->ClearCondition(); return; }
     if (!changed) {
@@ -1699,9 +1702,9 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
     temps(t->SendMessage0(kept, "EMPTY"));
     for (const auto &l : out) {
         temps(t->SendMessage1(lines, "APPEND", temps((RexxObjectPtr)t->NewString(l.first.data(), l.first.size()))));
-        if (l.rewritten && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(rewrittenStackFrame(t, standIn, l.second, l.first))));
+        if (l.rewritten && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(rewrittenStackFrame(t, standIn, l.second, l.first, l.compile ? program : std::string()))));
         else if (l.second != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", l.second));
-        else if (l.own && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(compiledStackFrame(t, standIn, *l.own, l.first, mainName))));
+        else if (l.own && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(compiledStackFrame(t, standIn, *l.own, l.first, l.own->table[-1].depth == BodyCompile ? program : mainName))));
     }
     if (t->CheckCondition()) { t->ClearCondition(); return; }
     // PROPAGATED: did it leave interpreted code before it came to this activation? (A built-in function's or native method's
@@ -3315,8 +3318,8 @@ inline Value activationExecutable(bool method, const std::string &scopeClass, co
 inline RexxObjectPtr compiledStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, const TraceFrame &f, const std::string &line, const std::string &program) {
     const ClauseInfo &who = f.table[-1];
     const std::string body = who.text, scope = body.size() ? std::string(who.text + body.size() + 1) : std::string();
-    const char *type = f.label ? "INTERNALCALL" : who.depth == BodyMethod ? "METHOD" : who.depth == BodyProgram ? "PROGRAM" : "ROUTINE";
-    const std::string name = f.label ? std::string(f.label) : who.depth == BodyProgram && !program.empty() ? program : body;
+    const char *type = f.label ? "INTERNALCALL" : who.depth == BodyMethod ? "METHOD" : who.depth == BodyProgram ? "PROGRAM" : who.depth == BodyCompile ? "COMPILE" : "ROUTINE";
+    const std::string name = f.label ? std::string(f.label) : (who.depth == BodyProgram || who.depth == BodyCompile) && !program.empty() ? program : body;
     const std::string executable = std::string(who.depth != BodyMethod ? "R" : who.line ? "C" : "M") + " " + scope + " " + body;
     rxobj::LocalRefs temps(t);
     auto text = [&](const std::string &s) { return temps((RexxObjectPtr)t->NewString(s.data(), s.size())); };
@@ -5428,7 +5431,8 @@ inline std::atomic<unsigned long> &interpretCounter() { static std::atomic<unsig
 // (the clause at fault, first in the traceback at the INTERPRET's line; kept for good: an error's text, once per clause)
 inline const ClauseInfo *interpretFaultClause(std::string_view src, std::size_t from, std::size_t line) {
     static std::mutex lock;
-    static std::map<std::pair<std::size_t, std::string>, ClauseInfo> *known = new std::map<std::pair<std::size_t, std::string>, ClauseInfo>;
+    using Table = std::array<ClauseInfo, 2>;   // (whose it is, then the clause)
+    static std::map<std::pair<std::size_t, std::string>, Table> *known = new std::map<std::pair<std::size_t, std::string>, Table>;
     std::size_t to = from;
     char quote = 0;
     for (; to < src.size() && src[to] != '\n'; ++to) {
@@ -5438,8 +5442,8 @@ inline const ClauseInfo *interpretFaultClause(std::string_view src, std::size_t 
     }
     std::lock_guard<std::mutex> g(lock);
     auto it = known->try_emplace({line, std::string(src.substr(from, to - from))}).first;
-    it->second = ClauseInfo{static_cast<unsigned>(line), 0, it->first.second.c_str()};
-    return &it->second;
+    it->second = {ClauseInfo{0u, BodyCompile, "\0"}, ClauseInfo{static_cast<unsigned>(line), 0, it->first.second.c_str()}};
+    return &it->second[1];
 }
 struct InterpretFault {   // (its frame: without indentation, the INTERPRET's clause keeps its own)
     ThreadState &t = threadState();
