@@ -125,14 +125,21 @@ public class OodJavaPlayer extends Thread {
         } catch (Exception e) { say("shot failed " + e); }
     }
     private static final String CLOSERS = "/^(OK|Ok|Close|Cancel|Exit|Quit|Done|Finish|End|No|Yes|E&xit|Abbrechen)$/";
+    private static final String REFUSERS = "/^(Cancel|Close|No|Exit|Quit|Abbrechen)$/";
     private void closeAll(long ms) throws Exception {
+        int tries = 0; Window last = null;
         long end = System.currentTimeMillis() + ms;
         while (System.currentTimeMillis() < end) {
             List<Window> ws = edt(OodJavaPlayer::windows); if (ws.isEmpty()) { Thread.sleep(400); if (edt(OodJavaPlayer::windows).isEmpty()) return; continue; }
             Window top = ws.get(ws.size() - 1);
+            if (top != last) { tries = 0; last = top; }
             JButton def = edt(() -> top instanceof RootPaneContainer ? ((RootPaneContainer) top).getRootPane().getDefaultButton() : null);
-            List<Component> named = find(CLOSERS);
-            if (!named.isEmpty() && named.get(0) instanceof AbstractButton) click(named.get(0), CLOSERS);
+            /* the first press is the dialog's own way out (OK, Close ...); a dialog that refuses it, as a
+               property sheet whose page will not be left, is then cancelled */
+            String words = tries++ == 0 ? CLOSERS : REFUSERS;
+            List<Component> named = find(words);
+            if (named.isEmpty() && words == REFUSERS) named = find(words = CLOSERS);
+            if (!named.isEmpty() && named.get(0) instanceof AbstractButton) click(named.get(0), words);
             else if (def != null) click(def, "");
             else edt(() -> { top.dispatchEvent(new WindowEvent(top, WindowEvent.WINDOW_CLOSING)); return null; });
             Thread.sleep(500);
