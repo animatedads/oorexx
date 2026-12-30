@@ -60,13 +60,18 @@
 ::attribute ignoreEnding
 ::attribute columns                      -- "": the whole line; "7-72": only these columns (COBOL, fixed cards); "11-": from 11 on
 ::attribute byCharacter                  -- the parts of a changed line: characters, not words
+::attribute asCode                       -- the texts are read as code (OodSource.cls): how it is laid out does not count
+::attribute ignoreComments               -- as code: nor do the comments
+::attribute codeKind                     -- as code: which reader (oodSourceKinds); "": by the files' names, or by the text
 ::method init
-  expose ignoreCase ignoreBlanks ignoreBlankLines ignoreStarting ignoreContaining ignoreEnding columns byCharacter
+  expose ignoreCase ignoreBlanks ignoreBlankLines ignoreStarting ignoreContaining ignoreEnding columns byCharacter asCode ignoreComments codeKind
+  asCode = .false; ignoreComments = .false; codeKind = ""
   ignoreCase = .false; ignoreBlanks = ""; ignoreBlankLines = .false
   ignoreStarting = .array~new; ignoreContaining = .array~new; ignoreEnding = .array~new
   columns = ""; byCharacter = .false
 ::method check                           -- "" or why the options cannot be used
-  expose columns ignoreBlanks
+  expose columns ignoreBlanks codeKind
+  if codeKind \== "" then if \oodSourceKinds()~hasItem(codeKind) then return "code:" oodSourceKinds()~makeString("L", ", ")", not" codeKind
   if wordPos(ignoreBlanks, "ALL CHANGE") = 0 & ignoreBlanks \== "" then return "blanks: ALL, CHANGE or nothing, not" ignoreBlanks
   if columns == "" then return ""
   parse var columns a "-" b
@@ -100,6 +105,13 @@
 ::method hasPasses
   expose ignoreBlankLines ignoreStarting ignoreContaining ignoreEnding
   return ignoreBlankLines | ignoreStarting~items + ignoreContaining~items + ignoreEnding~items > 0
+::method forFile                         -- these options for a file of this name: as code, with its reader
+  expose asCode codeKind
+  use strict arg name, text = ""
+  if \asCode | codeKind \== "" then return self
+  o = self~copy
+  o~codeKind = oodSourceKind(name, text)
+  return o
 /* for a patch: nothing is left out, not even the last line's missing end */
 ::class OodPatchOptions subclass OodCompareOptions
 
@@ -119,8 +131,10 @@
 ::attribute ln
 ::attribute r1
 ::attribute rn
+::attribute units                         -- as code: the pieces it is made of, blocks themselves; .nil: none
 ::method init
-  expose kind l1 ln r1 rn
+  expose kind l1 ln r1 rn units
+  units = .nil
   use strict arg kind, l1, ln, r1, rn
 ::method differs
   expose kind
@@ -268,7 +282,7 @@
 
 /* Two texts compared. */
 ::class OodCompare public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-30"
 ::attribute left get                     -- the lines
 ::attribute right get
@@ -284,7 +298,13 @@
   if why \== "" then raise syntax 93.900 array(why)
   self~run
 ::method run private
-  expose left right options blocks leftEnd rightEnd
+  expose left right options blocks leftEnd rightEnd code
+  code = .nil
+  if options~asCode then do
+    code = .OodCodeMatch~new(left, right, options)
+    blocks = code~blocks
+    return
+  end
   a = .array~new(left~items); b = .array~new(right~items)
   do l over left; a~append(options~key(l)); end
   do l over right; b~append(options~key(l)); end
@@ -378,7 +398,7 @@
    or 0, block number).  In a changed block the lines that are most alike
    stand against each other. */
 ::method rows
-  expose blocks left right
+  expose blocks left right code
   out = .array~new
   do n = 1 to blocks~items
     b = blocks[n]
@@ -386,8 +406,30 @@
       do i = 0 to b~ln - 1; out~append(.array~of(b~l1 + i, b~r1 + i, n)); end
       iterate
     end
+    if b~units \== .nil then do           -- as code: what belongs together stands together
+      do u over b~units
+        if u~ln > 0 & u~rn > 0 & u~kind \== "LOOSE" then ps = self~against(u)
+        else ps = self~pairUp(u)
+        do p over ps; out~append(.array~of(p[1], p[2], n)); end
+      end
+      iterate
+    end
     do p over self~pairUp(b); out~append(.array~of(p[1], p[2], n)); end
   end
+  return out
+::method against private                  -- as code: a line stands against the first line that has some of it
+  expose code
+  use strict arg u
+  out = .array~new
+  j = u~r1; je = u~r1 + u~rn - 1
+  do i = u~l1 to u~l1 + u~ln - 1
+    y = code~firstOn(i)
+    if y = 0 | y < j then y = j
+    do while j < y & j <= je; out~append(.array~of(0, j)); j += 1; end
+    if j <= je then do; out~append(.array~of(i, j)); j += 1; end
+    else out~append(.array~of(i, 0))
+  end
+  do j = j to je; out~append(.array~of(0, j)); end
   return out
 ::method pairUp private                   -- a block's lines, paired: .array~of(left or 0, right or 0) in order
   expose left right
@@ -445,9 +487,30 @@
   call letGo packed, holdL, holdR
   return packed
 ::method inLine                           -- the parts of two lines that differ: .array~of(left ranges, right ranges), a range .array~of(column, length)
-  expose left right options
+  expose left right options code
   use strict arg l, r
+  if code \== .nil then return .array~of(code~parts(1, l), code~parts(2, r))
   return oodLineParts(left[l], right[r], options)
+::method asCode                           -- .true: the texts were compared as code
+  expose code
+  return code \== .nil
+::method codeParts                        -- as code: the parts of one side's line that the other side has not
+  expose code
+  use strict arg side, line
+  return code~parts(side, line)
+::method onlyHere                         -- as code: nothing of this line is on the other side
+  expose code
+  use strict arg side, line
+  return code~onlyHere(side, line)
+::method codeKind
+  expose code
+  if code == .nil then return ""
+  return code~kind
+::method layoutLines                      -- lines that differ in layout only: .array~of(left, right)
+  expose blocks
+  l = 0; r = 0
+  do b over blocks; if b~kind == "PASSED" then do; l += b~ln; r += b~rn; end; end
+  return .array~of(l, r)
 /* patch: a unified diff.  Always the texts as they are: an option that
    hides a difference would make a patch that does not apply. */
 ::method patch
@@ -512,6 +575,7 @@
   out~append('td.n{width:4em;text-align:right;color:#777;background:#f0f0f0}td.c{background:#fff3cd}td.l{background:#ffe0e0}', nl)
   out~append('td.r{background:#ddf4dd}td.p{color:#888}td.e{background:#eee}mark{background:#ffc04d}tr.g td{color:#777;background:#f8f8f8;text-align:center}</style></head><body>', nl)
   out~append('<p>', s[1], ' differences: ', s[4], ' lines changed, ', s[2], ' only on the left, ', s[3], ' only on the right</p>', nl)
+  if self~asCode then out~append('<p>Compared as ', self~codeKind, ': ', self~layoutLines[1], ' lines on the left and ', self~layoutLines[2], ' on the right differ in layout only (grey).</p>', nl)
   out~append('<table><tr><th class="n" style="width:4em"></th><th>', html(nameL), '</th><th style="width:4em"></th><th>', html(nameR), '</th></tr>', nl)
   gap = 0
   do row over self~rows
@@ -526,7 +590,13 @@
     if row[2] > 0 then do; rn = row[2]; rt = html(right[rn]); end
     if b~kind == "PASSED" then do; cl = "p"; cr = "p"; end
     if b~differs then do
-      if row[1] > 0 & row[2] > 0 then do
+      if self~asCode then do
+        if row[1] > 0 then do; cl = "c"; lt = marked(left[ln], self~codeParts(1, ln)); if self~onlyHere(1, ln) then cl = "l"; end
+        else cl = "e"
+        if row[2] > 0 then do; cr = "c"; rt = marked(right[rn], self~codeParts(2, rn)); if self~onlyHere(2, rn) then cr = "r"; end
+        else cr = "e"
+      end
+      else if row[1] > 0 & row[2] > 0 then do
         parts = self~inLine(ln, rn)
         lt = marked(left[ln], parts[1]); rt = marked(right[rn], parts[2])
         cl = "c"; cr = "c"
@@ -538,6 +608,265 @@
   end
   out~append('</table>', nl, '<p>Made by the ooDialog Designer (OodCompare). Architecture: Tom Dyer. Code: Claude (Opus 5.6).</p></body></html>', nl)
   return out~string
+
+/* Two texts as code.  Statements are matched as wholes; in what is left,
+   token by token.  Then the lines are put together into pieces: lines that
+   share a matched token belong to one piece, so a statement on one line and
+   the same statement on four are one piece, and one row block. */
+::class OodCodeMatch public
+::attribute blocks get
+::attribute kind get
+::method init
+  expose left right a b na nb blocks kind hit nhit
+  use strict arg left, right, options
+  ta = left~makeString("L", "0a"x); tb = right~makeString("L", "0a"x)
+  kind = options~codeKind
+  if kind == "" then kind = oodSourceKind("", ta)
+  if options~columns \== "" then do; ta = inColumns(left, options~columns); tb = inColumns(right, options~columns); end
+  if options~ignoreCase then do; ta = ta~upper; tb = tb~upper; end
+  a = oodSourceOf(kind, ta); b = oodSourceOf(kind, tb)
+  if options~hasPasses then do
+    a = a~without(passing(left, options)); b = b~without(passing(right, options))
+  end
+  na = a~note; nb = b~note
+  if options~ignoreComments then do; na = .OodSource~new("text", a~lines); nb = .OodSource~new("text", b~lines); end
+  m = matchTokens(a, b)                   -- what of the code is on both sides; then of the comments
+  nm = matchTokens(na, nb)
+  hit = .array~of(m, turned(m, b~key~items)); nhit = .array~of(nm, turned(nm, nb~key~items))
+  self~build
+/* From the top: the least piece that no match leaves. */
+::method build private
+  expose left right a b na nb hit nhit blocks
+  loL = .array~new; hiL = .array~new; loR = .array~new; hiR = .array~new   -- line -> the first and last line it has a match on
+  call links a, b, hit[1], loL, hiL, loR, hiR
+  call links na, nb, nhit[1], loL, hiL, loR, hiR
+  units = .array~new
+  i = 1; j = 1; nl = left~items; nr = right~items
+  do while i <= nl | j <= nr
+    freeL = .false; freeR = .false
+    if i <= nl then freeL = \hiL~hasIndex(i)
+    if j <= nr then freeR = \hiR~hasIndex(j)
+    if freeL & freeR then if left[i] == right[j] then do
+      units~append(self~unit(i, 1, j, 1)); i += 1; j += 1
+      iterate
+    end
+    if freeL & freeR then do              -- two free runs: what is the same in both keeps together
+      x = i; y = j
+      do while x <= nl; if hiL~hasIndex(x) then leave; x += 1; end
+      do while y <= nr; if hiR~hasIndex(y) then leave; y += 1; end
+      m = oodMatch(left~section(i, x - i), right~section(j, y - j))
+      j0 = j
+      do k = 1 to m~items
+        if m[k] = 0 then do; units~append(self~unit(i, 1, j, 0)); i += 1; iterate; end
+        do while j < j0 + m[k] - 1; units~append(self~unit(i, 0, j, 1)); j += 1; end
+        units~append(self~unit(i, 1, j, 1)); i += 1; j += 1
+      end
+      do while j < y; units~append(self~unit(i, 0, j, 1)); j += 1; end
+      iterate
+    end
+    if freeL then do; units~append(self~unit(i, 1, j, 0)); i += 1; iterate; end
+    if freeR then do; units~append(self~unit(i, 0, j, 1)); j += 1; iterate; end
+    if i > nl then do; units~append(self~unit(i, 0, j, 1)); j += 1; iterate; end
+    if j > nr then do; units~append(self~unit(i, 1, j, 0)); i += 1; iterate; end
+    ie = i; je = j; x = i; y = j
+    do while x <= ie | y <= je
+      if x <= ie then do; if hiL~hasIndex(x) then je = max(je, hiL[x]); x += 1; end
+      if y <= je then do; if hiR~hasIndex(y) then ie = max(ie, hiR[y]); y += 1; end
+    end
+    units~append(self~unit(i, ie - i + 1, j, je - j + 1))
+    i = ie + 1; j = je + 1
+  end
+  -- neighbours of one kind are one block
+  blocks = .array~new
+  last = .nil; was = ""
+  do u over units
+    now = u~kind
+    if now == "LEFT" | now == "RIGHT" | now == "CHANGED" then now = "DIFFERS"
+    if now \== was then do
+      last = .OodDiffBlock~new(u~kind, u~l1, 0, u~r1, 0)
+      if now \== "SAME" then last~units = .array~new
+      blocks~append(last); was = now
+    end
+    last~ln = last~ln + u~ln; last~rn = last~rn + u~rn
+    if now == "DIFFERS" then do
+      last~kind = "CHANGED"
+      if last~ln = 0 then last~kind = "RIGHT"
+      if last~rn = 0 then last~kind = "LEFT"
+    end
+    if now == "SAME" then iterate
+    k = last~units                        -- lines of one side only gather, so that they can be paired by likeness
+    if k~items > 0 then do
+      p = k[k~items]
+      if (p~ln = 0 | p~rn = 0 | p~kind == "LOOSE") & (u~ln = 0 | u~rn = 0) then do
+        p~ln = p~ln + u~ln; p~rn = p~rn + u~rn; p~kind = "LOOSE"
+        iterate
+      end
+    end
+    k~append(.OodDiffBlock~new(u~kind, u~l1, u~ln, u~r1, u~rn))
+  end
+::method unit private                     -- a piece, and what it is
+  expose left right
+  use strict arg l1, ln, r1, rn
+  if ln = 1 & rn = 1 then if left[l1] == right[r1] then return .OodDiffBlock~new("SAME", l1, 1, r1, 1)
+  kind = "PASSED"
+  do i = l1 to l1 + ln - 1 while kind == "PASSED"; if self~differsAt(1, i) then kind = "CHANGED"; end
+  do i = r1 to r1 + rn - 1 while kind == "PASSED"; if self~differsAt(2, i) then kind = "CHANGED"; end
+  if kind == "CHANGED" then do
+    if ln = 0 then kind = "RIGHT"
+    if rn = 0 then kind = "LEFT"
+  end
+  return .OodDiffBlock~new(kind, l1, ln, r1, rn)
+::method differsAt private                -- has this line a token that the other side has not?
+  expose a b na nb hit nhit
+  use strict arg side, line
+  s = a; t = na; if side = 2 then do; s = b; t = nb; end
+  do i = s~firstOf(line) to s~firstOf(line + 1) - 1; if hit[side][i] = 0 then return .true; end
+  do i = t~firstOf(line) to t~firstOf(line + 1) - 1; if nhit[side][i] = 0 then return .true; end
+  return .false
+::method firstOn                          -- the first line on the right with a token of this line on the left; 0: none
+  expose a na hit nhit b nb
+  use strict arg line
+  y = 0
+  do i = a~firstOf(line) to a~firstOf(line + 1) - 1
+    k = hit[1][i]
+    if k > 0 then do; y = b~line[k]; leave; end
+  end
+  do i = na~firstOf(line) to na~firstOf(line + 1) - 1
+    k = nhit[1][i]
+    if k > 0 then do; if y = 0 | nb~line[k] < y then y = nb~line[k]; leave; end
+  end
+  return y
+::method onlyHere
+  expose a b na nb hit nhit
+  use strict arg side, line
+  s = a; t = na; if side = 2 then do; s = b; t = nb; end
+  n = 0
+  do i = s~firstOf(line) to s~firstOf(line + 1) - 1; if hit[side][i] > 0 then return .false; n += 1; end
+  do i = t~firstOf(line) to t~firstOf(line + 1) - 1; if nhit[side][i] > 0 then return .false; n += 1; end
+  return n > 0
+::method parts                            -- the stretches of a line that the other side has not: .array~of(column, length)
+  expose a b na nb hit nhit
+  use strict arg side, line
+  s = a; t = na; if side = 2 then do; s = b; t = nb; end
+  found = .array~new
+  do i = s~firstOf(line) to s~firstOf(line + 1) - 1; if hit[side][i] = 0 then call spot found, s, i, i > s~firstOf(line), hit[side]; end
+  do i = t~firstOf(line) to t~firstOf(line + 1) - 1; if nhit[side][i] = 0 then call spot found, t, i, i > t~firstOf(line), nhit[side]; end
+  if found~items < 2 then return found
+  out = found~sortWith(.OodSpotOrder~new)
+  one = .array~new                        -- (the two streams may touch)
+  do p over out
+    if one~items > 0 then do
+      q = one[one~items]
+      if p[1] <= q[1] + q[2] then do; q[2] = max(q[2], p[1] + p[2] - q[1]); iterate; end
+    end
+    one~append(p)
+  end
+  return one
+::class OodSpotOrder subclass Comparator
+::method compare
+  use strict arg x, y
+  return (x[1] - y[1])~sign
+::routine spot                            -- a token's stretch; one after another with the blanks between them
+  use strict arg found, s, i, more, hits
+  n = max(1, s~len[i])                    -- (a statement's end at a line end: the last character)
+  if more & found~items > 0 then if hits[i - 1] = 0 then do
+    p = found[found~items]
+    p[2] = max(p[2], s~col[i] + n - p[1])
+    return
+  end
+  found~append(.array~of(s~col[i], n))
+::routine turned                          -- the matches seen from the other side
+  use strict arg m, n
+  out = .array~new(n)
+  do i = 1 to n; out[i] = 0; end
+  do i = 1 to m~items; if m[i] > 0 then out[m[i]] = i; end
+  return out
+::routine links
+  use strict arg s, t, m, loL, hiL, loR, hiR
+  do i = 1 to m~items
+    if m[i] = 0 then iterate
+    x = s~line[i]; y = t~line[m[i]]
+    if \hiL~hasIndex(x) then do; loL[x] = y; hiL[x] = y; end
+    else do; loL[x] = min(loL[x], y); hiL[x] = max(hiL[x], y); end
+    if \hiR~hasIndex(y) then do; loR[y] = x; hiR[y] = x; end
+    else do; loR[y] = min(loR[y], x); hiR[y] = max(hiR[y], x); end
+  end
+/* The tokens of two sources that are the same: statements first, then the
+   tokens of the statements in between.  Two stretches that have nothing to do with
+   each other still share brackets and signs: a short run of matches in a gap
+   counts only where the lines have a longer one in common. */
+::routine matchTokens
+  use strict arg s, t
+  m = .array~new(s~key~items)
+  do i = 1 to s~key~items; m[i] = 0; end
+  if s~key~items = 0 | t~key~items = 0 then return m
+  c = oodMatch(s~chunkKeys, t~chunkKeys)
+  ce = s~chunkEnd; de = t~chunkEnd
+  gapA = 0; gapB = 0                      -- the last chunk before the gap
+  do k = 1 to ce~items + 1
+    if k <= ce~items then do
+      if c[k] = 0 then iterate
+      d = c[k]
+    end
+    else d = de~items + 1
+    if k - gapA > 1 & d - gapB > 1 then do
+      a0 = 1; if gapA > 0 then a0 = ce[gapA] + 1
+      b0 = 1; if gapB > 0 then b0 = de[gapB] + 1
+      call matchGap s, t, m, a0, ce[k - 1], b0, de[d - 1], (k - gapA = 2 & d - gapB = 2)
+    end
+    if k <= ce~items then do
+      a0 = 1; if k > 1 then a0 = ce[k - 1] + 1
+      b0 = 1; if d > 1 then b0 = de[d - 1] + 1
+      do i = 0 to ce[k] - a0; m[a0 + i] = b0 + i; end
+    end
+    gapA = k; gapB = d
+  end
+  return m
+::routine matchGap
+  use strict arg s, t, m, a0, a1, b0, b1, alone
+  g = oodMatch(s~key~section(a0, a1 - a0 + 1), t~key~section(b0, b1 - b0 + 1), 400)
+  runs = .array~new                       -- .array~of(from, items, strong)
+  i = 1
+  do while i <= g~items
+    if g[i] = 0 then do; i += 1; iterate; end
+    e = i
+    do while e < g~items; if g[e + 1] \= g[e] + 1 then leave; e += 1; end
+    said = 0
+    do x = i to e; if s~key[a0 + x - 1]~verify("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", "M") > 0 then said += 1; end
+    runs~append(.array~of(i, e - i + 1, alone | (e - i >= 3 & said >= 2)))
+    i = e + 1
+  end
+  held = .set~new                         -- pairs of lines that belong together
+  do r over runs
+    if r[3] then do x = r[1] to r[1] + r[2] - 1; held~put(s~line[a0 + x - 1] t~line[b0 + g[x] - 1]); end
+  end
+  do pass = 1 to 2
+    do r over runs
+      if r[3] then iterate
+      f = r[1]; e = f + r[2] - 1
+      if held~hasItem(s~line[a0 + f - 1] t~line[b0 + g[f] - 1]) | held~hasItem(s~line[a0 + e - 1] t~line[b0 + g[e] - 1]) then do
+        r[3] = .true
+        do x = f to e; held~put(s~line[a0 + x - 1] t~line[b0 + g[x] - 1]); end
+      end
+    end
+  end
+  do r over runs
+    if r[3] then do x = r[1] to r[1] + r[2] - 1; m[a0 + x - 1] = b0 + g[x] - 1; end
+  end
+::routine passing                         -- the lines the options leave out, as indexes
+  use strict arg lines, options
+  gone = .array~new
+  do i = 1 to lines~items; if options~passes(lines[i]) then gone[i] = 1; end
+  return gone
+::routine inColumns                       -- only these columns, the rest blank: the tokens keep their places
+  use strict arg lines, columns
+  parse var columns a "-" b
+  out = .array~new(lines~items)
+  do l over lines
+    if b \== "" then l = l~left(min(b, l~length))
+    out~append(copies(" ", min(a - 1, l~length)) || l~substr(a))
+  end
+  return out~makeString("L", "0a"x)
 
 ::routine letGo                           -- the lines held back on each side, paired in order
   use strict arg out, l, r
@@ -701,6 +1030,12 @@
   ends = mergedEnd(baseText, mineText, theirsText)
   kb = keysOf(b, options); km = keysOf(m, options); kt = keysOf(t, options)
   mm = oodMatch(kb, km); mt = oodMatch(kb, kt)
+  sb = .nil                               -- as code: a stretch that one side only laid out anew is no change
+  if options~asCode then do
+    kind = options~codeKind
+    if kind == "" then kind = oodSourceKind("", baseText)
+    sb = oodSourceOf(kind, baseText); sm9 = oodSourceOf(kind, mineText); st9 = oodSourceOf(kind, theirsText)
+  end
   regions = .array~new
   i = 1; j = 1; k = 1                     -- the next line of base, mine, theirs
   do forever
@@ -720,6 +1055,11 @@
     else do; j = m~items + 1; k = t~items + 1; end
     rb = part(b, i0, i); rm = part(m, j0, j); rt = part(t, k0, k)
     sm = sameLines(part(kb, i0, i), part(km, j0, j)); st = sameLines(part(kb, i0, i), part(kt, k0, k))
+    if sb \== .nil & \sm & \st then do      -- both changed it: did one of them change the layout only?
+      cm = sameCode(sb, i0, i, sm9, j0, j, options); ct = sameCode(sb, i0, i, st9, k0, k, options)
+      if ct then st = .true
+      else if cm then sm = .true
+    end
     select
       when sm & st then kind = "SAME"
       when st then kind = "MINE"
@@ -769,6 +1109,11 @@
   use strict arg lines, a, b
   if b <= a then return .array~new
   return lines~section(a, b - a)
+::routine sameCode                        -- are lines a to (not) b of one source the code of lines c to (not) d of another?
+  use strict arg s, a, b, t, c, d, options
+  if s~lineKeys(a, b - 1) \== t~lineKeys(c, d - 1) then return .false
+  if options~ignoreComments then return .true
+  return s~note~lineKeys(a, b - 1) == t~note~lineKeys(c, d - 1)
 ::routine sameLines
   use strict arg a, b
   if a~items \= b~items then return .false
@@ -805,7 +1150,8 @@
   return regions
 
 /* Two folders.  An entry: .array~of(name, status, size left, size right);
-   status SAME, DIFFERENT, LEFT or RIGHT.  The bytes decide, not the times;
+   status SAME, DIFFERENT, LEFT, RIGHT, or LAYOUT (options with asCode: the
+   same code laid out another way).  The bytes decide, not the times;
    with options, files whose lines differ only in what the options leave out
    are SAME. */
 ::class OodFolderCompare public
@@ -834,7 +1180,7 @@
       when \a~hasIndex(n) then entries~append(.array~of(n, "RIGHT", "", b[n]))
       otherwise do
         st = "DIFFERENT"
-        if self~sameFile(n, a[n], b[n]) then st = "SAME"
+        if self~sameFile(n, a[n], b[n]) then st = self~how
         entries~append(.array~of(n, st, a[n], b[n]))
       end
     end
@@ -861,15 +1207,21 @@
     end
   end
   return out
+::method how private                      -- (sameFile's) the same byte for byte, or only as code?
+  expose bytesSame options
+  if bytesSame | options == .nil then return "SAME"
+  if options~asCode then return "LAYOUT"
+  return "SAME"
 ::method sameFile private
-  expose left right options
+  expose left right options bytesSame
+  bytesSame = .false
   use strict arg n, la, lb
   if options == .nil & la \= lb then return .false
   ta = self~read(left, n); tb = self~read(right, n)
-  if ta == tb then return .true
+  if ta == tb then do; bytesSame = .true; return .true; end
   if options == .nil then return .false
   if oodIsBinary(ta) | oodIsBinary(tb) then return .false
-  return .OodCompare~new(ta, tb, options)~same
+  return .OodCompare~new(ta, tb, options~forFile(n, ta))~same
 ::method read
   use strict arg root, n
   return oodReadFile(root || .File~separator || n)
@@ -902,3 +1254,5 @@
     out~append(d2x(i - 1, 8), "  ", hex, " ", shown, "0a"x)
   end
   return out~string
+
+::requires "OodSource.cls"

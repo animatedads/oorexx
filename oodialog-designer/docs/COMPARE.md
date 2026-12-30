@@ -1,7 +1,7 @@
 # Comparing and merging
 
 - **Architecture:** Tom Dyer
-- **Design and code:** Claude (Opus 5.6), designer v0.90
+- **Design and code:** Claude (Opus 5.6), designer v0.90; as code: v0.92
 - **Written by:** Claude (Opus 5.6), 30 Dec 2026
 
 ## Where it is
@@ -23,7 +23,7 @@ git config mergetool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE" "$BASE" "$M
   editor has. A line the other side has not stands against an empty row. Yellow:
   changed, the parts that differ darker; red: only on the left; green: only on the
   right. Previous, Next, Copy to right, Copy to left, Differences only, Options,
-  Save, Report (an `.html` page, or a patch). The strip at the right is the
+  As code, Save, Report (an `.html` page, or a patch). The strip at the right is the
   whole text; a click goes there. Copying is an edit: Ctrl+Z takes it back.
 - **A merge** (`OodMergeDlg`): mine and theirs above, the result below. What
   only one side changed is in the result already. A conflict stands there
@@ -35,11 +35,45 @@ git config mergetool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE" "$BASE" "$M
   Nothing is ever deleted. `.git`, `.svn` and `CVS` are left out.
 - Bytes that are no text are shown as dumps, to read only.
 
+## As code
+
+**As code** in the window, `-code` on the command line. The texts are read by a
+reader for their language (`OodSource.cls`), by the file's name or as the options
+say, and token is compared with token. Light grey: the same code, laid out another
+way. Yellow: the statement with a real difference, the token that differs darker.
+
+| Language | Does not count |
+|---|---|
+| all | how lines are broken, indenting, empty lines, how many blanks, how a comment's words are laid out |
+| Rexx | also: case outside strings, `'a'` or `"a"`, a line end or `;`, `,` and `-` that continue a line, `<>` or `\=`, a line end after THEN |
+| C, C++, Java, JavaScript, JSON | also: a comma before a closing `}` (JavaScript, JSON: any bracket); C: a long string cut into pieces; JavaScript: quotes, the last `;` before `}` |
+| CSS, SQL | CSS: the last `;`, `.5` or `0.5`; SQL: case outside strings and quoted names |
+| COBOL, JCL | COBOL: columns 1-6 and 73-80 of a card, case, commas between operands; JCL: 73-80, where a statement is continued |
+| Python | how wide an indent is (not how deep a line stands), quotes, a last comma that says nothing |
+| XML, HTML | also a blank between a text and the tag next to it |
+| text | line breaks inside a paragraph |
+
+**What counts all the same.** A blank between two operands in Rexx is an operator:
+`a (b)` is not `a(b)`. Likewise: a string's case and blanks, `a+ +b` against `a++b`, a
+line end after JavaScript's `return`, Python's `(a,)`, a line of C's preprocessor.
+**When a case is unclear, it is shown**: a layout shown as a change costs a
+glance, a change hidden as layout costs a day. One exception, XML's, is in the table.
+
+It does not know that `if (a) b;` and `if (a) { b; }` do the same, nor brackets
+that change nothing, nor two JavaScript strings joined by `+`: those are other tokens.
+
+Comments count, unless **Comments do not count either** (`-nocomments`). They are
+compared beside the code, so a comment moved from the end of a line to the line above
+is no difference. The lines the options leave out, the columns and case work as
+before. A merge made with `-code` takes a side that only laid a stretch out anew as
+unchanged there. A patch is made of the texts as they are.
+
 ## The parts
 
 | File | Has |
 |---|---|
 | `OodCompare.cls` | `OodCompare` (two texts), `OodMerge3`, `OodFolderCompare`, `OodCompareOptions`; no dialog |
+| `OodSource.cls` | the readers: a text as tokens, each with its line and column; no dialog |
 | `OodCompareView.cls` | `OodComparePair` (two editors kept aligned), `OodMergeView`; no ooDialog |
 | `OodCompareDlg.cls` | the windows |
 | `oodcompare.rex` | the command line |
@@ -54,6 +88,28 @@ against each other.
 
 **A patch hides nothing.** Whatever the options leave out, a patch is made from
 the texts as they are, with a missing last line end.
+
+## How "as code" was checked
+
+- **What is left out is really layout.** `tests/OodRelay.cls` writes a program anew from
+  its tokens alone, in a random layout. All 57 files in `src` were written anew this way
+  and the designer's tests run on them: 51 of 51 passed (an earlier layout: 50 of 50, before the last test was there). `tests/relay.sh`.
+- **Other people's formatters**, 30 Dec 2026, differences found line by line and as code:
+
+| Text | Formatter | Lines | By line | As code |
+|---|---|---|---|---|
+| C++ (Qt renderer) | clang-format, GNU | 7944 to 17656 | 293 blocks | 0 |
+| C++ (the same) | clang-format, Google, 60 columns | 7944 to 17178 | 323 | 1 (a string cut inside a word) |
+| Java | clang-format, GNU | 233 to 355 | 3 | 2 (strings cut with `+`) |
+| CSS | Prettier | 297 to 1455 | 12 | 2 (`-.5` to `-0.5`, a quoted value) |
+| JavaScript | Prettier, 60 columns | 3090 to 9565 | 82 | 106 (brackets put in or taken out) |
+| Python (argparse) | Black, 50 columns | 2690 to 4277 | 410 | 149 (brackets put in) |
+| SQL | sqlformat | 19 to 20 | 1 | 0 |
+| XML | xmllint | 263 to 258 | 4 | 1 (the first line put in) |
+
+- One word changed in the restyled C++ of 17656 lines: one difference, at its line.
+- `tests/t51_source.rex`: 113 checks, what is the same and what is not, language by language.
+- Time: the two C++ texts 6 to 9 s, a program of 2700 lines read in 0.3 s (ooRexx, Linux).
 
 ## How it was checked
 

@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.91.0
+# ooDialog Designer — v0.92.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,26 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-30, v0.91.0)
+## State (2026-12-30, v0.92.0)
+
+v0.92: **Compared as code, found as code.** A comparison can read both texts as
+code: how lines are broken and indented, blanks, and what else a language says
+does not matter (in Rexx the case of names and which quotes a string has) are no
+differences; two programmers' layouts of one method show the one sign that
+differs. Readers for Rexx, C and C++, Java, JavaScript, CSS, SQL, COBOL (from
+cards too), JCL, Python, JSON, XML and plain text. Files of two folders that differ
+in layout only say so; a merge does not call a new layout a conflict; the
+command line has `-code` and `-nocomments`. Find takes a pattern as code as well:
+`max($1, $2)` finds the call however it is written and `max($2, $1)` changes its
+arguments over; and it looks everywhere, or only in or out of comments and strings.
+`docs/COMPARE.md`, `docs/FINDING.md`. Code: Claude (Opus 5.6).
+
+- "Replace this one" goes on to the next place when what was put there fits the
+  pattern again.
+- Tests: t51_source, cm04_code, fd01_code; `tests/relay.sh` runs all tests on a copy of
+  the designer whose every program is laid out anew at random.
+
+### v0.91.0
 
 v0.91: **Finding.** Find and replace in the whole project or in a folder, with
 the change shown before it is made and taken back after; a name's definition,

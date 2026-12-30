@@ -75,6 +75,9 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory | UltraEdit, SlickEdit |
 | Two texts, blocks and words marked, both edited | yes | UltraCompare, SlickEdit |
 | Leave out case, blanks, empty lines, lines with a text, columns | yes | UltraCompare |
+| Compared as code: line breaks, indenting, how a programmer formats | yes, 11 languages and text, since v0.92 (`docs/COMPARE.md`) | SlickEdit |
+| Find a piece of code however it is laid out, `$1` for its parts | yes, since v0.92 | - |
+| Find only in, or not in, comments and strings | yes, five choices | SlickEdit, by every colour |
 | Three texts merged, the conflicts decided, git's marks | yes | UltraCompare, SlickEdit |
 | Two folders | yes, two | UltraCompare: three as well |
 | Patch, HTML report, command line, git difftool and mergetool | yes | UltraCompare |

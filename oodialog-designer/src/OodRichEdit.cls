@@ -287,6 +287,7 @@
 ::method toggleRegex;     use arg ed; ed~toggleSearch("REGEX")
 ::method toggleCase;      use arg ed; ed~toggleSearch("CASE")
 ::method toggleWord;      use arg ed; ed~toggleSearch("WORD")
+::method toggleAsCode;    use arg ed; ed~toggleSearch("CODE")
 ::method closeFind;       use arg ed; ed~closeFind
 ::method switchField
   use arg ed
@@ -396,7 +397,7 @@
   barKeys~bind("27", "closeFind");  barKeys~bind("114", "findNext");  barKeys~bind("114+S", "findPrevious")
   barKeys~bind("65+A", "replaceAll"); barKeys~bind("82+A", "toggleRegex"); barKeys~bind("67+A", "toggleCase")
   barKeys~bind("87+A", "toggleWord"); barKeys~bind("9", "switchField"); barKeys~bind("70+C", "find")
-  barKeys~bind("72+C", "replace"); barKeys~bind("76+A", "foldMatches")
+  barKeys~bind("72+C", "replace"); barKeys~bind("76+A", "foldMatches"); barKeys~bind("75+A", "toggleAsCode")
   hovers = .OodHoverBroker~new
   hovers~add(.OodFindingHover~new)
   tip = .nil; tipX = 0; tipY = 0; tipKey = ""
@@ -882,6 +883,7 @@
   select
     when what == "REGEX" then search~regex = \search~regex
     when what == "CASE" then search~matchCase = \search~matchCase
+    when what == "CODE" then search~asCode = \search~asCode
     otherwise search~wholeWord = \search~wholeWord
   end
   self~countMatches
@@ -928,7 +930,9 @@
   end
   return run \== ""                       -- a line end or tab was taken out: the proxy is set again
 ::method countMatches private
-  expose searcher search findStatus buffer
+  expose searcher search findStatus buffer lang
+  search~codeKind = "text"                -- (as code: the reader of the editor's language)
+  if oodSourceKinds()~hasItem(lang~name) then search~codeKind = lang~name
   why = searcher~check(search)
   if why \== "" then do; findStatus = why; return 0; end
   n = searcher~findAll(buffer~text, search)~items
@@ -2066,7 +2070,7 @@
   if ed~findBar == "GOTO" then do; self~frame(dc, r, self~rgb(150, 150, 150)); return; end
   y = r[2] + 2 + fields~items * cellH
   o = ed~search
-  flags = "regex" self~onOff(o~regex)"  case" self~onOff(o~matchCase)"  word" self~onOff(o~wholeWord)"   Esc"
+  flags = "regex" self~onOff(o~regex)"  case" self~onOff(o~matchCase)"  word" self~onOff(o~wholeWord)"  code" self~onOff(o~asCode)"   Esc"
   surface~fontColor(self~rgb(90, 90, 90), dc)
   surface~writeDirect(dc, r[1] + 4, y + 1, flags)
   self~frame(dc, r, self~rgb(150, 150, 150))

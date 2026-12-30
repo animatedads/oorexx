@@ -45,7 +45,7 @@
 
 ::class OodFindState public
 ::attribute options                       -- OodSearchOptions
-::attribute codeOnly
+::attribute where                         -- "" (everywhere) CODE COMMENTS STRINGS NAMES: oodLooksIn
 ::attribute inFolder                      -- .false: the project
 ::attribute folder
 ::attribute masks
@@ -54,10 +54,10 @@
 ::attribute at                            -- the hit gone to last: its number; 0
 ::attribute changed                       -- something has been replaced since it was .false
 ::method init
-  expose options codeOnly inFolder folder masks deep finder at changed
+  expose options where inFolder folder masks deep finder at changed
   use strict arg folder = ""
   options = .OodSearchOptions~new
-  codeOnly = .false; inFolder = .false; masks = "*.rex *.cls"; deep = .true
+  where = "ALL"; inFolder = .false; masks = "*.rex *.cls"; deep = .true
   finder = .nil; at = 0; changed = .false
 ::method step                             -- the hit so many on from the last, round the ends; .nil: there is none
   expose finder at
@@ -88,7 +88,8 @@
   self~createCheckBox(110, 58, 38, 78, 11, "", .OodUi~text("find.case"))
   self~createCheckBox(111, 138, 38, 78, 11, "", .OodUi~text("find.word"))
   self~createCheckBox(112, 218, 38, 92, 11, "", .OodUi~text("find.regex"))
-  self~createCheckBox(113, 58, 51, 150, 11, "", .OodUi~text("find.codeOnly"))
+  self~createCheckBox(114, 58, 51, 78, 11, "", .OodUi~text("find.asCode"))
+  self~createComboBox(113, 138, 50, 118, 70, "LIST VSCROLL")
   style = "GROUP"; if project == .nil then style = "GROUP DISABLED"
   self~createRadioButton(120, 6, 66, 90, 11, style, .OodUi~text("find.inProject"))
   self~createRadioButton(121, 100, 66, 54, 11, "", .OodUi~text("find.inFolder"))
@@ -114,7 +115,10 @@
   if o~matchCase then self~newCheckBox(110)~check
   if o~wholeWord then self~newCheckBox(111)~check
   if o~regex then self~newCheckBox(112)~check
-  if state~codeOnly then self~newCheckBox(113)~check
+  if o~asCode then self~newCheckBox(114)~check
+  cb = self~newComboBox(113)
+  do w over self~wheres; cb~add(.OodUi~text("find.where."w)); end
+  cb~selectIndex(max(1, self~wheres~index(state~where)))
   if state~deep then self~newCheckBox(124)~check
   if state~inFolder | project == .nil then self~newRadioButton(121)~check
   else self~newRadioButton(120)~check
@@ -128,6 +132,8 @@
   self~buttons
   self~newEdit(100)~assignFocus
   self~newEdit(100)~select(1, 0)
+::method wheres unguarded private
+  return .array~of("ALL", "CODE", "NAMES", "STRINGS", "COMMENTS")
 ::method note unguarded private
   use strict arg text
   self~newStatic(190)~setText(text)
@@ -144,7 +150,11 @@
   o~pattern = self~newEdit(100)~getText; o~replacement = self~newEdit(101)~getText
   o~matchCase = self~newCheckBox(110)~checked; o~wholeWord = self~newCheckBox(111)~checked
   o~regex = self~newCheckBox(112)~checked
-  state~codeOnly = self~newCheckBox(113)~checked; state~deep = self~newCheckBox(124)~checked
+  o~asCode = self~newCheckBox(114)~checked
+  i = self~newComboBox(113)~selectedIndex
+  state~where = "ALL"
+  if i > 0 then state~where = self~wheres[i]
+  state~deep = self~newCheckBox(124)~checked
   state~inFolder = self~newRadioButton(121)~checked
   state~folder = self~newEdit(122)~getText~strip; state~masks = self~newEdit(123)~getText~strip
 ::method onFind unguarded
@@ -159,7 +169,7 @@
   end
   else places = oodProjectPlaces(project)
   call able self~newPushButton(131), .true
-  state~finder = .OodFindFiles~new(places, state~options~copy, state~codeOnly, self)
+  state~finder = .OodFindFiles~new(places, state~options~copy, state~where, self)
   state~at = 0
   self~fill
   self~buttons
@@ -245,9 +255,14 @@ refused:
   -- one replaced: the places of the others in its text have moved, so it is searched again
   if f~hits~items > 0 then do
     keep = f
-    n = .OodFindFiles~new(f~places, f~options, state~codeOnly)
+    n = .OodFindFiles~new(f~places, f~options, state~where)
     n~takeUndo(keep)
     state~finder = n
+    if some~items = 1 then do i = 1 to n~hits~items   -- what was put there fits the pattern too: on to the next one
+      h = n~hits[i]
+      if h~place \== some[1]~place then iterate
+      if h~start = some[1]~start then do; state~at = i // n~hits~items + 1; leave; end
+    end
   end
   self~fill
   self~buttons
@@ -261,7 +276,7 @@ refused:
   t = .OodUi~text("find.undone", r[1])
   if r[2]~items > 0 then t = t .OodUi~text("find.not", r[2]~items, r[2][1])
   old = state~finder
-  state~finder = .OodFindFiles~new(old~places, old~options, state~codeOnly)
+  state~finder = .OodFindFiles~new(old~places, old~options, state~where)
   self~fill
   self~buttons
   self~note(t)

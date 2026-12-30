@@ -52,9 +52,11 @@
 ::attribute current get                  -- which difference is the current one; 0: none
 ::attribute onlyDifferences get
 ::attribute around                       -- how many lines round a difference are shown with onlyDifferences
+::attribute names                        -- the two texts' file names (they say how to read them as code)
 ::attribute listener                     -- told pairNote(pair, what): TEXT, CURRENT; or .nil
 ::method init
-  expose left right options stale current onlyDifferences around listener syncing
+  expose left right options stale current onlyDifferences around listener syncing names
+  names = .array~of("", "")
   use strict arg left, right, options = (.OodCompareOptions~new)
   stale = .true; current = 0; onlyDifferences = .false; around = 2; listener = .nil; syncing = .false
   left~rowMap = .OodPairRows~new(self, 1);  right~rowMap = .OodPairRows~new(self, 2)
@@ -89,9 +91,11 @@
   if stale then self~compareNow
   return cmp
 ::method compareNow private
-  expose stale cmp left right options rows rowOf shown onlyDifferences around current blockRow otherLine
+  expose names stale cmp left right options rows rowOf shown onlyDifferences around current blockRow otherLine
   stale = .false
-  cmp = .OodCompare~new(textOf(left), textOf(right), options)
+  t = textOf(left); n = names[1]
+  if oodSourceKind(n) == "text" then n = names[2]   -- (either name may say it)
+  cmp = .OodCompare~new(t, textOf(right), options~forFile(n, t))
   all = cmp~rows
   keep = .nil
   if onlyDifferences then do
@@ -177,6 +181,11 @@
   use strict arg side, line
   b = self~blockAt(side, line)
   if b == .nil then return .array~new
+  if cmp~asCode then do
+    if b~kind == "PASSED" then return .array~new
+    if cmp~onlyHere(side, line) then return .array~new   -- (the whole line is coloured)
+    return cmp~codeParts(side, line)
+  end
   if b~kind \== "CHANGED" then return .array~new
   o = otherLine[side][line]
   if o == .nil then return .array~new
@@ -184,9 +193,10 @@
   if side = 1 then return cmp~inLine(line, o)[1]
   return cmp~inLine(o, line)[2]
 ::method alone                            -- a line that stands against an empty row
-  expose otherLine
+  expose otherLine cmp
   use strict arg side, line
   self~comparison
+  if cmp~asCode then return cmp~onlyHere(side, line)
   o = otherLine[side][line]
   if o == .nil then return .false
   return o = 0

@@ -1,0 +1,4 @@
+|x = area(3, 2)
+|y = area(4, width(a, b))   -- area of a door
+|say 'area(2,3)'
+fd01 ended

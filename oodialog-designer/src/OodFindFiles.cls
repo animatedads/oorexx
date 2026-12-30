@@ -50,7 +50,7 @@
 
 /* A place: a text with a name, and where a changed one goes. */
 ::class OodPlace public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-30"
 ::attribute label
 ::attribute kind                          -- CODE (an event's or method's body), DOC, FILE
@@ -58,6 +58,11 @@
 ::method init
   expose label kind isRexx text
   use strict arg label, kind, text = "", isRexx = .false
+::method codeKind                         -- which reader (OodSource.cls) its text needs
+  use strict arg text = ""
+  if self~isRexx then return "rexx"
+  if self~kind == "DOC" then return "text"
+  return oodSourceKind(self~label, text)
 ::method text
   expose text
   return text
@@ -236,10 +241,13 @@ unwritten:
 ::attribute length
 ::attribute start
 ::attribute lineText
+::attribute text                          -- what was found, when it goes over more than its line; else .nil
+::attribute pieces                        -- as code: what $1 to $9 stood for
 ::attribute what                          -- for a symbol: DEFINED, SENT, CLASS, CALLED, IN A STRING, NAMED; else ""
 ::method init
-  expose place line column length start lineText what
+  expose place line column length start lineText what text pieces
   use strict arg place, line, column, length, start, lineText, what = ""
+  text = .nil; pieces = .nil
 ::method string
   expose place line column lineText
   return place~label"("line","column"):" lineText~strip
@@ -253,8 +261,10 @@ unwritten:
 ::attribute skipped get                   -- files that could not be read, or are no text: .array~of(label, why)
 ::attribute stopped get                   -- .true: the person stopped it, or there were more than most
 ::method init
-  expose places options hits skipped stopped searcher codeOnly most undone
-  use strict arg places, options, codeOnly = .false, progress = .nil, most = 20000
+  expose places options hits skipped stopped searcher where most undone
+  use strict arg places, options, where = "", progress = .nil, most = 20000   -- where: ALL, or see oodLooksIn
+  if where == .true then where = "CODE"
+  if where == .false | where == "ALL" then where = ""
   hits = .array~new; skipped = .array~new; stopped = .false; undone = .array~new
   searcher = .OodRexxSearch~new
   why = searcher~check(options)
@@ -265,7 +275,7 @@ unwritten:
     self~findIn(p)
   end
 ::method findIn private
-  expose options hits skipped stopped searcher codeOnly most
+  expose options hits skipped stopped searcher where most
   use strict arg p
   signal on syntax name unread
   text = p~text
@@ -274,21 +284,42 @@ unwritten:
     skipped~append(.array~of(p~label, "no text"))
     return
   end
+  source = .nil
+  if options~asCode | where \== "" then do
+    code = p~codeKind(text)
+    if where \== "" then source = oodSourceOf(code, text)
+  end
+  if options~asCode then do               -- as code: over the whole text
+    options~codeKind = code
+    if \codeMayBe(text, options) then return
+    starts = .nil
+    n = 0; at = 1; e = 0
+    do m over searcher~findAll(text, options)
+      do while e < m~start                -- the line it starts on
+        if n > 0 then at = e + 1
+        n += 1
+        e = text~pos("0a"x, at)
+        if e = 0 then e = text~length + 1
+      end
+      if source \== .nil then if \oodLooksIn(source, n, m~start - at + 1, where) then iterate
+      if hits~items >= most then do; stopped = .true; return; end
+      h = .OodHit~new(p, n, m~start - at + 1, m~length, m~start, text~substr(at, e - at)~strip("T", "0d"x))
+      h~text = m~text; h~pieces = m~pieces
+      hits~append(h)
+    end
+    return
+  end
   if \options~regex then if text~caselessPos(options~pattern) = 0 then return   -- (most files: done)
-  comments = codeOnly & p~isRexx
-  state = ""; lang = .OodRexxLanguage~new
   at = 1; n = 0
   do l over text~makeArray("0a"x)
     n += 1
     start = at
     at += l~length + 1
     l = l~strip("T", "0d"x)
-    runs = .nil
-    if comments then do; k = lang~tokens(l, state); runs = k[1]; state = k[2]; end
     if \options~regex then if l~caselessPos(options~pattern) = 0 then iterate
     do m over searcher~findAll(l, options)
       if m~length = 0 then iterate
-      if comments then if inRun(runs, m~start, "comment") then iterate
+      if source \== .nil then if \oodLooksIn(source, n, m~start, where) then iterate
       if hits~items >= most then do; stopped = .true; return; end
       hits~append(.OodHit~new(p, n, m~start, m~length, start + m~start - 1, l))
     end
@@ -311,9 +342,10 @@ unread:
   out = .mutableBuffer~new
   at = 1
   do h over some
-    old = h~lineText~substr(h~column, h~length)
+    old = h~text
+    if old == .nil then old = h~lineText~substr(h~column, h~length)
     if text~substr(h~start, h~length) \== old then return .nil
-    out~append(text~substr(at, h~start - at), searcher~replacementFor(.OodSearchMatch~new(h~start, h~length, old), options))
+    out~append(text~substr(at, h~start - at), searcher~replacementFor(matchOf(h, old), options))
     at = h~start + h~length
   end
   out~append(text~substr(at))
@@ -365,6 +397,58 @@ unread:
   undone = .array~new
   return .array~of(n, why)
 
+::routine matchOf
+  use strict arg h, old
+  m = .OodSearchMatch~new(h~start, h~length, old)
+  m~pieces = h~pieces
+  return m
+::routine codeMayBe                       -- is the pattern's longest word in the text at all?  (Reading a text as code costs more than looking)
+  use strict arg text, options
+  best = ""
+  do w over oodTokens(options~pattern)
+    if w~length > best~length & w~strip \== "" & w~verify("0123456789") > 0 then best = w
+  end
+  if best == "" then return .true
+  return text~caselessPos(best) > 0
+/* Where a match may stand.  CODE: not in a comment; COMMENTS; STRINGS; NAMES:
+   neither in a comment nor in a string.  Its first character decides. */
+::routine oodLooksIn public
+  use strict arg s, line, col, where
+  is = "CODE"
+  t = s~firstOf(line); best = 0           -- the nearest token at or before it on its line
+  do i = t to s~firstOf(line + 1) - 1
+    if s~col[i] > col & best > 0 then leave
+    best = i
+    if s~col[i] > col then leave
+  end
+  bestCol = 0
+  if best > 0 then do
+    bestCol = s~col[best]
+    if bestCol <= col & col < bestCol + max(1, s~len[best]) then do
+      k = s~key[best]; if k~length > 1 & k~left(1) == "+" then k = k~substr(2)
+      quoted = k~left(1) == '"' | ("'`" || '"')~pos(s~lines[line]~substr(bestCol, 1)) > 0
+      if s~kind == "rexx" then quoted = "SXB"~pos(k~left(1)) > 0
+      if quoted then is = "STRINGS"
+      return says(is, where)
+    end
+    if bestCol > col then bestCol = 0
+  end
+  c = s~note                              -- not on a token: a comment, if one is nearer
+  do i = c~firstOf(line) to c~firstOf(line + 1) - 1
+    if c~col[i] > col then do; if bestCol = 0 & (best = 0 | c~col[i] < tokenCol(s, best)) then is = "COMMENTS"; leave; end
+    if c~col[i] >= bestCol then is = "COMMENTS"
+  end
+  return says(is, where)
+::routine tokenCol
+  use strict arg s, i
+  return s~col[i]
+::routine says
+  use strict arg is, where
+  select case where
+    when "CODE" then return is \== "COMMENTS"
+    when "NAMES" then return is == "CODE"
+    otherwise return is == where
+  end
 ::routine inRun                           -- is a column in a run of this style?
   use strict arg runs, col, style
   do r over runs; if r[3] == style then if col >= r[1] & col < r[1] + r[2] then return .true; end
@@ -556,6 +640,7 @@ unread:
   use strict arg t
   return t~makeArray("0a"x)~~append("")[1]
 
+::requires "OodSource.cls"
 ::requires "OodCompare.cls"
 ::requires "OodEditSearch.cls"
 ::requires "OodEditLang.cls"

@@ -150,6 +150,10 @@ unwritten:
 
 /* ---- two texts ---- */
 ::class OodCompareDlg public subclass OodCompareWindow
+::attribute asCodeLast class              -- the last window's choice: the next one opens with it
+::method init class
+  self~init:super
+  self~asCodeLast = .false
 ::attribute pair get
 ::method init
   expose sides options pair
@@ -157,7 +161,7 @@ unwritten:
   forward class (super) arguments (.array~new) continue
   sides = .array~of(left, right)
   pair = .nil
-  self~create(10, 10, 480, 300, .OodUi~text("cmp.title", shortName(left~name), shortName(right~name)), "CENTER THICKFRAME")
+  self~create(10, 10, 540, 300, .OodUi~text("cmp.title", shortName(left~name), shortName(right~name)), "CENTER THICKFRAME")
 ::method defineDialog
   self~createStaticText(191, 4, 4, 230, 10, "", "")
   self~createStaticText(192, 240, 4, 230, 10, "", "")
@@ -174,7 +178,7 @@ unwritten:
 ::method buttons private
   return .array~of(.array~of(230, "cmp.prev", "onPrevious", 48, ""), .array~of(231, "cmp.next", "onNext", 48, "DEFAULT"), -
                    .array~of(232, "cmp.toRight", "onToRight", 56, ""), .array~of(233, "cmp.toLeft", "onToLeft", 56, ""), -
-                   .array~of(234, "cmp.only", "onOnly", 62, ""), .array~of(235, "cmp.options", "onOptions", 50, ""), -
+                   .array~of(234, "cmp.only", "onOnly", 62, ""), .array~of(238, "cmp.asCode", "onAsCode", 46, ""), .array~of(235, "cmp.options", "onOptions", 50, ""), -
                    .array~of(236, "cmp.save", "onSave", 42, ""), .array~of(237, "cmp.report", "onReport", 48, ""), -
                    .array~of(IDCANCEL, "btn.close", "cancel", 42, ""))
 ::method initDialog
@@ -189,6 +193,10 @@ unwritten:
   self~showNames
   pair = .OodComparePair~new(l, r, options)
   pair~listener = self
+  do i = 1 to 2
+    pair~names[i] = sides[i]~name
+    if sides[i]~lang == "rexx" then pair~names[i] = "x.rex"   -- (a text of the studio's has no file's name)
+  end
   map = .OodCompareMap~new(pair)
   self~attachSurface(220, map)
   two = .OodSplit~new("V", self~editorPane("left", l, 200, 202, 203), self~editorPane("right", r, 210, 212, 213), 0.5, 221)
@@ -236,11 +244,14 @@ unwritten:
 ::method showState unguarded private
   expose pair
   n = pair~count
-  if n = 0 then t = .OodUi~text("cmp.same")
+  c = pair~comparison
+  if n = 0 & c~asCode & c~layoutLines[1] + c~layoutLines[2] > 0 then t = .OodUi~text("cmp.sameCode")
+  else if n = 0 then t = .OodUi~text("cmp.same")
   else do
     s = pair~comparison~summary
     t = .OodUi~text("cmp.state", pair~current, n, s[4], s[2], s[3])
   end
+  if c~asCode then t = t "" .OodUi~text("cmp.codeState", c~codeKind, c~layoutLines[1], c~layoutLines[2])
   if pair~onlyDifferences then t = t "  " || .OodUi~text("cmp.onlyOn")
   self~say2(t)
 ::method pairNote unguarded               -- (the pair tells) the text or the current difference changed
@@ -281,11 +292,22 @@ unwritten:
   self~showState
   map~redraw
   return 0
+::method onAsCode unguarded               -- read as code, or line by line
+  expose pair map
+  o = pair~options~copy
+  o~asCode = \o~asCode
+  pair~options = o
+  .OodCompareDlg~asCodeLast = o~asCode
+  if pair~count > 0 then pair~goto(1)
+  self~showState
+  map~redraw
+  return 0
 ::method onOptions unguarded
   expose pair map
   d = .OodCompareOptionsDlg~new(pair~options)
   if d~execute("SHOWTOP") \= 1 then return 0
   pair~options = d~chosen
+  .OodCompareDlg~asCodeLast = d~chosen~asCode
   self~showState
   map~redraw
   return 0
@@ -342,9 +364,13 @@ unwritten:
   use strict arg o
   forward class (super) arguments (.array~new) continue
   self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
-  self~create(40, 40, 260, 176, .OodUi~text("cmp.optionsTitle"), "CENTER")
+  self~create(40, 40, 260, 222, .OodUi~text("cmp.optionsTitle"), "CENTER")
 ::method defineDialog
   y = 8
+  self~createCheckBox(305, 8, y, 244, 11, "", .OodUi~text("cmp.opt.asCode")); y += 13
+  self~createCheckBox(306, 18, y, 234, 11, "", .OodUi~text("cmp.opt.comments")); y += 13
+  self~createStaticText(-1, 18, y + 2, 98, 10, "", .OodUi~text("cmp.opt.reader"))
+  self~createComboBox(314, 118, y, 134, 90, "LIST VSCROLL"); y += 18
   do c over .array~of("300 case", "301 blankChange", "302 blankAll", "303 blankLines", "304 character")
     self~createCheckBox(c~word(1), 8, y, 244, 11, "", .OodUi~text("cmp.opt."c~word(2)))
     y += 13
@@ -355,10 +381,17 @@ unwritten:
     y += 15
   end
   self~createStaticText(320, 8, y + 5, 244, 10, "", .OodUi~text("cmp.opt.hint"))
-  self~createPushButton(IDOK, 130, 156, 58, 14, "DEFAULT", .OodUi~text("btn.ok"))
-  self~createPushButton(IDCANCEL, 194, 156, 58, 14, "", .OodUi~text("btn.cancel"))
+  self~createPushButton(IDOK, 130, 202, 58, 14, "DEFAULT", .OodUi~text("btn.ok"))
+  self~createPushButton(IDCANCEL, 194, 202, 58, 14, "", .OodUi~text("btn.cancel"))
 ::method initDialog
   expose o
+  if o~asCode then self~newCheckBox(305)~check
+  if o~ignoreComments then self~newCheckBox(306)~check
+  cb = self~newComboBox(314)
+  cb~add(.OodUi~text("cmp.opt.byName"))
+  do k over oodSourceKinds(); cb~add(k); end
+  i = 0; if o~codeKind \== "" then i = oodSourceKinds()~index(o~codeKind)
+  cb~selectIndex(i + 1)
   if o~ignoreCase then self~newCheckBox(300)~check
   if o~ignoreBlanks == "CHANGE" then self~newCheckBox(301)~check
   if o~ignoreBlanks == "ALL" then self~newCheckBox(302)~check
@@ -371,6 +404,9 @@ unwritten:
 ::method ok unguarded
   expose chosen
   n = .OodCompareOptions~new
+  n~asCode = self~newCheckBox(305)~checked; n~ignoreComments = self~newCheckBox(306)~checked
+  i = self~newComboBox(314)~selectedIndex
+  if i > 1 then n~codeKind = oodSourceKinds()[i - 1]
   n~ignoreCase = self~newCheckBox(300)~checked
   if self~newCheckBox(301)~checked then n~ignoreBlanks = "CHANGE"
   if self~newCheckBox(302)~checked then n~ignoreBlanks = "ALL"
@@ -545,22 +581,23 @@ unwritten:
   use strict arg left, right, options = .nil
   forward class (super) arguments (.array~new) continue
   only = .true
-  self~create(20, 20, 420, 260, .OodUi~text("cmp.title", shortName(left), shortName(right)), "CENTER THICKFRAME")
+  self~create(20, 20, 480, 260, .OodUi~text("cmp.title", shortName(left), shortName(right)), "CENTER THICKFRAME")
 ::method defineDialog
-  self~createListView(100, 4, 18, 412, 196, "REPORT SHOWSELALWAYS SINGLESEL")
-  self~createStaticText(101, 4, 5, 412, 10, "", "")
-  self~createStaticText(190, 4, 218, 412, 10, "", "")
+  self~createListView(100, 4, 18, 472, 196, "REPORT SHOWSELALWAYS SINGLESEL")
+  self~createStaticText(101, 4, 5, 472, 10, "", "")
+  self~createStaticText(190, 4, 218, 472, 10, "", "")
   self~createPushButton(102, 4, 236, 80, 14, "DEFAULT", .OodUi~text("cmp.open"), "onOpenFile")
   self~createPushButton(103, 87, 236, 70, 14, "", .OodUi~text("cmp.all"), "onAll")
   self~createPushButton(104, 160, 236, 62, 14, "", .OodUi~text("cmp.fileToRight"), "onRight")
   self~createPushButton(105, 225, 236, 62, 14, "", .OodUi~text("cmp.fileToLeft"), "onLeft")
   self~createPushButton(106, 290, 236, 50, 14, "", .OodUi~text("scm.refresh"), "onAgain")
-  self~createPushButton(IDCANCEL, 356, 236, 60, 14, "", .OodUi~text("btn.close"))
+  self~createPushButton(107, 343, 236, 52, 14, "", .OodUi~text("cmp.asCode"), "onAsCode")
+  self~createPushButton(IDCANCEL, 416, 236, 60, 14, "", .OodUi~text("btn.close"))
 ::method initDialog
   expose left right
   lv = self~newListView(100)
   lv~insertColumn(0, .OodUi~text("cmp.col.name"), 210)
-  lv~insertColumn(1, .OodUi~text("cmp.col.state"), 90)
+  lv~insertColumn(1, .OodUi~text("cmp.col.state"), 130)
   lv~insertColumn(2, .OodUi~text("cmp.col.left"), 50)
   lv~insertColumn(3, .OodUi~text("cmp.col.right"), 50)
   self~connectListViewEvent(100, "ACTIVATE", "onOpenFile")
@@ -576,12 +613,14 @@ unwritten:
   lv~deleteAll
   shown = .array~new
   do e over cmp~entries
-    if only & e[2] == "SAME" then iterate
+    if only & (e[2] == "SAME" | e[2] == "LAYOUT") then iterate
     shown~append(e)
     lv~addRow(, , e[1], .OodUi~text("cmp.is."e[2]), e[3], e[4])
   end
   if shown~items > 0 then do; lv~select(0); lv~focus(0); end
-  self~newStatic(190)~setText(.OodUi~text("cmp.folderState", cmp~count("DIFFERENT"), cmp~count("LEFT"), cmp~count("RIGHT"), cmp~count("SAME")))
+  t = .OodUi~text("cmp.folderState", cmp~count("DIFFERENT"), cmp~count("LEFT"), cmp~count("RIGHT"), cmp~count("SAME"))
+  if cmp~count("LAYOUT") > 0 then t = t .OodUi~text("cmp.layoutState", cmp~count("LAYOUT"))
+  self~newStatic(190)~setText(t)
 ::method chosenEntry unguarded private
   expose shown
   i = self~newListView(100)~selected
@@ -595,11 +634,18 @@ unwritten:
   self~newPushButton(103)~setText(.OodUi~text(b))
   self~fill
   return 0
+::method onAsCode unguarded               -- files that differ in layout only get a state of their own
+  expose options
+  if options == .nil then options = .OodCompareOptions~new
+  else options = options~copy
+  options~asCode = \options~asCode
+  self~compareAgain
+  return 0
 ::method onAgain unguarded
   self~compareAgain
   return 0
 ::method onOpenFile unguarded
-  expose left right
+  expose left right options
   e = self~chosenEntry
   if e == .nil then return 0
   sep = .File~separator
@@ -607,7 +653,7 @@ unwritten:
   select case e[2]
     when "LEFT" then call oodCompareSides .OodCompareFile~new(a), .OodCompareSide~new(b, "")
     when "RIGHT" then call oodCompareSides .OodCompareSide~new(a, ""), .OodCompareFile~new(b)
-    otherwise call oodCompareFiles a, b
+    otherwise call oodCompareFiles a, b, options
   end
   self~compareAgain
   return 0
@@ -708,7 +754,10 @@ refused:
   else call oodCompareSides a, b, options
 ::routine oodCompareSides public
   use strict arg a, b, options = .nil
-  if options == .nil then options = .OodCompareOptions~new
+  if options == .nil then do
+    options = .OodCompareOptions~new
+    options~asCode = .OodCompareDlg~asCodeLast
+  end
   .OodCompareDlg~new(a, b, options)~execute("SHOWTOP")
 
 ::requires "ooDialog.cls"
