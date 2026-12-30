@@ -21,7 +21,43 @@ program end without an error when its windows are closed. A probe is not a pass 
 Most steps files are written for the browser page (`eval`, `expect`); playing them needs Java
 dialects, as the Qt6 renderer has.
 
-## Results
+## Results at dev23 (30 December 2026, second pass)
+
+62 tests, renderer branch `oodialog-java-dev23`, on native ooRexx 5.3 with BSF4ooRexx and on ooRexxjava (`rexxj`).
+
+| | native ooRexx | rexxj |
+| --- | --- | --- |
+| Played to the end, output as expected | 11 | 11 |
+| Probed: shows a window and ends when it is closed | 26 of 26 | 26 of 26 |
+| Stopped at a step the player does not know | 24 | 25 |
+| Played, no expected output to compare | 1 (t02_timed) | 0 |
+
+The 11: t01_simple, t04_menu, t06_resdialog, t08_keys, t16_winnames, t17_srcdir, t49_testhooks, t53_clipboard,
+t54_sysini, t57_sbarend, t59_trackbarsel. At dev22 the count was 2.
+
+A probe is not a pass of the test. A test that stops at an unknown step is neither: the step is named in the
+result table (`results-dev23-*.tsv`), and nothing is counted for it.
+
+What changed in the runner:
+
+- Each test runs in its own folder with its `NAME.files`, and the launcher is started from that folder, so
+  `.application~srcDir` is the test's folder (t17_srcdir). `/home/rexx` in an expected output means that folder.
+- `winnames.rex` adds the Windows file names a program uses (`parts\Report.rex`). The rule is
+  `oodialog-qt6/tools/WindowsNames.cls`, called, not copied.
+- Where `oodialog-qt6/tests/steps/NAME.qt.steps` exists it is played in place of the page's steps: it says the
+  page's JavaScript steps by control kind.
+- The player knows `fill`, `focus`, `type`, `expect text|value|title SELECTOR ==> VALUE`, and `wait`/`click` on
+  an edit, check box, static text or scroll bar, with `>> nth=N` and `:not(:empty)`. Escape with a menu open
+  closes the menu.
+
+Open on rexxj: t02_timed stopped at its first step (the timed message box was not found; an "Information" window
+was showing). It has no expected output, so it was never a pass; the cause is not yet known.
+
+Not yet played: list views, tree views, tool bars, status bars, up-down controls, tabs' state, date pickers,
+mouse steps, resizing, dropped files, and every `expect` beyond text, value and title.
+
+## Results at dev22 (30 December 2026, first pass)
+
 
 | Run (30 Dec 2026, layer v0.43.2, Xvfb) | Probed: shows and ends | Played: expected output |
 | --- | --- | --- |

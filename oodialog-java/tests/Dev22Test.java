@@ -16,7 +16,7 @@ public final class Dev22Test {
             SwingUtilities.invokeAndWait(()->{
                 act(r,"create",spec("1"),ctl("DATETIMEPICKER","21","",""),
                     rec("kind","TOOLBAR","id","10","x","FLAT","y","","cx","","cy","","text","","opts",""),
-                    ctl("EDIT","30","one two",""),
+                    ctl("EDIT","30","one two",""),ctl("SCROLLBAR","40","",""),
                     rec("kind","STATUSBAR","id","11","x","","y","","cx","","cy","","text","","opts",""));
                 // 1. a range of two dates, as oodWeb.cls's dtp_setRange sends it
                 same(op(r,"1","21","dtp.set","2026-11-15T10:00:00"),"1");
@@ -45,7 +45,18 @@ public final class Dev22Test {
                 act(r,"msg","1","30","177","3","7");act(r,"msg","1","30","768","0","0");same(ed.getText(),"one");same(act(r,"clipboard","get","")," two");
                 act(r,"msg","1","30","177","0","0");act(r,"msg","1","30","770","0","0");same(ed.getText()," twoone");
             });
+            // dev23: a scroll bar control's keys send their code and SB_ENDSCROLL also at the range's ends (t57_sbarend)
+            while(!r.pollEvent("0").isEmpty()){}
+            int[] keys={java.awt.event.KeyEvent.VK_LEFT,java.awt.event.KeyEvent.VK_PAGE_UP,java.awt.event.KeyEvent.VK_HOME,java.awt.event.KeyEvent.VK_END,java.awt.event.KeyEvent.VK_DOWN,java.awt.event.KeyEvent.VK_PAGE_DOWN};
+            String[] codes={"0","2","6","7","1","3"};
+            for(int i=0;i<keys.length;i++){
+                final int k=keys[i];
+                SwingUtilities.invokeAndWait(()->{java.awt.Component bar=r.componentForTest("1","40");
+                    same(r.routeKey(new java.awt.event.KeyEvent(bar,java.awt.event.KeyEvent.KEY_PRESSED,System.currentTimeMillis(),0,k,java.awt.event.KeyEvent.CHAR_UNDEFINED)),true);});
+                same(r.pollEvent("200"),"1\u001fSB\u001f40\u001f"+codes[i]+"\u001f0");same(r.pollEvent("200"),"1\u001fSB\u001f40\u001f8\u001f0");
+            }
+            same(r.pollEvent("0"),"");
         }
-        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call");
+        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call, scroll bar keys");
     }
 }

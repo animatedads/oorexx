@@ -335,6 +335,10 @@ public final class SwingRenderer implements AutoCloseable {
             case "SCROLLBAR" -> {
                 JScrollBar bar=new JScrollBar(has(c.opts,"VERTICAL")?SwingConstants.VERTICAL:SwingConstants.HORIZONTAL,0,0,0,100);
                 c.main=bar;bar.addAdjustmentListener(e->scrollEvent(d,c,bar,e));
+                /* dev23: the keys, as Windows' scroll bar control (Wine, dlls/win32u/scroll.c handle_kbd_event): every
+                   key sends its code and then SB_ENDSCROLL without looking at the position, so also at the range's
+                   ends; Home is SB_TOP (6), End SB_BOTTOM (7).  The program owns the position. */
+                bar.setFocusable(true);                   // the keys themselves: routeKey
             }
             default -> throw unsupported("control "+c.kind);
         }
@@ -619,6 +623,10 @@ public final class SwingRenderer implements AutoCloseable {
         keysDown.add(vk);if(e.isShiftDown())keysDown.add(16);if(e.isControlDown())keysDown.add(17);if(e.isAltDown())keysDown.add(18);
         if(d.subs.contains("0.KEY"))fire(d.key,"KEY",s(vk),(e.isShiftDown()?"S":"")+(e.isControlDown()?"C":"")+(e.isAltDown()?"A":""),t.id());
         if(t.control!=null&&trackKey(d,t.control,e,vk))return true;
+        if(t.control!=null&&t.control.kind.equals("SCROLLBAR")&&e.getModifiersEx()==0){   // dev23: see the SCROLLBAR control's note
+            int code=switch(vk){case 37,38->0;case 39,40->1;case 33->2;case 34->3;case 36->6;case 35->7;default->-1;};
+            if(code>=0){fire(d.key,"SB",t.control.id,s(code),"0");fire(d.key,"SB",t.control.id,"8","0");return true;}
+        }
         if(t.control!=null&&t.control.main instanceof JList<?> list&&has(t.control.opts,"KEYINPUT"))notify(d,t.control,"VKEYTOITEM",s(vk)+FS+Math.max(0,list.getSelectedIndex()));
         if(t.control!=null&&t.control.grandChild&&(vk==13||vk==27||vk==9)){if(vk!=9||t.control.gcTab)fire(d.key,"GC",t.id(),vk==13?"enter":vk==27?"escape":"tab","");return true;}
         if(t.control!=null&&t.control.advanced instanceof CommonControls.DateTime dt&&dt.key(e,vk))return true;

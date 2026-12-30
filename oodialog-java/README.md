@@ -5,6 +5,22 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev23 (30 December 2026, Claude (Fable 5.2))
+
+Architecture: Tom Dyer. Coding: Claude (Fable 5.2). The lane passed to this chat on 30 December.
+
+1. `clipboard(op, text)`: the call `winsystm.cls`'s WindowsClipboard makes on a renderer (get, set, empty, has),
+   on the system clipboard; a headless JVM keeps the text itself. `js.cls` answers "function" for it, and
+   `stage.sh` stages the layer's `winsystm.cls`.
+2. An edit control's WM_COPY, WM_CUT and WM_PASTE use that one clipboard. Before, they used a text of the
+   renderer's own, so text copied by WindowsClipboard could not be pasted into an edit control.
+3. A scroll bar control's keys send their code and then SB_ENDSCROLL without looking at the position, as Windows
+   does (Wine, dlls/win32u/scroll.c handle_kbd_event): also at the range's ends; Home is 6, End is 7. Before,
+   a key that could not move the bar sent nothing.
+
+Gate: 25 programs pass; `tests/Dev22Test.java` now holds 45 assertions for dev22 and dev23.
+The port's own tests: `oodialog-wasm/tools/oodjava/README.md` (11 pass on native ooRexx and on rexxj).
+
 ## dev22 (30 December 2026, Claude (Fable 5.2))
 
 First run under a real interpreter off Tom's desktop: native ooRexx 5.3 with BSF4ooRexx, and Josep Maria
