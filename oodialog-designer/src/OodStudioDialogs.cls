@@ -220,6 +220,7 @@
 ::requires "ooDialog.cls"
 ::requires "OodRichEditDlg.cls"
 ::requires "OodLanguages.cls"
+::requires "OodCompareDlg.cls"           -- (v0.90)
 ::requires "OodUi.cls"
 ::requires "OodStudioBridge.cls"
 
@@ -479,6 +480,7 @@ failed:
   self~createListBox(110, 6, 212, 226, 54, "VSCROLL NOTIFY")
   self~createPushButton(112, 236, 212, 60, 14, "", .OodUi~text("scm.view"), "onView")
   self~createPushButton(114, 236, 230, 90, 14, "", .OodUi~text("scm.openVersion"), "onOpenVersion")
+  self~createPushButton(116, 236, 248, 90, 14, "", .OodUi~text("scm.compare"), "onCompareVersion")   -- (v0.90)
   self~createStaticText(115, 6, 270, 340, 20, "", "")
   self~createPushButton(IDCANCEL, 354, 276, 60, 14, "", .OodUi~text("btn.close"))
 ::method initDialog
@@ -664,6 +666,19 @@ refused:
   text = self~scm("AT", self~newEdit(104)~getText~strip, ref)
   signal off syntax
   .OodTextViewDlg~new(ref~left(12), text)~execute("SHOWTOP")
+  return 0
+refused:
+  self~note(dlgRefusal(condition("O")))
+  return 0
+::method onCompareVersion unguarded        -- the chosen version (the newest, when none is) beside the design now (v0.90)
+  expose studio
+  path = self~newEdit(104)~getText~strip
+  ref = self~chosenRef
+  if path == "" | ref == "" then do; self~note(.OodUi~text("studio.repoNoHistory")); return 0; end
+  signal on syntax name refused
+  text = self~scm("AT", path, ref)
+  signal off syntax
+  call oodCompareSides .OodCompareSide~new(path ref~left(12), text, , "rexx"), .OodCompareSide~new(.OodUi~text("cmp.now"), studio~repoText, , "rexx")
   return 0
 refused:
   self~note(dlgRefusal(condition("O")))

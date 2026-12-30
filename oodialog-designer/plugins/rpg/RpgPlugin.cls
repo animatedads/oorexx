@@ -63,11 +63,11 @@
 ::attribute columns get
 ::attribute folder get
 ::method module_version class
-  return "0.1-dev15"
+  return "0.1-dev19"
 ::method module_lastChanged class
   return "2026-12-27"
 ::method module_version
-  return "0.1-dev15"
+  return "0.1-dev19"
 ::method module_lastChanged
   return "2026-12-27"
 ::method resources

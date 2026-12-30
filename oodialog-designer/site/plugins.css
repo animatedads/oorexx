@@ -126,6 +126,7 @@
 /* (v0.76) a view's chart, beside the detail */
 #viewPanel .pv-mid{display:flex;min-height:60px;overflow:hidden}
 #viewPanel .pv-mid #pvDetail{flex:1 1 0;min-width:0;max-height:38vh}
+#viewPanel .pv-box:has(#pvDoc[hidden]) #pvDetail{max-height:54vh}  /* (v0.89) no document under it: room for a terminal of 24 lines */
 #viewPanel #pvChart{flex:1 1 0;min-width:0;max-height:38vh;overflow:auto;background:#fafaf8;border-left:1px solid #ddd;text-align:center}
 #viewPanel #pvChart[hidden]{display:none}
 #viewPanel .fnode{cursor:pointer;outline:none}

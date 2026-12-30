@@ -1,0 +1,24 @@
+# The Editor menu on a method's code, then the comparison with the saved file.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=names (3 lines)
+wait .ood-dlg >> text=::method names
+mouse down .ood-dlg >> button:text-is("code") @ 90 6
+mouse up .ood-dlg >> button:text-is("code") @ 90 6
+sleep 600
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Sort lines
+sleep 600
+shot st29_sorted
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Compare with the saved file...
+wait .ood-dlg >> text=Difference 1 of
+sleep 800
+shot st29_compare
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 600
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

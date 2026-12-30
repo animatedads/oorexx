@@ -1,6 +1,6 @@
-offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage)
-offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage)
-offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage)
+offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage), Transactions (CICS)
+offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage), Transactions (CICS)
+offered: Queue Fabric, Storage Fabric, Inspector Clouseau, Business rules, Rule library, Rule runs, AS/400 display file (DDS, 5250), Screens (MVS, 3270), Programs (RPG, COBOL, CL), Networks (Steel Cage), Transactions (CICS)
 queues: 1
 work depth: 2
 storage objects: 1

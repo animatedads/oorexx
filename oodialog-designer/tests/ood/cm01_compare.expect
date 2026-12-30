@@ -1,0 +1,11 @@
+kept new/total.rex
+|/* total.rex */
+|use arg list
+|sum = 0
+|do item over list
+|  if item~price == .nil then iterate
+|  sum = sum + item~price * item~count
+|end
+|return SUM
+|say 'done'
+cm01 ended

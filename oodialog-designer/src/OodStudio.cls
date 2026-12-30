@@ -86,6 +86,7 @@
 ::requires "OodComponents.cls"           -- components from the plugins (v0.57)
 ::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
 ::requires "OodLayout.cls"                -- code layout (v0.63)
+::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
@@ -247,6 +248,8 @@ unread:
   self~attachPropertyGrid(110, self~grid)
   self~editor = self~richEdit(self~IDCODE, 151, 152, 153)
   self~editor~buffer~addListener(self)
+  self~editor~showFolds = .true
+  self~editor~listener = self
   self~scopeCode
   self~treeMap = .table~new
   self~classMap = .table~new
@@ -365,6 +368,14 @@ noDialogLib:
   m~addSeparator(324)
   m~addItem(320, T~text("studio.delete"), "", "onDelete")
   m~addItem(321, T~text("studio.selectAll"), "END", "onSelectAll")
+  m~addPopup(326, T~text("studio.menu.editor"))   -- the programmer's tools (v0.90): OodStudio~editorCommands
+  last = self~editorCommands~items
+  do i = 1 to last
+    c = self~editorCommands[i]
+    if c[1] == "-" then do; m~addSeparator(429 + i); iterate; end
+    o = ""; if i = last then o = "END"
+    m~addItem(429 + i, T~text(c[1]), o, "onEditorCommand")
+  end
   m~addPopup(303, T~text("studio.menu.layout"))
   m~addItem(330, T~text("studio.alignLeft"), "", "onAlignLeft")
   m~addItem(331, T~text("studio.alignTop"), "", "onAlignTop")
@@ -423,6 +434,9 @@ noDialogLib:
   m~addItem(375, T~text("studio.componentSetup"), "", "onComponentSetup")
   m~addItem(376, T~text("studio.dataMap"), "END", "onDataMap")
   m~addPopup(308, T~text("studio.menu.tools"))
+  m~addItem(387, T~text("studio.compare"), "", "onCompare")       -- (v0.90)
+  m~addItem(388, T~text("studio.compareSaved"), "", "onCompareSaved")
+  m~addSeparator(389)
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
   m~addItem(381, T~text("studio.plugins"), "", "onPlugins")
   m~addItem(382, T~text("studio.libraries"), "", "onLibraries")
@@ -1537,6 +1551,51 @@ noHost:
   return .true
 notDesign:
   return .false
+
+/* ---- the programmer's tools and the comparison (v0.90) ---- */
+::method editorCommands                   -- the Editor menu: a text's key and the editor's command; "-": a line
+  return .array~of(.array~of("ed.goto", "gotoLine"), .array~of("ed.bracket", "gotoBracket"), .array~of("-"), -
+    .array~of("ed.duplicate", "duplicateLines"), .array~of("ed.deleteLines", "deleteLines"), .array~of("ed.up", "moveLinesUp"), -
+    .array~of("ed.down", "moveLinesDown"), .array~of("ed.join", "joinLines"), .array~of("ed.comment", "toggleComment"), -
+    .array~of("ed.sort", "sortLines"), .array~of("ed.unique", "uniqueLines"), .array~of("ed.trim", "trimLines"), .array~of("-"), -
+    .array~of("ed.column", "columnMode"), .array~of("ed.numbers", "insertNumbers"), .array~of("ed.nextSame", "selectNextSame"), -
+    .array~of("ed.allSame", "selectAllSame"), .array~of("-"), .array~of("ed.fold", "toggleFold"), .array~of("ed.foldAll", "foldAll"), -
+    .array~of("ed.unfoldAll", "unfoldAll"), .array~of("ed.matches", "foldMatches"), .array~of("-"), .array~of("ed.mark", "toggleBookmark"), -
+    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"))
+::method onEditorCommand unguarded        -- on the editor the person was in last
+  use arg id
+  c = self~editorCommands[id - 429]
+  ed = self~editor
+  if self~lastEditor == "DOC" then ed = self~docEditor
+  ed~proxy~focus
+  ed~run(c[2])
+  return 0
+::method editorNote unguarded             -- (an editor tells) column mode, a macro
+  use arg ed, what
+  select
+    when what == "COLUMN" then do
+      if ed~columnMode then self~status(.OodUi~text("ed.columnOn"))
+      else self~status(.OodUi~text("ed.columnOff"))
+    end
+    when what == "MACRO" then do
+      if ed~recording then self~status(.OodUi~text("ed.recording"))
+      else if ed~macro \== .nil then self~status(.OodUi~text("ed.recorded", ed~macro~steps~items))
+    end
+    otherwise nop
+  end
+::method onCompare unguarded
+  self~commitCode
+  d = .OodCompareWhatDlg~new(self~path)
+  if d~execute("SHOWTOP") \= 1 then return 0
+  why = oodCompareNames(d~names[1], d~names[2], d~names[3])
+  if why \== "" then self~status(why)
+  return 0
+::method onCompareSaved unguarded         -- the saved program beside the one the design writes now
+  self~commitCode
+  if self~path == "" then do; self~status(.OodUi~text("cmp.noSaved")); return 0; end
+  if \SysFileExists(self~path) then do; self~status(.OodUi~text("cmp.notThere", self~path)); return 0; end
+  call oodCompareSides .OodCompareSide~new(self~path, oodReadFile(self~path)), .OodCompareSide~new(.OodUi~text("cmp.now"), self~design~generate, , "rexx")
+  return 0
 
 /* ---- code layout (v0.63, OodLayout.cls): the layout the project or the
    person chose (Code > Code layout...), on the open code or on all of it;

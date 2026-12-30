@@ -172,7 +172,7 @@
   ed = self~oodreByMouse(mouse)
   if ed == .nil then return 0
   mouse~capture
-  ed~mouseDown(point~x, point~y, state~caselessPos("shift") > 0)
+  ed~mouseDown(point~x, point~y, state~caselessPos("shift") > 0, state~caselessPos("control") > 0)
   ed~proxy~focus
   return 0
 ::method oodre_move unguarded

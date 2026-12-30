@@ -186,7 +186,7 @@ plugin rules
   summary.en = The project's business rules on a tab of the studio, on ChatGPT's business rules engine: each rule with its language (FEEL and the reference languages), its check and its tests; its graph on the chart with the path its last run took; its source on its own tab, highlighted, completed and checked by its language plugin as it is typed; Run, Run tests, Bind and Add test.  Rule runs: the engine's monitor on a tab.  A program run in the studio uses the same engine.
   summary.de = Die Geschäftsregeln des Projekts auf einer Karte des Studios, mit der Regel-Engine von ChatGPT: jede Regel mit ihrer Sprache (FEEL und die Referenzsprachen), ihrer Prüfung und ihren Tests; ihr Graph im Diagramm mit dem Weg ihres letzten Laufs; ihre Quelle auf einer eigenen Karte, beim Schreiben von ihrem Sprach-Plugin hervorgehoben, ergänzt und geprüft; Ausführen, Tests ausführen, Binden und Test hinzufügen.  Regelläufe: der Monitor der Engine auf einer Karte.  Ein im Studio laufendes Programm verwendet dieselbe Engine.
 
--- character screens (AS/400 display files first): design and code Claude (Opus 5.6), at Tom Dyer's brief (oorexx_screen_designer v0.1-dev15, lane screen-designer)
+-- character screens (AS/400 display files first): design and code Claude (Opus 5.6), at Tom Dyer's brief (oorexx_screen_designer v0.1-dev19, lane screen-designer)
 plugin screens
   class = ScreensPlugin
   main = screens/ScreensPlugin.cls
@@ -197,7 +197,7 @@ plugin screens
   summary.en = AS/400 screens drawn on the designer's own forms and written as the DDS of a display file, and read back from it.  Edit codes, conditions and comments the form cannot show are kept.  The screen can be checked on the estate's own 5250.  Another terminal is one file and one line in targets.txt.
   summary.de = AS/400-Bildschirme, auf den Formularen des Designers gezeichnet, als DDS einer Bildschirmdatei geschrieben und daraus gelesen.  Was das Formular nicht zeigen kann, bleibt erhalten.  Der Bildschirm kann auf dem 5250 des Bestands geprüft werden.  Ein weiteres Terminal ist eine Datei und eine Zeile in targets.txt.
 
--- RPG III, RPG IV and CL: design and code Claude (Opus 5.6), at Tom Dyer's brief; engine: lane rexxmas-asm (oorexx_screen_designer v0.1-dev15, lane screen-designer)
+-- RPG III, RPG IV and CL: design and code Claude (Opus 5.6), at Tom Dyer's brief; engine: lane rexxmas-asm (oorexx_screen_designer v0.1-dev19, lane screen-designer)
 plugin rpg
   class = RpgPlugin
   main = rpg/RpgPlugin.cls
@@ -219,3 +219,13 @@ plugin cage
   title.de = Netze (Steel Cage)
   summary.en = A virtual network from a few lines of text in the project: a Cisco switch and router, Linux, Windows and macOS shells, AS/400s and clouds, all emulated.  The network is on the chart; type at any machine, sign on to an AS/400 from a 5250 or 3270, cut and mend a cable, switch a machine off, and wind everything back.  A match hides a fault and has a judge.  An AS/400 in it takes the project's own DDS and RPG sources.
   summary.de = Ein virtuelles Netz aus wenigen Textzeilen im Projekt: Cisco-Switch und -Router, Linux-, Windows- und macOS-Shells, AS/400 und Clouds, alles emuliert.  Das Netz steht im Diagramm; an jeder Maschine tippen, sich von einem 5250 oder 3270 an einer AS/400 anmelden, Kabel trennen und verbinden, eine Maschine ausschalten und alles zurückspulen.  Eine Aufgabe verbirgt einen Fehler und hat einen Prüfer.  Eine AS/400 darin nimmt die DDS- und RPG-Quellen des Projekts.
+
+plugin cics
+  class = CicsPlugin
+  main = cics/CicsPlugin.cls
+  files = @cics/files.txt
+  provides = view
+  title.en = Transactions (CICS)
+  title.de = Transaktionen (CICS)
+  summary.en = Maps, COBOL with EXEC CICS, keyed files and a person at a terminal, from the project's documents.  The same script runs on AlchemyOS4 (CICS/400, here in the designer) and on MVS (KICKS on AlchemyOS3xx, on your own computer), and says which line is not so; or the terminal is yours.
+  summary.de = Masken, COBOL mit EXEC CICS, Dateien mit Schlüssel und jemand am Terminal, aus den Dokumenten des Projekts.  Dasselbe Skript läuft auf AlchemyOS4 (CICS/400, hier im Designer) und auf MVS (KICKS auf AlchemyOS3xx, auf dem eigenen Rechner) und sagt, welche Zeile nicht stimmt; oder das Terminal gehört Ihnen.

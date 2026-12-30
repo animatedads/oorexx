@@ -1,0 +1,22 @@
+# Two texts side by side.  The left one is to read only.
+wait .ood-dlg >> text=Difference 1 of 3
+sleep 800
+shot cm01_open
+click .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=Difference 1 of 2
+click .ood-dlg >> text=Options...
+wait .ood-dlg >> text=Several texts
+click .ood-dlg >> text=Upper and lower case are the same
+click .ood-dlg >> button:text-is("OK")
+wait .ood-dlg >> text=Difference 1 of 1
+mouse down .ood-dlg >> button:text-is("right") @ 90 40
+mouse up .ood-dlg >> button:text-is("right") @ 90 40
+sleep 400
+press Control+End
+type say 'done'
+sleep 600
+wait .ood-dlg >> text=2 only on the right
+shot cm01_typed
+click .ood-dlg >> text=Save
+wait .ood-dlg >> text=Saved: new/total.rex
+click .ood-dlg >> button:text-is("Close")

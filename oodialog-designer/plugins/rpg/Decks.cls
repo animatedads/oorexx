@@ -53,6 +53,7 @@
       k += 1
       if l~length > 80 then do; t = m[1] "line" k "is longer than a card of 80."; raise syntax 93.900 array(t); end
       if l~left(2) == "//" | l~left(2) == "/*" then do; t = m[1] "line" k "begins with" l~left(2)": the reader of MVS would take it for JCL."; raise syntax 93.900 array(t); end
+      if l~substr(7, 1) \== "*" & (l~upper~pos("EXEC CICS") > 0 | l~upper~pos("EXEC KICKS") > 0) then do; t = m[1] "line" k "is for KICKS (EXEC CICS): plugins/rpg/Kicks.rex takes it there, not a deck."; raise syntax 93.900 array(t); end
       if l~substr(7, 3) == "*//" then more~append(l~substr(8)~strip("T"))
       if l~substr(7, 2) == "*<" then more~append(l~substr(9)~strip("T"))
     end

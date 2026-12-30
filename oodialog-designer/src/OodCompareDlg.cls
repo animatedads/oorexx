@@ -1,0 +1,718 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* OodCompareDlg.cls -- the comparison's windows:
+     OodCompareDlg        two texts side by side, both to be edited
+     OodMergeDlg          two versions of one base, and the result
+     OodFolderCompareDlg  two folders; a file of them opens the comparison
+     OodCompareOptionsDlg what counts as a difference
+     OodCompareWhatDlg    which files or folders to compare
+   oodCompareFiles and oodCompareFolders open them for names; the studio's
+   Tools menu and oodcompare.rex (the command line) use those.
+   Design: docs/COMPARE.md.  Architecture: Tom Dyer.
+   Code: Claude (Opus 5.6).                                                  */
+
+/* One side: its name, its text, and where a changed text goes.  keeper: an
+   object with keepCompared(side, text) that answers "" or why not; .nil: the
+   side is to read only. */
+::class OodCompareSide public
+::attribute name
+::attribute text
+::attribute keeper
+::attribute lang
+::method init
+  expose name text keeper lang
+  use strict arg name, text, keeper = .nil, lang = ""
+  if lang == "" then lang = .OodLanguages~forFile(name)
+
+/* a file on the disk as a side; its line ends are kept as they were */
+::class OodCompareFile public subclass OodCompareSide
+::attribute path
+::method init
+  expose path crlf
+  use strict arg path
+  bytes = oodReadFile(path)
+  crlf = bytes~pos("0d0a"x) > 0
+  forward class (super) array (path, bytes, self)
+::method keepCompared
+  expose path crlf
+  use strict arg side, text
+  signal on syntax name unwritten
+  signal on notready name unwritten
+  if crlf then text = text~changeStr("0a"x, "0d0a"x)
+  s = .stream~new(path)
+  if s~open("WRITE REPLACE")~left(5) \== "READY" then return .OodUi~text("cmp.notWritten", path)
+  s~charOut(text)
+  s~close
+  return ""
+unwritten:
+  return .OodUi~text("cmp.notWritten", path)
+
+/* what the windows with editors have in common */
+::class OodCompareWindow public subclass UserDialog inherit OodRichEditHost OodSurfaceHost OodSplitterHost
+::method cancel unguarded
+  if self~richEditTookEscape then return 0
+  return self~closing
+::method closing unguarded
+  return self~cancelNow2
+::method cancelNow2 unguarded private
+  forward message "CANCEL" class (super)
+::method say2 unguarded                   -- the status line
+  use strict arg text
+  self~newStatic(190)~setText(text)
+::method editorPane unguarded             -- an editor's surface and bars as a split pane
+  use strict arg name, ed, id, vbarId, hbarId
+  p = .OodSplitPane~new(name)
+  p~fill(.OodEditorBox~new(self, ed, id, vbarId, hbarId), 2)
+  return p
+
+::class OodEditorBox public               -- an editor placed with its scroll bars
+::method init unguarded
+  expose dlg ed id vbarId hbarId
+  use strict arg dlg, ed, id, vbarId, hbarId
+::method placeAt unguarded
+  expose dlg ed id vbarId hbarId
+  use strict arg x, y, w, h
+  sb = 14
+  if w < 40 | h < 30 then return
+  v = dlg~newPushButton(id); vb = dlg~newScrollBar(vbarId); hb = dlg~newScrollBar(hbarId)
+  v~moveTo(x, y); v~resizeTo(w - sb, h - sb)
+  vb~moveTo(x + w - sb, y); vb~resizeTo(sb, h - sb)
+  hb~moveTo(x, y + h - sb); hb~resizeTo(w - sb, sb)
+  ed~view~clampTop
+  ed~view~syncBars(.true)
+  ed~view~paintAll
+
+/* the map: where the differences are in the whole; a click goes there */
+::class OodCompareMap public subclass OodSurfaceControl
+::method init unguarded
+  expose pair
+  use strict arg pair
+  self~init:super
+::method showsFocus unguarded
+  return .false
+::method paint unguarded
+  expose pair h
+  use strict arg gfx, w, h
+  gfx~fill(0, 0, w, h, 16316664)
+  n = max(1, pair~rowCount)
+  do m over pair~mapMarks
+    y0 = trunc((m[1] - 1) * h / n)
+    y1 = max(y0 + 2, trunc((m[1] - 1 + m[2]) * h / n))
+    select case m[3]
+      when "CHANGED" then c = 3374847      -- (255, 126, 51)
+      when "LEFT" then c = 5263615         -- (255, 80, 80)
+      otherwise c = 5287936                -- (0, 176, 80)
+    end
+    gfx~fill(2, y0, w - 4, y1 - y0, c)
+  end
+  v = pair~left~view
+  y0 = trunc((v~topRow - 1) * h / n)
+  gfx~frame(0, y0, w, max(4, trunc(min(v~rows, n) * h / n)), 8421504)
+::method mouseDown unguarded
+  expose pair h
+  use strict arg x, y, keys
+  pair~gotoRow(trunc(y * pair~rowCount / max(1, h)) + 1)
+
+/* ---- two texts ---- */
+::class OodCompareDlg public subclass OodCompareWindow
+::attribute pair get
+::method init
+  expose sides options pair
+  use strict arg left, right, options = (.OodCompareOptions~new)
+  forward class (super) arguments (.array~new) continue
+  sides = .array~of(left, right)
+  pair = .nil
+  self~create(10, 10, 480, 300, .OodUi~text("cmp.title", shortName(left~name), shortName(right~name)), "CENTER THICKFRAME")
+::method defineDialog
+  self~createStaticText(191, 4, 4, 230, 10, "", "")
+  self~createStaticText(192, 240, 4, 230, 10, "", "")
+  self~defineRichEdit(200, 201, 4, 16, 220, 230, "left", 202, 203)
+  self~defineRichEdit(210, 211, 230, 16, 220, 230, "right", 212, 213)
+  self~defineSurface(220, 460, 16, 10, 230, "map")
+  self~defineSplitBar(221, "middle")
+  self~createStaticText(190, 4, 252, 470, 10, "", "")
+  x = 4
+  do b over self~buttons
+    self~createPushButton(b[1], x, 266, b[4], 14, b[5], .OodUi~text(b[2]), b[3])
+    x += b[4] + 3
+  end
+::method buttons private
+  return .array~of(.array~of(230, "cmp.prev", "onPrevious", 48, ""), .array~of(231, "cmp.next", "onNext", 48, "DEFAULT"), -
+                   .array~of(232, "cmp.toRight", "onToRight", 56, ""), .array~of(233, "cmp.toLeft", "onToLeft", 56, ""), -
+                   .array~of(234, "cmp.only", "onOnly", 62, ""), .array~of(235, "cmp.options", "onOptions", 50, ""), -
+                   .array~of(236, "cmp.save", "onSave", 42, ""), .array~of(237, "cmp.report", "onReport", 48, ""), -
+                   .array~of(IDCANCEL, "btn.close", "cancel", 42, ""))
+::method initDialog
+  expose sides options pair map
+  l = self~richEdit(200, 201, 202, 203); r = self~richEdit(210, 211, 212, 213)
+  eds = .array~of(l, r)
+  do i = 1 to 2
+    .OodLanguages~use(eds[i], sides[i]~lang)
+    eds[i]~setText(sides[i]~text)
+    eds[i]~readOnly = (sides[i]~keeper == .nil)
+  end
+  self~showNames
+  pair = .OodComparePair~new(l, r, options)
+  pair~listener = self
+  map = .OodCompareMap~new(pair)
+  self~attachSurface(220, map)
+  two = .OodSplit~new("V", self~editorPane("left", l, 200, 202, 203), self~editorPane("right", r, 210, 212, 213), 0.5, 221)
+  two~minFirst = 80; two~minSecond = 80
+  sp = .OodSplitter~new(two)
+  sp~margins = "2 24 20 52"
+  self~attachSplitter(sp)
+  self~connectResize("onSize")
+  self~placeRest
+  if pair~count > 0 then pair~goto(1)
+  self~showState
+  r~proxy~focus
+::method onSize unguarded
+  self~placeRest
+  return 0
+::method placeRest unguarded private
+  r = self~clientRect
+  w = r~right; h = r~bottom
+  self~newPushButton(220)~moveTo(w - 16, 24); self~newPushButton(220)~resizeTo(14, max(10, h - 76))
+  half = (w - 20) % 2
+  self~newStatic(191)~moveTo(6, 5); self~newStatic(191)~resizeTo(half - 8, 16)
+  self~newStatic(192)~moveTo(half + 4, 5); self~newStatic(192)~resizeTo(half - 8, 16)
+  self~newStatic(190)~moveTo(6, h - 48); self~newStatic(190)~resizeTo(w - 12, 16)
+  x = 4
+  do b over self~buttons
+    c = self~newPushButton(b[1]); s = c~getRealSize
+    c~moveTo(x, h - 28)
+    x += s~width + 4
+  end
+  self~surfacesMoved
+::method showNames unguarded private
+  expose sides
+  do i = 1 to 2
+    t = sides[i]~name
+    if sides[i]~keeper == .nil then t = t "(" || .OodUi~text("cmp.readOnly") || ")"
+    if self~changedSide(i) then t = "*" t
+    self~newStatic(190 + i)~setText(t)
+  end
+::method changedSide unguarded private
+  expose sides pair
+  use strict arg i
+  if pair == .nil then return .false
+  ed = pair~left; if i = 2 then ed = pair~right
+  return ed~text \== sides[i]~text~changeStr("0d0a"x, "0a"x)~changeStr("0d"x, "0a"x)
+::method showState unguarded private
+  expose pair
+  n = pair~count
+  if n = 0 then t = .OodUi~text("cmp.same")
+  else do
+    s = pair~comparison~summary
+    t = .OodUi~text("cmp.state", pair~current, n, s[4], s[2], s[3])
+  end
+  if pair~onlyDifferences then t = t "  " || .OodUi~text("cmp.onlyOn")
+  self~say2(t)
+::method pairNote unguarded               -- (the pair tells) the text or the current difference changed
+  expose map
+  use arg p, what
+  self~showState
+  if what == "TEXT" then self~showNames
+  map~redraw
+::method onPrevious unguarded
+  expose pair
+  if \pair~previous then self~say2(.OodUi~text("cmp.first"))
+  return 0
+::method onNext unguarded
+  expose pair
+  if \pair~next then self~say2(.OodUi~text("cmp.last"))
+  return 0
+::method onToRight unguarded
+  expose pair
+  self~copied(pair~copyToRight)
+  return 0
+::method onToLeft unguarded
+  expose pair
+  self~copied(pair~copyToLeft)
+  return 0
+::method copied unguarded private
+  expose map pair
+  use strict arg done
+  if \done then do
+    if pair~count > 0 then self~say2(.OodUi~text("cmp.isReadOnly"))
+    return
+  end
+  self~showNames; self~showState
+  map~redraw
+::method onOnly unguarded
+  expose pair map
+  pair~onlyDifferences = \pair~onlyDifferences
+  if pair~current > 0 then pair~goto(pair~current)
+  self~showState
+  map~redraw
+  return 0
+::method onOptions unguarded
+  expose pair map
+  d = .OodCompareOptionsDlg~new(pair~options)
+  if d~execute("SHOWTOP") \= 1 then return 0
+  pair~options = d~chosen
+  self~showState
+  map~redraw
+  return 0
+::method onSave unguarded
+  self~keepAll
+  return 0
+::method keepAll unguarded private        -- every changed side to where it came from: .true if nothing is left
+  expose sides pair
+  said = ""; ok = .true
+  do i = 1 to 2
+    if \self~changedSide(i) then iterate
+    ed = pair~left; if i = 2 then ed = pair~right
+    why = sides[i]~keeper~keepCompared(sides[i], ed~text)
+    if why == "" then do; sides[i]~text = ed~text; said = said sides[i]~name; end
+    else do; ok = .false; self~say2(why); end
+  end
+  self~showNames
+  if ok then do
+    if said == "" then self~say2(.OodUi~text("cmp.nothing"))
+    else self~say2(.OodUi~text("cmp.saved", said~strip))
+  end
+  return ok
+::method onReport unguarded               -- .html: the page; else a patch
+  expose sides pair
+  f = fileNameDialog("compare.html", self~hwnd, .OodUi~text("cmp.reportTypes")~changeStr("|", "0"x), "SAVE")
+  if f == "" | f == 0 then return 0
+  c = pair~comparison
+  if f~lower~right(5) == ".html" | f~lower~right(4) == ".htm" then t = c~report(sides[1]~name, sides[2]~name, pair~onlyDifferences)
+  else t = c~patch(sides[1]~name, sides[2]~name)
+  signal on notready name unwritten
+  s = .stream~new(f)
+  if s~open("WRITE REPLACE")~left(5) \== "READY" then signal unwritten
+  s~charOut(t); s~close
+  self~say2(.OodUi~text("cmp.saved", f))
+  return 0
+unwritten:
+  self~say2(.OodUi~text("cmp.notWritten", f))
+  return 0
+::method closing unguarded
+  if self~changedSide(1) | self~changedSide(2) then do
+    a = askDialog(.OodUi~text("cmp.askSave"))
+    if a = 1 then if \self~keepAll then return 0
+  end
+  return self~cancelNow2
+::routine shortName
+  use strict arg n
+  return filespec("name", n~translate("/", "\"))
+
+/* ---- what counts ---- */
+::class OodCompareOptionsDlg public subclass UserDialog
+::attribute chosen get
+::method init
+  expose o
+  use strict arg o
+  forward class (super) arguments (.array~new) continue
+  self~create(40, 40, 260, 176, .OodUi~text("cmp.optionsTitle"), "CENTER")
+::method defineDialog
+  y = 8
+  do c over .array~of("300 case", "301 blankChange", "302 blankAll", "303 blankLines", "304 character")
+    self~createCheckBox(c~word(1), 8, y, 244, 11, "", .OodUi~text("cmp.opt."c~word(2)))
+    y += 13
+  end
+  do c over .array~of("310 starting", "311 containing", "312 ending", "313 columns")
+    self~createStaticText(-1, 8, y + 5, 108, 10, "", .OodUi~text("cmp.opt."c~word(2)))
+    self~createEdit(c~word(1), 118, y + 3, 134, 12, "AUTOSCROLLH")
+    y += 15
+  end
+  self~createStaticText(320, 8, y + 5, 244, 10, "", .OodUi~text("cmp.opt.hint"))
+  self~createPushButton(IDOK, 130, 156, 58, 14, "DEFAULT", .OodUi~text("btn.ok"))
+  self~createPushButton(IDCANCEL, 194, 156, 58, 14, "", .OodUi~text("btn.cancel"))
+::method initDialog
+  expose o
+  if o~ignoreCase then self~newCheckBox(300)~check
+  if o~ignoreBlanks == "CHANGE" then self~newCheckBox(301)~check
+  if o~ignoreBlanks == "ALL" then self~newCheckBox(302)~check
+  if o~ignoreBlankLines then self~newCheckBox(303)~check
+  if o~byCharacter then self~newCheckBox(304)~check
+  self~newEdit(310)~setText(o~ignoreStarting~makeString("L", "; "))
+  self~newEdit(311)~setText(o~ignoreContaining~makeString("L", "; "))
+  self~newEdit(312)~setText(o~ignoreEnding~makeString("L", "; "))
+  self~newEdit(313)~setText(o~columns)
+::method ok unguarded
+  expose chosen
+  n = .OodCompareOptions~new
+  n~ignoreCase = self~newCheckBox(300)~checked
+  if self~newCheckBox(301)~checked then n~ignoreBlanks = "CHANGE"
+  if self~newCheckBox(302)~checked then n~ignoreBlanks = "ALL"
+  n~ignoreBlankLines = self~newCheckBox(303)~checked
+  n~byCharacter = self~newCheckBox(304)~checked
+  n~ignoreStarting = listOf(self~newEdit(310)~getText)
+  n~ignoreContaining = listOf(self~newEdit(311)~getText)
+  n~ignoreEnding = listOf(self~newEdit(312)~getText)
+  n~columns = self~newEdit(313)~getText~strip
+  why = n~check
+  if why \== "" then do; self~newStatic(320)~setText(why); return 0; end
+  chosen = n
+  return self~ok:super
+::routine listOf                          -- "a; b" as an array
+  use strict arg t
+  out = .array~new
+  do while t \== ""
+    parse var t w ";" t
+    if w~strip \== "" then out~append(w~strip)
+  end
+  return out
+
+/* ---- a merge ---- */
+::class OodMergeDlg public subclass OodCompareWindow
+::attribute view get
+::method init
+  expose base mine theirs target view
+  use strict arg base, mine, theirs, target   -- target: a side; its keeper gets the result
+  forward class (super) arguments (.array~new) continue
+  view = .nil
+  self~create(10, 10, 520, 320, .OodUi~text("cmp.mergeTitle", shortName(target~name)), "CENTER THICKFRAME")
+::method defineDialog
+  self~createStaticText(191, 4, 4, 230, 10, "", "")
+  self~createStaticText(192, 240, 4, 230, 10, "", "")
+  self~defineRichEdit(200, 201, 4, 16, 220, 100, "mine", 202, 203)
+  self~defineRichEdit(210, 211, 230, 16, 220, 100, "theirs", 212, 213)
+  self~defineRichEdit(240, 241, 4, 130, 450, 120, "result", 242, 243)
+  self~defineSplitBar(221, "middle")
+  self~defineSplitBar(222, "across")
+  self~createStaticText(190, 4, 272, 470, 10, "", "")
+  x = 4
+  do b over self~buttons
+    self~createPushButton(b[1], x, 286, b[4], 14, b[5], .OodUi~text(b[2]), b[3])
+    x += b[4] + 3
+  end
+::method buttons private
+  return .array~of(.array~of(230, "cmp.prev", "onPrevious", 48, ""), .array~of(231, "cmp.next", "onNext", 48, ""), -
+                   .array~of(232, "cmp.nextConflict", "onNextConflict", 66, "DEFAULT"), .array~of(233, "cmp.takeMine", "onMine", 56, ""), -
+                   .array~of(234, "cmp.takeTheirs", "onTheirs", 56, ""), .array~of(235, "cmp.takeBoth", "onBoth", 56, ""), -
+                   .array~of(236, "cmp.takeBase", "onBase", 56, ""), .array~of(237, "cmp.save", "onSave", 42, ""), -
+                   .array~of(IDCANCEL, "btn.close", "cancel", 42, ""))
+::method initDialog
+  expose base mine theirs target view pair
+  l = self~richEdit(200, 201, 202, 203); r = self~richEdit(210, 211, 212, 213); o = self~richEdit(240, 241, 242, 243)
+  do e over .array~of(.array~of(l, mine), .array~of(r, theirs))
+    .OodLanguages~use(e[1], e[2]~lang)
+    e[1]~setText(e[2]~text)
+    e[1]~readOnly = .true
+  end
+  .OodLanguages~use(o, target~lang)
+  self~newStatic(191)~setText(.OodUi~text("cmp.mine") mine~name)
+  self~newStatic(192)~setText(.OodUi~text("cmp.theirs") theirs~name)
+  pair = .OodComparePair~new(l, r)
+  view = .OodMergeView~new(.OodMerge3~new(base~text, mine~text, theirs~text), o, mine~name, theirs~name)
+  view~listener = self
+  two = .OodSplit~new("V", self~editorPane("mine", l, 200, 202, 203), self~editorPane("theirs", r, 210, 212, 213), 0.5, 221)
+  all = .OodSplit~new("H", two, self~editorPane("result", o, 240, 242, 243), 0.45, 222)
+  two~minFirst = 80; two~minSecond = 80; all~minFirst = 60; all~minSecond = 60
+  sp = .OodSplitter~new(all)
+  sp~margins = "2 24 2 52"
+  self~attachSplitter(sp)
+  self~connectResize("onSize")
+  self~placeRest
+  if \view~nextConflict then view~goto(1)
+  self~showState
+  o~proxy~focus
+::method onSize unguarded
+  self~placeRest
+  return 0
+::method placeRest unguarded private
+  r = self~clientRect
+  w = r~right; h = r~bottom
+  half = w % 2
+  self~newStatic(191)~moveTo(6, 5); self~newStatic(191)~resizeTo(half - 8, 16)
+  self~newStatic(192)~moveTo(half + 4, 5); self~newStatic(192)~resizeTo(half - 8, 16)
+  self~newStatic(190)~moveTo(6, h - 48); self~newStatic(190)~resizeTo(w - 12, 16)
+  x = 4
+  do b over self~buttons
+    c = self~newPushButton(b[1]); s = c~getRealSize
+    c~moveTo(x, h - 28)
+    x += s~width + 4
+  end
+::method showState unguarded private
+  expose view
+  if view~changes~items = 0 then do; self~say2(.OodUi~text("cmp.mergeSame")); return; end
+  k = view~changes[max(1, view~current)]
+  self~say2(.OodUi~text("cmp.mergeState", view~current, view~changes~items, .OodUi~text("cmp.kind."k~kind), view~undecided))
+::method pairNote unguarded
+  expose view pair
+  use arg v, what
+  self~showState
+  if what == "CURRENT" then self~showPlace
+::method showPlace unguarded private      -- the two versions at the current change
+  expose view pair
+  at = .array~of(1, 1)
+  k = view~changes[view~current]
+  do g over view~merge~regions
+    if g == k then leave
+    at[1] = at[1] + g~mine~items; at[2] = at[2] + g~theirs~items
+  end
+  do i = 1 to 2
+    ed = pair~left; if i = 2 then ed = pair~right
+    ed~moveTo(ed~buffer~offsetOf(min(at[i], ed~buffer~lineCount), 1))
+    ed~invalidateAll; ed~after
+  end
+::method onPrevious unguarded
+  expose view
+  if \view~previous then self~say2(.OodUi~text("cmp.first"))
+  return 0
+::method onNext unguarded
+  expose view
+  if \view~next then self~say2(.OodUi~text("cmp.last"))
+  return 0
+::method onNextConflict unguarded
+  expose view
+  if \view~nextConflict then self~say2(.OodUi~text("cmp.noConflict"))
+  return 0
+::method onMine unguarded
+  self~take("MINE")
+  return 0
+::method onTheirs unguarded
+  self~take("THEIRS")
+  return 0
+::method onBoth unguarded
+  self~take("MINE+THEIRS")
+  return 0
+::method onBase unguarded
+  self~take("BASE")
+  return 0
+::method take unguarded private
+  expose view
+  use strict arg what
+  if view~current = 0 then view~goto(1)
+  view~take(what)
+::method onSave unguarded
+  self~keepResult
+  return 0
+::method keepResult unguarded private
+  expose view target kept
+  n = view~marksLeft
+  if n > 0 then if askDialog(.OodUi~text("cmp.askMarks", n)) \= 1 then return .false
+  t = view~outcome~text
+  why = target~keeper~keepCompared(target, t)
+  if why \== "" then do; self~say2(why); return .false; end
+  kept = t
+  self~say2(.OodUi~text("cmp.saved", target~name))
+  return .true
+::method closing unguarded
+  expose view kept
+  t = view~outcome~text
+  if \var("KEPT") then kept = ""
+  if t \== kept then do
+    a = askDialog(.OodUi~text("cmp.askSave"))
+    if a = 1 then if \self~keepResult then return 0
+  end
+  return self~cancelNow2
+
+/* ---- two folders ---- */
+::class OodFolderCompareDlg public subclass UserDialog
+::method init
+  expose left right options only
+  use strict arg left, right, options = .nil
+  forward class (super) arguments (.array~new) continue
+  only = .true
+  self~create(20, 20, 420, 260, .OodUi~text("cmp.title", shortName(left), shortName(right)), "CENTER THICKFRAME")
+::method defineDialog
+  self~createListView(100, 4, 18, 412, 196, "REPORT SHOWSELALWAYS SINGLESEL")
+  self~createStaticText(101, 4, 5, 412, 10, "", "")
+  self~createStaticText(190, 4, 218, 412, 10, "", "")
+  self~createPushButton(102, 4, 236, 80, 14, "DEFAULT", .OodUi~text("cmp.open"), "onOpenFile")
+  self~createPushButton(103, 87, 236, 70, 14, "", .OodUi~text("cmp.all"), "onAll")
+  self~createPushButton(104, 160, 236, 62, 14, "", .OodUi~text("cmp.fileToRight"), "onRight")
+  self~createPushButton(105, 225, 236, 62, 14, "", .OodUi~text("cmp.fileToLeft"), "onLeft")
+  self~createPushButton(106, 290, 236, 50, 14, "", .OodUi~text("scm.refresh"), "onAgain")
+  self~createPushButton(IDCANCEL, 356, 236, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose left right
+  lv = self~newListView(100)
+  lv~insertColumn(0, .OodUi~text("cmp.col.name"), 210)
+  lv~insertColumn(1, .OodUi~text("cmp.col.state"), 90)
+  lv~insertColumn(2, .OodUi~text("cmp.col.left"), 50)
+  lv~insertColumn(3, .OodUi~text("cmp.col.right"), 50)
+  self~connectListViewEvent(100, "ACTIVATE", "onOpenFile")
+  self~newStatic(101)~setText(left "  |  " right)
+  self~compareAgain
+::method compareAgain unguarded private
+  expose left right options cmp
+  cmp = .OodFolderCompare~new(left, right, options)
+  self~fill
+::method fill unguarded private
+  expose cmp only shown
+  lv = self~newListView(100)
+  lv~deleteAll
+  shown = .array~new
+  do e over cmp~entries
+    if only & e[2] == "SAME" then iterate
+    shown~append(e)
+    lv~addRow(, , e[1], .OodUi~text("cmp.is."e[2]), e[3], e[4])
+  end
+  if shown~items > 0 then do; lv~select(0); lv~focus(0); end
+  self~newStatic(190)~setText(.OodUi~text("cmp.folderState", cmp~count("DIFFERENT"), cmp~count("LEFT"), cmp~count("RIGHT"), cmp~count("SAME")))
+::method chosenEntry unguarded private
+  expose shown
+  i = self~newListView(100)~selected
+  if \i~dataType("W") then return .nil
+  if i < 0 | i >= shown~items then return .nil
+  return shown[i + 1]
+::method onAll unguarded
+  expose only
+  only = \only
+  b = "cmp.all"; if \only then b = "cmp.onlyDifferent"
+  self~newPushButton(103)~setText(.OodUi~text(b))
+  self~fill
+  return 0
+::method onAgain unguarded
+  self~compareAgain
+  return 0
+::method onOpenFile unguarded
+  expose left right
+  e = self~chosenEntry
+  if e == .nil then return 0
+  sep = .File~separator
+  a = left || sep || e[1]; b = right || sep || e[1]
+  select case e[2]
+    when "LEFT" then call oodCompareSides .OodCompareFile~new(a), .OodCompareSide~new(b, "")
+    when "RIGHT" then call oodCompareSides .OodCompareSide~new(a, ""), .OodCompareFile~new(b)
+    otherwise call oodCompareFiles a, b
+  end
+  self~compareAgain
+  return 0
+::method onRight unguarded
+  self~copyFile(1)
+  return 0
+::method onLeft unguarded
+  self~copyFile(2)
+  return 0
+::method copyFile unguarded private       -- the chosen file to the other folder, asked before one there is replaced
+  expose left right
+  use strict arg from
+  e = self~chosenEntry
+  if e == .nil then return
+  sep = .File~separator
+  src = left || sep || e[1]; dst = right || sep || e[1]
+  if from = 2 then do; t = src; src = dst; dst = t; end
+  if \SysFileExists(src) then do; self~newStatic(190)~setText(.OodUi~text("cmp.notThere", src)); return; end
+  if SysFileExists(dst) then if askDialog(.OodUi~text("cmp.askReplace", dst)) \= 1 then return
+  .File~new(filespec("location", dst))~makeDirs
+  if SysFileCopy(src, dst) \= 0 then self~newStatic(190)~setText(.OodUi~text("cmp.notWritten", dst))
+  else self~compareAgain
+
+/* ---- what to compare ---- */
+::class OodCompareWhatDlg public subclass UserDialog
+::attribute names get                     -- left, right, base
+::method init
+  expose names
+  use strict arg left = "", right = "", base = ""
+  names = .array~of(left, right, base)
+  forward class (super) arguments (.array~new) continue
+  self~create(40, 40, 320, 108, .OodUi~text("cmp.whatTitle"), "CENTER")
+::method defineDialog
+  y = 8
+  do c over .array~of("100 left", "101 right", "102 base")
+    self~createStaticText(-1, 6, y + 2, 50, 10, "", .OodUi~text("cmp.what."c~word(2)))
+    self~createEdit(c~word(1), 58, y, 196, 12, "AUTOSCROLLH")
+    self~createPushButton(c~word(1) + 10, 258, y - 1, 56, 14, "", .OodUi~text("cmp.browse"), "onBrowse")
+    y += 17
+  end
+  self~createStaticText(190, 6, 60, 308, 22, "", .OodUi~text("cmp.what.hint"))
+  self~createPushButton(IDOK, 192, 88, 58, 14, "DEFAULT", .OodUi~text("cmp.compare"))
+  self~createPushButton(IDCANCEL, 256, 88, 58, 14, "", .OodUi~text("btn.cancel"))
+::method initDialog
+  expose names
+  do i = 1 to 3; self~newEdit(99 + i)~setText(names[i]); end
+::method onBrowse unguarded
+  use arg wParam
+  id = wParam // 65536
+  f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD")
+  if f \== "" & f \== 0 then self~newEdit(id - 10)~setText(f)
+  return 0
+::method ok unguarded
+  expose names
+  do i = 1 to 3; names[i] = self~newEdit(99 + i)~getText~strip; end
+  why = oodCompareWhy(names[1], names[2], names[3])
+  if why \== "" then do; self~newStatic(190)~setText(why); return 0; end
+  return self~ok:super
+
+/* ---- opening them ---- */
+::routine oodCompareWhy public            -- "" when the names can be compared, else what is wrong
+  use strict arg left, right, base = ""
+  do n over .array~of(left, right, base)
+    if n == "" then iterate
+    if \SysFileExists(n) then return .OodUi~text("cmp.notThere", n)
+  end
+  if left == "" | right == "" then return .OodUi~text("cmp.two")
+  a = .File~new(left)~isDirectory; b = .File~new(right)~isDirectory
+  if a \= b then return .OodUi~text("cmp.fileFolder")
+  if a & base \== "" then return .OodUi~text("cmp.noBase")
+  return ""
+::routine oodCompareNames public          -- files, folders, or two files with their base (the result goes to into, or to left)
+  use strict arg left, right, base = "", options = .nil, into = (left)
+  why = oodCompareWhy(left, right, base)
+  if why \== "" then return why
+  signal on syntax name refused
+  if base \== "" then do
+    target = .OodCompareFile~new(left)
+    target~path = into; target~name = into
+    .OodMergeDlg~new(.OodCompareFile~new(base), .OodCompareFile~new(left), .OodCompareFile~new(right), target)~execute("SHOWTOP")
+  end
+  else if .File~new(left)~isDirectory then .OodFolderCompareDlg~new(left, right, options)~execute("SHOWTOP")
+  else call oodCompareFiles left, right, options
+  return ""
+refused:
+  c = condition("O")
+  if c~additional \== .nil then if c~additional~items > 0 then return c~additional[1]
+  return c~message
+::routine oodCompareFiles public
+  use strict arg left, right, options = .nil
+  a = .OodCompareFile~new(left); b = .OodCompareFile~new(right)
+  if oodIsBinary(a~text) | oodIsBinary(b~text) then do   -- bytes: their dumps, the offsets left out
+    o = .OodCompareOptions~new
+    o~columns = "11-58"
+    call oodCompareSides .OodCompareSide~new(left, oodHexLines(a~text), , "plain"), .OodCompareSide~new(right, oodHexLines(b~text), , "plain"), o
+  end
+  else call oodCompareSides a, b, options
+::routine oodCompareSides public
+  use strict arg a, b, options = .nil
+  if options == .nil then options = .OodCompareOptions~new
+  .OodCompareDlg~new(a, b, options)~execute("SHOWTOP")
+
+::requires "ooDialog.cls"
+::requires "OodUi.cls"
+::requires "OodLanguages.cls"
+::requires "OodSplitter.cls"
+::requires "OodSurfaceDlg.cls"
+::requires "OodRichEditDlg.cls"
+::requires "OodCompareView.cls"

@@ -547,6 +547,7 @@
       const b = el('button', { textContent: a.label }); b.dataset.act = a.id;
       b.onclick = () => vGuard(async () => {
         await vFlushDoc();
+        vSay(T('studio.working', a.label));
         const out = String(await call('use arg k, a, n, i; return .oodPluginsHost~viewAct(k, a, n, i)', vKey, a.id, vRow, inp.value)).split('\t');
         vRow = Number(out[0]) || 0;
         await vDraw();

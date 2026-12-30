@@ -119,6 +119,7 @@ notProject:
   end
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
   self~docEditor = self~richEdit(self~IDDOCV, self~IDDOCP, self~IDDOCVB, self~IDDOCHB)
+  self~docEditor~listener = self
   self~docEditor~buffer~addListener(.OodStudioDocFeed~new(self))   -- (one listener for good: the buffer keeps its listeners)
   -- (v0.64) a document's language is its kit's (a rule's source: its plugin's), else Markdown
   self~docKitProvider = .OodStudioDocProvider~new
@@ -615,7 +616,7 @@ refused:
   de~setText(t)
   was = self~pluginDetailLines; self~pluginDetailLines = t~countStr("0a"x) + 1
   self~showViewDoc(v)
-  if self~pluginDocShown == .true, was \= self~pluginDetailLines then self~splitter~relayout   -- (v0.85: its share follows its text)
+  if was \= self~pluginDetailLines then self~splitter~relayout   -- (v0.85: its share follows its text)
   self~showViewGraph(v)
 ::attribute pluginDetailLines              -- (v0.85) the lines of the detail shown: a 24-line screen gets more of the pane than two lines do
 ::method detailFont unguarded private       -- (v0.85, from lane screen-designer) the detail in a fixed font, or in the dialog's own
@@ -728,6 +729,7 @@ skip:
   if i > acts~items then return 0
   input = self~newEdit(self~IDPLI)~getText
   signal on syntax name failed
+  self~status(.OodUi~text("studio.working", acts[i][2]))   -- (v0.89: a program on MVS takes a while)
   said = v~act(acts[i][1], self~pluginRow, input)
   signal off syntax
   v~inputText = input
@@ -735,7 +737,7 @@ skip:
   self~drawPluginView(v)
   self~drawTabs
   if v~showDoc \== .nil then do; self~takeShowDoc(v, said); return 0; end   -- (v0.64: Edit, its document on its tab)
-  if said \== "" then self~status(said)
+  self~status(said)
   self~focusPluginInput                    -- (ready for the next thing typed)
   return 0
 failed:
@@ -986,6 +988,7 @@ refused:
   sum = 0; do nd over need; sum += nd; end
   lines = .array~new                       -- each: the buttons (indexes) on that row
   if inW + 4 + sum + 3 * max(0, n - 1) <= w then do
+    inW = max(inW, w - trunc(sum * 1.3) - 3 * max(0, n - 1) - 4)      -- (v0.89) few buttons: the input line gets the room, not they
     one = .array~new; do i = 1 to n; one~append(i); end
     lines~append(one)
     oneRow = .true
@@ -1014,7 +1017,10 @@ refused:
     call oodPlaceDocEditor dlg, x, ey, w, h - foot - 3 - (ey - y)
   end
   else do
-    listH = trunc((h - foot - 6) * 0.55)
+    room = h - foot - 6                     -- (v0.89) a long detail (a terminal) gets what a short list does not need
+    many = dlg~pluginDetailLines
+    if \many~dataType("W") then many = 0
+    listH = max(60, min(trunc(room * 0.55), max(lv~items * 19 + 46, room - many * 17 - 24)))
     lv~moveTo(x, y); lv~resizeTo(w, listH)
     de~moveTo(x, y + listH + 3); de~resizeTo(w, h - listH - foot - 9)
   end
