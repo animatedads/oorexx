@@ -1425,7 +1425,7 @@ def sc_studioassist(pg):
         expect('the key field is empty again', last().locator('input[type=password]').first.input_value(), '')
         pg.screenshot(path=str(SHOTS / 'dz_studioassist_key.png'))
         last().locator('button:text-is("Close")').click(); settle(pg, 800)
-        pg.locator('.ood-dlg >> text=btn1 (Push button)').first.dblclick(); settle(pg, 800)
+        pg.locator('.ood-dlg >> text=btn1 (Push button)').first.click(); settle(pg, 800)
         pg.locator('.ood-dlg >> text=/^Click/').first.click(); settle(pg, 800); pg.locator('.ood-dlg >> text=/^Click/').first.dblclick(); settle(pg, 1200)
         pg.screenshot(path=str(SHOTS / 'dz_studioassist_open.png'))
         studio_menu(pg, 'Code', 'Ask'); d = last(); expect_in('Ask is open', 'Ask for a proposal', d.inner_text())

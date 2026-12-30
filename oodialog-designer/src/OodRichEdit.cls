@@ -94,6 +94,20 @@
   self~bind("114", "findNext")
   self~bind("114+S", "findPrevious")
   self~bind("27", "cancelAssist")
+  -- the programmer's tools (OodEditTools.cls)
+  self~bind("68+S+C", "duplicateLines"); self~bind("75+S+C", "deleteLines")
+  self~bind("38+A", "moveLinesUp");      self~bind("40+A", "moveLinesDown")
+  self~bind("191+C", "toggleComment");   self~bind("111+C", "toggleComment")
+  self~bind("71+C", "gotoLine")
+  self~bind("221+C", "gotoBracket");     self~bind("221+S+C", "selectToBracket")
+  self~bind("38+C+A", "caretAbove");     self~bind("40+C+A", "caretBelow")
+  self~bind("68+C", "selectNextSame");   self~bind("76+S+C", "selectAllSame")
+  self~bind("67+A", "columnMode")
+  self~bind("37+S+A", "blockLeft");      self~bind("39+S+A", "blockRight")
+  self~bind("38+S+A", "blockUp");        self~bind("40+S+A", "blockDown")
+  self~bind("113+C", "toggleBookmark");  self~bind("113", "nextBookmark"); self~bind("113+S", "previousBookmark")
+  self~bind("219+A", "toggleFold");      self~bind("219+S+A", "foldAll");  self~bind("221+S+A", "unfoldAll")
+  self~bind("82+C+A", "recordMacro");    self~bind("80+C+A", "playMacro")
 ::method spec                           -- the map's key for a press
   use strict arg code, shift = .false, control = .false, alt = .false
   s = code
@@ -116,7 +130,7 @@
 
 /* OodEditCommands: every editing action, one method each, taking the
    OodEditor.  Subclass and override one to change a behaviour. */
-::class OodEditCommands public
+::class OodEditCommands public inherit OodEditToolCommands
 -- moving the caret: extend .true keeps the anchor (a Shift move)
 ::method left;            use arg ed; self~moveH(ed, -1, .false)
 ::method right;           use arg ed; self~moveH(ed, 1, .false)
@@ -160,7 +174,7 @@
   p = ed~buffer~posOf(s~caret)
   goal = s~goalCol
   if goal = 0 then goal = p[2]
-  line = max(1, min(p[1] + by, ed~buffer~lineCount))
+  line = ed~lineStep(p[1], by)
   ed~moveTo(ed~buffer~offsetOf(line, goal), extend)
   ed~sel~goalCol = goal                  -- kept while moving up and down
 ::method homeOf                          -- first non-blank, or column 1 if already there
@@ -216,6 +230,7 @@
 ::method tab                             -- spaces to the next stop of two; Tab also accepts a proposal
   use arg ed
   if ed~proposal \== .nil then do; self~acceptAssist(ed); return; end
+  if \ed~sel~isEmpty then if ed~selectedText~pos("0a"x) > 0 then do; self~indentLines(ed); return; end
   p = ed~buffer~posOf(ed~sel~start)
   n = 2 - (p[2] - 1) // 2
   ed~edit(ed~sel~start, ed~sel~end, copies(" ", n))
@@ -227,8 +242,9 @@
   ed~expectTab
   self~tab(ed)
   if ed~proxy \== .nil then ed~proxy~focus
-::method untab                           -- up to two spaces off the start of the line
+::method untab                           -- up to two spaces off the start of the line (of each line selected)
   use arg ed
+  if \ed~sel~isEmpty then if ed~selectedText~pos("0a"x) > 0 then do; self~outdentLines(ed); return; end
   p = ed~buffer~posOf(ed~sel~caret)
   text = ed~buffer~line(p[1])
   n = 0
@@ -294,6 +310,7 @@
     when ed~proposal \== .nil then ed~dropProposal
     when ed~tip \== .nil then ed~hideTip
     when ed~draggingSelection then ed~endDragOutside(.false)
+    when ed~extra~items > 0 | ed~block \== .nil then ed~oneCaret
     otherwise nop
   end
 
@@ -302,7 +319,7 @@
    control), or .nil for none.  proxy: the input proxy (setText, selectAll,
    getText, focus), or .nil. */
 ::class OodEditor public
-::constant module_version "0.3.0"
+::constant module_version "0.4.0"
 ::attribute buffer get
 ::attribute sel get
 ::attribute undoStack get
@@ -336,8 +353,20 @@
 ::attribute findBar get                  -- "": closed; FIND; REPLACE (both fields)
 ::attribute findStatus get               -- "2 of 7", "no match", or why the pattern cannot be used
 ::attribute readOnly
+::attribute extra get                    -- the carets beside the first: OodSelection objects
+::attribute block get                    -- an OodEditBlock, or .nil
+::attribute columnMode get               -- selecting makes a block of columns
+::attribute folds get                    -- an OodEditFolds
+::attribute rowMap                       -- which row of the view shows which line; .nil: row n is line n
+::attribute decor                        -- lineColour(line), parts(line), gapColour(row): backgrounds (the comparison's); .nil
+::attribute showFolds                    -- + and - in the gutter
+::attribute bookmarks get                -- line numbers, in order
+::attribute macro                        -- an OodEditMacro: the one recorded last, or .nil
+::attribute recording get
+::attribute listener                     -- told editorNote(editor, what): COLUMN, MACRO, BOOKMARK, SCROLL, TEXT (it changed); or .nil
 ::method init
-  expose dropHandlers dropMark dragging pendingDrag draggingSel downX downY focused keepView bracketPair searchEnabled searcher search findField findBar findStatus findAnchor prevPending barKeys hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
+  expose extra block columnMode folds rowMap decor showFolds bookmarks macro recording listener quiet each playing gotoText foldsMoved textMoved -
+         dropHandlers dropMark dragging pendingDrag draggingSel downX downY focused keepView bracketPair searchEnabled searcher search findField findBar findStatus findAnchor prevPending barKeys hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
   use strict arg surface = .nil, proxy = .nil
   buffer = .OodTextBuffer~new("")
   sel = .OodSelection~new(1)
@@ -364,13 +393,17 @@
   barKeys~bind("27", "closeFind");  barKeys~bind("114", "findNext");  barKeys~bind("114+S", "findPrevious")
   barKeys~bind("65+A", "replaceAll"); barKeys~bind("82+A", "toggleRegex"); barKeys~bind("67+A", "toggleCase")
   barKeys~bind("87+A", "toggleWord"); barKeys~bind("9", "switchField"); barKeys~bind("70+C", "find")
-  barKeys~bind("72+C", "replace")
+  barKeys~bind("72+C", "replace"); barKeys~bind("76+A", "foldMatches")
   hovers = .OodHoverBroker~new
   hovers~add(.OodFindingHover~new)
   tip = .nil; tipX = 0; tipY = 0; tipKey = ""
   lastProxy = ""; proxyBase = 1; pastePending = .false; holdsSel = .false
   readOnly = .false
   dirtyFrom = 0; dirtyTo = 0
+  extra = .array~new; block = .nil; columnMode = .false; rowMap = .nil; decor = .nil; showFolds = .false
+  bookmarks = .array~new; macro = .nil; recording = .false; listener = .nil
+  quiet = .false; each = .false; playing = .false; gotoText = ""; foldsMoved = .false; textMoved = .false
+  folds = .OodEditFolds~new(self)
   buffer~addListener(self)
   view = .nil
   if surface \== .nil then view = .OodEditView~new(self, surface)
@@ -400,7 +433,8 @@
   self~after(.false)
   self~syncProxy(.true)                  -- the proxy's old text belongs to the old text: dropped
 ::method selectedText
-  expose buffer sel
+  expose buffer sel block
+  if block \== .nil then return self~blockTexts~makeString("L", "0a"x)
   return buffer~substr(sel~start, sel~end)
 ::method pageLines
   expose view
@@ -408,12 +442,29 @@
   return max(1, view~rows - 1)
 -- buffer listener
 ::method bufferLoaded
-  expose states
+  expose states folds bookmarks extra block textMoved
   use arg buf
+  textMoved = .true
   states~invalidateFrom(1)
+  folds~reset
+  bookmarks~empty; extra~empty; block = .nil
 ::method bufferChanged
-  expose states dirtyFrom dirtyTo
+  expose states dirtyFrom dirtyTo folds bookmarks textMoved rowMap
   use arg buf, change, firstLine, removedLines, addedLines
+  textMoved = .true
+  if rowMap \== .nil then self~invalidateAll   -- (another comparison, other rows)
+  folds~textChanged(firstLine, removedLines, addedLines)
+  if bookmarks~items > 0 & removedLines \= addedLines then do
+    -- a mark after the change moves with its line; one on a line taken out goes to where that was
+    was = bookmarks~copy; bookmarks~empty
+    cut = change~at > buf~offsetOf(firstLine, 1)   -- the front of the first line stayed
+    last = firstLine + removedLines
+    do m over was
+      if m > last | (m = last & (removedLines > 0 | \cut)) then m = m - removedLines + addedLines
+      else if m > firstLine then m = firstLine
+      if \bookmarks~hasItem(m) then bookmarks~append(m)
+    end
+  end
   states~invalidateFrom(firstLine)
   if removedLines \= addedLines then self~invalidateAll   -- lines below moved
   else self~dirty(firstLine, firstLine + addedLines)
@@ -429,9 +480,10 @@
   dirtyFrom = -1
 -- selection
 ::method moveTo                          -- the caret to an offset; extend keeps the anchor
-  expose sel buffer undoStack
+  expose sel buffer undoStack each
   use strict arg offset, extend = .false
   offset = max(1, min(offset, buffer~length + 1))
+  if \each then self~oneCaret
   self~markSel
   if extend then sel~caret = offset
   else sel~set(offset)
@@ -440,14 +492,17 @@
   self~markSel
   undoStack~close
 ::method select
-  expose sel buffer
+  expose sel buffer each
   use strict arg anchor, caret
+  if \each then self~oneCaret
   self~markSel
   sel~set(max(1, min(anchor, buffer~length + 1)), max(1, min(caret, buffer~length + 1)))
   sel~goalCol = 0
   self~markSel
-::method markSel private                 -- the selection's lines are dirty
-  expose sel buffer undoStack
+::method markSel private                 -- the selections' lines are dirty
+  expose sel buffer undoStack extra block
+  do s over extra; self~dirty(buffer~posOf(s~start)[1], buffer~posOf(s~end)[1]); end
+  if block \== .nil then self~dirty(block~top, block~bottom)
   a = buffer~posOf(sel~start)[1]; b = buffer~posOf(sel~end)[1]
   self~dirty(a, b)
 -- the one way the editor changes the text: replace, undo record, findings
@@ -467,14 +522,17 @@
 ::method undoStep
   expose buffer undoStack sel
   back = undoStack~undo(buffer)
+  self~oneCaret
   if back \== .nil then do; sel~set(back~anchor, back~caret); self~refreshFindings; self~invalidateAll; end
 ::method redoStep
   expose buffer undoStack sel
   fwd = undoStack~redo(buffer)
+  self~oneCaret
   if fwd \== .nil then do; sel~set(fwd~anchor, fwd~caret); self~refreshFindings; self~invalidateAll; end
 -- guards
 ::method refreshFindings                  -- the TYPE stage on the whole text; marks change: repaint all
-  expose guards field buffer findings
+  expose guards field buffer findings quiet
+  if quiet then return                   -- (several edits in one command: once, after the last)
   old = self~findingsKey
   findings = guards~verdict("TYPE", buffer~text, field, buffer)~findings
   if self~findingsKey \== old then self~invalidateAll
@@ -670,7 +728,7 @@
   expose view keepView
   use strict arg line
   if view == .nil then return
-  view~scrollBy(line - view~topLine, 0)
+  view~scrollBy(view~rowOf(line) - view~topRow, 0)
   keepView = .true
 ::method gotoLine                         -- the caret to a line's start, in sight
   expose buffer
@@ -693,7 +751,7 @@
     when code = 2 then n = -page
     when code = 3 then n = page
     when code = 4 | code = 5 then do
-      if which == "V" then n = pos + 1 - view~topLine
+      if which == "V" then n = pos + 1 - view~topRow
       else n = pos + 1 - view~leftCol
     end
     when code = 6 then n = -999999999
@@ -736,8 +794,9 @@
   return .nil
 -- search and replace
 ::method fieldText
-  expose search
+  expose search gotoText
   use strict arg field
+  if field == "GOTO" then return gotoText
   if field == "FIND" then return search~pattern
   return search~replacement
 ::method openFind                         -- the bar open, the find field with the keys; withReplace: both fields
@@ -747,7 +806,7 @@
   ahead = self~typeAhead
   self~overlayChanging
   if withReplace then findBar = "REPLACE"
-  else if findBar == "" then findBar = "FIND"
+  else if findBar == "" | findBar == "GOTO" then findBar = "FIND"
   findField = "FIND"
   findAnchor = sel~start
   t = self~selectedText                   -- a one-line selection becomes what to find
@@ -758,6 +817,26 @@
   if self~proxy \== .nil & search~pattern \== "" then self~proxy~selectAll   -- typing replaces what was there
   self~countMatches
   if ahead \== "" then self~typeIn(ahead, search~pattern \== "")
+::method openGoto                         -- the bar asks for a line: "120", or "120,8" for a column too
+  expose findBar findField gotoText findStatus buffer
+  ahead = self~typeAhead
+  self~overlayChanging
+  findBar = "GOTO"; findField = "GOTO"; gotoText = ""
+  findStatus = "of" buffer~lineCount
+  self~dropProposal
+  self~hideTip
+  self~syncProxy(.true)
+  if ahead \== "" then self~typeIn(ahead)
+::method gotoTyped private
+  expose gotoText findStatus buffer
+  parse value gotoText~strip~strip("L", ":") with n "," c
+  n = n~strip; c = c~strip
+  if \n~dataType("W") then do; findStatus = "a number, or 120,8"; return; end
+  if \c~dataType("W") then c = 1
+  if n < 0 then n = buffer~lineCount + 1 + n   -- (-1: the last line)
+  self~closeFind
+  n = max(1, min(n, buffer~lineCount))
+  self~moveTo(buffer~offsetOf(n, max(1, c)))
 ::method closeFind                        -- the bar closed, the keys back to the text
   expose findBar findField
   ahead = self~typeAhead
@@ -769,7 +848,7 @@
 ::method focusField
   expose findField findBar
   use strict arg field
-  if findBar == "" then return
+  if findBar == "" | findBar == "GOTO" then return
   if field == "REPLACE" & findBar \== "REPLACE" then return
   ahead = self~typeAhead
   self~overlayChanging
@@ -814,6 +893,7 @@
 ::method barTyped private                 -- the proxy's text while the bar has the keys
   expose findField search lastProxy prevPending findAnchor sel
   use strict arg now
+  raw = now
   run = ""
   if now~pos("0a"x) > 0 then do           -- Enter: find, or in the replace field replace and find
     now = now~changeStr("0a"x, "")
@@ -821,6 +901,14 @@
   end
   if now~pos("09"x) > 0 then do; now = now~changeStr("09"x, ""); if run == "" then run = "SWITCH"; end
   self~overlayChanging
+  if findField == "GOTO" then do
+    self~setGoto(now)
+    lastProxy = now
+    if run == "" then return .false
+    lastProxy = raw                        -- (what the proxy holds has been read: closing the bar finds no typing in it)
+    self~gotoTyped
+    return .true
+  end
   -- Enter or Tab over the field's selected text (as after Ctrl+F) replaced it
   -- in the proxy: the keys do not edit the field, so it keeps its text
   if run \== "" & now == "" then now = self~fieldText(findField)
@@ -914,6 +1002,7 @@
     -- keys the platform carries out in the proxy itself: its CHANGE does the work
     if name == "backspace" & (\sel~isEmpty | lastProxy \== "") then return .false
     if name == "delete" & \sel~isEmpty then return .false
+    if name == "delete" & (self~block \== .nil | self~extra~items > 0) & lastProxy \== "" then return .false
   end
   self~run(name)
   -- the proxy's own undo, if it ran, is not ours: its change is dropped by the reset
@@ -924,7 +1013,7 @@
 -- had something for Escape to close (or has just closed it) and so the
 -- dialog stays.
 ::method escapeWanted
-  return self~proposal \== .nil | self~tip \== .nil | self~findField \== "" | self~draggingSelection
+  return self~proposal \== .nil | self~tip \== .nil | self~findField \== "" | self~draggingSelection | self~extra~items > 0 | self~block \== .nil
 ::method takeEscape
   expose escapeUsed
   if self~escapeWanted then do
@@ -935,11 +1024,22 @@
   if escapeUsed == .true then do; escapeUsed = .false; return .true; end
   return .false
 ::method run                              -- a command by name, then the screen and the proxy
-  expose commands
+  expose commands extra block columnMode recording macro
   use strict arg name, arg2 = .nil
-  if arg2 == .nil then commands~send(name, self)
-  else commands~send(name, self, arg2)
+  low = name~lower
+  if recording then if wordPos(low, "recordmacro playmacro cancelassist") = 0 then macro~add(name, arg2)
+  if columnMode | block \== .nil then low = self~blockCommand(low, arg2)
+  select
+    when low == "" then nop                -- the block did it
+    when low \== name~lower then commands~send(low, self)
+    when extra~items > 0 & wordPos(low, self~perCaret) > 0 then self~atEachCaret(name, arg2)
+    when arg2 == .nil then commands~send(name, self)
+    otherwise commands~send(name, self, arg2)
+  end
   self~after
+::method perCaret private                 -- the commands that several carets carry out, each at its place
+  return "left right up down home end wordleft wordright selectleft selectright selectup selectdown selecthome selectend" -
+         "selectwordleft selectwordright inserttext backspace delete newline tab tabkey uppercase lowercase"
 /* The input proxy.  Events arrive in the order they happened, but the
    proxy's text, read when a handler runs, may already hold typing done
    after that event.  So a handler never reads ahead: a command does not
@@ -962,6 +1062,7 @@
   now = now~changeStr("0d0a"x, "0a"x)
   if now == lastProxy then return .false  -- the echo of our own setText, or nothing new
   if self~findField \== "" then return self~barTyped(now)
+  if self~block \== .nil | self~extra~items > 0 then return self~manyTyped(now)
   old = lastProxy
   p = 0                                   -- common head
   do while p < min(old~length, now~length)
@@ -985,8 +1086,10 @@
   end
   if (text == "0a"x | text == "09"x) & a = sel~start & b = sel~end then do
     sel~set(a, b)
+    wasSel = \sel~isEmpty
     if text == "0a"x then self~commandOnly("newline")
     else self~commandOnly("tab")
+    if wasSel & \sel~isEmpty then return .true   -- (lines indented: still selected)
     proxyBase = sel~caret - lastProxy~length   -- the proxy's end is the caret again
     return .false
   end
@@ -1001,6 +1104,7 @@
     do while rest \== ""
       parse var rest piece "0a"x +0 rest
       if piece \== "" then do
+        self~recordTyping(piece, 0, .false)
         self~edit(sel~start, sel~end, piece, "USER", .true)
         self~afterTyping(piece, hadList)
         hadList = (self~proposal \== .nil)
@@ -1019,6 +1123,7 @@
   if pastePending == .true then origin = "PASTE"
   pastePending = .false
   hadList = (self~proposal \== .nil)
+  self~recordTyping(text, b - a, \sel~isEmpty)
   self~edit(a, b, text, origin, origin == "USER")
   if origin == "USER" & text \== "" then self~afterTyping(text, hadList)
   else if hadList & text == "" then self~openAssist(.true)   -- Backspace with the list open: it follows
@@ -1033,12 +1138,19 @@
   tabPending = .false
   return was == .true
 ::method commandOnly private
-  expose commands
+  expose commands recording macro
   use strict arg name
+  if recording then do
+    p = self~proposal
+    if p == .nil then macro~add(name)
+    else self~recordTyping(p~text, self~sel~caret - p~replaceStart, .false)   -- (it takes the proposal: that text)
+  end
   commands~send(name, self)
 ::method after                            -- after anything: scroll to the caret, repaint what changed, the proxy
-  expose view dirtyFrom dirtyTo keepView bracketPair buffer
+  expose view dirtyFrom dirtyTo keepView bracketPair buffer rowMap foldsMoved textMoved listener
   use strict arg resetProxy = .true
+  if rowMap \== .nil & keepView \== .true then if rowMap == self~folds then self~folds~reveal(buffer~posOf(self~sel~caret)[1])
+  if view \== .nil & foldsMoved then do; view~clampTop; foldsMoved = .false; end
   if view \== .nil then do
     r = view~overlayLines                 -- the overlays as drawn and as they are now
     if r \== .nil then self~dirty(r[1], r[2])
@@ -1050,14 +1162,18 @@
         if o > 0 then self~dirty(buffer~posOf(o)[1])
       end
     end
+    scrolled = .false
     if keepView then keepView = .false
-    else if view~ensureVisible then dirtyFrom = -1
+    else if view~ensureVisible then do; dirtyFrom = -1; scrolled = .true; end
     if dirtyFrom = -1 then view~paintAll
     else if dirtyFrom > 0 then view~paintLines(dirtyFrom, dirtyTo)
   end
   dirtyFrom = 0; dirtyTo = 0
   if view \== .nil then view~syncBars
   if resetProxy then self~syncProxy
+  if listener == .nil then return
+  if textMoved then do; textMoved = .false; listener~editorNote(self, "TEXT"); end
+  if view \== .nil then if scrolled then listener~editorNote(self, "SCROLL")
 -- Type-ahead.  A command that writes the proxy (the find bar opened or
 -- closed, its field changed) would wipe typing already in it whose CHANGE
 -- has not been handled: keys pressed straight after Ctrl+F or Tab.  That
@@ -1096,6 +1212,19 @@
   end
   self~run("insertText", text)
   self~syncProxy(.true)
+::method clipText private
+  expose extra
+  if self~block \== .nil then do
+    if self~block~width = 0 then return ""
+    return self~selectedText
+  end
+  out = .array~new; some = .false
+  do s over self~caretsInOrder[1]
+    out~append(self~buffer~substr(s~start, s~end))
+    if \s~isEmpty then some = .true
+  end
+  if \some then return ""
+  return out~makeString("L", "0a"x)
 ::method syncProxy                        -- the proxy after a command: moved if it can be, else written
   expose proxy lastProxy proxyBase sel holdsSel findField
   use strict arg force = .false
@@ -1104,6 +1233,16 @@
     if \force & t == lastProxy then return
     lastProxy = t; holdsSel = .false
     if proxy \== .nil then do; proxy~setText(t); proxy~caretToEnd; end
+    return
+  end
+  if self~block \== .nil | self~extra~items > 0 then do   -- it holds what a copy should take: the block, or every selection
+    t = self~clipText
+    if \force & t == "" & lastProxy == "" then do; proxyBase = sel~caret; return; end
+    if \force & t \== "" & holdsSel == .true & t == lastProxy then return
+    lastProxy = t; proxyBase = sel~start; holdsSel = (t \== "")
+    if proxy == .nil then return
+    proxy~setText(t~changeStr("0a"x, "0d0a"x))
+    proxy~selectAll
     return
   end
   if \force then do
@@ -1122,7 +1261,7 @@
   proxy~selectAll
 ::method mouseDown
   expose view sel dragging pendingDrag draggingSel downX downY
-  use strict arg x, y, shift = .false
+  use strict arg x, y, shift = .false, control = .false
   if view == .nil then return
   field = view~barFieldAt(x, y)
   if field \== .nil then do               -- a click on the find bar: its field takes the keys
@@ -1131,7 +1270,17 @@
     return
   end
   if self~findField \== "" then self~focusText
-  if \shift & \sel~isEmpty then do        -- down in the selection: perhaps the start of dragging it
+  if self~showFolds & x < view~foldW then do   -- the gutter's + or -
+    line = view~lineAt(view~topRow + max(0, y) % view~cellH)
+    if line > 0 then do; self~folds~toggle(line); self~holdView; self~after; end
+    return
+  end
+  if control & \shift & view~popupRowAt(x, y) = 0 then do   -- Ctrl and a click: one caret more
+    self~addCaret(view~hit(x, y))
+    self~after
+    return
+  end
+  if \shift & \sel~isEmpty & self~block == .nil then do        -- down in the selection: perhaps the start of dragging it
     o = view~hit(x, y, .true)
     if o \== .nil then if o >= sel~start & o < sel~end then do
       pendingDrag = .true; downX = x; downY = y
@@ -1165,12 +1314,19 @@
   end
   if \dragging then return
   sz = view~clientSize
-  line = view~topLine + max(0, min(y, sz[2] - 1)) % view~cellH
-  if y < 0 then line = view~topLine - 1
-  if y >= sz[2] then line = view~topLine + view~rows
+  row = view~topRow + max(0, min(y, sz[2] - 1)) % view~cellH
+  if y < 0 then row = view~topRow - 1
+  if y >= sz[2] then row = view~topRow + view~rows
+  line = view~lineNear(max(1, min(row, view~rowCount)))
   col = view~leftCol + max(0, format((x - view~textX) / view~cellW, , 0))
   if x >= sz[1] then col = view~leftCol + view~cols
-  line = max(1, min(line, buffer~lineCount))
+  if self~columnMode then do
+    k = self~block
+    if k == .nil then do; p = buffer~posOf(self~sel~anchor); self~setBlock(p[1], p[2], line, col); end
+    else self~setBlock(k~l1, k~c1, line, col)
+    self~after
+    return
+  end
   self~moveTo(buffer~offsetOf(line, max(1, col)), .true)
   self~after
 ::method mouseUp                           -- copy: Ctrl was down (a dragged selection is copied, not moved)
@@ -1219,19 +1375,418 @@
   else view~scrollBy(-sign(delta) * 3, 0)
   view~syncBars
 
+/* ---- the programmer's tools: what the commands of OodEditTools.cls stand on ---- */
+::method touchedLines                     -- .array~of(first, last): the lines of the block, the selection or the caret
+  expose buffer sel block
+  if block \== .nil then return .array~of(block~top, block~bottom)
+  a = buffer~posOf(sel~start); b = buffer~posOf(sel~end)
+  if b[1] > a[1] & b[2] = 1 then return .array~of(a[1], b[1] - 1)   -- (up to a line's start: not that line)
+  return .array~of(a[1], b[1])
+::method putLines                         -- lines l1 to l2 replaced by others; then s1 to s2 are selected (or hold the caret)
+  expose buffer sel
+  use strict arg l1, l2, lines, s1 = 0, s2 = 0
+  many = \sel~isEmpty | self~block \== .nil
+  p = buffer~posOf(sel~caret)
+  was = buffer~line(p[1])~length
+  self~edit(buffer~offsetOf(l1, 1), buffer~offsetOf(l2, buffer~line(l2)~length + 1), lines~makeString("L", "0a"x), "USER")
+  if s1 = 0 then do; s1 = l1; s2 = l1 + lines~items - 1; end
+  if many then self~select(buffer~offsetOf(s1, 1), buffer~offsetOf(s2, buffer~line(s2)~length + 1))
+  else do
+    col = p[2]
+    if s1 = p[1] & col > 1 then col = max(1, col + buffer~line(s1)~length - was)   -- (indented: the caret goes along)
+    self~moveTo(buffer~offsetOf(min(s1, buffer~lineCount), col))
+  end
+::method wordAt                           -- .array~of(from, to): the word at an offset; from = to: none
+  expose buffer lang
+  use strict arg o
+  text = buffer~text
+  a = o; b = o
+  do while a > 1; if \lang~isWordChar(text~substr(a - 1, 1)) then leave; a -= 1; end
+  do while b <= text~length; if \lang~isWordChar(text~substr(b, 1)) then leave; b += 1; end
+  return .array~of(a, b)
+::method lineStep                         -- the line so many rows up or down, folded and empty rows passed over
+  expose buffer rowMap
+  use strict arg line, by
+  if rowMap == .nil then return max(1, min(line + by, buffer~lineCount))
+  n = rowMap~rowCount
+  row = max(1, min(rowMap~rowOf(line) + by, n))
+  do r = row to 1 + (n - 1) * (by > 0) by 1 - 2 * (by < 0)
+    if rowMap~lineAt(r) > 0 then return rowMap~lineAt(r)
+  end
+  return line
+::method holdView                         -- the next repaint does not scroll to the caret
+  expose keepView
+  keepView = .true
+/* spliceLines: lines at .. at+count-1 replaced by others (none: taken out;
+   count 0: put in before line at).  A line past the last goes to the end. */
+::method spliceLines
+  expose buffer
+  use strict arg at, count, lines
+  n = buffer~lineCount
+  t = lines~makeString("L", "0a"x)
+  e = at + count                          -- the first line after them
+  select
+    when count = 0 & lines~items = 0 then return
+    when count = 0 then do
+      if at <= n then do; a = buffer~offsetOf(at, 1); self~edit(a, a, t || "0a"x, "USER"); end
+      else do; a = buffer~length + 1; self~edit(a, a, "0a"x || t, "USER"); end
+    end
+    when lines~items > 0 then self~edit(buffer~offsetOf(at, 1), buffer~offsetOf(e - 1, buffer~line(e - 1)~length + 1), t, "USER")
+    when e <= n then self~edit(buffer~offsetOf(at, 1), buffer~offsetOf(e, 1), "", "USER")
+    otherwise do
+      a = buffer~offsetOf(at, 1)
+      if at > 1 then a -= 1               -- (the last lines: the line end before them goes)
+      self~edit(a, buffer~length + 1, "", "USER")
+    end
+  end
+::method note private
+  expose listener
+  use strict arg what
+  if listener \== .nil then listener~editorNote(self, what)
+::method setGoto private
+  expose gotoText
+  use strict arg gotoText
+-- several carets
+::method oneCaret
+  expose extra block
+  if extra~items = 0 & block == .nil then return
+  self~markSel
+  extra~empty; block = .nil
+  self~invalidateAll
+::method addCaret                         -- the new one is the one the view follows (follow .false: it is not)
+  expose extra sel undoStack buffer block
+  use strict arg caret, anchor = (caret), follow = .true
+  if block \== .nil then self~oneCaret
+  if caret = sel~caret & anchor = sel~anchor then return
+  do i = 1 to extra~items                 -- one is there: it goes
+    if extra[i]~caret = caret then do
+      if anchor = caret then do; self~markSel; extra~delete(i); end
+      return
+    end
+  end
+  self~dropProposal(.false)
+  undoStack~close
+  if follow then do
+    extra~append(sel~copy)
+    sel~set(anchor, caret); sel~goalCol = 0
+  end
+  else extra~append(.OodSelection~new(anchor, caret))
+  self~markSel
+::method addCarets                        -- many at once: selections (OodSelection), beside the one there is
+  expose extra undoStack
+  use strict arg many
+  self~oneCaret
+  undoStack~close
+  extra~appendAll(many)
+  self~invalidateAll
+::method caretsInOrder private            -- every selection from the first in the text; the item at " me" is the one the view follows
+  expose extra sel
+  all = extra~copy
+  all~append(sel~copy)
+  me = all[all~items]
+  all = all~stableSortWith(.OodSelectionOrder~new)
+  return .array~of(all, me)
+::method caretsBack private               -- after each one's work, last first: shifts[i] is what the i-th added to the text
+  expose extra sel
+  use strict arg all, me, shifts
+  add = 0
+  do i = 1 to all~items
+    s = all[i]
+    s~anchor = s~anchor + add; s~caret = s~caret + add
+    add += shifts[i]
+  end
+  extra~empty
+  sel~set(me~anchor, me~caret); sel~goalCol = me~goalCol
+  seen = .set~of(me~caret)
+  do s over all
+    if s == me | seen~hasItem(s~caret) then iterate   -- two that met are one
+    seen~put(s~caret)
+    extra~append(s)
+  end
+  self~markSel
+::method atEachCaret private              -- a command at every caret, last first, as one undo step
+  expose sel buffer undoStack commands each
+  use strict arg name, arg2 = .nil
+  c = self~caretsInOrder; all = c[1]
+  self~manyStart
+  each = .true
+  shifts = .array~new
+  do i = all~items to 1 by -1
+    s = all[i]
+    was = buffer~length
+    sel~set(s~anchor, s~caret); sel~goalCol = s~goalCol
+    if arg2 == .nil then commands~send(name, self)
+    else commands~send(name, self, arg2)
+    s~anchor = sel~anchor; s~caret = sel~caret; s~goalCol = sel~goalCol
+    shifts[i] = buffer~length - was
+  end
+  each = .false
+  self~caretsBack(all, c[2], shifts)
+  self~manyEnd
+::method manyStart private
+  expose undoStack sel quiet
+  undoStack~openGroup(sel)
+  quiet = .true
+::method manyEnd private
+  expose undoStack quiet
+  undoStack~closeGroup
+  quiet = .false
+  self~refreshFindings
+/* The proxy's text while there are several carets or a block: what came (or
+   went) at its end comes (or goes) at every caret. */
+::method manyTyped private
+  expose lastProxy holdsSel proxyBase pastePending sel block buffer each readOnly extra
+  use strict arg now
+  old = lastProxy
+  pasted = pastePending == .true
+  pastePending = .false
+  if readOnly then return .true
+  whole = holdsSel == .true
+  if block \== .nil then if block~width > 0 then whole = .true
+  p = 0; q = 0
+  if \whole then do
+    do while p < min(old~length, now~length); if old~substr(p + 1, 1) \== now~substr(p + 1, 1) then leave; p += 1; end
+    do while q < min(old~length, now~length) - p
+      if old~substr(old~length - q, 1) \== now~substr(now~length - q, 1) then leave
+      q += 1
+    end
+  end
+  text = now~substr(p + 1, now~length - p - q)
+  from = p - old~length; to = -q           -- from the caret, when nothing is selected
+  lastProxy = now; holdsSel = .false
+  self~dropProposal(.false)
+  origin = "USER"; if pasted then origin = "PASTE"
+  if text == "09"x & \pasted then do
+    if self~tabExpected then return .true
+    text = "  "
+  end
+  self~recordTyping(text, to - from, whole)
+  if block \== .nil then do
+    if text~pos("0a"x) > 0 & \pasted then do   -- Enter: the block is done with
+      self~oneCaret
+      self~commandOnly("newline")
+      return .true
+    end
+    if \whole then block = .OodEditBlock~new(block~l1, max(1, block~c2 + from), block~l2, max(1, block~c2 + to))
+    self~blockPut(self~forEachLine(text, block~bottom - block~top + 1), .false, origin)
+    return pasted
+  end
+  c = self~caretsInOrder; all = c[1]
+  if text~pos("0a"x) > 0 & \pasted then do
+    self~atEachCaret("newline")
+    return .true
+  end
+  texts = .array~new
+  if pasted then texts = text~makeArray("0a"x)
+  if texts~items \= all~items then do; texts = .array~new; do all~items; texts~append(text); end; end
+  self~manyStart
+  each = .true
+  shifts = .array~new
+  do i = all~items to 1 by -1
+    s = all[i]
+    a = s~start; b = s~end
+    if \whole then do; b = max(1, s~caret + to); a = max(1, s~caret + from); end
+    sel~set(s~anchor, s~caret)
+    was = buffer~length
+    self~edit(a, b, texts[i], origin)
+    s~anchor = a + texts[i]~length; s~caret = s~anchor; s~goalCol = 0
+    shifts[i] = buffer~length - was
+  end
+  each = .false
+  self~caretsBack(all, c[2], shifts)
+  self~manyEnd
+  return pasted
+::method forEachLine private              -- a text for each of n lines: a text of several lines gives each its own
+  use strict arg text, n
+  lines = text~makeArray("0a"x)
+  out = .array~new
+  do i = 1 to n
+    select
+      when lines~items <= 1 then out~append(text)
+      when i <= lines~items then out~append(lines[i])
+      otherwise out~append("")
+    end
+  end
+  return out
+-- a block of columns
+::method "COLUMNMODE="
+  expose columnMode
+  use strict arg columnMode
+  if \columnMode then self~oneCaret
+  self~note("COLUMN")
+::method setBlock
+  expose block extra sel buffer undoStack
+  use strict arg l1, c1, l2, c2
+  self~markSel
+  extra~empty
+  l1 = max(1, min(l1, buffer~lineCount)); l2 = max(1, min(l2, buffer~lineCount))
+  c1 = max(1, c1); c2 = max(1, c2)
+  block = .OodEditBlock~new(l1, c1, l2, c2)
+  sel~set(buffer~offsetOf(l2, c2))
+  self~dropProposal(.false)
+  undoStack~close
+  self~markSel
+::method moveBlock                        -- its caret so many rows and columns on; none yet: one starts at the caret
+  expose block buffer sel
+  use strict arg rows, cols
+  if block == .nil then do; p = buffer~posOf(sel~caret); a = .OodEditBlock~new(p[1], p[2], p[1], p[2]); end
+  else a = block
+  line = a~l2
+  if rows \= 0 then line = self~lineStep(line, rows)
+  self~setBlock(a~l1, a~c1, line, max(1, a~c2 + cols))
+::method blockTexts                       -- what stands in the block, a string for each line
+  expose block buffer
+  out = .array~new
+  do i = block~top to block~bottom; out~append(buffer~line(i)~substr(block~left, block~width)); end
+  return out
+::method blockPut                         -- a text for each line in the block's place, one undo step; keep: they are the block now
+  expose block buffer sel
+  use strict arg texts, keep = .false, origin = "USER"
+  k = block
+  c = k~left; w = k~width; wide = 0
+  self~manyStart
+  do i = k~bottom to k~top by -1
+    t = texts[i - k~top + 1]
+    wide = max(wide, t~length)
+    l = buffer~line(i)
+    if l~length < c - 1 then do            -- the line ends before the block: made longer, if there is something to put
+      if t~strip == "" then iterate
+      a = buffer~offsetOf(i, l~length + 1)
+      self~edit(a, a, copies(" ", c - 1 - l~length) || t, origin)
+    end
+    else self~edit(buffer~offsetOf(i, c), buffer~offsetOf(i, c + w), t, origin)
+  end
+  if keep then block = .OodEditBlock~new(k~l1, c, k~l2, c + wide)
+  else block = .OodEditBlock~new(k~l1, c + wide, k~l2, c + wide)
+  sel~set(buffer~offsetOf(block~l2, block~c2))
+  self~markSel
+  self~manyEnd
+::method blockCommand private             -- a command while a block stands, or in column mode: "" when it is done, else the name to run
+  expose block columnMode
+  use strict arg name, arg2 = .nil
+  if columnMode & name~startsWith("select") then do
+    way = name~substr(7)
+    if wordPos(way, "left right up down home end pageup pagedown") > 0 then return "block"way
+  end
+  if block == .nil then return name
+  n = block~bottom - block~top + 1
+  select
+    when name == "inserttext" & arg2 \== .nil then self~blockPut(self~forEachLine(arg2, n))
+    when wordPos(name, "backspace delete") > 0 then do
+      if block~width = 0 then do
+        c = block~c2
+        if name == "delete" then block = .OodEditBlock~new(block~l1, c, block~l2, c + 1)
+        else do
+          if c = 1 then return ""
+          block = .OodEditBlock~new(block~l1, c - 1, block~l2, c)
+        end
+      end
+      self~blockPut(self~forEachLine("", n))
+    end
+    when name == "newline" then do; self~oneCaret; return name; end
+    otherwise return name
+  end
+  return ""
+-- folds
+::method foldsChanged                     -- (the folds tell): a caret that would be hidden goes to the fold's line
+  expose folds sel buffer foldsMoved
+  f = folds~hides(buffer~posOf(sel~caret)[1])
+  if f \== .nil then do
+    l = f[1]; if l = 0 then l = f[2] + 1
+    sel~set(buffer~offsetOf(min(l, buffer~lineCount), 1))
+  end
+  foldsMoved = .true
+  self~invalidateAll
+::method showMatches                      -- only the lines the find bar's pattern (or the word at the caret) is in; again: all
+  expose folds search searcher buffer sel findStatus
+  if \folds~isEmpty then do; folds~unfoldAll; return 0; end
+  if search~pattern == "" then do
+    w = self~wordAt(sel~caret)
+    search~pattern = buffer~substr(w[1], w[2])
+  end
+  if searcher~check(search) \== "" then return 0
+  all = searcher~findAll(buffer~text, search)
+  if all~items = 0 then do; findStatus = "no match"; return 0; end
+  wanted = .set~new
+  do m over all; wanted~put(buffer~posOf(m~start)[1]); end
+  folds~showOnly(wanted)
+  return wanted~items
+-- bookmarks
+::method toggleBookmark
+  expose bookmarks buffer sel
+  use strict arg line = (buffer~posOf(sel~caret)[1])
+  if bookmarks~hasItem(line) then bookmarks~delete(bookmarks~index(line))
+  else do
+    at = 0
+    do i = 1 to bookmarks~items; if bookmarks[i] < line then at = i; end
+    if at = 0 then bookmarks~insert(line, .nil)
+    else bookmarks~insert(line, at)
+  end
+  self~dirty(line)
+  self~note("BOOKMARK")
+::method gotoBookmark                     -- the next one (way 1) or the one before (-1), round the ends
+  expose bookmarks buffer sel
+  use strict arg way
+  if bookmarks~items = 0 then return
+  line = buffer~posOf(sel~caret)[1]
+  to = 0
+  if way > 0 then do
+    do m over bookmarks until to > 0; if m > line then to = m; end
+    if to = 0 then to = bookmarks[1]
+  end
+  else do
+    do m over bookmarks; if m < line then to = m; end
+    if to = 0 then to = bookmarks[bookmarks~items]
+  end
+  self~moveTo(buffer~offsetOf(to, 1))
+::method clearBookmarks
+  expose bookmarks
+  bookmarks~empty
+  self~invalidateAll
+-- macros
+::method recordMacro                      -- on; again: off
+  expose recording macro
+  if recording then recording = .false
+  else do; macro = .OodEditMacro~new; recording = .true; end
+  self~note("MACRO")
+::method recordTyping private
+  expose recording macro
+  use strict arg text, taken, selected
+  if \recording then return
+  if selected & text == "" then macro~add("backspace")
+  if \selected then do taken; macro~add("backspace"); end
+  if text \== "" then macro~add("insertText", text)
+::method playMacro                        -- so many times; one undo step
+  expose macro recording undoStack sel playing
+  use strict arg times = 1
+  if recording then self~recordMacro
+  if macro == .nil | playing then return
+  playing = .true
+  undoStack~openGroup(sel)
+  do times
+    do s over macro~steps; self~run(s[1], s[2]); end
+  end
+  undoStack~closeGroup
+  playing = .false
+
+::class OodSelectionOrder
+::method compare
+  use strict arg a, b
+  return sign(a~start - b~start)
+
 /* OodEditView: layout and painting.  A monospaced font, measured once; the
    gutter with line numbers; then per line its background runs, text runs,
    finding marks, caret and assist ghost text. */
 ::class OodEditView public
-::attribute topLine get
+::attribute topRow get                   -- the first row shown; without folds or gaps, row n is line n
 ::attribute leftCol get
 ::attribute cellW get
 ::attribute cellH get
 ::attribute painted get                  -- how many lines the last paint drew (the tests read it)
 ::method init
-  expose ed surface topLine leftCol fonts brushes pens cellW cellH painted fontName fontSize
+  expose ed surface topRow leftCol fonts brushes pens cellW cellH painted fontName fontSize
   use strict arg ed, surface, fontName = "Courier New", fontSize = 10
-  topLine = 1; leftCol = 1
+  topRow = 1; leftCol = 1
   fonts = .nil; brushes = .directory~new; pens = .directory~new
   cellW = 0; cellH = 0; painted = 0
 ::method measure private                 -- the font and the cell, once
@@ -1254,10 +1809,41 @@
   expose surface
   r = surface~clientRect
   return .array~of(r~right - r~left, r~bottom - r~top)
+-- rows and lines: the editor's row map, or one line a row
+::method rowCount
+  expose ed
+  if ed~rowMap == .nil then return ed~buffer~lineCount
+  return ed~rowMap~rowCount
+::method lineAt                           -- the line of a row; 0: an empty row, or none
+  expose ed
+  use strict arg row
+  if ed~rowMap \== .nil then return ed~rowMap~lineAt(row)
+  if row < 1 | row > ed~buffer~lineCount then return 0
+  return row
+::method lineNear                         -- the line of a row, or for an empty row the one below it, else above
+  expose ed
+  use strict arg row
+  n = self~rowCount
+  do r = max(1, row) to n; l = self~lineAt(r); if l > 0 then return l; end
+  do r = min(row, n) to 1 by -1; l = self~lineAt(r); if l > 0 then return l; end
+  return 1
+::method rowOf
+  expose ed
+  use strict arg line
+  if ed~rowMap == .nil then return line
+  return ed~rowMap~rowOf(line)
+::method topLine                          -- the first line shown
+  expose topRow
+  return self~lineNear(topRow)
+::method foldW                            -- the gutter's room for + and -
+  expose ed cellW
+  if \ed~showFolds then return 0
+  self~measure
+  return trunc(cellW) + 5
 ::method gutterW
   expose ed cellW
   self~measure
-  return (length(ed~buffer~lineCount) + 1) * cellW + 6
+  return (length(ed~buffer~lineCount) + 1) * cellW + 6 + self~foldW
 ::method textX
   return self~gutterW + 4
 ::method rows
@@ -1269,23 +1855,29 @@
   self~measure
   return max(1, trunc((self~size[1] - self~textX) / cellW))
 ::method ensureVisible                    -- scrolls to the caret; .true if it scrolled
-  expose ed topLine leftCol
+  expose ed topRow leftCol
   p = ed~buffer~posOf(ed~sel~caret)
-  t = topLine; l = leftCol
-  if p[1] < topLine then topLine = p[1]
-  if p[1] >= topLine + self~rows then topLine = p[1] - self~rows + 1
+  if ed~block \== .nil then p = .array~of(ed~block~l2, ed~block~c2)
+  row = self~rowOf(p[1])
+  t = topRow; l = leftCol
+  if row < topRow then topRow = row
+  if row >= topRow + self~rows then topRow = row - self~rows + 1
   if p[2] < leftCol then leftCol = p[2]
   if p[2] >= leftCol + self~cols then leftCol = p[2] - self~cols + 1
-  topLine = max(1, topLine)
-  return t \= topLine | l \= leftCol
+  topRow = max(1, topRow)
+  return t \= topRow | l \= leftCol
+::method clampTop                         -- (rows may have gone: the top is one that is there)
+  expose topRow
+  topRow = max(1, min(topRow, self~rowCount - self~rows + 1))
 ::method scrollBy                          -- lines down (negative: up) and columns right
-  expose ed topLine leftCol
+  expose ed topRow leftCol
   use strict arg n, cols = 0
-  t = max(1, min(topLine + n, max(1, ed~buffer~lineCount - self~rows + 1)))
+  t = max(1, min(topRow + n, max(1, self~rowCount - self~rows + 1)))
   l = max(1, min(leftCol + cols, max(1, ed~buffer~maxLineLength + 2 - self~cols)))
-  if t = topLine & l = leftCol then return
-  topLine = t; leftCol = l
+  if t = topRow & l = leftCol then return
+  topRow = t; leftCol = l
   self~paintAll
+  if ed~listener \== .nil then ed~listener~editorNote(ed, "SCROLL")
 ::method clientSize
   return self~size
 ::method setBars
@@ -1294,31 +1886,37 @@
   barState = ""
   self~syncBars(.true)
 ::method syncBars                           -- the bars' ranges and thumbs as the view is; only what changed is sent
-  expose ed vbar hbar barState topLine leftCol
+  expose ed vbar hbar barState topRow leftCol
   use strict arg force = .false
   if \var("VBAR") then return
   if vbar == .nil & hbar == .nil then return
-  vmax = max(0, ed~buffer~lineCount - self~rows)
+  vmax = max(0, self~rowCount - self~rows)
   hmax = max(0, ed~buffer~maxLineLength + 1 - self~cols)
-  st = vmax topLine - 1 hmax leftCol - 1
+  st = vmax topRow - 1 hmax leftCol - 1
   if \force & st == barState then return
   old = barState; barState = st
   if vbar \== .nil then do
     if force | old~word(1) \= vmax then vbar~setRange(0, vmax)
-    vbar~setPos(topLine - 1)
+    vbar~setPos(topRow - 1)
   end
   if hbar \== .nil then do
     if force | old~word(3) \= hmax then hbar~setRange(0, hmax)
     hbar~setPos(leftCol - 1)
   end
 ::method hit                              -- pixels in the surface -> an offset; strict: .nil off the text
-  expose ed topLine leftCol cellW cellH
+  expose ed topRow leftCol cellW cellH
   use strict arg x, y, strict = .false
   self~measure
-  line = topLine + max(0, y) % cellH
-  if line > ed~buffer~lineCount then do
+  row = topRow + max(0, y) % cellH
+  if row > self~rowCount then do
     if strict then return .nil
-    return ed~buffer~length + 1
+    if ed~rowMap == .nil then return ed~buffer~length + 1
+    row = self~rowCount
+  end
+  line = self~lineAt(row)
+  if line = 0 then do
+    if strict then return .nil
+    return ed~buffer~offsetOf(self~lineNear(row), 1)
   end
   if strict then do                       -- the character under the pointer, not the gap nearest it
     col = leftCol + trunc((x - self~textX) / cellW) + 1
@@ -1328,11 +1926,11 @@
   col = leftCol + max(0, format((x - self~textX) / cellW, , 0))
   return ed~buffer~offsetOf(line, col)
 ::method pointOf                          -- an offset -> the pixels of its column's left edge and its row's top
-  expose ed topLine leftCol cellW cellH
+  expose ed topRow leftCol cellW cellH
   use strict arg offset
   self~measure
   p = ed~buffer~posOf(offset)
-  return .array~of(trunc(self~textX + (p[2] - leftCol) * cellW), (p[1] - topLine) * cellH)
+  return .array~of(trunc(self~textX + (p[2] - leftCol) * cellW), (self~rowOf(p[1]) - topRow) * cellH)
 -- overlays: the completion list and the tooltip, drawn over the lines.
 -- A rectangle is .array~of(left, top, right, bottom), or .nil.
 ::method popupRect
@@ -1399,6 +1997,7 @@
 ::method barRows
   expose ed
   if ed~findBar == "" then return 0
+  if ed~findBar == "GOTO" then return 1
   if ed~findBar == "REPLACE" then return 3
   return 2
 ::method barRect
@@ -1416,6 +2015,7 @@
   if r == .nil then return .nil
   if x < r[1] | x >= r[3] | y < r[2] | y >= r[4] then return .nil
   row = (y - 2) % cellH + 1
+  if ed~findBar == "GOTO" then return "GOTO"
   if row = 1 then return "FIND"
   if row = 2 & ed~findBar == "REPLACE" then return "REPLACE"
   return ""
@@ -1428,12 +2028,14 @@
   fx = trunc(r[1] + 4 + 9 * cellW)          -- the fields start after "Replace: "
   fw = trunc(26 * cellW)
   fields = .array~of("FIND")
+  if ed~findBar == "GOTO" then fields = .array~of("GOTO")
   if ed~findBar == "REPLACE" then fields~append("REPLACE")
   do i = 1 to fields~items
     f = fields[i]
     y = r[2] + 2 + (i - 1) * cellH
     surface~fontColor(0, dc)
     label = "Find:"; if f == "REPLACE" then label = "Replace:"
+    if f == "GOTO" then label = "Line:"
     surface~writeDirect(dc, r[1] + 4, y + 1, label)
     surface~fillRect(dc, RC~new(fx, y, fx + fw, y + cellH - 1), self~brush(self~rgb(255, 255, 255)))
     t = ed~fieldText(f)
@@ -1448,13 +2050,14 @@
       surface~drawLine(dc, cx, y + 1, cx, y + cellH - 2)
     end
     note = ""
-    if f == "FIND" then note = ed~findStatus
+    if f \== "REPLACE" then note = ed~findStatus
     else note = "Alt+A all"
     colour = self~rgb(90, 90, 90)
     if f == "FIND" & (note~left(3) == "not" | note == "no match") then colour = self~rgb(200, 0, 0)
     surface~fontColor(colour, dc)
     surface~writeDirect(dc, fx + fw + 6, y + 1, note~left(max(0, trunc((r[3] - fx - fw - 8) / cellW))))
   end
+  if ed~findBar == "GOTO" then do; self~frame(dc, r, self~rgb(150, 150, 150)); return; end
   y = r[2] + 2 + fields~items * cellH
   o = ed~search
   flags = "regex" self~onOff(o~regex)"  case" self~onOff(o~matchCase)"  word" self~onOff(o~wholeWord)"   Esc"
@@ -1466,7 +2069,7 @@
   if b then return "on"
   return "off"
 ::method overlayLines                      -- the buffer lines under the overlays drawn last and those to draw now
-  expose drawnRects topLine cellH
+  expose drawnRects topRow cellH ed
   rs = .array~new
   if var("DRAWNRECTS") then do r over drawnRects; rs~append(r); end
   do r over .array~of(self~popupRect, self~tipRect, self~barRect)
@@ -1477,7 +2080,8 @@
   do r over rs
     a = min(a, r[2] % cellH); b = max(b, (r[4] - 1) % cellH)
   end
-  return .array~of(topLine + a, topLine + b)
+  if ed~rowMap \== .nil then return .array~of(1, 999999999)   -- (there may be empty rows under them)
+  return .array~of(topRow + a, topRow + b)
 ::method paintOverlays private
   expose ed surface fonts cellW cellH drawnRects
   use strict arg dc
@@ -1560,16 +2164,19 @@
   use strict arg r, g, b
   return r + 256 * g + 65536 * b
 ::method paintAll
-  expose topLine
   self~paintRows(1, self~rows)
 ::method paintLines                        -- buffer lines a to b, those on screen
-  expose topLine
+  expose topRow ed
   use strict arg a, b
-  first = max(a, topLine) - topLine + 1
-  last = min(b, topLine + self~rows - 1) - topLine + 1
+  if ed~rowMap \== .nil then do
+    if a > 1 then a = self~rowOf(a)
+    if b <= ed~buffer~lineCount then b = self~rowOf(b)
+  end
+  first = max(a, topRow) - topRow + 1
+  last = min(b, topRow + self~rows - 1) - topRow + 1
   if last >= first then self~paintRows(first, last)
 ::method paintRows private
-  expose ed surface topLine painted
+  expose ed surface topRow painted
   use strict arg r0, r1
   self~measure
   dc = surface~getDC
@@ -1577,14 +2184,14 @@
   surface~transparentText(dc)
   painted = 0
   do row = r0 to r1
-    self~paintRow(dc, row, topLine + row - 1)
+    self~paintRow(dc, row, topRow + row - 1)
     painted += 1
   end
   self~paintOverlays(dc)                   -- over the lines, always last
   surface~freeDC(dc)
 ::method paintRow private
   expose ed surface fonts cellW cellH leftCol
-  use strict arg dc, row, line
+  use strict arg dc, row, mapRow
   y = (row - 1) * cellH
   width = self~size[1]
   gw = self~gutterW
@@ -1592,31 +2199,63 @@
   R = surface~clientRect~class
   st = ed~styles
   white = self~rgb(255, 255, 255)
-  surface~fillRect(dc, R~new(0, y, gw, y + cellH), self~brush(self~rgb(240, 240, 240)))
-  if line > ed~buffer~lineCount then do
-    surface~fillRect(dc, R~new(gw, y, width, y + cellH), self~brush(white))
+  line = self~lineAt(mapRow)
+  gutter = self~rgb(240, 240, 240)
+  if line > 0 then if ed~bookmarks~hasItem(line) then gutter = self~rgb(150, 190, 255)
+  surface~fillRect(dc, R~new(0, y, gw, y + cellH), self~brush(gutter))
+  if line = 0 then do                      -- below the text, or a gap the other side of a comparison fills
+    colour = white
+    if ed~decor \== .nil & mapRow <= self~rowCount then colour = ed~decor~gapColour(mapRow)
+    surface~fillRect(dc, R~new(gw, y, width, y + cellH), self~brush(colour))
     return
   end
   surface~fontToDC(dc, fonts["NORMAL"])
   surface~fontColor(st~colour("gutter"), dc)
   num = line
   surface~writeDirect(dc, gw - 4 - length(num) * cellW, y + 1, num)
-  -- the background: white, and the selection's part of this line
+  folded = ed~folds~headed(line)
+  if ed~showFolds then do
+    if folded > 0 then surface~writeDirect(dc, 3, y + 1, "+")
+    else if ed~folds~rangeAt(line) > 0 then surface~writeDirect(dc, 3, y + 1, "-")
+  end
+  -- the background, in stretches side by side (nothing is filled twice: no
+  -- flicker): the line's colour, the parts that differ, the selections
   text = ed~buffer~line(line)
   lineStart = ed~buffer~offsetOf(line, 1)
-  s0 = ed~sel~start - lineStart + 1; s1 = ed~sel~end - lineStart + 1   -- columns
-  if ed~sel~end > lineStart + text~length then s1 = text~length + 2       -- the line end selected too
-  x0 = gw
-  sx0 = tx + (max(s0, leftCol) - leftCol) * cellW
-  sx1 = tx + (max(s1, leftCol) - leftCol) * cellW
-  if ed~sel~isEmpty | s1 <= leftCol | s0 > text~length + 1 then
-    surface~fillRect(dc, R~new(x0, y, width, y + cellH), self~brush(white))
-  else do
-    sx0 = max(sx0, tx)
-    if sx0 > x0 then surface~fillRect(dc, R~new(x0, y, sx0, y + cellH), self~brush(white))
-    surface~fillRect(dc, R~new(sx0, y, min(sx1, width), y + cellH), self~brush(self~rgb(173, 214, 255)))
-    if sx1 < width then surface~fillRect(dc, R~new(sx1, y, width, y + cellH), self~brush(white))
+  base = white; marks = .array~new
+  if ed~decor \== .nil then do
+    c = ed~decor~lineColour(line)
+    if c \== .nil then base = c
+    do p over ed~decor~parts(line); marks~append(.array~of(p[1], p[1] + p[2], p[3])); end
   end
+  blue = self~rgb(173, 214, 255)
+  k = ed~block
+  if k \== .nil then do
+    if line >= k~top & line <= k~bottom & k~width > 0 then marks~append(.array~of(k~left, k~left + k~width, blue))
+  end
+  else do s over ed~extra~copy~~append(ed~sel)
+    if s~isEmpty then iterate
+    s0 = s~start - lineStart + 1; s1 = s~end - lineStart + 1   -- columns
+    if s~end > lineStart + text~length then s1 = text~length + 2   -- the line end selected too
+    if s1 <= 1 | s0 > text~length + 1 then iterate
+    marks~append(.array~of(max(1, s0), s1, blue))
+  end
+  fills = .array~of(.array~of(gw, width, base))
+  do m over marks
+    if m[2] <= leftCol then iterate
+    x0 = tx + (max(m[1], leftCol) - leftCol) * cellW
+    x1 = min(width, tx + (m[2] - leftCol) * cellW)
+    if x1 <= x0 then iterate
+    cut = .array~new
+    do f over fills
+      if f[2] <= x0 | f[1] >= x1 then do; cut~append(f); iterate; end
+      if f[1] < x0 then cut~append(.array~of(f[1], x0, f[3]))
+      cut~append(.array~of(max(f[1], x0), min(f[2], x1), m[3]))
+      if f[2] > x1 then cut~append(.array~of(x1, f[2], f[3]))
+    end
+    fills = cut
+  end
+  do f over fills; surface~fillRect(dc, R~new(f[1], y, f[2], y + cellH), self~brush(f[3])); end
   -- the text: each run in its style, from the first column shown
   runs = ed~states~runs(ed~buffer, line)
   col = 1
@@ -1626,6 +2265,12 @@
     col = r[1] + r[2]
   end
   if col <= text~length then self~run(dc, y, text, col, text~length - col + 1, "text")
+  if folded > 0 then do                    -- how much is folded away, after the text
+    surface~fontToDC(dc, fonts["NORMAL"])
+    surface~fontColor(st~colour("ghost"), dc)
+    at = max(text~length + 2, leftCol)
+    surface~writeDirect(dc, trunc(tx + (at - leftCol) * cellW), y + 1, "... (" || folded - line || ")")
+  end
   -- finding marks: a line under the text, red for BLOCK, orange for WARN
   do f over ed~findings
     if f~severity == "INFO" then iterate
@@ -1660,6 +2305,21 @@
       surface~drawLine(dc, dx, y + 1, dx, y + cellH - 2)   -- inside the row: a 3-pixel pen's ends stay in it
     end
   end
+  if ed~focused & ed~findField == "" then do   -- the other carets
+    cols = .array~new
+    if k \== .nil then do; if line >= k~top & line <= k~bottom then cols~append(k~c2); end
+    else do s over ed~extra
+      q = ed~buffer~posOf(s~caret)
+      if q[1] = line then cols~append(q[2])
+    end
+    if cols~items > 0 then surface~objectToDC(dc, self~pen(0, 2))
+    do c over cols
+      if c < leftCol then iterate
+      cx = tx + (c - leftCol) * cellW
+      surface~drawLine(dc, cx, y + 1, cx, y + cellH - 1)
+    end
+  end
+  if k \== .nil then return
   cp = ed~buffer~posOf(ed~sel~caret)
   if cp[1] = line & cp[2] >= leftCol & ed~focused & ed~findField == "" then do
     cx = tx + (cp[2] - leftCol) * cellW
@@ -1696,3 +2356,4 @@
 ::requires "OodEditAssist.cls"
 ::requires "OodEditSearch.cls"
 ::requires "OodEditDrop.cls"
+::requires "OodEditTools.cls"

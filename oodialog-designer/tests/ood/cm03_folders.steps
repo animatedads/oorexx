@@ -1,0 +1,20 @@
+# Two folders, then a file of them.
+wait .ood-dlg >> text=1 different, 1 only on the left, 0 only on the right, 1 the same.
+sleep 500
+shot cm03_folders
+click .ood-dlg >> text=b.rex
+sleep 300
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=Difference 1 of 1
+sleep 400
+click .ood-dlg >> nth=1 >> text=Copy to right
+sleep 400
+click .ood-dlg >> nth=1 >> text=Save
+wait .ood-dlg >> text=Saved:
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+wait .ood-dlg >> text=0 different, 1 only on the left
+click .ood-dlg >> text=sub/c.rex
+sleep 300
+click .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=0 different, 0 only on the left
+click .ood-dlg >> button:text-is("Close")

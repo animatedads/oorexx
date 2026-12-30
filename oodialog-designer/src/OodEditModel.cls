@@ -122,11 +122,8 @@
   return maxLen
 ::method length                        -- characters, line ends counted
   expose lines
-  n = lines~items - 1
-  do l over lines
-    n += l~length
-  end
-  return n
+  k = lines~items
+  return self~lineStarts[k] + lines[k]~length - 1   -- (the starts are kept until the text changes)
 ::method lineStarts private            -- the offset of each line's first column, made when needed
   expose lines starts
   if starts \== .nil then return starts
@@ -278,12 +275,13 @@
    and not just after a word ended with a space.  Anything else closes it. */
 ::class OodUndoStack public
 ::method init
-  expose done undone open grouping
-  done = .array~new; undone = .array~new; open = .false; grouping = .false
+  expose done undone open grouping depth
+  done = .array~new; undone = .array~new; open = .false; grouping = .false; depth = 0
 -- a group: every change recorded until closeGroup is one step (Replace All, a drag's move)
 ::method openGroup
-  expose done undone open grouping
+  expose done undone open grouping depth
   use strict arg before
+  if grouping then do; depth += 1; return; end   -- a group in a group (a macro's Replace All) is part of it
   step = .directory~new
   step["CHANGES"] = .array~new
   step["BEFORE"] = before~copy
@@ -292,7 +290,8 @@
   undone = .array~new
   grouping = .true; open = .false
 ::method closeGroup
-  expose done grouping
+  expose done grouping depth
+  if depth > 0 then do; depth -= 1; return; end
   grouping = .false
   if done~items > 0 then if done[done~items]["CHANGES"]~items = 0 then done~delete(done~items)
 ::method record                        -- a change, and the selections around it

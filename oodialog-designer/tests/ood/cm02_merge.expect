@@ -1,0 +1,9 @@
+kept job.rex
+|-- merged
+|say 'start'
+|x = 1
+|y = 2
+|say x y
+|say 'end'
+|return 0
+cm02 ended

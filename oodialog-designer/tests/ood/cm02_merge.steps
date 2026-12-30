@@ -1,0 +1,23 @@
+# Three texts: two changes go in by themselves, one is to decide.
+wait .ood-dlg >> text=Change 2 of 3: both changed it, differently. Still to decide: 1.
+sleep 800
+shot cm02_open
+click .ood-dlg >> text=Take theirs
+wait .ood-dlg >> text=Still to decide: 0.
+click .ood-dlg >> text=Next to decide
+wait .ood-dlg >> text=Nothing is left to decide.
+mouse down .ood-dlg >> button:text-is("result") @ 90 6
+mouse up .ood-dlg >> button:text-is("result") @ 90 6
+sleep 400
+press Control+Home
+type -- merged
+press Enter
+sleep 600
+click .ood-dlg >> text=Previous
+wait .ood-dlg >> text=Change 1 of 3: only mine changed it
+click .ood-dlg >> text=Take base
+sleep 500
+shot cm02_decided
+click .ood-dlg >> text=Save
+wait .ood-dlg >> text=Saved: job.rex
+click .ood-dlg >> button:text-is("Close")

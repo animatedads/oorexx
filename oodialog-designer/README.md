@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.89.0
+# ooDialog Designer — v0.90.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,30 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-30, v0.90.0)
+
+v0.90: **An editor and a comparison for programmers.** Tom Dyer's measure:
+UltraEdit, UltraCompare and Visual SlickEdit. `docs/EDITOR.md` has the tools,
+their keys and a table of what those three have and this has not yet;
+`docs/COMPARE.md` the comparison. Code: Claude (Opus 5.6).
+
+- **Compare** two files, or the form with its saved file, or a version from
+  the repository with the form: side by side, both sides to edit, the parts that
+  differ marked, blocks copied either way, only the differences on request,
+  options for what counts, a patch or an HTML page.
+- **Merge** three texts, the conflicts decided one by one, the result an
+  editor. **Two folders**, their files compared or copied.
+- `src/oodcompare.rex`: the same from the command line, with or without a
+  window, and as git's difftool and mergetool.
+- **The editor** (menu **Editor**): work on whole lines, a block of columns,
+  several carets, folding, only the lines with a text, bookmarks, macros, Go to
+  line. In every OodRichEdit, so in the documentation editor and the
+  comparison as well.
+- Tests: t46_compare, t47_edittools, t48_compareview; re07_tools, cm01 to
+  cm03, st29_compare.
+- Not here yet: find in files, go to a definition and its references, templates.
+  Compared texts and folders are the studio's; the page has none of it.
 
 ## State (2026-12-29, v0.89.0)
 

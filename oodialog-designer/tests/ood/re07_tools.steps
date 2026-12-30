@@ -1,0 +1,44 @@
+# The tools by the keys, as a person works.
+wait .ood-dlg >> button:text-is("OK")
+sleep 800
+# a caret on three lines (Alt+Shift+Down), typed at once
+press Control+Home
+press Alt+Shift+ArrowDown
+press Alt+Shift+ArrowDown
+sleep 300
+type x_
+sleep 500
+shot re07_a_block
+press Escape
+sleep 200
+# every "alpha" by Ctrl+Shift+L from the word at the caret
+press Control+Home
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press End
+press ArrowLeft
+sleep 300
+press Control+Shift+l
+sleep 300
+type A
+sleep 500
+shot re07_b_carets
+press Escape
+sleep 200
+# the line down two (Alt+Down)
+press Control+Home
+press Alt+ArrowDown
+press Alt+ArrowDown
+sleep 300
+# Go to line 6, fold it
+press Control+g
+sleep 400
+type 6
+press Enter
+sleep 400
+press Alt+[
+sleep 400
+shot re07_c_fold
+click .ood-dlg >> button:text-is("OK")

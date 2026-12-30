@@ -119,6 +119,7 @@ notProject:
   end
 ::method tabsStart                          -- (initDialog) the editor, the strip, a tab for the first form
   self~docEditor = self~richEdit(self~IDDOCV, self~IDDOCP, self~IDDOCVB, self~IDDOCHB)
+  self~docEditor~listener = self
   self~docEditor~buffer~addListener(.OodStudioDocFeed~new(self))   -- (one listener for good: the buffer keeps its listeners)
   -- (v0.64) a document's language is its kit's (a rule's source: its plugin's), else Markdown
   self~docKitProvider = .OodStudioDocProvider~new

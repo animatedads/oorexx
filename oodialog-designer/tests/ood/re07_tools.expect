@@ -1,0 +1,9 @@
+|x_beta = 2
+|x_gamma = 3
+|x_A = 1
+|::method one
+|  return A
+|::method two
+|  return A
+|
+folds: 1 carets: 1
