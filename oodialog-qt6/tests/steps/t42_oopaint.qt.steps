@@ -17,6 +17,8 @@ sleep 1500
 shot t42_oopaint_stroke
 click .ood-dlg >> text=Undo
 wait .ood-dlg >> text=/Undone: repainted \d+ commands/
+# v0.39.0: the status line goes to the log, so a run says how long the undo took (the ooPaint chat asked, REQ-00016929)
+expect statics Undone ==> /^Undone: repainted \d+ commands, \d+ marks, in [\d.]+ s\.$/
 shot t42_oopaint_undo
 click .ood-menubar >> text=File
 shot t42_oopaint_menu

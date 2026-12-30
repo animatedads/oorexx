@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.38.0)
+# ooDialog on Linux: Qt6 renderer (v0.39.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.39.0 (29 Dec 2026): oodialog-wasm v0.43.2 (main 377283a)
+
+Coding: Claude (Fable 5.2).  Layer: animatedads/oorexx main at `377283a`: layer v0.43.2 (#52, the WASM chat's), OodFlowChart v0.6.1 (#44), designer v0.88 (#53).  Main has renderer v0.38.0 since 29 Dec (#50 merged at Tom Dyer's instruction).
+
+- **The layer's v0.43.2 patches the two TrackBar faults found here in v0.37.0** (`selRange` raised 88.901; `setSelEnd` did not set the end). Its test `t59_trackbarsel` passes on Qt with the page's own steps, no dialect. `tests/qt/t57_tracksel` now uses `selRange` and `setSelEnd` in place of its ways round them, so it needs layer v0.43.2 or later.
+- The t42 dialect now puts ooPaint's "Undone: ..." status line in the log, so a run says how long the undo took. On Qt offscreen, three runs each: ooPaint v0.8.0 (main) 2.52 to 2.94 s; ooPaint v0.9.0 (PR #49, undo in place) 0.70 to 0.78 s, and its six tests and `undotest.rex` pass.
+- No change in the renderer's code but its version.
+- **Checks:** suite 131 of 131, offscreen and on xcb, on main `377283a`. The designer v0.88's 50 dialog tests pass through its `tools/dialogtests.rex` (COBOL and the cage with them).
 
 ## v0.38.0 (29 Dec 2026): pictures decoded for ooPaint; a multi-line edit with HSCROLL does not wrap
 
