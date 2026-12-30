@@ -68,8 +68,8 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Macros, recorded, as text | yes; not kept between sessions by the studio yet | UltraEdit, SlickEdit |
 | Bookmarks | in the open text; not kept, no list yet | UltraEdit, SlickEdit |
 | Completion, tooltips, signatures | ooRexx (since v0.2 of the control) | SlickEdit, in many languages |
-| Go to a definition, list the references | **no** | SlickEdit |
-| Find and replace in files | **no** | all |
+| Go to a definition, list the references | ooRexx, since v0.91 (`docs/FINDING.md`) | SlickEdit, in many languages |
+| Find and replace in files, taken back | yes, since v0.91 | all |
 | Templates and aliases that expand | **no** | SlickEdit |
 | Spell check, a hex editor (the comparison shows dumps) | **no** | UltraEdit |
 | Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory | UltraEdit, SlickEdit |
@@ -85,8 +85,6 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 
 ## Next
 
-In this order: find and replace in the project and in folders; go to a
-definition and its references (the estate's `oorexx_source_editor` reads
-symbols of ooRexx, C and C++, and Cornerman's Code Assist knows an estate's);
-templates; macros and bookmarks kept with the project; a comparison by
-methods; a comparison of designs, control by control.
+In this order: templates; macros and bookmarks kept with the project; a method
+renamed with its calls; a comparison by methods; a comparison of designs,
+control by control; names in the other languages.

@@ -213,6 +213,7 @@
   byCtl = .table~new                      -- control id -> handle
   next = 1000
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   w = win["PROPS"]["width"]; if w == .nil then w = 800
   h = win["PROPS"]["height"]; if h == .nil then h = 600
   t = win["PROPS"]["title"]; if t == .nil then t = "Wire"

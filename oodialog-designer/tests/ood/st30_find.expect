@@ -1,0 +1,5 @@
+Till: [bill = .Bill~new|bill~sumUp(5) -- addUp|say 'addUp is done']
+Bill: addUp
+Notes: [The method addUp adds up.]
+the file: [alpha|gamma|]
+st30 ended

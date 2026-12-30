@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.90.0
+# ooDialog Designer — v0.91.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,22 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-30, v0.90.0)
+## State (2026-12-30, v0.91.0)
+
+v0.91: **Finding.** Find and replace in the whole project or in a folder, with
+the change shown before it is made and taken back after; a name's definition,
+in the project or in what it requires; where a name is used, in strings as well;
+every name of the project; back to where one was; any text file edited.
+`docs/FINDING.md`. Code: Claude (Opus 5.6).
+
+- **Mended:** dialogs that lost what they were opened with (ooDialog fills every control
+  from its data attributes after initDialog): the comparison's options and its
+  names (v0.90), the repository's file, the question to a code plugin, Insert,
+  Plugins, a list to pick from, a Wire form. `tests/t50_dialogs.rex` looks at every
+  dialog for it from now on.
+- Tests: t49_findfiles, t50_dialogs, st30_find.
+
+### v0.90.0
 
 v0.90: **An editor and a comparison for programmers.** Tom Dyer's measure:
 UltraEdit, UltraCompare and Visual SlickEdit. `docs/EDITOR.md` has the tools,
@@ -532,7 +547,6 @@ their keys and a table of what those three have and this has not yet;
   comparison as well.
 - Tests: t46_compare, t47_edittools, t48_compareview; re07_tools, cm01 to
   cm03, st29_compare.
-- Not here yet: find in files, go to a definition and its references, templates.
   Compared texts and folders are the studio's; the page has none of it.
 
 ## State (2026-12-29, v0.89.0)

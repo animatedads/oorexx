@@ -341,6 +341,7 @@ unwritten:
   expose o
   use strict arg o
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   self~create(40, 40, 260, 176, .OodUi~text("cmp.optionsTitle"), "CENTER")
 ::method defineDialog
   y = 8
@@ -638,6 +639,7 @@ unwritten:
   use strict arg left = "", right = "", base = ""
   names = .array~of(left, right, base)
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   self~create(40, 40, 320, 108, .OodUi~text("cmp.whatTitle"), "CENTER")
 ::method defineDialog
   y = 8
