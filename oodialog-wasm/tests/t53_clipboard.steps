@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t53_clipboard (Qt only): winsystm.cls WindowsClipboard on the system clipboard
+wait .ood-dlg >> text=Close
+click .ood-dlg >> text=Check
+wait .ood-dlg >> text=checked
+click .ood-dlg >> text=Close

@@ -40,5 +40,5 @@ PATH="${RT:-/home/claude/rt25}/node_modules/.bin:$PATH"
 exec rexx tools/build.rex \
   "${RUNTIME:-/home/claude/dl/web/oorexxwasm-web-0.2.5}" \
   "${OOD_DIST:-/home/claude/src/oodwasm/oodialog-wasm/dist}" \
-  "${OBJED:-/home/claude/oxe}" \
+  "${OBJED:-/home/claude/src/oorexx/object-editor}" \
   "${ESTATE:-/home/claude/estate-pkgs}"

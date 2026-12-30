@@ -1,0 +1,43 @@
+# The native designer, phase 1: palette, form, properties, menu.  The canvas
+# draws in its own pixels (1.5 x 1.625 a dialog unit from 10 30), the same
+# on both runners.
+wait .ood-dlg >> text=Choose a kind
+sleep 500
+shot st01_open
+select .ood-dlg >> select[size] => Check box
+wait .ood-dlg >> text=Click on the form
+# units 20 60: pixels 40 128
+mouse down .ood-dlg >> button:text-is("canvas") @ 40 128
+mouse up .ood-dlg >> button:text-is("canvas") @ 40 128
+wait .ood-dlg >> text=Added
+sleep 1000
+shot st01_added
+# the grid shows the new check box: name, x, y, w, h, text
+mouse down .ood-dlg >> button:text-is("grid") @ 20 4
+mouse up .ood-dlg >> button:text-is("grid") @ 20 4
+sleep 500
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press Enter
+# the editor opens from the Enter key's handler: let it have the keys first
+sleep 800
+press Control+a
+type Gift wrap
+press Enter
+wait .ood-dlg >> text=Set text
+sleep 1500
+# the button (units 100 80, 50 x 14): its middle at pixels 197 173; 30 right
+mouse down .ood-dlg >> button:text-is("canvas") @ 197 173
+mouse move .ood-dlg >> button:text-is("canvas") @ 227 173
+mouse up .ood-dlg >> button:text-is("canvas") @ 227 173
+wait .ood-dlg >> text=Moved
+sleep 1500
+shot st01_moved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -1,0 +1,10 @@
+wait .ood-dlg >> text=Pick two files
+expect [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join(',') ==> [..],alpha.txt,beta.txt,gamma.txt
+eval (() => { const s = document.querySelector('.ood-dlg select[size]'); for (const o of s.options) o.selected = /^(alpha|gamma)/.test(o.textContent); s.dispatchEvent(new Event('change', { bubbles: true })); return s.selectedOptions.length; })()
+sleep 400
+expect document.querySelector('.ood-dlg input:not([readonly])').value ==> "alpha.txt" "gamma.txt"
+click .ood-dlg >> text=Open
+wait .ood-dlg >> text=Pick one of several
+eval (() => { const s = document.querySelector('.ood-dlg select[size]'); for (const o of s.options) o.selected = /^beta/.test(o.textContent); s.dispatchEvent(new Event('change', { bubbles: true })); return s.selectedOptions.length; })()
+sleep 400
+click .ood-dlg >> text=Open

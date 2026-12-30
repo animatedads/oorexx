@@ -45,8 +45,12 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
   produced; 33 are accepted and never sent, because upstream's dispatch passes
   them to no method (or the control sends no such notice), as on Windows; 2 are
   accepted and not produced (re-bar AUTOBREAK, button DROPDOWN) (port v0.42.0).
-- Out of scope: `winsystm.cls` and OLE, which are Windows itself rather than
-  ooDialog.
+- `winsystm.cls` is Windows itself rather than ooDialog. Of it, WindowsClipboard
+  is provided on the renderer's clipboard, and RexxUtil's SysIni on .ini files
+  (the Qt6 chat's files; port v0.43.0). From port v0.43.1 the file also has the
+  Qt6 chat's WindowsManager, WindowObject and MenuObject over AT-SPI on D-Bus,
+  for Linux desktops; a browser has no such service. Out of scope: the
+  registry, Program Manager, the event log, and OLE.
 - Upstream's sample sweep: on Qt6, 99 of upstream's 122 example programs show
   their dialogs. Of the other 23, 20 stop on `winsystm.cls` or OLE (Qt6
   sphere v0.16).
@@ -55,7 +59,7 @@ as the tests below reach. Existing programs keep `::requires "ooDialog.cls"`.
 
 | | Browser (ooRexx/WASM 0.2.5, headless Chromium) | Qt6 (Linux) |
 |---|---|---|
-| Own tests, with expected output | 105 of 105, including printing (run 21 Dec 2026, port v0.42.0) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
+| Own tests, with expected output | 118 of 118 on each of Chromium, Firefox and WebKit, including printing (run 29 Dec 2026, port v0.43.2) | 88 of 88, offscreen and on X (Xvfb, xcb), renderer v0.21.0 against port v0.36.0/v0.37.0 (Qt6 sphere v0.16) |
 | Demo page | 30 of 30 samples show a dialog, stop and leave nothing (19 Dec 2026, Chromium; also at a phone's width) | (no page) |
 | A physical display | not yet | 13 of 13 on Tom's own desktop (kit 0.4, 10 Dec 2026) |
 | Windows | not applicable: Windows keeps the real DLL | not applicable |
@@ -64,8 +68,11 @@ The tests drive the dialogs as a user would: clicks, keys, drags and drops,
 pixels read off the canvas. Upstream's own example programs, unchanged and
 run from an upstream checkout, are among them.
 
-Not yet: a real phone; the ooRexx Playground itself; Firefox and WebKit in
-this workspace (the demo runner supports them; they are not installed here).
+Since v0.43.0 the whole suite also runs on Firefox and WebKit (Playwright's
+builds, headless): 118 of 118 on each of the three (29 Dec 2026, port v0.43.2).
+
+Not yet: a real phone; the ooRexx Playground itself; Safari itself (WebKit
+here is Playwright's Linux build); any browser on Windows or macOS.
 
 ## Upstream faults found on the way
 
@@ -139,6 +146,17 @@ current trunk):
   - native ooRexx;
   - its runner `tools/oodqt_test.rex` is ooRexx.
 
+Two more, found on 29 December 2026 by the Qt6 chat (not yet reported; at
+trunk r14451; they fail on Windows too). The report is
+`notes/upstream-bug-trackbar-20261229.txt`:
+
+- `TrackBar~selRange` reads a Directory's START index as `sr~start`, which is
+  Object's own method, and raises 88.901 (DialogControls.cls line 1030).
+- `TrackBar~setSelEnd` sends `min`, a variable that is not set; its argument
+  is `max` (line 1034).
+
+The port patches both from v0.43.2 (`src/patches.txt`, test `t59_trackbarsel`).
+
 ## How upstream builds ooDialog (Josep Maria Blasco, bug #2258, 19 Dec 2026)
 
 ooDialog is part of the normal Windows build, with CMake. `ooDialog.cls` is
@@ -197,8 +215,9 @@ These are the project's calls, not the offer's:
 - **Code:** github.com/animatedads/oorexx. The ooDialog/WASM work is in
   `oodialog-wasm/`, the Qt6 renderer in `oodialog-qt6/`.
 - **Pull requests:** #7 to #17 (up to port v0.40.0) were merged into main on
-  19 December 2026. #18, #20, #23 and #24 (port v0.40.1 to v0.42.0) are open;
-  #24 is stacked on the other three.
+  19 December 2026, and #24 (port v0.40.1 to v0.42.1, including #18, #20 and
+  #23) on 22 December 2026. Main carries layer v0.42.1, with Qt6 renderer
+  v0.29.0 (#25).
 - **Documentation:** this folder's README.md (every release, every
   difference from Windows, every known fault) and `oodialog-qt6/README.md`;
   spheres `oodialog_wasm_gopher_sphere` and

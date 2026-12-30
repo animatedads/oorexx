@@ -19,6 +19,11 @@ call time 'R'
 w = wide(n)
 c = time('E')
 say 'main' n 'interprets:' format(a, , 3) 's; in an internal routine:' format(b, , 3) 's; 40 variables:' format(c, , 3) 's; t =' t w
+/* loops of computed strings: names, values, and a nested count (2026-12-26) */
+call time 'R'; do i = 1 to n; interpret 'v'i '=' i '+ 1'; end; a = time('E')
+call time 'R'; s = 0; do i = 1 to n; x = i // 7; interpret 's = s +' x; end; b = time('E')
+call time 'R'; do 10; do n / 10; interpret 's = s + 1'; end; end; c = time('E')
+say 'computed names:' format(a, , 3) 's; computed values:' format(b, , 3) 's; nested:' format(c, , 3) 's; s =' s value('v'n)
 exit
 inner:
   interpret 't = t + i'

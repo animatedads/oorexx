@@ -321,11 +321,20 @@ puts it in the field after. In the page, though, Tab moves the browser focus
 to the next control before the editor brings it back: keys typed in that
 moment go there, as they would after Tab in a Windows dialog.
 
-**Escape and the dialog.** Escape in the proxy is also the dialog's IDCANCEL.
-`richEdit` gives the dialog object a `cancel` of its own (`setMethod`): if an
-editor had a list, a tooltip, the find bar or a drag open, it takes the
-Escape and the dialog stays; otherwise the class's own `cancel` runs. (A
-method of the mixin cannot do it: ooRexx finds it after UserDialog's.)
+**Escape and the dialog.** Escape in the proxy is also the dialog's
+IDCANCEL. A dialog whose editors should take Escape first (a list, a tooltip,
+the find bar or a drag open) says so in its own `cancel`:
+
+```rexx
+::method cancel unguarded
+  if self~richEditTookEscape then return 0
+  forward class (super)
+```
+
+A method of the mixin is found after UserDialog's `cancel`. In v0.34–v0.36
+the dialog object was given a `cancel` of its own (`setMethod`), which ran
+the class's `cancel` with `run()`. That hung in ooRexx/WASM (designer v0.37
+found it), so it is now the dialog's own three lines.
 
 ## Drop targets (v0.3)
 
@@ -368,6 +377,15 @@ client coordinates; the host finds the editor under it with
 (no WM_DROPFILES, no `DragAcceptFiles`), so neither the page nor Qt has an
 event to give. When a renderer gives one, it calls `dropAt` with a `FILES`
 payload; nothing else changes.
+
+## Line ends typed with more keys (v0.43)
+
+The page can send a line end and the keys typed just after it as one change
+of the input proxy. Each line end in such a change, if it was typed and not
+pasted, now runs the `newline` command, so the language's indent applies and
+Enter takes an open proposal, exactly as a line end alone does. A pasted text
+is still inserted as it is. Found by Muse's JSON and XML in
+`tests/ood/re04_json` and `re05_xml` (`docs/JSONXML.md`).
 
 ## What it does not do yet (v0.3)
 

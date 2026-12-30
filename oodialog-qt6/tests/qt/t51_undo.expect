@@ -1,0 +1,10 @@
+line typed [abc] canUndo 1
+line undo 1 now [] canUndo 1
+line undo again 1 now [abc] canUndo 1
+line setText canUndo 0 undo 1 now [set]
+lines typed [xyz] canUndo 1
+lines undo 1 now [] canUndo 1
+lines undo again 1 now [xyz] canUndo 1
+lines setText canUndo 0 undo 0 now [set]
+delta 1 set 3 old 1 now 3 set 0 old 3 now 1
+t51 ended

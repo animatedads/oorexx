@@ -76,7 +76,7 @@ $('run').onclick = async () => {
   $('out').textContent = ''; $('state').textContent = 'loading'; $('run').disabled = true;
   try {
     const files = {};
-    for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodKdeIcons.txt']) files['/home/rexx/' + f] = await text(f);
+    for (const f of ['ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'winsystm.cls', 'oodKdeIcons.txt']) files['/home/rexx/' + f] = await text(f);
     for (const f of [s.prog].concat(s.files || [])) files['/home/rexx/' + f] = await (BINARY.test(f) ? bytes : text)('samples/' + f);
     oodFiles.windowsNames(files);                               // "rc\\basicResize.rc", as Windows programs write it
     const rexx = await ooRexx.load();

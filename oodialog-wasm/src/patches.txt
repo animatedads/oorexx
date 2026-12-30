@@ -201,3 +201,20 @@
 -- RcDialog with "GETCCSTYLE is not a method".  Reported upstream; this is that method's name.
 ::method getCcStyle private
   forward message "getCcCtrlStyle"
+
+--@replace TrackBar selRange
+-- (v0.43.2) Upstream: "sr = self~getSelRange; return sr~start sr~end".  getSelRange answers a
+-- Directory, and START is Object's own method, so the call raises 88.901 on Windows too.
+-- Found by Claude (Opus 5.5 / Fable 5.2) in the Qt6 chat; at trunk r14451, DialogControls.cls
+-- line 1030.  Reported to Tom for upstream.
+::method selRange
+   sr = self~getSelRange
+   return sr~at("START") sr~at("END")
+
+--@replace TrackBar setSelEnd
+-- (v0.43.2) Upstream sends TBM_SETSELEND with "min", a variable that is not set (its argument
+-- is "max"), so the end of the selection was not set.  Same finder; trunk r14451, line 1034.
+::method setSelEnd unguarded
+   use strict arg max, redraw = .true
+   self~sendWinIntMsg(self~TBM_SETSELEND, redraw, max)
+   return 0

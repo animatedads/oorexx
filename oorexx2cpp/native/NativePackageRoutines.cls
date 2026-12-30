@@ -13,7 +13,7 @@
   expose sanitized implementation names visibilities externalDeclarations publicExternals
   use arg source
   lines = source~makeArray('0a'x)
-  tokens = .RxLexer~new(source)~scan
+  tokens = .RxLexer~tokensOf(source)
   starts = .array~new
   boundaries = .array~new
   before = 'SEP'

@@ -30,10 +30,11 @@ class ScopeLock {
     unsigned depth_ = 0;                          // (written by the holder only)
     std::atomic<unsigned> waiters_{0};
     std::atomic<unsigned long long> version_{0};  // counts full releases: the compiled variables may have changed (GUARD WHEN)
-    static std::uintptr_t me() { static thread_local char token; return reinterpret_cast<std::uintptr_t>(&token); }
+    static std::uintptr_t token(const rx::ThreadState &ts) { return reinterpret_cast<std::uintptr_t>(&ts); }
+    static std::uintptr_t me() { return token(rx::threadState()); }
     bool take(std::uintptr_t self) { std::uintptr_t free = 0; return owner_.compare_exchange_strong(free, self, std::memory_order_seq_cst); }
-    void giveBack() {   // (the holder, depth now 0)
-        version_.fetch_add(1, std::memory_order_seq_cst);
+    void giveBack() {   // (the holder, depth now 0; only a holder counts, so the count needs no locked addition)
+        version_.store(version_.load(std::memory_order_relaxed) + 1, std::memory_order_release);
         owner_.store(0, std::memory_order_seq_cst);
         if (waiters_.load(std::memory_order_seq_cst) > 0) { std::lock_guard<std::mutex> g(m_); cv_.notify_all(); }
     }
@@ -45,8 +46,9 @@ class ScopeLock {
         depth_ = depth;
     }
 public:
-    void lock() {
-        const std::uintptr_t self = me();
+    void lock() { lock(rx::threadState()); }
+    void lock(const rx::ThreadState &ts) {   // (the caller has the thread's state)
+        const std::uintptr_t self = token(ts);
         if (owner_.load(std::memory_order_relaxed) == self) { ++depth_; return; }
         if (take(self)) { depth_ = 1; return; }
         waitToTake(self, 1);
@@ -136,14 +138,14 @@ inline rx::Value forwardMessageValue(const std::string &selector) {
     return *r;
 }
 inline std::optional<rx::Value> selfSendValues(const std::string &selector, const std::vector<rx::Value> &args) {
-    if (!detail::currentSender)
-        throw std::runtime_error("SELF send outside an interpreter-invoked native method");
-    return detail::currentSender->sendValues(selector, args);
+    SelfSender *const sender = detail::currentSender;
+    if (!sender) throw std::runtime_error("SELF send outside an interpreter-invoked native method");
+    return sender->sendValues(selector, args);
 }
 inline rx::Value selfSendValue(const std::string &selector, const std::vector<rx::Value> &args) {
     auto r = selfSendValues(selector, args);
     if (!r) throw std::runtime_error("SELF~" + selector + " returned no value");
-    return *r;
+    return std::move(*r);
 }
 struct CompiledObject {
     /* One lock per class scope. It protects the compiled C++ state against

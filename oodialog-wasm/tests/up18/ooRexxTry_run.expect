@@ -1,0 +1,7 @@
+
+This console will receive the output of your system commands.
+Try 'dir' for example.
+
+ini fn Lucida Console fs 12
+clipboard [3]
+ooRexxTry ended

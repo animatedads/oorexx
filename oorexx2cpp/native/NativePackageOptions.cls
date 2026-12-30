@@ -34,7 +34,7 @@
 ::method parse
   expose digits fuzz form present prolog trace syntax conditions
   use arg source
-  tokens = .RxLexer~new(source)~scan
+  tokens = .RxLexer~tokensOf(source)
   previous = 'SEP'
   do i = 1 to tokens~items
     token = tokens[i]

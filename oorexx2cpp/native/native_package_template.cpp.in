@@ -1,5 +1,6 @@
 // Generated source for ooRexx's supported native package ABI.
 // This module requires ooRexx's public C API, NOT the Alchemy Foreign Runtime.
+#include <errno.h>
 #include <oorexxapi.h>
 #include <oorexxerrors.h>
 #include "compiled_registry.hpp"
@@ -69,6 +70,31 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
         return;
     }
     const size_t number = std::stoul(c.substr(0, dot)) * 1000 + std::stoul(c.substr(dot + 1));
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+    // Raised in compiled code: as a condition object with the TRACEBACK, POSITION and PROGRAM of that code, which the
+    // raise keeps (Activity::raiseConditionObject). One the interpreter raised has them already (takeKeptCondition).
+    try {
+        rxobj::Scope raiseScope(t);
+        RexxDirectoryObject d = NULLOBJECT;
+        void *made = nullptr;
+        if (e.conditionObject) {
+            if (auto *env = rx::envOf(e.conditionObject.get()))
+                if (env->handle && t->IsDirectory((RexxObjectPtr)env->handle)) d = (RexxDirectoryObject)env->handle;
+        }
+        else {
+            std::vector<rxobj::Arg> subs;
+            rx::EnvObject::convert(e.substitutions, subs);
+            made = rxobj::conditionObject(c, subs);
+            d = (RexxDirectoryObject)made;
+            rx::compiledTraceback((RexxObjectPtr)d, e.frames, true);
+        }
+        if (d != NULLOBJECT && t->DirectoryAt(d, "TRACEBACK") != NULLOBJECT && t->DirectoryAt(d, "THROWN") != t->True()) {
+            t->RaiseConditionObject(d);
+            if (made) rxobj::unpinRef(t, made);
+            return;
+        }
+    } catch (const std::exception &) {}   // (no condition object: the plain raise below)
+#endif
 #ifdef RX2CPP_HOST_API
     // An interpreter error passing through compiled code: raised again with its own ADDITIONAL objects, unconverted.
     if (e.conditionObject) {
@@ -103,7 +129,7 @@ static void raiseSyntaxIn(RexxThreadContext *t, const rx::SyntaxCondition &e) {
         const rx::Value &v = e.substitutions[i];
 #ifdef RX2CPP_HOST_API
         if (v.isObject()) {
-            if (auto *env = rx::envOf(v.object.get())) { t->ArrayPut(subs, (RexxObjectPtr)env->handle, i + 1); continue; }
+            if (auto *env = rx::envOf(v.object.get())) { if (env->handle) t->ArrayPut(subs, (RexxObjectPtr)env->handle, i + 1); continue; }   // (none: omitted)
         }
 #endif
         const std::string text = v.isObject() ? v.object->display() : v.bytes.str();
@@ -153,7 +179,12 @@ static void report(RexxMethodContext *ctx, const char *message) {
     ctx->RaiseException1(Rexx_Error_Execution_user_defined, ctx->String(message));
 }
 static std::shared_ptr<CompiledObject> create(const std::string &className) {
+    typedef std::shared_ptr<CompiledObject> (*Maker)();
+    static const std::unordered_map<std::string, Maker> makers{
 %FACTORY_DISPATCH%
+    };
+    auto found = makers.find(className);
+    if (found != makers.end()) return found->second();
     throw std::runtime_error("unsupported native class: " + className);
 }
 /* The interpreter already holds a condition for this activity (for example the
@@ -277,18 +308,19 @@ struct InstanceState : std::enable_shared_from_this<InstanceState> {
         for (const auto &entry : scopes) if (entry.first == cls) return entry.second;
         return newScope(cls, nullptr);
     }
-    // (a class name from the method tables: its pointer first; compared in place, a string made only for a new scope)
-    std::shared_ptr<CompiledObject> at(const char *cls) {
-        for (const auto &entry : scopes) if (entry.key.load(std::memory_order_relaxed) == cls) return entry.second;
+    // (a class name from the method tables: its pointer first; compared in place, a string made only for a new scope.
+    // The scope lives as long as the state: the caller holds that, no count of the scope's own.)
+    CompiledObject *at(const char *cls) {
+        for (const auto &entry : scopes) if (__builtin_expect(entry.key.load(std::memory_order_relaxed) == cls, 1)) return entry.second.get();
         const std::size_t n = std::strlen(cls);
         std::lock_guard<std::mutex> lock(gate);
         for (auto &entry : scopes)
             if (entry.first.size() == n && std::memcmp(entry.first.data(), cls, n) == 0) {
                 const char *none = nullptr;
                 entry.key.compare_exchange_strong(none, cls, std::memory_order_relaxed);
-                return entry.second;
+                return entry.second.get();
             }
-        return newScope(std::string(cls, n), cls);
+        return newScope(std::string(cls, n), cls).get();
     }
 };
 class InstanceTable {
@@ -404,11 +436,17 @@ class PooledArgs {
     rx::ThreadState &ts_;
     std::vector<std::optional<rx::Value>> v_;
 public:
-    PooledArgs(const std::vector<rx::Value> &args, rx::ThreadState &ts) : ts_(ts) {
-        if (args.empty()) return;
+    // (from: the first of the arguments; a super send's vector starts with the selector)
+    PooledArgs(const std::vector<rx::Value> &args, rx::ThreadState &ts, std::size_t from = 0) : ts_(ts) {
+        if (args.size() <= from) return;
+        take(args.size() - from);
+        for (std::size_t i = from; i < args.size(); ++i) v_.push_back(optionalOf(args[i]));
+    }
+    // (one argument: an operator's right side)
+    PooledArgs(const rx::Value &arg, rx::ThreadState &ts) : ts_(ts) { take(1); v_.push_back(optionalOf(arg)); }
+    void take(std::size_t n) {
         if (!ts_.argPool.empty()) { v_ = std::move(ts_.argPool.back()); ts_.argPool.pop_back(); }
-        v_.reserve(args.size());
-        for (const auto &a : args) v_.push_back(optionalOf(a));
+        v_.reserve(n);
     }
     ~PooledArgs() {
         if (v_.capacity() == 0) return;
@@ -427,7 +465,8 @@ struct FastMethods {
     struct Slot { std::uint32_t key = 0; Resolved *entry = nullptr; };
     std::vector<Slot> slots;
     std::size_t mask = 0;
-    static std::uint32_t keyOf(const std::string &s) {
+    mutable std::atomic<signed char> disposable{-1};   // stateDisposable's answer for the class's instances
+    static std::uint32_t keyOf(std::string_view s) {
         const std::size_t n = s.size();
         if (n == 0) return 0;
         return static_cast<std::uint32_t>(n & 0xFFFF) | static_cast<std::uint32_t>(ciUpper(static_cast<unsigned char>(s[0]))) << 16 |
@@ -446,7 +485,7 @@ struct FastMethods {
             slots[i].key = k; slots[i].entry = &entry;
         }
     }
-    Resolved *find(const std::string &selector) const {
+    Resolved *find(std::string_view selector) const {
         static const CiEq same;
         const std::uint32_t k = keyOf(selector);
         for (std::size_t i = spread(k) & mask; slots[i].entry; i = (i + 1) & mask)
@@ -462,7 +501,7 @@ struct FastMethods {
 const FastMethods *fastMethodsOf(const std::string &cls) {
     static const auto *all = [] {
         auto *m = new std::unordered_map<std::string, FastMethods, CiHash, CiEq>();
-        for (const auto &c : directMethodTable()) m->emplace(c.first, FastMethods(c.second));
+        for (const auto &c : directMethodTable()) m->try_emplace(c.first, c.second);
         return m;
     }();
     auto it = all->find(cls);
@@ -540,27 +579,19 @@ void *materializeState(const std::shared_ptr<InstanceState> &st, ProxyHold *hold
 }
 std::optional<rx::Value> interpreterSend(const std::shared_ptr<InstanceState> &st, const std::string &selector,
                                          const std::vector<rx::Value> &args) {
-    ProxyHold hold;
-    // RX2CPP_BIF_STATS: which message makes a native instance's interpreter object
-    static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
-    if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
-    void *h = materializeState(st, &hold);
-    std::vector<rxobj::Arg> in; rx::EnvObject::convert(args, in);
-    rxobj::Result r; std::string code, text;
-    if (!rxobj::send(h, selector, in, r, code, text)) {
-        if (code == "97.1") {
-            rx::NoMethod missing(text);
-            for (const std::string &a : rxobj::lastAdditional()) missing.substitutions.push_back(rx::Value::string(a));
-            missing.conditionObject = rx::takeKeptCondition();
-            throw missing;
-        }
-        rx::SyntaxCondition raised(code, text, false);
-        for (const std::string &a : rxobj::lastAdditional()) raised.substitutions.push_back(rx::Value::string(a));
-        raised.conditionObject = rx::takeKeptCondition();
-        rx::throwRaised(raised);
+    {
+        ProxyHold hold;
+        // RX2CPP_BIF_STATS: which message makes a native instance's interpreter object
+        static const bool sendStats = std::getenv("RX2CPP_BIF_STATS") != nullptr;
+        if (sendStats && !(st->alive && st->handle)) rxobj::bifStat("materialize " + st->dynamicClass + " for ~" + selector);
+        void *h = materializeState(st, &hold);
+        // an operator (.Object's || and the like ask for its string): NOSTRING raised in it goes to this activation's trap
+        if (!selector.empty() && !std::isalpha(static_cast<unsigned char>(selector[0])) && rx::trappedSendHook())
+            if (auto trapped = rx::trappedSendHook()(h, selector, args)) return *trapped;
+        rx::MessageResult answer;
+        if (rx::EnvObject::sent(h, selector, args, answer)) return answer;
     }
-    if (r.kind == 0) return std::nullopt;
-    return rx::EnvObject::wrap(r);
+    rx::EnvObject::throwSendError();   // (from here: nothing is left to destroy)
 }
 std::optional<rx::Value> runNative(const std::shared_ptr<InstanceState> &st, Resolved &method,
                                    const std::vector<std::optional<rx::Value>> &args, rx::ThreadState &ts);
@@ -581,24 +612,42 @@ bool builtinSend(InstanceState &st, const std::string &selector, const std::vect
     out = std::move(r);
     return true;
 }
-/* SELF~selector(args) from compiled code in an exact instance: dispatch inside the library when the method is compiled. */
+/* The method table of a class's superclass, by the class's name in the method tables (a static string: its address is
+   the key). Entries are made once and stay; a slot already taken by another class is left to it. */
+const FastMethods *superTable(const char *definingClass) {
+    struct Entry { const char *cls; const FastMethods *table; };
+    static std::atomic<const Entry *> known[256];
+    std::atomic<const Entry *> &slot = known[(reinterpret_cast<std::uintptr_t>(definingClass) * 0x9E3779B97F4A7C15ull) >> 56];
+    if (const Entry *e = slot.load(std::memory_order_acquire)) if (e->cls == definingClass) return e->table;
+    const auto &parents = parentTable();
+    auto pit = parents.find(definingClass);
+    const FastMethods *table = pit == parents.end() || pit->second.empty() ? nullptr : fastMethodsOf(pit->second);
+    const Entry *none = nullptr, *made = new Entry{definingClass, table};
+    if (!slot.compare_exchange_strong(none, made, std::memory_order_acq_rel)) delete made;
+    return table;
+}
+/* SELF~selector(args) from compiled code in an exact instance: dispatch inside the library when the method is compiled.
+   tableName: definingClass is the method tables' own string (superTable). */
 bool nativeSelfSend(const std::shared_ptr<InstanceState> &st, const char *definingClass, const std::string &selector,
-                    const std::vector<rx::Value> &args, std::optional<rx::Value> &out) {
+                    const std::vector<rx::Value> &args, std::optional<rx::Value> &out, rx::ThreadState &ts, bool tableName = false) {
     static const CiEq same;
     // The super helpers are named after the defining class: RX2CPP_SUPERA_<class>, RX2CPP_SUPER_<class>.
     // (prefix: upper case; compared caselessly in place)
     auto startsWith = [&](const char *prefix, std::size_t n) {
         if (selector.size() <= n) return false;
+        if (std::memcmp(selector.data(), prefix, n) == 0) return true;
         for (std::size_t i = 0; i < n; ++i)
             if (ciUpper(static_cast<unsigned char>(selector[i])) != static_cast<unsigned char>(prefix[i])) return false;
         return true;
     };
-    if (startsWith("RX2CPP_SUPERA_", 14)) return false;
-    if (startsWith("RX2CPP_SUPER_", 13)) {
+    const bool helper = !selector.empty() && ciUpper(static_cast<unsigned char>(selector[0])) == 'R';
+    if (helper && startsWith("RX2CPP_SUPERA_", 14)) return false;
+    if (helper && startsWith("RX2CPP_SUPER_", 13)) {
         if (args.empty() || args[0].isObject()) return false;
+        const FastMethods *table = tableName ? superTable(definingClass) : nullptr;
         const auto &parents = parentTable();
-        auto pit = parents.find(definingClass);
-        if (pit == parents.end() || pit->second.empty()) {
+        auto pit = table ? parents.end() : parents.find(definingClass);
+        if (!table && (pit == parents.end() || pit->second.empty())) {
             // self~init:super in a root class whose superclass is .Object (a class of this library whose state is all
             // native): .Object's INIT, which does nothing (without making the interpreter object to run it there)
             if (args.size() == 1 && same(args[0].bytes, "INIT") && directNewTable().count(definingClass) && stateDisposable(*st)) {
@@ -607,16 +656,15 @@ bool nativeSelfSend(const std::shared_ptr<InstanceState> &st, const char *defini
             }
             return false;
         }
-        Resolved *method = lookupMethod(pit->second, args[0].bytes.str());
+        if (!table) table = fastMethodsOf(pit->second);
+        Resolved *method = table ? table->find(args[0].bytes.view()) : nullptr;
         if (!method) return false;
-        std::vector<std::optional<rx::Value>> rest;
-        for (std::size_t i = 1; i < args.size(); i++) rest.push_back(optionalOf(args[i]));
-        out = runNative(st, *method, rest);
+        PooledArgs rest(args, ts, 1);
+        out = runNative(st, *method, rest.values(), ts);
         return true;
     }
     Resolved *method = lookupMethod(*st, selector);
     if (!method) return false;
-    rx::ThreadState &ts = rx::threadState();
     PooledArgs pooled(args, ts);
     out = runNative(st, *method, pooled.values(), ts);
     return true;
@@ -733,9 +781,16 @@ public:
             else if (auto *env = rx::envOf(rhs.object.get())) same = st_->alive && st_->handle && env->handle == st_->handle;
             return rx::Value::string(same == positive ? "1" : "0");
         }
-        auto r = sendMessage(selector, {rhs});
+        rx::MessageResult r;
+        Resolved *method = lookupMethod(*st_, selector);
+        if (method && (method->second.isPublic || privateAllowedFor(st_.get(), method->second))) {
+            rx::ThreadState &ts = rx::threadState();
+            PooledArgs pooled(rhs, ts);   // (no argument vector made for the one operand)
+            r = runNative(st_, *method, pooled.values(), ts);
+        }
+        else r = sendMessage(selector, {rhs});
         if (!r) throw std::runtime_error("operator message returned no value: " + selector);
-        return *r;
+        return std::move(*r);
     }
     rx::Value sendUnary(const std::string &selector) override {
         auto r = sendMessage(selector, {});
@@ -798,7 +853,7 @@ public:
     ~NativeFrame() override { ts_.currentSender = previous_; }
     std::optional<rx::Value> sendValues(const std::string &selector, const std::vector<rx::Value> &args) override {
         std::optional<rx::Value> out;
-        if (nativeSelfSend(st_, definingClass_, selector, args, out)) return out;
+        if (nativeSelfSend(st_, definingClass_, selector, args, out, ts_, true)) return out;
         // (a super helper nativeSelfSend leaves, or a message the class has no compiled method for)
         if (selector.compare(0, 7, "RX2CPP_") == 0 || lookupMethod(*st_, selector)) return interpreterSend(st_, selector, args);
         return inheritedSend(st_, selector, args);
@@ -855,10 +910,15 @@ std::optional<rx::Value> runNative(const std::shared_ptr<InstanceState> &st, Res
         }
         return constantValue(info.definingClass, method.first);
     }
-    auto obj = st->at(info.definingClass);
-    std::lock_guard<ScopeLock> hold(obj->scope_lock);
-    // (ts: one thread-local lookup for the arguments, the frame, the state and the no-result flag)
+    // (ts: one thread-local lookup for the arguments, the frame, the state and the no-result flag; the frame holds the
+    // state, and with it the scope and its lock, until after the lock is given back)
     NativeFrame frame(st, info.definingClass, args, ts);
+    CompiledObject *obj = st->at(info.definingClass);
+    struct ScopeHold {
+        ScopeLock &lock;
+        ScopeHold(ScopeLock &l, const rx::ThreadState &t) : lock(l) { lock.lock(t); }
+        ~ScopeHold() { lock.unlock(); }
+    } hold(obj->scope_lock, ts);
     StateScope current(st.get(), ts);
     ts.noResultPending = false;
     // (called directly by compiled code: the method's activation knows its caller, rx::raiseBecomesError; cleared after
@@ -1022,9 +1082,17 @@ std::string dynamicClassOf(RexxMethodContext *ctx, RexxObjectPtr self) {
    native (directNewTable: compiled methods only, no interpreter parent or mixin, no NEW of its own) and without an
    UNINIT method (which runs when the interpreter collects the object). */
 bool stateDisposable(InstanceState &st) {
-    if (st.disposable < 0)
-        st.disposable = (st.exact && !st.classSide && directNewTable().count(st.dynamicClass) > 0 &&
-                         !lookupMethod(st.dynamicClass, "UNINIT") && !lookupMethod(st.dynamicClass, "RX2CPP_USER_UNINIT")) ? 1 : 0;
+    if (st.disposable < 0) {
+        // (the class's part of the answer is found once per class: kept with its method table)
+        const FastMethods *table = stateTable(st);
+        signed char known = table ? table->disposable.load(std::memory_order_relaxed) : static_cast<signed char>(-1);
+        if (known < 0) {
+            known = directNewTable().count(st.dynamicClass) > 0 && !lookupMethod(st.dynamicClass, "UNINIT") &&
+                    !lookupMethod(st.dynamicClass, "RX2CPP_USER_UNINIT") ? 1 : 0;
+            if (table) table->disposable.store(known, std::memory_order_relaxed);
+        }
+        st.disposable = st.exact && !st.classSide ? known : static_cast<signed char>(0);
+    }
     return st.disposable == 1 && !classesChanged();
 }
 /* A state's interpreter object, watched through a WeakReference (InstanceState::weak): the state is released when the
@@ -1277,11 +1345,23 @@ public:
         }
         if (pendingScope_) { pendingScope_->lock(); pendingScope_ = nullptr; }
     }
+    // An error in a message to SELF: thrown as that of any other message (EnvObject::sendMessage), so that its traceback
+    // gets the clauses of this method. (It was left pending for the interpreter, which had none of them to show.)
+    [[noreturn]] void sendFailed(const std::string &selector) {
+#ifdef RX2CPP_HOST_API
+        std::string code, text;
+        rxobj::takePending(ctx_->threadContext, code, text, "error in message " + selector);
+        rx::EnvObject::sendError().code = std::move(code); rx::EnvObject::sendError().text = std::move(text);
+        rx::EnvObject::throwSendError();
+#else
+        (void)selector; throw PendingCondition();
+#endif
+    }
     std::string forward(const std::string &selector) override {
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_);
           result = viaInterpreter([&] { return ctx_->ForwardMessage(self_, selector.c_str(), NULLOBJECT, ctx_->GetArguments()); }); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT)
             throw std::runtime_error("FORWARD returned no scalar result");
         return stringValue(ctx_, result);
@@ -1291,7 +1371,7 @@ public:
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_);
           result = viaInterpreter([&] { return ctx_->ForwardMessage(self_, selector.c_str(), NULLOBJECT, ctx_->GetArguments()); }); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT) return std::nullopt;
         if (rxobj::isPlainString(ctx_->threadContext, result)) return rx::Value::string(stringValue(ctx_, result));
         return rx::EnvObject::adopt((void *)rxobj::pinRef(ctx_->threadContext, result));
@@ -1299,7 +1379,7 @@ public:
     std::optional<rx::Value> sendValues(const std::string &selector, const std::vector<rx::Value> &args) override {
         if (state_ && state_->exact) {
             std::optional<rx::Value> out;
-            if (nativeSelfSend(state_, className_.c_str(), selector, args, out)) return out;
+            if (nativeSelfSend(state_, className_.c_str(), selector, args, out, rx::threadState())) return out;
         }
         // SELF~NEW in a CLASS method: the receiving class object itself (a subclass for an inherited class method) makes
         // the instance; for a class compiled code may instantiate, that runs natively.
@@ -1318,7 +1398,7 @@ public:
         }
         RexxObjectPtr result;
         { ReleaseAndReacquire released(lock_); result = ctx_->SendMessage(self_, selector.c_str(), arr); }
-        if (ctx_->CheckCondition()) throw PendingCondition();
+        if (ctx_->CheckCondition()) sendFailed(selector);
         if (result == NULLOBJECT) return std::nullopt;
         temps(result);
         if (rxobj::isPlainString(ctx_->threadContext, result)) return rx::Value::string(stringValue(ctx_, result));
@@ -1349,15 +1429,32 @@ void replyLocksImpl(bool guarded) { if (auto *f = dynamic_cast<Frame *>(static_c
 [[maybe_unused]] const bool replyLocksInstalled = (rx::replyLocksHook() = &replyLocksImpl, true);
 }
 #endif
+#ifdef RX2CPP_HOST_API
+// A method with a RAISE that goes to its caller, called from interpreted code: the interpreted frame its native entry runs
+// in (NativeLibraryEmitter's stub: conditions of the interpreter during the method stop there) would be that caller. The
+// entry leaves the condition here, and this method, which called the frame under the method's own name, raises it.
+static std::unique_ptr<rx::RaiseToCaller> &raisedThrough() { static thread_local std::unique_ptr<rx::RaiseToCaller> r; return r; }
+[[maybe_unused]] static RexxObjectPtr raiseThrough(RexxMethodContext *ctx, RexxArrayObject args, const char *frame) {
+    raisedThrough().reset();
+    RexxObjectPtr result = ctx->ForwardMessage(NULLOBJECT, frame, NULLOBJECT, args);
+    const std::unique_ptr<rx::RaiseToCaller> raised = std::move(raisedThrough());
+    if (!raised) return result;
+    rxobj::Scope raiseScope(ctx->threadContext);
+    rx::raiseToCaller(*raised);
+    return NULLOBJECT;
+}
+#endif
 static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObjectPtr selfObj,
                           const std::string &className, const std::string &selector,
                           bool initializer, bool attributeSetter, int scopeIndex, bool isRoot, const std::string &rootClass, bool classSide,
                           int guardMode) {
     (void)scopeIndex;
     std::string failedInitToken;   // an INIT that throws must not leave its object registered
+    rx::CodeFrame entryFrame(nullptr, selector.c_str());
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(ctx->threadContext, selfObj);
+        rx::InterpretShare share;   // (called from an INTERPRET string: the exposed variables it assigned)
 #endif
         const size_t count = ctx->ArraySize(args);
         std::shared_ptr<InstanceState> state;
@@ -1502,7 +1599,7 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
         // caller does not hold the lock) and whether the caller holds the object's locks (a nested call: the method
         // runs under them until the reply, then takes its own, rx::replyInstruction).
         // guardMode: bit 1 guarded, bit 2 REPLY, bit 4 GUARD statements (the method manages its lock: declared
-        // UNGUARDED, a guarded one takes the lock here).
+        // UNGUARDED, a guarded one takes the lock here), bit 8 a RAISE is raised by raiseThrough.
         const bool guardedMethod = guardMode & 1, replyMethod = guardMode & 2, managedGuard = (guardMode & 4) && !replyMethod;
         logical_t locked = 0, nested = 0;
         if (replyMethod && count > 0) {
@@ -1576,6 +1673,16 @@ static RexxObjectPtr call(RexxMethodContext *ctx, RexxArrayObject args, RexxObje
         return NULLOBJECT;
 #ifdef RX2CPP_HOST_API
     } catch (const rx::RaiseToCaller &r) {
+        if (guardMode & 8) {   // (raiseThrough)
+            raisedThrough() = std::make_unique<rx::RaiseToCaller>(r);
+            static thread_local std::unordered_set<std::string> names;   // (this entry's name ends with it)
+            if (r.frames) {
+                auto frames = std::make_shared<rx::TraceFrames>(*r.frames);
+                for (auto &f : *frames) if (f.entry == selector.c_str()) f.entry = names.insert(selector).first->c_str();
+                raisedThrough()->frames = frames;
+            }
+            return NULLOBJECT;
+        }
         rxobj::Scope raiseScope(ctx->threadContext);   // the entry's scope has ended: the raise needs the interpreter
         rx::raiseToCaller(r);
         return NULLOBJECT;
@@ -1681,10 +1788,12 @@ static rx::MessageResult routineCallImpl(void *routine, const std::string &selec
 }
 [[maybe_unused]] static const bool routineCallInstalled = (rx::routineCallHook() = &routineCallImpl, true);
 #endif
-static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+static RexxObjectPtr rx2cpp_routine_run(RexxCallContext *context, RexxArrayObject args, const char *name) {
+    rx::CodeFrame entryFrame(nullptr, name);
     try {
 #ifdef RX2CPP_HOST_API
         rxobj::Scope hostScope(context->threadContext);
+        rx::InterpretShare share;
         rx::ActivationScope callerScope(rx::ActivationScope::Method);   // called by the interpreter: a stream table of its own
         auto obj = rx2cpp::makeGeneratedObject_RX2CPP_ROUTINE_IMPL();
         const size_t count = context->ArraySize(args);
@@ -1745,6 +1854,57 @@ static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObj
         context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
         return NULLOBJECT;
     }
+}
+// An error that nothing traps in a compiled program run as the main program: shown here, with the line it happened on. It
+// would go on through the launcher (native/compile_program.sh), whose own line the interpreter puts in its place on the way
+// (Activity::reraiseException). The launcher exits with the answer: the error number, negative, as interpreted.
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
+    RexxThreadContext *t = context->threadContext;
+    RexxDirectoryObject info = t->GetConditionInfo();
+    if (info == NULLOBJECT) return NULLOBJECT;
+    t->ClearCondition();
+    // (the main program: this routine, the CALLWITH that called it and the launcher are all there is, and the rexx command runs it - a host application that called it
+    // through the API gets the condition, as interpreted)
+    RexxObjectPtr frames = t->SendMessage0((RexxObjectPtr)context->GetCallerContext(), "STACKFRAMES");
+    RexxObjectPtr all = frames != NULLOBJECT ? t->SendMessage0(frames, "ALLITEMS") : NULLOBJECT;
+    bool top = all != NULLOBJECT && !t->CheckCondition() && t->IsArray(all) && t->ArrayItems((RexxArrayObject)all) == 3;
+#if defined(__GLIBC__)
+    top = top && std::strcmp(program_invocation_short_name, "rexx") == 0;
+#else
+    top = false;
+#endif
+    if (t->CheckCondition()) t->ClearCondition();
+    RexxObjectPtr condition = t->DirectoryAt(info, "CONDITION");
+    const bool thrown = t->DirectoryAt(info, "THROWN") == t->True();
+    const bool syntax = condition != NULLOBJECT && t->IsString(condition) && std::string(t->ObjectToStringValue(condition)) == "SYNTAX";
+    auto raise = [&] {
+#if THREAD_INTERFACE_VERSION >= 105
+        if (thrown) { t->ThrowObject(info); return; }
+#endif
+#if THREAD_INTERFACE_VERSION >= 104
+        t->RaiseConditionObject(info);
+#endif
+    };
+    if (top && (syntax || thrown)) {   // (a thrown condition of another name is error 4.1 when nothing catches it)
+        // (the program's name: the launcher, which stands for the source file)
+        RexxObjectPtr package = t->SendMessage0((RexxObjectPtr)context->GetCallerContext(), "PACKAGE");
+        if (package != NULLOBJECT) t->DirectoryPut(info, t->SendMessage0(package, "NAME"), "PROGRAM");
+        raise();
+        const wholenumber_t rc = t->DisplayCondition();
+        t->ClearCondition();
+        return (RexxObjectPtr)context->WholeNumberToObject(-rc);
+    }
+    raise();
+    return NULLOBJECT;
+}
+#endif
+static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name) {
+    RexxObjectPtr r = rx2cpp_routine_run(context, args, name);
+#if defined(RX2CPP_HOST_API) && THREAD_INTERFACE_VERSION >= 104
+    if (std::strcmp(name, "RX2CPP_MAIN") == 0 && context->CheckCondition()) return rx2cpp_uncaught(context);
+#endif
+    return r;
 }
 #endif
 
@@ -1960,10 +2120,10 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_take, CSTRING, key, OPTIONAL_CSTRING, keep) {
 }
 // RX2CPP_ICALL(key, label): a label of the method reached from the code of its INTERPRET (rx::interpretCallback); the
 // compiled internal routine's conditions are raised in the caller, as a compiled routine's are.
-RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
+RexxRoutine3(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label, OPTIONAL_CSTRING, how) {
 #ifdef RX2CPP_HOST_API
     try {
-        return rx::interpretCallback(context, key, label);
+        return rx::interpretCallback(context, key, label, how);
     } catch (const rx2cpp::PendingCondition &) {
         return NULLOBJECT;
     } catch (const rx::NotReadyCondition &n) {
@@ -1989,8 +2149,109 @@ RexxRoutine2(RexxObjectPtr, rx2cpp_icall, CSTRING, key, CSTRING, label) {
         return NULLOBJECT;
     }
 #else
-    (void)key; (void)label;
+    (void)key; (void)label; (void)how;
     context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_ICALL needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
+// The built-in functions of an INTERPRET string that work on the level's streams, clock and seed (rx::interpretStateBif).
+#ifdef RX2CPP_HOST_API
+static RexxObjectPtr stateBif(RexxCallContext *context, const char *name, RexxArrayObject args) {
+    try {
+        return rx::interpretStateBif(context, name, args);
+    } catch (const rx2cpp::PendingCondition &) {
+        return NULLOBJECT;
+    } catch (const rx::NotReadyCondition &n) {
+        rx2cpp::raiseCarriedIn(context->threadContext, n);
+        return NULLOBJECT;
+    } catch (const rx::SyntaxCondition &e) {
+        rx2cpp::raiseSyntaxIn(context->threadContext, e);
+        return NULLOBJECT;
+    } catch (const rx::NoMethod &e) {
+        if (!rx2cpp::raiseNoMethodIn(context->threadContext, e))
+            context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    } catch (const rx::RaiseToCaller &r) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::raiseToCaller(r);
+        return NULLOBJECT;
+    } catch (const rx::ThrownCondition &c) {
+        rxobj::Scope raiseScope(context->threadContext);
+        rx::throwToCaller(c.object);
+        return NULLOBJECT;
+    } catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+}
+#else
+static RexxObjectPtr stateBif(RexxCallContext *context, const char *name, RexxArrayObject) {
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String((std::string(name) + " needs the native library lane").c_str()));
+    return NULLOBJECT;
+}
+#endif
+#define RX2CPP_STATE_BIF(NAME, routine) \
+    RexxRoutine1(RexxObjectPtr, routine, ARGLIST, args) { return stateBif(context, NAME, args); }
+RX2CPP_STATE_BIF("RX2CPP_0_TIME", rx2cpp_0_time)
+RX2CPP_STATE_BIF("RX2CPP_1_TIME", rx2cpp_1_time)
+RX2CPP_STATE_BIF("RX2CPP_0_DATE", rx2cpp_0_date)
+RX2CPP_STATE_BIF("RX2CPP_1_DATE", rx2cpp_1_date)
+RX2CPP_STATE_BIF("RX2CPP_1_RANDOM", rx2cpp_1_random)
+RX2CPP_STATE_BIF("RX2CPP_1_SOURCELINE", rx2cpp_1_sourceline)
+RX2CPP_STATE_BIF("RX2CPP_1_CONTEXT", rx2cpp_1_context)
+RX2CPP_STATE_BIF("RX2CPP_1_CONDITION", rx2cpp_1_condition)
+RX2CPP_STATE_BIF("RX2CPP_1_LINEIN", rx2cpp_1_linein)
+RX2CPP_STATE_BIF("RX2CPP_1_LINEOUT", rx2cpp_1_lineout)
+RX2CPP_STATE_BIF("RX2CPP_1_LINES", rx2cpp_1_lines)
+RX2CPP_STATE_BIF("RX2CPP_1_CHARIN", rx2cpp_1_charin)
+RX2CPP_STATE_BIF("RX2CPP_1_CHAROUT", rx2cpp_1_charout)
+RX2CPP_STATE_BIF("RX2CPP_1_CHARS", rx2cpp_1_chars)
+RX2CPP_STATE_BIF("RX2CPP_1_STREAM", rx2cpp_1_stream)
+// RX2CPP_PLAIN(door[, condition]): the helper of an INTERPRET of a plain string (rx::interpretPlainDoor).
+RexxRoutine2(RexxObjectPtr, rx2cpp_plain, int, door, OPTIONAL_RexxObjectPtr, condition) {
+#ifdef RX2CPP_HOST_API
+    try { return rx::interpretPlainDoor(context, door, condition); }
+    catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)door; (void)condition;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_PLAIN needs the native library lane"));
+    return NULLOBJECT;
+#endif
+}
+// RX2CPP_TRAP(n): a trap clause of an INTERPRET string runs (rx::interpretMarkTraps).
+RexxRoutine1(RexxObjectPtr, rx2cpp_trap, int, n) {
+#ifdef RX2CPP_HOST_API
+    rx::interpretTrapRuns(n);
+#else
+    (void)n;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
+// RX2CPP_SHARE(key): the helper of an INTERPRET shares the exposed variables (rx::InterpretShared).
+RexxRoutine1(RexxObjectPtr, rx2cpp_share, CSTRING, key) {
+#ifdef RX2CPP_HOST_API
+    try { rx::interpretShareNames(context, key); }
+    catch (const std::exception &e) { context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what())); }
+#else
+    (void)key;
+#endif
+    return (RexxObjectPtr)context->String("1");
+}
+// RX2CPP_ROLL(key, clause, entry, string): an INTERPRET of a loop that runs in the interpreter (rx::interpretRoll).
+RexxRoutine4(RexxObjectPtr, rx2cpp_roll, CSTRING, key, int, clause, int, entry, RexxObjectPtr, string) {
+    (void)entry;
+#ifdef RX2CPP_HOST_API
+    try { return rx::interpretRoll(context, key, clause, string); }
+    catch (const std::exception &e) {
+        context->RaiseException1(Rexx_Error_Execution_user_defined, context->String(e.what()));
+        return NULLOBJECT;
+    }
+#else
+    (void)key; (void)clause; (void)string;
+    context->RaiseException1(Rexx_Error_Execution_user_defined, context->String("RX2CPP_ROLL needs the native library lane"));
     return NULLOBJECT;
 #endif
 }

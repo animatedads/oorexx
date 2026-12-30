@@ -60,9 +60,9 @@
 
 ::class OxModule public mixinclass Object
 ::method module_version class
-  return "0.8.1"
+  return "0.8.2"
 ::method module_lastChanged class
-  return "2026-11-17"
+  return "2026-12-12"
 ::method module_version
   return "0.6.0"
 ::method module_lastChanged

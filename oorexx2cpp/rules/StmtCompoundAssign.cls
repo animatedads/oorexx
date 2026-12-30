@@ -20,10 +20,21 @@
   variable = .RxQuote~cpp(name)
   /* Explicit sequencing avoids unspecified C++ function-argument evaluation
      order and evaluates the LHS value exactly once. */
+  /* X ||= value: appended where it is (rx::Append), unless traced */
+  traced = .false
+  if ctx~hasMethod('TRACED') then traced = ctx~traced
+  if selector == '||' & pos('.', name) = 0 & .RxCompoundSymbols~slots & \traced then do
+    ctx~line(depth, '{ rx::Append _rxAp(RX_VREF(' || variable || '), vars.numeric); _rxAp.add(' || rhs || '); ' || -
+             .RxCompoundSymbols~store(name, '_rxAp.take(RX_VSTEM(' || variable || '))') || ' }')
+    s~separator
+    return
+  end
   ctx~line(depth, '{')
   ctx~line(depth + 1, 'const rx::Value _lhs' || serial || ' = ' || .RxCompoundSymbols~load(name) || ';')
   ctx~line(depth + 1, 'const rx::Value _rhs' || serial || ' = ' || rhs || ';')
-  ctx~line(depth + 1, .RxCompoundSymbols~store(name, 'rx::sendBinary(_lhs' || serial || ', ' || .RxQuote~cpp(selector) || ', _rhs' || serial || ', vars.numeric)'))
+  if traced then   /* TRACE R: the value, before it is assigned (RexxInstructionAssignment) */
+    ctx~line(depth + 1, 'rx::Value _rxAv = ' || 'rx::sendBinary(_lhs' || serial || ', ' || .RxQuote~cpp(selector) || ', _rhs' || serial || ', vars.numeric)' || '; ' || ctx~traceResultCode('_rxAv') .RxCompoundSymbols~store(name, '_rxAv'))
+  else ctx~line(depth + 1, .RxCompoundSymbols~store(name, 'rx::sendBinary(_lhs' || serial || ', ' || .RxQuote~cpp(selector) || ', _rhs' || serial || ', vars.numeric)'))
   ctx~line(depth, '}')
   s~separator
 ::requires 'rules/CompoundAssignmentOps.cls'

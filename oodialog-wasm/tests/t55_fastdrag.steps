@@ -1,0 +1,6 @@
+wait .ood-dlg >> text=waiting
+sleep 300
+# hover, press, move and release in one task: all four within a millisecond
+eval (() => { const pad = document.querySelectorAll('.ood-dlg .ood-c')[0]; const r = pad.getBoundingClientRect(); const ev = (type, x, buttons, button) => pad.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, clientX: r.left + x, clientY: r.top + 10, buttons, button })); ev('pointermove', 20, 0, -1); ev('pointerdown', 20, 1, 0); ev('pointermove', 80, 1, -1); ev('pointerup', 80, 0, 0); return 'sent'; })()
+wait .ood-dlg >> text=/seen: down drag up/
+click .ood-dlg >> text=Close

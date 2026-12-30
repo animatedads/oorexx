@@ -224,6 +224,7 @@
      where = oodGameLoad(.context~package, folderOfTheProgram)               */
 ::routine oodGameLoad public
   use strict arg pkg, programDir
+  if programDir == "" then programDir = directory()   -- a program with no file yet runs where it is (v0.83: "/lib" was searched)
   programDir = programDir~strip("T", "/")~strip("T", "\")
   call SysFileTree programDir"/lib/Input.cls", "found.", "FOS"
   do i = 1 to found.0

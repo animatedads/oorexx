@@ -85,16 +85,19 @@
   n += 1
   tag = n
   code = '([&]() -> rx::Value { std::vector<rx::Value> _sa' || tag || '; '
+  /* (room for all at once, as an ordinary message's; the name made once) */
+  if argExprs~items + super > 1 then code = code || '_sa' || tag || '.reserve(' || (argExprs~items + super) || '); '
   if super then code = code || '_sa' || tag || '.push_back(rx::Value::string(' || .RxQuote~cpp(selector~upper) || ')); '
   if super then target = 'RX2CPP_SUPER_' || ctx~className   /* the helper of this class (see NativeLibraryEmitter) */
   else target = selector~upper
   do expr over argExprs
     code = code || '_sa' || tag || '.push_back(' || expr || '); '
   end
+  code = code || 'static const std::string _sn' || tag || '(' || .RxQuote~cpp(target) || '); '
   if asInstruction then /* a message instruction may call a method that returns nothing */
-    code = code || 'rx::Value _r' || tag || ' = rx::Value::string(std::string()); { auto _o' || tag || ' = rx2cpp::selfSendValues(' || .RxQuote~cpp(target) || ', _sa' || tag || '); if (_o' || tag || ') _r' || tag || ' = *_o' || tag || '; } '
+    code = code || 'rx::Value _r' || tag || ' = rx::Value::string(std::string()); { auto _o' || tag || ' = rx2cpp::selfSendValues(_sn' || tag || ', _sa' || tag || '); if (_o' || tag || ') _r' || tag || ' = *_o' || tag || '; } '
   else
-    code = code || 'rx::Value _r' || tag || ' = rx2cpp::selfSendValue(' || .RxQuote~cpp(target) || ', _sa' || tag || '); '
+    code = code || 'rx::Value _r' || tag || ' = rx2cpp::selfSendValue(_sn' || tag || ', _sa' || tag || '); '
   /* (host lane: EXPOSEd names alias the object's fields, so the method sees what the send changed; the standalone lane
      keeps copies and reads them back) */
   if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then do field over ctx~current~exposed

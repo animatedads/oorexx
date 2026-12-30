@@ -642,7 +642,7 @@ def sc_bound(pg):
     fields = pg.locator('.ood-dlg input[type="text"], .ood-dlg input:not([type])')
     expect('the name, from per', fields.nth(0).input_value(), 'Tom Dyer')
     expect('the phone, from per_ext', fields.nth(1).input_value(), '0141 555 0100')
-    t = dlg_text(pg)
+    t = dlg_text(pg) + ' ' + pg.evaluate("[...document.querySelectorAll('.ood-dlg select')].flatMap((s) => [...s.selectedOptions].map((o) => o.textContent)).join(' ')")   # (inner_text has a drop-down's options in Chromium only)
     expect_in('the employer, through per_company', 'Anduin', t)
     expect_in('the addresses, through per_addr', 'Byres Road', t)
     expect_in('  both of them', 'Augasse 2-6', t)
@@ -741,7 +741,8 @@ def sc_labgraph(pg):
     pg.screenshot(path=str(SHOTS / 'lab_graph.png'))
     pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_graph_svg.png'))
     # the title: since the drag-to-connect (PR #3) a column row is a link target
-    pg.locator('#dbGraph .db-graph-table[data-table="addr"] text').first.click(); settle(pg, 1200)
+    at = pg.evaluate("(() => { const t = document.querySelector('#dbGraph .db-graph-table[data-table=\"addr\"] text'); t.scrollIntoView({ block: 'center' }); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+    pg.mouse.click(*at); settle(pg, 1200)          # (Playwright's own click misses a scaled SVG text in WebKit)
     expect('a box selects its table', pg.input_value('#dbTables'), 'addr')
     pg.fill('#dbObjectLines', 'OBJECT\tMINE\tENT.com'); pg.click('#dbClose'); settle(pg, 300)
     pg.click('#btnDatabaseLab'); settle(pg, 3000)
@@ -784,6 +785,7 @@ def sc_catch(pg):
     press(pg, 'C'); settle(pg, 800)
     expect('C still clears', pg.input_value('.ood-dlg input'), '0')
     expect_in('  and the FINALLY body ran', 'text', pg.inner_text('#out'))
+    expect('  (v0.77) the output can be seen: its pane keeps its height beside a long graph', pg.evaluate("document.getElementById('out').getBoundingClientRect().height") >= 90, True)
     pg.screenshot(path=str(SHOTS / 'catch_run.png'))
     press(pg, 'Close'); expect('closed with Cancel', wait_end(pg)['rc'], 2)
 
@@ -794,6 +796,7 @@ def sc_labdrag(pg):
     key dragged onto a column makes a real NoSQLServer foreign key; after the
     second, the link table is drawn as a junction; a drag from a column that
     is not a key makes nothing (silently: reported to ChatGPT)."""
+    pg.set_viewport_size({'width': 1280, 'height': 1300})   # (all three tables in view: Playwright does not scroll SVG in Firefox)
     ready(pg); open_example(pg, 'examples/Calculator.rex')
     pg.click('#btnDatabaseLab'); pg.wait_for_selector('#dbNew', state='visible', timeout=60000); settle(pg, 1500)
     pg.fill('#dbNew', 'shop'); pg.click('#dbCreate'); settle(pg, 2500)
@@ -822,6 +825,31 @@ def sc_labdrag(pg):
     pg.click('#dbTabGraph'); settle(pg, 1500)
     pg.locator('#dbGraph').screenshot(path=str(SHOTS / 'lab_drag.png'))
 
+
+def sc_calsize(pg):
+    """v0.79 (Tom's report): a new month calendar has the size a calendar needs,
+    and every control is drawn on the form at the size it has when it runs."""
+    ready(pg)
+    set_prop(pg, 'w', 270); set_prop(pg, 'h', 200)
+    drop_kind(pg, 'Month calendar', 20, 20); set_prop(pg, 'name', 'calDay')
+    drop_kind(pg, 'Push button', 400, 300); set_prop(pg, 'text', 'OK'); pg.select_option('#props [data-prop="role"]', 'OK'); settle(pg)
+    drawn = pg.evaluate("""(() => { const q = (s) => { const e = document.querySelector(s); return [e.offsetWidth, e.offsetHeight]; };
+      return { cal: q('#client .dz[data-name="calDay"]'), form: q('#client'), foot: (() => {
+        const a = document.querySelector('.dz-cal').getBoundingClientRect(), b = document.querySelector('.dz-cal-foot').getBoundingClientRect(); return Math.round(b.bottom - a.top); })() } })()""")
+    pg.locator('#client').screenshot(path=str(SHOTS / 'calsize_design.png'))
+    run(pg)
+    ran = pg.evaluate("""(() => { const e = document.querySelector('.ood-mc'), f = document.querySelector('.ood-client');
+      const a = e.getBoundingClientRect(), b = e.querySelector('.ood-mc-foot').getBoundingClientRect();
+      const o = { cal: [e.offsetWidth, e.offsetHeight], form: [f.offsetWidth, f.offsetHeight], foot: Math.round(b.bottom - a.top) };
+      const w = e.style.width, h = e.style.height; e.style.width = e.style.height = 'max-content'; o.need = [e.offsetWidth, e.offsetHeight]; e.style.width = w; e.style.height = h; return o; })()""")
+    pg.locator('.ood-dlg').screenshot(path=str(SHOTS / 'calsize_run.png'))
+    log('  drawn', drawn, 'ran', ran)
+    expect('the form is drawn at the size it runs at', drawn['form'], ran['form'])
+    expect('the calendar is drawn at the size it runs at', drawn['cal'], ran['cal'])
+    expect('all of the calendar fits', ran['cal'][0] >= ran['need'][0] and ran['cal'][1] >= ran['need'][1], True)
+    expect('no empty band under it (10 pixels at most)', ran['cal'][1] - ran['need'][1] <= 10, True)
+    expect('its last line is drawn where it runs (2 pixels)', abs(drawn['foot'] - ran['foot']) <= 2, True)
+    press(pg, 'OK'); expect('ended with OK', wait_end(pg)['rc'], 1)
 
 def sc_newkinds(pg):
     """v0.16, on ooDialog/WASM v0.21: an up-down dropped after an entry field
@@ -1146,14 +1174,726 @@ def sc_cratecrasher(pg):
     expect('Crate Crasher runs and draws', full > 0, True)
     pg.click('#btnStop'); wait_end(pg); settle(pg, 300)
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher}
+def comp_field(pg, key, value):
+    i = pg.locator(f'#compPanel [data-key="{key}"]')
+    if i.evaluate('e => e.tagName') == 'SELECT': i.select_option(value)
+    else: i.fill(value)
+def sc_components(pg):
+    """Components (v0.59): a logon panel and a 3270 mainframe screen from the palette, set up
+    in their page builders (a user added, its password not kept), the data map, then a run:
+    log on, the LOGGEDON code connects the screen, which signs on and reaches the account."""
+    ready(pg)
+    pg.wait_for_selector('#kinds [data-component="logon"]', timeout=30000)
+    expect('no COMPONENT kind in the palette', pg.locator('#kinds div[data-kind="COMPONENT"]').count(), 0)
+    set_prop(pg, 'w', 360); set_prop(pg, 'h', 300); set_prop(pg, 'residency', 'UK')
+    pg.drag_and_drop('#kinds [data-component="logon"]', '#client', target_position={'x': 20, 'y': 12})
+    pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    names = [c['name'] for c in snap(pg)['controls']]
+    expect_in('logon members placed', 'logon1User', names); expect_in('the component', 'logon1', names)
+    # a refused setting: LDAP without a directory
+    comp_field(pg, 'source', 'ldap'); comp_field(pg, 'endpoint', ''); pg.click('#cpOk'); settle(pg, 600)
+    expect('refused while LDAP has no directory', pg.locator('#compPanel .cp-note.bad').count(), 1)
+    comp_field(pg, 'source', 'file'); comp_field(pg, 'endpoint', 'file:users.txt')
+    pg.fill('#compPanel .cp-users input[type="text"]', 'TOM'); pg.fill('#compPanel .cp-users input[type="password"]', 'demo')
+    pg.click('#compPanel .cp-users button'); settle(pg, 1500)
+    expect('password field cleared', pg.input_value('#compPanel .cp-users input[type="password"]'), '')
+    users = pg.evaluate('window.OodComponentsPage.files["users.txt"] || ""')
+    expect("a users line made (" + pg.inner_text("#compPanel .cp-users .hint") + ")", users.startswith("TOM:1:"), True); expect('no password kept', 'demo' in users, False)
+    pg.screenshot(path=str(SHOTS / 'dz_components_builder.png'))
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    pg.click('#kinds [data-component="mainframe"]'); pg.wait_for_selector('#compPanel', timeout=20000); settle(pg)
+    comp_field(pg, 'signon', 'logon1')
+    comp_field(pg, 'navigate', 'wait:USERID|field:1=%u|field:2=%p|enter|wait:ACCOUNT SUMMARY')
+    comp_field(pg, 'fields', 'BALANCE@6,20,14')
+    pg.click('#cpOk'); pg.wait_for_selector('#compPanel', state='detached', timeout=10000); settle(pg)
+    mf = [c for c in snap(pg)['controls'] if c['name'] == 'mainframe1'][0]
+    expect_in('mainframe settings applied', 'signon=logon1', mf.get('settings', ''))
+    # the data map: both endpoints, neither refused
+    pg.click('#tree [data-ctl="form"]'); settle(pg)
+    pg.click('#btnDataMap'); pg.wait_for_selector('#cpMap'); settle(pg)
+    mp = pg.inner_text('#cpMap'); expect_in('users file in the map', 'file:users.txt', mp); expect_in('screens in the map', 'scripted:bank-screens.txt', mp)
+    expect_in('nothing refused', ', 0', pg.inner_text('#cpMapSummary'))
+    pg.screenshot(path=str(SHOTS / 'dz_components_map.png'))
+    pg.click('#cpClose'); settle(pg)
+    pick_event(pg, 'logon1', 'LOGGEDON'); type_code(pg, 'self~mainframe1~connect')
+    run(pg)
+    pg.locator('.ood-dlg input').nth(0).fill('TOM'); pg.locator('.ood-dlg input').nth(1).fill('demo')
+    press(pg, 'Log on')
+    pg.wait_for_function("document.querySelector('.ood-dlg') && document.querySelector('.ood-dlg').innerText.includes('ACCOUNT SUMMARY')", timeout=60000)
+    settle(pg, 500); pg.screenshot(path=str(SHOTS / 'dz_components_run.png'))
+    expect_in('signed on to the account screen', 'ACCOUNT SUMMARY', dlg_text(pg))
+
+def sc_studio(pg):
+    """The studio on the page (v0.66): studio.html loads ooDialog/WASM and the files
+    tools/wiretree.rex laid out (studio-files.json), and runs oodstudio.rex: the
+    designer written in ooDialog itself comes up, its menus answer."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('text=Choose a kind in the palette, then click on the form to place it.', timeout=120000)
+    settle(pg, 1500)
+    expect('the page is cross-origin isolated', pg.evaluate('crossOriginIsolated'), True)
+    n = pg.evaluate('fetch("studio-files.json").then(r => r.json()).then(l => l.length)')
+    expect('the studio has its files (' + str(n) + ')', n > 300, True)
+    pg.click('text=Tools'); settle(pg, 800)
+    expect('its Tools menu', pg.locator('text=Plugin views...').count() >= 1, True)
+    pg.screenshot(path=str(SHOTS / 'dz_studio.png'))
+    pg.keyboard.press('Escape'); settle(pg, 300)
+    pg.click('#tog'); settle(pg, 300)
+    expect('the Output button opens the program output', pg.locator('#out').is_visible(), True)
+
+
+def sc_loading(pg):
+    """v0.82: the pages load in few requests, and opened again download only what changed
+    (oodserve.mjs's ETags); a file that is missing is an error said, not a Rexx file."""
+    import urllib.request, urllib.error, tempfile, shutil
+    asked = []; pg.on('request', lambda r: asked.append(r.url))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000)
+    expect('the studio in few requests (' + str(len(asked)) + ')', len(asked) < 40, True)
+    pg.route('**/studio-files.data', lambda r: r.fulfill(status=404, body='Not Found'))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); settle(pg, 2500)
+    expect_in('a file missing: said', 'The studio could not start: Error: studio-files.data: 404', pg.inner_text('#loading'))
+    pg.unroute('**/studio-files.data')
+    d = pathlib.Path(tempfile.mkdtemp()); (d / 'a.cls').write_text('say 1' * 400); port = PORT + 9
+    srv = subprocess.Popen(['node', str(SITE / 'oodserve.mjs'), str(d), '--port', str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    def get(tag=None, gz=False):
+        q = urllib.request.Request(f'http://127.0.0.1:{port}/a.cls', headers={**({'If-None-Match': tag} if tag else {}), **({'Accept-Encoding': 'gzip'} if gz else {})})
+        try:
+            with urllib.request.urlopen(q) as r: return r.status, r.headers['ETag'], len(r.read())
+        except urllib.error.HTTPError as e: return e.code, e.headers['ETag'], len(e.read())
+    try:
+        time.sleep(1.2); st, tag, n = get()
+        expect('a file: with its tag', (st, bool(tag), n), (200, True, 2000)); expect('  packed: the same tag', get(gz=True)[:2], (200, tag))
+        expect('  asked again with the tag: 304, nothing sent', get(tag), (304, tag, 0)); expect('  among others', get('"x", ' + tag)[0], 304)
+        (d / 'a.cls').write_text('say 2' * 401)
+        st, new, n = get(tag); expect('changed: sent again, with a new tag', (st, new != tag, n), (200, True, 2005))
+    finally: srv.terminate(); shutil.rmtree(d)
+
+def sc_studiowork(pg):
+    """v0.81: the person's files of the studio on the page are kept: saved, the page
+    opened again, found again; downloaded, uploaded, deleted; unsaved work too."""
+    import io, zipfile
+    def start():
+        pg.goto(f'http://localhost:{PORT}/studio.html')
+        pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+    def files(): return pg.locator('#work .file b').all_inner_texts()
+    def status(): return pg.evaluate("[...document.querySelectorAll('.ood-dlg')][0].innerText")
+    def until(what, test, n=20):
+        for _ in range(n):
+            if test(): break
+            settle(pg, 500)
+        expect(what, test(), True)
+    start()
+    menu('File', 'Save as'); dlg = pg.locator('.ood-dlg').last
+    expect('the work folder is empty: none of the designer\'s own files', 'OodDesigner.cls' in dlg.inner_text(), False)
+    dlg.locator('input:not([readonly])').first.fill('mine.rex'); pg.keyboard.press('Enter'); settle(pg, 1500)
+    pg.click('#work-button'); until('saved: listed under Files', lambda: files() == ['mine.rex'])
+    with pg.expect_download() as d: pg.locator('#work .file button:text-is("Download")').first.click()
+    src = open(d.value.path(), encoding='utf-8').read(); expect_in('downloaded: the program', '::class MyDialog', src)
+    pg.set_input_files('#work input[type=file]', [{'name': 'sent in.rex', 'mimeType': 'text/plain', 'buffer': src.replace('My Dialog', 'Sent in').encode()}])
+    until('uploaded: listed too', lambda: files() == ['mine.rex', 'sent in.rex'])
+    with pg.expect_download() as d: pg.click('#work button:text-is("Download all (.zip)")')
+    z = zipfile.ZipFile(io.BytesIO(open(d.value.path(), 'rb').read()))
+    expect('the .zip is whole', (z.testzip(), sorted(z.namelist()), z.read('mine.rex').decode() == src), (None, ['mine.rex', 'sent in.rex'], True))
+    pg.screenshot(path=str(SHOTS / 'dz_studiowork.png'))
+    start()                                                  # the page opened again
+    expect('opened again: the button counts them', pg.inner_text('#work-button'), 'Files (2)')
+    menu('File', 'Open...'); dlg = pg.locator('.ood-dlg').last
+    expect_in('File > Open... has it', 'sent in.rex', dlg.inner_text() + ' '.join(dlg.locator('option').all_inner_texts()))
+    dlg.locator('input:not([readonly])').first.fill('sent in.rex'); pg.keyboard.press('Enter'); settle(pg, 2500)
+    expect_in('the uploaded form is open', 'sent in.rex', status())
+    pg.locator('.ood-menubar >> text=Run').first.click(); settle(pg, 300); pg.locator('.ood-menu >> text=/^Run/').first.click()
+    until('and it runs from there', lambda: pg.locator('.ood-title:has-text("Sent in")').count() > 0 and pg.locator('.ood-dlg').count() > 1)
+    pg.keyboard.press('Escape'); settle(pg, 1200)
+    menu('File', 'New'); settle(pg, 800)                      # unsaved work on a form with no file
+    pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400)
+    c = pg.locator('.ood-dlg >> button:text-is("canvas")').first; c.click(position={'x': 100, 'y': 100}); settle(pg, 5000)
+    start()
+    expect_in('left unsaved: said when it opens again', 'File > Recover unsaved work', status())
+    menu('File', 'Recover'); expect_in('and brought back', 'btn1', status())
+    pg.click('#work-button'); b = pg.locator('#work .file').first.locator('button').last
+    b.click(); expect('deleting asks first', b.inner_text(), 'Really delete?'); b.click()
+    until('deleted', lambda: files() == ['sent in.rex'])
+    start(); expect('and it stays deleted', pg.inner_text('#work-button'), 'Files (1)')
+
+def sc_undo(pg):
+    """v0.84: Undo and Redo on the page designer: a control removed with its code comes back
+    with it; buttons and keys; a text field keeps its own Ctrl+Z; quick steps in order."""
+    ready(pg)
+    expect('nothing to undo at first', (pg.is_disabled('#btnUndo'), pg.is_disabled('#btnRedo')), (True, True))
+    expect('Run is on the toolbar\'s first row', pg.evaluate("document.getElementById('btnRun').offsetTop - document.getElementById('btnOpen').offsetTop"), 0)
+    drop_kind(pg, 'Push button', 40, 30); pick_event(pg, 'btn1', 'CLICKED')
+    pg.fill('#code', 'say "precious"'); pg.click('#formTitle'); settle(pg, 900); before = program_text(pg)
+    expect_in('Undo says what', 'the code of BTN1.CLICKED', pg.get_attribute('#btnUndo', 'title'))
+    pg.locator('#client .dz[data-name="btn1"]').click(); pg.keyboard.press('Delete'); settle(pg, 900)
+    expect('removed', len(snap(pg)['controls']), 0)
+    pg.keyboard.press('Control+z'); settle(pg, 1200)
+    expect('Ctrl+Z: back', [c['name'] for c in snap(pg)['controls']], ['btn1']); expect('  with its code, the program as it was', program_text(pg) == before, True)
+    expect_in('  and said', 'Undone: btn1 removed', pg.inner_text('#status'))
+    pg.click('#btnRedo'); settle(pg, 1000); expect('Redo: removed again', len(snap(pg)['controls']), 0)
+    for _ in range(3): pg.click('#btnUndo'); settle(pg, 900)
+    expect('undone to the start', (len(snap(pg)['controls']), pg.is_disabled('#btnUndo')), (0, True))
+    for _ in range(2): pg.locator('#formTitle').click(); pg.keyboard.press('Control+Shift+z'); settle(pg, 900)
+    expect('Ctrl+Shift+Z twice: the button and its code', program_text(pg) == before, True)
+    pick_event(pg, 'btn1', 'CLICKED'); pg.click('#code'); pg.keyboard.press('End'); pg.keyboard.type(' more'); n = len(snap(pg)['controls'])
+    pg.keyboard.press('Control+z'); settle(pg, 900)
+    expect('Ctrl+Z in the code is the text\'s own', (len(snap(pg)['controls']), 'precious' in pg.input_value('#code')), (n, True))
+    pg.screenshot(path=str(SHOTS / 'dz_undo.png'))
+    name = snap(pg)['controls'][0]['name']; pg.locator('#client .dz[data-name="' + name + '"]').click(); set_prop(pg, 'text', 'Kept')
+    pg.wait_for_timeout(2500)                              # kept in the browser, 1.5 s after a change
+    pg.goto(f'http://localhost:{PORT}/designer.html'); pg.wait_for_function('window.oodDesigner && window.oodDesigner.ready===true', timeout=120000); settle(pg, 1500)
+    expect('the page opened again: the work is there', [c['text'] for c in snap(pg)['controls']], ['Kept'])
+    expect_in('  and said', 'Your work from last time', pg.inner_text('#status'))
+    def project(item): pg.click('#btnProject'); settle(pg, 500); pg.locator('text="' + item + '"').first.click(); settle(pg, 1500)
+    project('New project'); expect('New project: empty', len(snap(pg)['controls']), 0)
+    project('The project before this one'); expect('  and the one before it back', [c['text'] for c in snap(pg)['controls']], ['Kept'])
+    pg.evaluate("localStorage.setItem('oodDesigner.project', 'not a project')")
+    pg.goto(f'http://localhost:{PORT}/designer.html'); pg.wait_for_function('window.oodDesigner && window.oodDesigner.ready===true', timeout=120000)
+    expect('a kept project that cannot be read: a new one, no failure', len(snap(pg)['controls']), 0)
+
+def sc_studioundo(pg):
+    """v0.84: Undo and Redo in the studio: Edit's items and the form's keys."""
+    studio_start(pg)
+    top = pg.locator('.ood-dlg').first; canvas = pg.locator('.ood-dlg >> button:text-is("canvas")').first
+    pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400); canvas.click(position={'x': 100, 'y': 100}); settle(pg, 1200)
+    expect_in('a button is added', 'btn1', top.inner_text())
+    canvas.click(position={'x': 110, 'y': 106}); settle(pg, 600); pg.keyboard.press('Delete'); settle(pg, 1200); expect('deleted', 'btn1' in top.inner_text().replace('Deleted', ''), False)
+    pg.keyboard.press('Control+z'); settle(pg, 1500); expect_in('Ctrl+Z on the form', 'Undone: btn1 removed', top.inner_text()); expect_in('  it is back', 'btn1 (Push button)', top.inner_text())
+    studio_menu(pg, 'Edit', 'Undo'); expect_in('Edit, Undo', 'Undone: btn1 added', top.inner_text())
+    studio_menu(pg, 'Edit', 'Undo'); expect_in('  no further', 'Nothing to undo.', top.inner_text())
+    studio_menu(pg, 'Edit', 'Redo'); expect_in('Edit, Redo', 'Done again: btn1 added', top.inner_text())
+    pg.screenshot(path=str(SHOTS / 'dz_studioundo.png'))
+
+def studio_start(pg):
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+def studio_menu(pg, top, item):
+    pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+    pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+def studio_until(pg, what, test, n=60):
+    for _ in range(n):
+        if test(): break
+        settle(pg, 500)
+    expect(what, test(), True)
+
+def sc_studiolibs(pg):
+    """v0.83: the platformer example as its own words say: Tools, Libraries, the game core
+    found, Input.cls installed with what it requires, then Run. GitHub is stood in for by the
+    estate on this computer (ESTATE_PACKAGES); without it, said and skipped."""
+    import os
+    est = pathlib.Path(os.environ.get('ESTATE_PACKAGES', '/nowhere')); asked = []
+    if not list(est.glob('oorexx_game_core_v*')): log('  SKIP: no oorexx_game_core in ESTATE_PACKAGES'); return
+    def github(r):
+        m = re.match(r'https://raw.githubusercontent.com/animatedads/alchemy/[^/]+/packages/(.*)', r.request.url); f = est / m.group(1) if m else None; asked.append(r.request.url)
+        h = {'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin'}
+        if f and f.is_file(): r.fulfill(status=200, body=f.read_bytes(), headers=h)
+        else: r.fulfill(status=404, body='404', headers=h)
+    pg.context.route(re.compile('githubusercontent|api.github'), github)
+    studio_start(pg)
+    studio_menu(pg, 'File', 'Open an example'); d = pg.locator('.ood-dlg').last; d.locator('select').first.select_option(index=7); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+    studio_menu(pg, 'Tools', 'Libraries from'); d = pg.locator('.ood-dlg').last
+    d.locator('select').first.select_option(index=1); studio_until(pg, 'the Alchemy estate is a provider', lambda: 'Libraries found: ' in d.inner_text() and d.locator('select').nth(1).locator('option').count() > 100)
+    d.locator('input:not([readonly])').first.fill('game_core'); d.locator('button:text-is("Find")').click()
+    studio_until(pg, 'the index has the game core', lambda: 'Libraries found: 1' in d.inner_text())
+    d.locator('select').nth(2).select_option(label='Input.cls'); d.locator('button:text-is("Install")').click()
+    studio_until(pg, 'Input.cls installed', lambda: 'Installed ' in d.inner_text() and 'Input.cls.' in d.inner_text())
+    expect('  with what it requires', sorted(u.rsplit('/', 1)[1] for u in asked), ['GameCore.cls', 'Input.cls', 'Platform.cls'])
+    d.locator('button:text-is("Close")').click(); settle(pg, 600)
+    studio_menu(pg, 'Run', '/^Run/'); studio_until(pg, 'the game runs', lambda: 'Coins: 0' in pg.locator('.ood-dlg').last.inner_text())
+    settle(pg, 1500); pg.keyboard.down('ArrowRight'); settle(pg, 800); pg.keyboard.up('ArrowRight'); pg.screenshot(path=str(SHOTS / 'dz_studiogame.png'))
+
+def sc_studioassist(pg):
+    """v0.83: code assistance in the studio on the page, with a stand-in for the provider: the
+    key given in Plugins..., Ask..., a proposal applied, one with a pitfall refused; the key
+    in no page, no storage and no kept file."""
+    mock = subprocess.Popen(['node', str(ROOT / 'tests' / 'fixtures' / 'assist_mock_server.mjs'), str(MOCK)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.8); KEY = 'FAKE-ANTHROPIC-KEY-51'
+    def last(): return pg.locator('.ood-dlg').last
+    def setting(name, value, secret=False):
+        d = last(); box = d.locator('select').nth(1); k = [i for i, t in enumerate(box.locator('option').all_inner_texts()) if name in t][0]
+        box.select_option(index=k); settle(pg, 500)
+        d.locator('input[type=password]:visible' if secret else 'input:visible:not([type=password])').first.fill(value); d.locator('button:text-is("Set")').click(); settle(pg, 1200)
+    try:
+        studio_start(pg)
+        pg.locator('.ood-dlg select').first.select_option(index=0); settle(pg, 400)      # a push button, its Click opened
+        pg.locator('.ood-dlg >> button:text-is("canvas")').first.click(position={'x': 100, 'y': 100}); settle(pg, 1000)
+        studio_menu(pg, 'Tools', 'Plugins...'); d = last(); box = d.locator('select').first
+        box.select_option(index=[i for i, t in enumerate(box.locator('option').all_inner_texts()) if t.startswith('Code assistance')][0]); settle(pg, 500)
+        d.locator('button', has_text='Switch').first.click(); studio_until(pg, 'code assistance is on', lambda: 'assist is on' in last().inner_text())
+        log('  settings', last().locator('select').nth(1).locator('option').all_inner_texts())
+        setting('address', f'http://127.0.0.1:{MOCK}'); setting('key', KEY, True)
+        expect('the key field is empty again', last().locator('input[type=password]').first.input_value(), '')
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist_key.png'))
+        last().locator('button:text-is("Close")').click(); settle(pg, 800)
+        pg.locator('.ood-dlg >> text=btn1 (Push button)').first.dblclick(); settle(pg, 800)
+        pg.locator('.ood-dlg >> text=/^Click/').first.click(); settle(pg, 800); pg.locator('.ood-dlg >> text=/^Click/').first.dblclick(); settle(pg, 1200)
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist_open.png'))
+        studio_menu(pg, 'Code', 'Ask'); d = last(); expect_in('Ask is open', 'Ask for a proposal', d.inner_text())
+        d.locator('input').first.fill('GOOD: add up 1 to 10 and show it'); d.locator('button:text-is("Propose")').click()
+        studio_until(pg, 'a proposal that passes', lambda: 'total = total + i' in ' '.join(t.input_value() for t in d.locator('textarea').all()))
+        pg.screenshot(path=str(SHOTS / 'dz_studioassist.png'))
+        d.locator('button', has_text='Apply').click(); settle(pg, 1500)
+        studio_menu(pg, 'Code', 'Ask'); d = last(); d.locator('input').first.fill('TRAP'); d.locator('button:text-is("Propose")').click()
+        studio_until(pg, 'one with a pitfall: refused, the reason shown', lambda: 'Boston Crab: P1' in ' '.join(d.locator('option').all_inner_texts()))
+        expect('  Apply cannot be pressed', d.locator('button', has_text='Apply').is_enabled(), False)
+        settle(pg, 4000)                                     # what is kept, told
+        kept = pg.evaluate("""async () => { const db = await new Promise((y) => { const r = indexedDB.open('oodStudioWork', 1); r.onsuccess = () => y(r.result); });
+          const all = await new Promise((y) => { const r = db.transaction('files').objectStore('files').getAll(); r.onsuccess = () => y(r.result); });
+          return [all.length, all.map((f) => new TextDecoder().decode(f.data)).join(' ') + JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(Object.assign({}, sessionStorage))]; }""")
+        expect('the good proposal was applied: it is in the form as it is kept', 'total = total + i' in kept[1], True)
+        expect('the key is in no kept file or storage', KEY in kept[1], False); expect('  nor in the page', KEY in pg.content(), False)
+    finally: mock.terminate()
+
+def sc_studioproject(pg):
+    """v0.82: a project of two forms and a page of documentation, saved in the studio on the
+    page, is whole when the page is opened again; the file dialogs list what they say."""
+    def start():
+        pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1500)
+    def text(): return pg.locator('.ood-dlg').first.inner_text()
+    def until(what, test):
+        for _ in range(30):
+            if test(): break
+            settle(pg, 500)
+        expect(what, test(), True)
+    def lists(): return [o.strip() for o in pg.locator('.ood-dlg').last.locator('option').all_inner_texts()]
+    start()
+    menu('Project', 'New form'); menu('View', 'The form with its documentation')
+    menu('File', 'Save project'); d = pg.locator('.ood-dlg').last
+    expect('Files of type: one kind, named', 'ooDialog projects (*.oodproj)' in lists(), True)
+    d.locator('input:not([readonly])').first.fill('shop.oodproj'); pg.keyboard.press('Enter')
+    until('saved: two forms and a document', lambda: '2 form(s), 1 document(s)' in text())
+    until('its four files kept', lambda: pg.inner_text('#work-button') == 'Files (4)')
+    start()
+    menu('File', 'Open project'); names = lists()
+    expect('Open project lists projects only', ('shop.oodproj' in names, 'Form2.rex' in names), (True, False))
+    pg.locator('.ood-dlg').last.locator('input:not([readonly])').first.fill('shop.oodproj'); pg.keyboard.press('Enter')
+    until('opened again: whole', lambda: 'shop.oodproj opened: 2 form(s), 1 document(s)' in text())
+    menu('File', 'Open...'); names = lists()
+    expect('Open lists programs only', ('Form2.rex' in names, 'MyDialog.rex' in names, 'shop.oodproj' in names, 'Form2.md' in names), (True, True, False, False))
+
+def sc_studioexamples(pg):
+    """v0.81: every example of the studio's own list opens and runs on the page (before,
+    none opened: the folder was a variable never set)."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    says = {'Calculator': 'Enter', 'Threads': 'Start work', 'Tabs': 'Mike Cowlishaw', 'Contacts': 'Mike Cowlishaw', 'Tree view': 'Read the level', 'A person': 'Glasgow', 'A box': 'arrows move the box', 'Platformer': 'game core'}
+    def menu(top, item):
+        pg.locator('.ood-menubar >> text=' + top).first.click(); settle(pg, 300)
+        pg.locator('.ood-menu >> text=' + item).first.click(); settle(pg, 1000)
+    for i in range(8):
+        menu('File', 'Open an example'); d = pg.locator('.ood-dlg').last; box = d.locator('select').first
+        name = box.locator('option').nth(i).inner_text(); box.select_option(index=i); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+        want = [v for k, v in says.items() if name.startswith(k)][0]
+        menu('Run', '/^Run/'); t = ''
+        for _ in range(40):
+            t = ' '.join(pg.locator('.ood-dlg').all_inner_texts()[1:]) + ' '.join(pg.locator('.ood-dlg:not(:first-of-type) input').evaluate_all('l => l.map(e => e.value)'))
+            if want in t: break
+            settle(pg, 500)
+        expect('runs: ' + name, want in t, True)
+        pg.screenshot(path=str(SHOTS / ('studio_example%d.png' % (i + 1))))
+        for _ in range(8):                                    # closed again: its message boxes, then itself
+            if pg.locator('.ood-dlg').count() < 2: break
+            last = pg.locator('.ood-dlg').last; ok = last.locator('button:text-is("OK")')
+            if last.locator('.ood-x').count(): last.locator('.ood-x').first.click()
+            elif ok.count(): ok.first.click()
+            else: pg.keyboard.press('Escape')
+            settle(pg, 700)
+        expect('  and ends', pg.locator('.ood-dlg').count(), 1)
+    # the bound form's database: a change saved, the page opened again, the change there
+    def person():
+        menu('File', 'Open an example'); d = pg.locator('.ood-dlg').last; d.locator('select').first.select_option(index=5); d.locator('button:text-is("Open")').click(); settle(pg, 1500)
+        menu('Run', '/^Run/'); pg.wait_for_selector('.ood-title:has-text("A person")', timeout=60000); settle(pg, 1500)
+        return pg.locator('.ood-dlg').last
+    d = person(); d.locator('input').nth(1).fill('0141 555 0199'); d.locator('button:text-is("Save")').click(); settle(pg, 5000)
+    pg.click('#work-button'); rows = pg.locator('#work .file b').all_inner_texts()
+    expect('the database is one row under Files', rows.count('ent/'), 1); pg.screenshot(path=str(SHOTS / 'dz_studiofiles.png'))
+    pg.goto(f'http://localhost:{PORT}/studio.html'); pg.wait_for_selector('.ood-menubar', timeout=120000); settle(pg, 3000)
+    d = person(); expect('the page opened again: the database has the change', d.locator('input').nth(1).input_value(), '0141 555 0199')
+
+def sc_studioplugins(pg):
+    """v0.80: the studio page finds its plugins as a user gets it: Code, Portability...
+    opens its report (before, its status line said PLUGINHOST where there was none)."""
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-dlg', timeout=120000); pg.wait_for_selector('.ood-menubar', timeout=60000); settle(pg, 3000)
+    pg.locator('.ood-menubar >> text=Code').first.click(); settle(pg, 400)
+    pg.locator('.ood-menu >> text=Porta').first.click(); settle(pg, 4000)
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+    t = pg.inner_text('body')
+    expect('no name of a variable for a reason', 'PLUGINHOST' in t, False)
+    expect('the report is open', pg.locator('.ood-dlg >> text=Close').count() > 0, True)
+    pg.locator('.ood-dlg >> button:text-is("Close")').last.click(); settle(pg, 600)
+    pg.locator('.ood-menubar >> text=Tools').first.click(); settle(pg, 400)
+    pg.locator('.ood-menu >> text=Plugins...').first.click(); settle(pg, 2000)
+    dlg = pg.locator('.ood-dlg').last; box = dlg.locator('select').first
+    n = box.locator('option').count(); expect('its plugins are listed (' + str(n) + ')', n >= 10, True)
+    off = []
+    for i in range(n):                                       # each switched on, as a person would
+        title = box.locator('option').nth(i).inner_text()
+        if title.endswith('(on)'): continue
+        box.select_option(index=i); settle(pg, 400)
+        dlg.locator('button', has_text='Switch').first.click(); settle(pg, 2500)
+        now = box.locator('option').nth(i).inner_text()
+        if now == title: off.append(title + ' :: ' + ' | '.join(dlg.inner_text().split('\n'))[-260:])
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+    for o in off: log('  not on:', o)
+    expect('every plugin can be switched on', len(off), 0)
+    dlg.locator('button:text-is("Close")').click(); settle(pg, 800)
+    body = pg.evaluate("[...document.querySelectorAll('.ood-dlg option')].map(o => o.text).join(' ')"); expect('the agent box says it cannot run agents in a browser', 'not in a browser' in body, True)
+    pg.screenshot(path=str(SHOTS / 'dz_studioplugins.png'))
+
+def sc_studiocage(pg):
+    """v0.86: Steel Cage in the studio on the page: its
+    classes fetched when a network is opened, Enter typing at a machine."""
+    asked = []; pg.on('request', lambda r: asked.append(r.url) if 'steelcage.data' in r.url else None)
+    pg.goto(f'http://localhost:{PORT}/studio.html')
+    pg.wait_for_selector('.ood-dlg', timeout=120000); pg.wait_for_selector('.ood-menubar', timeout=60000); settle(pg, 3000)
+    menu = lambda bar, item: (pg.locator('.ood-menubar >> text=' + bar).first.click(), settle(pg, 400), pg.locator('.ood-menu >> text=' + item).first.click(), settle(pg, 2000))
+    menu('Tools', 'Plugin views')                              # (the studio offers every plugin's views)
+    dlg = pg.locator('.ood-dlg').last; box = dlg.locator('select').first
+    box.select_option(index=next(i for i in range(box.locator('option').count()) if 'Steel Cage' in box.locator('option').nth(i).inner_text())); settle(pg, 300)
+    dlg.locator('button', has_text='Open').first.click(); settle(pg, 2000)
+    body = lambda w, secs=90: pg.locator('.ood-dlg >> text=' + w).first.wait_for(timeout=secs * 1000)
+    but = lambda w: (pg.locator('.ood-dlg >> button:text-is("%s")' % w).first.click(), settle(pg, 500))
+    pg.screenshot(path=str(SHOTS / 'dz_studiocage.png'))
+    pg.keyboard.type('office'); but('New'); body('office made')
+    expect('nothing fetched yet', len(asked), 0)
+    but('Open'); body('office is open: 5 machines')
+    expect('its classes fetched when it was opened', len(asked), 1)
+    pg.keyboard.type('ADMIN: ping -c 1 10.0.20.40'); pg.keyboard.press('Enter'); body('1 received, 0% packet loss')
+    settle(pg, 3000); expect('nothing of it among the person\'s files', 'Files (0)' in pg.inner_text('body'), True)
+    pg.screenshot(path=str(SHOTS / 'dz_studiocage.png'))
+
+def sc_tls(pg):
+    """oodserve.mjs --tls (v0.66): HTTPS with a self-signed certificate made at start, naming
+    localhost and --name; the page cross-origin isolated over it; --log writes a line a request."""
+    import ssl, socket
+    port = PORT + 7
+    srv = subprocess.Popen(['node', str(SITE / 'oodserve.mjs'), str(SITE), '--port', str(port), '--tls', '--name', 'demo.example', '--log'],
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    try:
+        time.sleep(1.5)
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+        with socket.create_connection(('127.0.0.1', port)) as raw, ctx.wrap_socket(raw, server_hostname='localhost') as tls:
+            der = tls.getpeercert(binary_form=True)
+        names = subprocess.run(['openssl', 'x509', '-inform', 'DER', '-noout', '-ext', 'subjectAltName'], input=der, capture_output=True).stdout.decode()
+        expect_in('the certificate names localhost', 'DNS:localhost', names); expect_in('and --name', 'DNS:demo.example', names)
+        expect_in('and 127.0.0.1', 'IP Address:127.0.0.1', names)
+        c = pg.context.browser.new_context(ignore_https_errors=True); p2 = c.new_page()
+        p2.goto(f'https://localhost:{port}/'); settle(p2, 500)
+        expect_in('the landing page', 'ooDialog Designer studio', p2.inner_text('body'))
+        p2.goto(f'https://localhost:{port}/designer.html'); settle(p2, 1500)
+        expect('isolated over https', p2.evaluate('crossOriginIsolated'), True)
+        enc = p2.evaluate("fetch('rexx.wasm').then(r => r.headers.get('content-encoding'))")
+        expect('the runtime comes gzipped (v0.69)', enc, 'gzip')
+        p2.goto(f'https://localhost:{port}/nothere.txt'); c.close()
+    finally:
+        srv.terminate(); out = srv.communicate(timeout=10)[0]
+    expect_in('it says where it serves', f'https://localhost:{port}/', out)
+    expect_in('a request logged', 'GET "/designer.html" 200', out); expect_in('a miss logged', 'GET "/nothere.txt" 404', out)
+    expect('no key in what it printed', 'PRIVATE KEY' in out, False)
+
+def sc_project(pg):
+    """The project on the page (v0.71): its forms and documentation pages on tabs, as the studio
+    has them (one OodProject in the session); a renamed form's tab follows; Code layout (the
+    model's OodLayout: this code, all the code, the person's and the project's choice); a page
+    written and previewed; the overview; an example opened onto a new tab; the project saved
+    as one file, a new one started, and the file opened back."""
+    ready(pg)
+    tabs = lambda: [t.inner_text().replace('×', '').strip() for t in pg.locator('#tabs .tab').all()]
+    on = lambda: pg.locator('#tabs .tab.on').inner_text().replace('×', '').strip()
+    def item(menu_button, iid):
+        pg.click(menu_button); settle(pg, 300); pg.click(f'#menu div[data-item="{iid}"]'); settle(pg, 1200)
+    expect('one tab, the first form', tabs(), ['MyDialog'])
+    item('#btnProject', 'newForm')
+    expect('New form: a second tab, shown', [len(tabs()), on()], [2, snap(pg)['form']['name']])
+    pg.click('#tabs .tab >> nth=0'); settle(pg, 1200)
+    expect('the first tab: its own design', snap(pg)['form']['name'], 'MyDialog')
+    set_prop(pg, 'name', 'Logon'); settle(pg, 1200)
+    expect("renamed: its tab follows", tabs()[0], 'Logon')
+    # layout
+    drop_kind(pg, 'Push button', 20, 20)
+    btn = [c['name'] for c in snap(pg)['controls']][0]
+    pick_event(pg, btn, 'CLICKED')
+    pg.fill('#code', 'if a = 1 then do\nsay a\nend'); pg.dispatch_event('#code', 'input'); settle(pg, 1200)
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in('the layout in force, said', 'designer', pg.inner_text('#menu .mh').lower())
+    pg.click('#menu div[data-item="this"]'); settle(pg, 1500)
+    expect('Lay out this code: indented', pg.input_value('#code'), 'if a = 1 then do\n  say a\nend')
+    item('#btnLayout', 'mine:oodialog')
+    item('#btnLayout', 'project')
+    pg.click('#btnLayout'); settle(pg, 400)
+    expect_in("the project's layout now in force", "the project's", pg.inner_text('#menu .mh'))
+    pg.keyboard.press('Escape'); pg.mouse.click(5, 300); settle(pg, 300)
+    # a documentation page
+    item('#btnProject', 'docs')
+    expect('Documentation of this form: its page on a tab', [on(), pg.is_visible('#docView'), pg.is_visible('#work')], ['📄 Logon', True, False])
+    expect_in('the page starts with its title', '# ', pg.input_value('#docText'))
+    pg.fill('#docText', '# Log on\n\nWho may **use** it:\n\n- staff\n- <b>not</b> visitors'); pg.dispatch_event('#docText', 'input'); settle(pg, 1200)
+    pg.click('#docPreviewBtn'); settle(pg, 600)
+    expect('Preview: headings, emphasis, lists', [pg.locator('#docPreview h1').count(), pg.locator('#docPreview strong').count(), pg.locator('#docPreview li').count()], [1, 1, 2])
+    expect('  and nothing of the text taken as HTML', pg.locator('#docPreview li b').count(), 0)
+    pg.click('#docWrite'); settle(pg, 300)
+    # the overview
+    item('#btnProject', 'overview')
+    expect('the overview: a row a form', pg.locator('#overView table.ov tbody tr').count(), 2)
+    expect_in('  the form, with its documentation', 'Logon', pg.inner_text('#overView table.ov tbody tr >> nth=0'))
+    expect_in("  the project's layout", 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView table.ov a:text-is("Logon") >> nth=0'); settle(pg, 1200)
+    expect('a form clicked there: its tab', [on(), pg.is_visible('#work')], ['Logon', True])
+    # an example: a new tab
+    pg.select_option('#example', 'examples/Calculator.rex'); settle(pg, 2500)
+    forms = lambda: [t for t in tabs() if not t.startswith('📄') and t != 'Overview']
+    expect('an example opened onto a new tab (the page and overview tabs still open)', [len(forms()), len(tabs()), on()], [3, 5, snap(pg)['form']['name']])
+    # saved as one file, a new project, opened back
+    with pg.expect_download() as dl:
+        pg.click('#btnProject'); settle(pg, 300); pg.click('#menu div[data-item="save"]')
+    path = dl.value.path(); text = open(path, encoding='utf-8').read()
+    expect('Save project: one file, a bundle', text.splitlines()[0], '-- ooDialog Designer project bundle 1')
+    expect_in('  with the page as written', 'Who may **use** it', text)
+    item('#btnProject', 'new')
+    expect('New project: one form again', tabs(), ['MyDialog'])
+    pg.set_input_files('#projFile', path); settle(pg, 3000)
+    expect('Open project: its forms back, nothing else open', [len(forms()), len(tabs())], [3, 3])
+    expect_in('  said', 'Opened the project', status(pg))
+    item('#btnProject', 'overview')
+    expect_in('  its layout', 'oodialog', pg.inner_text('#overView'))
+    pg.click('#overView a:text-is("Logon") >> nth=1'); settle(pg, 1200)
+    expect_in('  its page as written', 'Who may **use** it', pg.input_value('#docText'))
+    pg.screenshot(path=str(SHOTS / 'dz_project.png'))
+
+def sc_pviews(pg):
+    """Plugin views on the page (v0.75): the rules plugin switched on, its
+    views offered by the Views button; a rule made with a button, its source
+    typed in the row's document and checked by the engine as typed; a second
+    view chosen; the button gone when the plugin is switched off."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    expect('no plugin with views: no Views button', pg.is_visible('#btnViews'), False)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-rules'); settle(pg, 4000); pg.click('#ppClose'); settle(pg, 600)
+    expect('the rules plugin on: the Views button', pg.is_visible('#btnViews'), True)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    expect('its three views offered', pg.locator('#pvView option').count(), 3)
+    expect('the first is shown: seven buttons', pg.locator('#pvActs button').count(), 7)
+    expect('no rules yet', pg.locator('#pvTable tbody tr').count(), 0)
+    pg.fill('#pvInput', 'eligible'); pg.click('#pvActs button[data-act="new"]'); settle(pg, 2500)
+    expect_in('New rule: said on the status line', 'Rule eligible made', pg.inner_text('#pvStatus'))
+    expect('the rule is a row, chosen', pg.locator('#pvTable tbody tr.on').count(), 1)
+    pg.fill('#pvInput', 'customer.age CUSTOMER age'); pg.click('#pvActs button[data-act="bind"]'); settle(pg, 2000)
+    expect_in('Bind: a path of the vocabulary', 'Bound customer.age', pg.inner_text('#pvStatus'))
+    pg.fill('#pvInput', ''); pg.click('#pvActs button[data-act="edit"]'); settle(pg, 2000)
+    expect("Edit: the rule's document under the detail", pg.is_visible('#pvDoc'), True)
+    pg.click('#pvDoc'); pg.keyboard.type('if customer.age >= 18 th'); settle(pg, 2500)
+    expect_in('typed: checked by the engine as typed, not valid yet', 'INVALID', pg.inner_text('#pvTable tbody tr.on').replace('INCOMPLETE', 'INVALID'))
+    expect('the text under the typing is kept', pg.input_value('#pvDoc'), 'if customer.age >= 18 th')
+    pg.keyboard.type('en "yes" else "no"'); settle(pg, 2500)
+    row = pg.inner_text('#pvTable tbody tr.on')
+    expect('typed on: VALID', 'VALID' in row and 'INVALID' not in row, True)
+    expect('(v0.76) its chart beside the detail: a node for each of the engine\'s', pg.locator('#pvChart .fnode').count(), 6)
+    expect('  no two edge labels run into each other', pg.evaluate("""(() => { const b = [...document.querySelectorAll('#pvChart svg > text')].map((t) => t.getBoundingClientRect());
+      return b.some((p, i) => b.some((q, k) => k > i && p.left < q.right && q.left < p.right && p.top < q.bottom && q.top < p.bottom)); })()"""), False)
+    ids = pg.evaluate("[...document.querySelectorAll('#pvChart .fnode')].map((g) => g.dataset.node)")
+    texts = pg.evaluate("[...document.querySelectorAll('#pvChart .fnode')].map((g) => g.textContent.trim())")
+    i = next(k for k, t in enumerate(texts) if 'yes' in t)
+    pg.locator('#pvChart .fnode').nth(i).click(); settle(pg, 1500)
+    expect_in('a click on the node "yes": the status line names it', ids[i], pg.inner_text('#pvStatus'))
+    expect('  it is marked', pg.locator('#pvChart .fnode').nth(i).locator('[stroke="#285ad2"]').count(), 1)
+    pg.click('#pvActs button[data-act="edit"]'); settle(pg, 1500)
+    expect('  Edit: its place chosen in the source', pg.evaluate("(() => { const t = document.getElementById('pvDoc'); return t.value.slice(t.selectionStart, t.selectionEnd); })()"), '"yes"')
+    pg.screenshot(path=str(SHOTS / 'pviews_rules.png'))
+    pg.click('#pvActs button[data-act="draft"]'); settle(pg, 2000)
+    expect_in('Test draft answers (no tests yet)', 'test', pg.inner_text('#pvStatus').lower())
+    pg.select_option('#pvView', index=1); settle(pg, 3000)
+    expect_in('(v0.76) the Rule library view: its own buttons', 'show', pg.evaluate("[...document.querySelectorAll('#pvActs button')].map((b) => b.dataset.act).join(' ')"))
+    for _ in range(6):                             # Show steps through its modes, to Groups
+        if pg.locator('#pvActs button[data-act="group"]').count(): break
+        pg.click('#pvActs button[data-act="show"]'); settle(pg, 1800)
+    pg.fill('#pvInput', 'Finance/Credit eligible'); pg.click('#pvActs button[data-act="group"]'); settle(pg, 2500)
+    expect_in('  Group: the rule put in a group', 'eligible is in Finance/Credit', pg.inner_text('#pvStatus'))
+    expect_in("  the engine's group graph on the chart", 'Credit', pg.evaluate("document.getElementById('pvChart').textContent"))
+    pg.screenshot(path=str(SHOTS / 'pviews_groups.png'))
+    def mode(act):                                # (v0.77) Show until the mode that has this button (None: Languages, which has only Show)
+        for _ in range(6):
+            have = pg.evaluate("[...document.querySelectorAll('#pvActs button')].map((b) => b.dataset.act)")
+            if (act in have) if act else have == ['show']: return
+            pg.click('#pvActs button[data-act="show"]'); settle(pg, 1800)
+        raise AssertionError('no mode with ' + str(act))
+    def press(act, text, wait=2500):
+        pg.fill('#pvInput', text); pg.click('#pvActs button[data-act="%s"]' % act); settle(pg, wait)
+        return pg.inner_text('#pvStatus')
+    chart = lambda: pg.evaluate("document.getElementById('pvChart').textContent")
+    mode('kind')
+    expect_in('(v0.77) Kinds: Kind sets it', 'eligible is EligibilityRule', press('kind', 'eligible EligibilityRule'))
+    expect_in('  the kinds on the chart', 'EligibilityRule', chart())
+    mode('classes')
+    pg.set_input_files('#pvFileIn', files=[{'name': 'people.cls', 'mimeType': 'text/plain', 'buffer': b'::class Person public\n::attribute age\n::class Member public subclass Person\n'}]); settle(pg, 1200)
+    expect('Classes: a file added from the computer, its name in the input line', pg.input_value('#pvInput'), 'people.cls')
+    expect_in('  Classes file takes it', 'Classes from people.cls: 2 class', press('classes', 'people.cls'))
+    expect_in('  Associate', "eligible is Person's Age", press('associate', 'Person Age eligible'))
+    expect('  the class hierarchy on the chart', all(w in chart().upper() for w in ('PERSON', 'MEMBER')), True)
+    pg.screenshot(path=str(SHOTS / 'pviews_classes.png'))
+    mode('depend')
+    pg.select_option('#pvView', index=0); settle(pg, 2500)
+    press('new', 'offer'); pg.select_option('#pvView', index=1); settle(pg, 2500)
+    mode('depend')
+    expect_in('Dependencies: Depend, and the plan', 'offer needs eligible; the plan: eligible offer', press('depend', 'offer eligible'))
+    expect('  both on the chart', all(w in chart() for w in ('offer', 'eligible')), True)
+    mode(None)
+    expect_in('Languages: the one in use, with both rules', 'eligible offer', pg.inner_text('#pvTable tbody'))
+    pg.select_option('#pvView', index=2); settle(pg, 2500)
+    expect('another view chosen: its own buttons', pg.locator('#pvActs button[data-act="new"]').count(), 0)
+    pg.select_option('#pvView', index=0); settle(pg, 2500)
+    expect('back: both rules as left', pg.locator('#pvTable tbody tr').count(), 2)
+    pg.click('#pvClose'); settle(pg, 500)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.uncheck('#pp-rules'); settle(pg, 1500); pg.click('#ppClose'); settle(pg, 600)
+    expect('switched off: the Views button gone', pg.is_visible('#btnViews'), False)
+
+def sc_pterminals(pg):
+    """v0.85: the AS/400, MVS and RPG views on the page (oorexx_screen_designer,
+    lane screen-designer): an RPG IV program runs at its 5250 screen and is
+    answered; one draws with GDDM; a DDS and a BMS checked on their terminals."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.set_input_files('#projFile', str(ROOT / 'tests' / 'data' / 'customers.oodbundle')); settle(pg, 3000)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    for p in ('screens', 'rpg'): pg.check('#pp-' + p); settle(pg, 5000)
+    pg.click('#ppClose'); settle(pg, 600)
+    expect('Run is on the toolbar\'s first row with Views... there too', pg.evaluate("document.getElementById('btnRun').offsetTop - document.getElementById('btnOpen').offsetTop"), 0)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    names = pg.evaluate("[...document.querySelectorAll('#pvView option')].map((o) => o.textContent)")
+    expect('the three views are offered', [any(w in n for n in names) for w in ('5250', '3270', 'RPG')], [True] * 3)
+    def view(word): pg.select_option('#pvView', index=next(i for i, n in enumerate(names) if word in n)); settle(pg, 4000)
+    def row(word): pg.locator('#pvTable tbody tr', has_text=word).first.click(); settle(pg, 1500)
+    def press(act, text, said, secs=60):
+        pg.fill('#pvInput', text); pg.click('#pvActs button[data-act="%s"]' % act)
+        pg.wait_for_function("(w) => document.getElementById('pvStatus').innerText.includes(w)", arg=said, timeout=secs * 1000); settle(pg, 500)
+        return pg.inner_text('#pvDetail')
+    view('RPG'); row('MAINT')
+    t = press('run', '', 'MAINT line 9 waits')
+    expect('Run: the program waits at its screen, 1042 on it', '1042' in t, True)
+    pg.fill('#pvInput', 'NAME=Jones; F6'); pg.click('#pvActs button[data-act="send"]')
+    pg.wait_for_function("document.getElementById('pvDetail').textContent.includes('1043')", timeout=60000)
+    expect('Send F6: the next customer, 1043', '1043' in pg.inner_text('#pvDetail'), True)
+    cols = pg.evaluate("document.getElementById('pvDetail').textContent.split('\\n').filter((l) => /Name:|Balance:/.test(l)).map((l) => l.search(/[NB]a/))")
+    expect('  its columns stand under each other', len(cols) == 2 and cols[0] == cols[1], True)
+    expect('  in a fixed font, no line broken', pg.evaluate("""(() => { const d = document.getElementById('pvDetail'), s = getComputedStyle(d);
+      const n = d.textContent.replace(/\\n$/, '').split('\\n').length, r = document.createRange(); r.selectNodeContents(d);
+      const tops = new Set([...r.getClientRects()].map((q) => Math.round(q.top))); return s.fontFamily.includes('mono') && tops.size <= n; })()"""), True)
+    pg.screenshot(path=str(SHOTS / 'pterminals_rpg.png'))
+    press('send', 'F3', 'MAINT line 22 waits')
+    row('CHART'); t = press('run', '', 'waits at a picture', 120)
+    expect('GDDM: its picture is sketched', len(t.strip()) > 100, True)
+    pg.screenshot(path=str(SHOTS / 'pterminals_gddm.png'))
+    view('5250'); row('CUSTREC'); press('check', '', 'the Terminal Machine shows the same screen')
+    pg.screenshot(path=str(SHOTS / 'pterminals_5250.png'))
+    view('3270'); row('CUSTREC'); press('check', '', 'the Terminal Machine shows the same screen')
+
+def sc_pcage(pg):
+    """v0.86: Steel Cage on the page: a network from a document, typed at with
+    Enter, a cable cut and mended on the chart, wound back; a cloud; its
+    classes come only when a network is first opened."""
+    asked = []; pg.on('request', lambda r: asked.append(r.url) if 'steelcage.data' in r.url else None)
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-cage'); settle(pg, 3000); pg.click('#ppClose'); settle(pg, 600)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    say = lambda w, secs=90: pg.wait_for_function("(w) => document.getElementById('pvStatus').innerText.includes(w)", arg=w, timeout=secs * 1000)
+    press = lambda a, w, secs=90: (pg.click('#pvActs button[data-act="%s"]' % a), say(w, secs), settle(pg, 400))
+    pg.fill('#pvInput', 'office'); press('new', 'office made')
+    expect('its text is there to be changed', 'router   EDGE' in pg.input_value('#pvDoc'), True)
+    expect('the cage has not been fetched yet', len(asked), 0)
+    press('open', '5 machines')
+    expect('it was fetched when the network was opened', len(asked), 1)
+    expect('five machines in the list', pg.locator('#pvTable tbody tr').count(), 5)
+    def at(name): pg.locator('#pvTable tbody tr', has_text=name).first.click(); settle(pg, 600)
+    def typed(line, w): pg.fill('#pvInput', line); pg.press('#pvInput', 'Enter'); say(w); settle(pg, 400)
+    at('ADMIN'); typed('ping -c 1 10.0.20.40', '0% packet loss')
+    expect('Enter typed it at ADMIN', 'ADMIN> ping -c 1 10.0.20.40' in pg.inner_text('#pvDetail'), True)
+    expect('  the keyboard stays in the input line', pg.evaluate("document.activeElement.id"), 'pvInput')
+    at('WEB'); press('cable', 'link-down')
+    expect('the chart says there is no link', 'no link' in pg.inner_text('#pvChart') if pg.locator('#pvChart').count() else pg.evaluate("document.querySelector('#viewPanel svg').textContent.includes('no link')"), True)
+    pg.screenshot(path=str(SHOTS / 'pcage_cut.png'))
+    at('ADMIN'); typed('ping -c 1 10.0.20.40', '100% packet loss')
+    press('back', 'Undone: ADMIN'); press('back', 'Undone: WEB')
+    typed('ssh user@10.0.20.40 hostname', 'ADMIN: web'); typed('ping -c 1 10.0.20.40', ' 0% packet loss')
+    at('CORE'); typed('show vlan brief', 'CORE:')
+    pg.screenshot(path=str(SHOTS / 'pcage_switch.png'))
+    press('rematch', 'as it was'); press('close', 'closed')
+    pg.fill('#pvInput', 'far hybrid'); press('new', 'far made'); press('open', 'machines', 120)
+    typed('WEB: ping -c 1 10.3.1.10', '0% packet loss')
+    typed('PLANT: DSPLIBL', 'PLANT:'); 
+    typed('PC1: connect PROD', 'PC1: Sign On'); typed('PC1: QSECOFR; SESAME', 'AlchemyOS4 Main Menu')
+    expect('a 5250 signed on to an AS/400, in the browser', 'Select one of the following' in pg.inner_text('#pvDetail'), True)
+    expect('  its 80 columns are not wrapped', pg.evaluate("getComputedStyle(document.getElementById('pvDetail')).whiteSpace"), 'pre')
+    expect('  the password is not shown', 'SESAME; ENTER' in pg.inner_text('#pvDetail'), False)
+    pg.screenshot(path=str(SHOTS / 'pcage_cloud.png'))
+    press('close', 'closed'); pg.fill('#pvInput', 'night 3am'); press('new', 'night made'); press('open', 'machines', 180)
+    press('judge', '6 of 10', 180)
+    typed('CORE: configure terminal; interface GigabitEthernet0/1; switchport access vlan 20; end', 'CORE:')
+    typed('CORE: configure terminal; ip access-list extended EDGE; no 15; end', 'CORE:')
+    press('judge', '10 of 10', 180)
+    pg.screenshot(path=str(SHOTS / 'pcage_match.png'))
+
+def sc_newcomer(pg):
+    """v0.88: what somebody does who has not read anything: clicks a kind, double-clicks a
+    kind, double-clicks a button and types, presses Run at once; then makes mistakes."""
+    ready(pg); names = lambda: [c['name'] for c in snap(pg)['controls']]
+    pg.dblclick('#kinds div:text-is("Entry field")'); settle(pg, 700)
+    expect('a double click on a kind adds one', names(), ['txt1'])
+    drop_kind(pg, 'Push button', 40, 70); drop_kind(pg, 'Text', 40, 110)
+    pg.dblclick('#client .dz[data-name="lbl1"]'); settle(pg, 500)
+    expect('a text has no events: said', status(pg), 'lbl1 has no events.')
+    pg.dblclick('#client .dz[data-name="btn1"]'); settle(pg, 800)
+    expect('a double click on the button: its event', pg.get_attribute('#tree .ev.cur', 'data-ev'), 'btn1.CLICKED')
+    expect('  the keyboard is in the code', pg.evaluate('document.activeElement.id'), 'code')
+    pg.keyboard.type('self~lbl1~setText("Hello," self~txt1~getText)')
+    run(pg); pg.fill('.ood-dlg input', 'Ann'); press(pg, 'Button'); settle(pg)
+    expect_in('Run took what was just typed', 'Hello, Ann', dlg_text(pg)); pg.keyboard.press('Escape'); wait_end(pg)
+    chosen = lambda: pg.evaluate("(() => { const c = document.getElementById('code'); return c.value.slice(c.selectionStart, c.selectionEnd); })()")
+    type_code(pg, 'a = 1\nsay "hello'); pick_event(pg, 'form', 'INIT')
+    pg.click('#btnRun'); pg.wait_for_function("document.getElementById('status').textContent.includes('line 2')", timeout=60000); settle(pg, 700)
+    expect('a program that cannot be read: where', status(pg), 'btn1 · CLICKED, line 2: Error 6.3: Unmatched double quote (").')
+    expect('  its event is open again', pg.get_attribute('#tree .ev.cur', 'data-ev'), 'btn1.CLICKED')
+    expect('  its line is chosen', chosen(), 'say "hello')
+    type_code(pg, 'a = 1\nb = a / 0'); pick_event(pg, 'form', 'INIT')
+    run(pg); press(pg, 'Button'); pg.wait_for_function("document.getElementById('status').textContent.includes('line 2')", timeout=20000); settle(pg, 600)
+    expect('an error while it runs: said while the dialog is still there', [pg.locator('.ood-dlg').count(), 'btn1 · CLICKED, line 2: ' in status(pg), chosen()], [1, True, 'b = a / 0'])
+    pg.screenshot(path=str(SHOTS / 'newcomer_error.png'))
+    pg.keyboard.press('Escape'); wait_end(pg); settle(pg, 500)
+    expect('  and after it', 'btn1 · CLICKED, line 2: ' in status(pg), True)
+    type_code(pg, 'say "fine"'); run(pg); press(pg, 'Button'); pg.keyboard.press('Escape'); wait_end(pg); settle(pg, 500)
+    expect_in('mended: no error is said', 'ended, rc', status(pg))
+
+def sc_treeclick(pg):
+    """(v0.77) Code typed, then a slow click on another event in the tree: the
+    code box is saved as it is left, and the tree must not be drawn again
+    under the pressed button, or the click is lost."""
+    ready(pg); drop_kind(pg, 'List box', 20, 20)
+    evs = pg.evaluate("[...document.querySelectorAll('#tree .ev')].map((e) => e.dataset.ev).filter((e) => !e.startsWith('form.') && !e.startsWith('MyDialog.'))")
+    name, first = evs[0].split('.'); want = evs[1]
+    pick_event(pg, name, first); pg.fill('#code', 'x = 1\n')
+    to = pg.locator(f'#tree .ev[data-ev="{want}"]'); to.scroll_into_view_if_needed(); b = to.bounding_box()
+    pg.evaluate("window.__was = document.querySelector('#tree .ev')")
+    pg.mouse.move(b['x'] + b['width'] / 2, b['y'] + b['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(1500); pg.mouse.up(); settle(pg, 1000)
+    expect('the other event is chosen', pg.get_attribute('#tree .ev.cur', 'data-ev'), want)
+    expect('  the tree was drawn once the button was up', pg.evaluate("window.__was.isConnected"), False)
+    pick_event(pg, name, first)
+    expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
+
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick, 'newcomer': sc_newcomer}
+BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
-    names = sys.argv[1:] or list(SCENARIOS)
+    global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER
+    args = sys.argv[1:]
+    if '--browser' in args: i = args.index('--browser'); BROWSER = args[i + 1]; del args[i:i + 2]
+    names = args or list(SCENARIOS)
     srv = subprocess.Popen(['node', str(SITE / 'serve.mjs'), str(SITE), '--port', str(PORT)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.2); failed = []
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = getattr(p, BROWSER).launch(); log('browser', BROWSER, b.version)
             for n in names:
                 pg = b.new_page(viewport={'width': 1280, 'height': 900}, accept_downloads=True)
                 pg.on('pageerror', lambda e: log('PAGEERROR', e))

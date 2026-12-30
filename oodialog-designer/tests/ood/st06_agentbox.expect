@@ -1,0 +1,8 @@
+agents: claude-code codex gemini cornerman
+ended: codex DONE ok
+editor: say 'fixed' | return 0
+editor: say 'broken'
+editor: say 'fixed' | return 0
+ended: codex STOPPED -
+saved: say 'fixed' | return 0
+st06 ended

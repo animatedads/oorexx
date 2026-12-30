@@ -102,7 +102,7 @@
     end
     if arrayExpr == '' then arrayExpr = 'rx::argumentArray(arguments)'
     value = '([&]() -> rx::Value { std::vector<rx::Value> _fa; _fa.push_back(' || selectorExpr || '); _fa.push_back(' || arrayExpr || '); ' || ,
-            'auto _fr = rx::sendMessage(' || targetExpr || ', "SENDWITH", _fa); return _fr ? *_fr : rx::Value::string(std::string()); }())'
+            'const rx::Forwarding _fw; auto _fr = rx::sendMessage(' || targetExpr || ', "SENDWITH", _fa); return _fr ? *_fr : rx::Value::string(std::string()); }())'
     if ctx~controlDepth > 0 then ctx~current~branchReturnValue(value)
     else ctx~current~returnValue(value)
     return
@@ -112,7 +112,7 @@
   if arrayExpr == '' then do
     if toSuper then s~fail('FORWARD CLASS (SUPER) without ARRAY is not supported')
     if selector == '' then s~fail('FORWARD MESSAGE selector is empty')
-    if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then value = 'rx2cpp::forwardMessageValue(' || .RxQuote~cpp(selector) || ')'
+    if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then value = '([&]() -> rx::Value { const rx::Forwarding _fw; return rx2cpp::forwardMessageValue(' || .RxQuote~cpp(selector) || '); }())'
     else value = 'rx::Value::string(rx2cpp::forwardMessage(' || .RxQuote~cpp(selector) || '))'
   end
   else do
@@ -120,7 +120,9 @@
     if toSuper then helper = 'RX2CPP_SUPERA_' || ctx~className   /* this class's helper (see NativeLibraryEmitter) */
     else helper = 'SENDWITH'
     /* FORWARD returns whatever the target returns, including no result. */
-    value = '([&]() -> rx::Value { std::vector<rx::Value> _fa; _fa.push_back(rx::Value::string(' || .RxQuote~cpp(selector~upper) || ')); _fa.push_back(' || arrayExpr || '); std::optional<rx::Value> _fr = rx2cpp::selfSendValues(' || .RxQuote~cpp(helper) || ', _fa); '
+    forwarding = ''
+    if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then forwarding = 'const rx::Forwarding _fw; '
+    value = '([&]() -> rx::Value { std::vector<rx::Value> _fa; _fa.push_back(rx::Value::string(' || .RxQuote~cpp(selector~upper) || ')); _fa.push_back(' || arrayExpr || '); ' || forwarding || 'std::optional<rx::Value> _fr = rx2cpp::selfSendValues(' || .RxQuote~cpp(helper) || ', _fa); '
     if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then do field over ctx~current~exposed
       value = value || 'rx::refreshField(vars, fields_, ' || .RxQuote~cpp(field) || '); '
     end
@@ -150,7 +152,7 @@
     send = 'rx2cpp::selfSendValues(' || .RxQuote~cpp(helper) || ', _fa)'
     first = 'rx::Value::string(' || .RxQuote~cpp(selector~upper) || ')'
   end
-  code = '{ std::vector<rx::Value> _fa; _fa.push_back(' || first || '); _fa.push_back(' || arrayExpr || '); std::optional<rx::Value> _fr = ' || send || '; '
+  code = '{ std::vector<rx::Value> _fa; _fa.push_back(' || first || '); _fa.push_back(' || arrayExpr || '); const rx::Forwarding _fw(false); std::optional<rx::Value> _fr = ' || send || '; '
   /* (EXPOSEd names alias the object's fields: nothing to read back) */
   code = code || 'if (_fr) rx::set(vars, "RESULT", *_fr); else rx::drop(vars, "RESULT"); }'
   ctx~line(0, code)

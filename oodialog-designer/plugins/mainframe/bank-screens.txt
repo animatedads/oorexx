@@ -1,0 +1,37 @@
+-- The demonstration bank's mainframe: recorded 3270 screens served
+-- in-process by OodScriptedHost (OodMainframeComponent.cls), never a live
+-- system.  Its sign-on values are the test host's, as any test host's are.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+screen LOGON
+text 1 28 "RASEN FALCON DEMO BANK"
+text 3 28 "TSO/E LOGON (scripted)"
+text 10 2 "USERID   ===>"
+input 10 16 8
+text 11 2 "PASSWORD ===>"
+secret 11 16 8
+on ENTER goto ACCOUNT if 1=TOM 2=demo else LOGON message "IKJ56425I LOGON REJECTED"
+screen ACCOUNT
+text 1 30 "ACCOUNT SUMMARY"
+text 4 2 "Account:"
+text 4 20 "00012345"
+text 5 2 "Holder:"
+text 5 20 "THOMAS DYER"
+text 6 2 "Balance:"
+text 6 20 "GBP 1,234.56"
+text 7 2 "Branch:"
+text 7 20 "PAISLEY"
+text 22 2 "COMMAND ===>"
+input 22 15 30
+text 24 2 "PF3=Logoff  ENTER=Refresh  HIST=History"
+on PF3 goto LOGON
+on ENTER goto HISTORY if 1=HIST else ACCOUNT
+screen HISTORY
+text 1 30 "RECENT TRANSACTIONS"
+text 4 2 "12/12  CARD   PAISLEY CAFE        -4.20"
+text 5 2 "11/12  SALARY RASEN FALCON     2,000.00"
+text 6 2 "10/12  DD     COUNCIL TAX       -151.00"
+text 22 2 "COMMAND ===>"
+input 22 15 30
+text 24 2 "PF3=Back"
+on PF3 goto ACCOUNT
+on ENTER goto HISTORY

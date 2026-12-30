@@ -24,21 +24,21 @@ def start_in_own_dir(pg, rel, files):
     """Run an example with its own directory as the current directory, as its author did."""
     cwd = '/home/rexx/' + str(pathlib.PurePosixPath(rel).parent) if '/' in rel else '/home/rexx'
     mine = dict(files)
-    for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt'): mine[cwd + '/' + f] = files['/home/rexx/' + f]
+    for f in LAYER: mine[cwd + '/' + f] = files['/home/rexx/' + f]
     pg.evaluate('([prog, files, cwd]) => window.oodRun(prog, files, cwd)', [pathlib.PurePosixPath(rel).name, mine, cwd])
 
 def sweep(tree, report):
     """Run every .rex of a tree that requires ooDialog.cls, 5 s each, and classify what happens."""
     import re, json
-    for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt'):
+    for f in LAYER:
         (ROOT / 'site' / f).write_bytes((ROOT / 'dist' / f).read_bytes())
-    files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt')}
+    files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in LAYER}
     progs = []
     for x in sorted(tree.rglob('*')):
         if x.is_file() and x.suffix.lower() in BINARY:
             files['/home/rexx/' + str(x.relative_to(tree))] = {'b64': base64.b64encode(x.read_bytes()).decode()}
         if x.is_file() and x.suffix.lower() in TEXT:
-            text = x.read_text(encoding='latin-1')
+            text = source_text(x)
             files['/home/rexx/' + str(x.relative_to(tree))] = text
             if x.suffix.lower() == '.rex' and re.search(r'::requires\s+["\']ooDialog.cls', text, re.I): progs.append(x)
     srv = subprocess.Popen(['node', str(ROOT / 'site/serve.mjs'), str(ROOT / 'site'), '--port', str(PORT)],
@@ -47,7 +47,7 @@ def sweep(tree, report):
     rows = []
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = getattr(p, ENGINE).launch()
             for n, x in enumerate(progs, 1):
                 rel = str(x.relative_to(tree))
                 pg = b.new_page(viewport={'width': 1000, 'height': 700})
@@ -61,7 +61,7 @@ def sweep(tree, report):
                         time.sleep(0.6); state = 'dialog'; break
                     if pg.evaluate("document.querySelector('.ood-msgbox') !== null"):
                         time.sleep(0.3); state = 'message'; break
-                out = ''.join(pg.evaluate('window.oodOut'))
+                out = ''.join(pg.evaluate('window.oodOut')).replace('\x07', '')   # (a BEL is ooRexx's beep(), which writes it to standard output here: not text)
                 m = re.search(r'native function (\w+)', out)
                 err = re.search(r'Error (\d+)(?:\.\d+)?:? +(.*)', out)
                 todo = pg.evaluate("[...new Set([...document.querySelectorAll('.ood-todo')].map(e => e.textContent.split(' ')[0]))].join(' ')")
@@ -156,14 +156,14 @@ async () => {
 def poke(tree, lo, hi):
     """Depth probe: for each example that shows a dialog (sweep.tsv), use its controls and record what goes wrong."""
     import re, json
-    files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt')}
+    files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in LAYER}
     for x in sorted(tree.rglob('*')):
         if x.is_file() and x.suffix.lower() in BINARY:
             files['/home/rexx/' + str(x.relative_to(tree))] = {'b64': base64.b64encode(x.read_bytes()).decode()}
         if x.is_file() and x.suffix.lower() in TEXT:
-            files['/home/rexx/' + str(x.relative_to(tree))] = x.read_text(encoding='latin-1')
+            files['/home/rexx/' + str(x.relative_to(tree))] = source_text(x)
     progs = [l.split('\t')[0] for l in (ROOT / 'sweep.tsv').read_text().splitlines() if l.split('\t')[1].startswith(('shows', 'message'))][lo:hi]
-    for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt'):
+    for f in LAYER:
         (ROOT / 'site' / f).write_bytes((ROOT / 'dist' / f).read_bytes())
     srv = subprocess.Popen(['node', str(ROOT / 'site/serve.mjs'), str(ROOT / 'site'), '--port', str(PORT)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -171,7 +171,7 @@ def poke(tree, lo, hi):
     rows = []
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = getattr(p, ENGINE).launch()
             for n, rel in enumerate(progs, lo + 1):
                 pg = b.new_page(viewport={'width': 1000, 'height': 700})
                 perr = []
@@ -207,7 +207,7 @@ def poke(tree, lo, hi):
                       }
                     })()""")
                     time.sleep(0.4)
-                out = ''.join(pg.evaluate('window.oodOut'))
+                out = ''.join(pg.evaluate('window.oodOut')).replace('\x07', '')   # (a BEL is ooRexx's beep(), which writes it to standard output here: not text)
                 unknown = pg.evaluate("window.__ood ? [...new Set(window.__ood.log)].join(' | ') : ''")
                 probs = []
                 for m in re.finditer(r'native function (\w+)', out): probs.append('native:' + m.group(1))
@@ -241,8 +241,28 @@ def poke(tree, lo, hi):
         for rel, n, probs in rows: o.write(rel + '\t' + str(n) + '\t' + ' ; '.join(probs) + '\n')
     return 0
 
+# A program's text.  UTF-8 where the file is UTF-8 (v0.43.0: it was read as Latin-1 always, which
+# turned a UTF-8 program's "Grüße" into four wrong characters); otherwise byte for byte as Latin-1,
+# which keeps upstream's samples written in a Windows code page as they are.
+def source_text(path):
+    data = path.read_bytes()
+    try: return data.decode('utf-8')
+    except UnicodeDecodeError: return data.decode('latin-1')
+
+# The layer's files, put into the interpreter's file system for every program.
+LAYER = ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'winsystm.cls', 'oodKdeIcons.txt')
+
+# The browser engine: chromium (default), firefox or webkit.  --browser NAME, or the
+# environment variable OODTEST_BROWSER (so tools/oodsuite.sh runs a whole suite on one).
+ENGINE = os.environ.get('OODTEST_BROWSER', 'chromium')
+
 def main():
+    global ENGINE
     args = sys.argv[1:]
+    if '--browser' in args:
+        i = args.index('--browser'); ENGINE = args[i + 1]; del args[i:i + 2]
+    if ENGINE not in ('chromium', 'firefox', 'webkit'):
+        sys.exit('oodtest: --browser is chromium, firefox or webkit')
     if '--poke' in args:
         i = args.index('--poke')
         return poke(pathlib.Path(args[i + 1]), int(args[i + 2]), int(args[i + 3]))
@@ -254,7 +274,7 @@ def main():
     if '--tree' in args:
         i = args.index('--tree'); tree = pathlib.Path(args[i + 1]); del args[i:i + 2]
     tests = [a for a in args if not a.startswith('--')]
-    for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt'):
+    for f in LAYER:
         (ROOT / 'site' / f).write_bytes((ROOT / 'dist' / f).read_bytes())
     srv = subprocess.Popen(['node', str(ROOT / 'site/serve.mjs'), str(ROOT / 'site'), '--port', str(PORT)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -262,28 +282,28 @@ def main():
     failed = 0
     try:
         with sync_playwright() as p:
-            b = p.chromium.launch()
+            b = getattr(p, ENGINE).launch()
             for t in tests:
                 tp = pathlib.Path(t)
                 pg = b.new_page(viewport={'width': 1000, 'height': 700})
                 pg.on('pageerror', lambda e: log('PAGEERROR', e))
                 pg.on('console', lambda m: log('console', m.text) if m.type == 'error' else None)
                 pg.goto(f'http://localhost:{PORT}/harness.html')
-                files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in ('ooDialog.cls', 'oodWeb.cls', 'ooShapes.cls', 'oodPrint.cls', 'oodKdeIcons.txt')}
+                files = {'/home/rexx/' + f: (ROOT / 'dist' / f).read_text() for f in LAYER}
                 extra = tp.parent / (tp.stem + '.files')
                 if extra.is_dir():
                     for x in sorted(extra.rglob('*')):   # files beside the test, with sub-directories; binaries go as bytes
                         if not x.is_file(): continue
                         name = '/home/rexx/' + x.relative_to(extra).as_posix()
                         if x.suffix.lower() in BINARY: files[name] = {'b64': base64.b64encode(x.read_bytes()).decode()}
-                        else: files[name] = x.read_text(encoding='latin-1')
+                        else: files[name] = source_text(x)
                 if tree:                     # a whole directory, with its subdirectories; images go as base64
                     for x in tree.rglob('*'):
                         if x.is_file() and x.suffix.lower() in TEXT:
-                            files['/home/rexx/' + str(x.relative_to(tree))] = x.read_text(encoding='latin-1')
+                            files['/home/rexx/' + str(x.relative_to(tree))] = source_text(x)
                         elif x.is_file():   # any other file goes as bytes (it was skipped before, so a .pdf was missing)
                             files['/home/rexx/' + str(x.relative_to(tree))] = {'b64': base64.b64encode(x.read_bytes()).decode()}
-                files['/home/rexx/' + tp.name] = tp.read_text(encoding='latin-1')
+                files['/home/rexx/' + tp.name] = source_text(tp)
                 log('RUN', tp.name)
                 pg.evaluate('([prog, files]) => window.oodRun(prog, files)', [tp.name, files])
                 steps = tp.with_suffix('.steps')
@@ -302,7 +322,7 @@ def main():
                                 sel, _, text = rest.partition(' => '); pg.select_option(sel, label=text, timeout=15000)
                             elif verb == 'press': pg.keyboard.press(rest)
                             elif verb == 'type': pg.keyboard.type(rest)      # into whatever has the focus
-                            elif verb == 'mouse':             # mouse move|down|up|wheel|click|rclick|dblclick: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
+                            elif verb == 'mouse':             # mouse move|glide|down|up|wheel|click|rclick|dblclick: at "selector @ dx dy" (from the element's top left); wheel takes the delta last
                                 what, _, where = rest.partition(' ')
                                 sel, _, offs = where.rpartition(' @ ')
                                 if offs.startswith('='): offs = str(pg.evaluate(offs[1:]))   # "@ =JS": the offsets are worked out in the page
@@ -315,13 +335,19 @@ def main():
                                 if box is None: raise RuntimeError('no box for ' + sel)
                                 x = box['x'] + nums[0] + (box['width'] if offs.split()[0][0] in '-+' else 0)    # an offset with a sign is from the right or bottom edge: -4 inside, +30 outside
                                 y = box['y'] + nums[1] + (box['height'] if offs.split()[1][0] in '-+' else 0)
-                                if what == 'move': pg.mouse.move(x, y, steps=6)
+                                if what == 'glide':           # to the place at a set, slow pace: 4 pixels every 40 ms (0.1 pixel a millisecond).  Each move
+                                    x0, y0 = getattr(pg, '_ood_xy', (x, y))   # is further than 30 ms from the last, so the page sends every one of them; and the steps are
+                                    n = max(1, int(max(abs(x - x0), abs(y - y0)) // 4))   # short, so a program that times moves by their arrival still reads a slow hand when two arrive close together
+                                    for i in range(1, n + 1):
+                                        pg.mouse.move(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n); pg.wait_for_timeout(40)
+                                elif what == 'move': pg.mouse.move(x, y, steps=6)
                                 elif what == 'down': pg.mouse.move(x, y); pg.mouse.down()
                                 elif what == 'up': pg.mouse.move(x, y, steps=6); pg.mouse.up()
                                 elif what == 'wheel': pg.mouse.move(x, y); pg.mouse.wheel(0, nums[2])
                                 elif what == 'click': pg.mouse.click(x, y)
                                 elif what == 'rclick': pg.mouse.click(x, y, button='right')
                                 elif what == 'dblclick': pg.mouse.dblclick(x, y)
+                                pg._ood_xy = (x, y)
                             elif verb == 'sleep': time.sleep(int(rest) / 1000)
                             elif verb == 'eval': log('  eval ->', pg.evaluate(rest))
                             elif verb == 'expect':
@@ -359,7 +385,7 @@ def main():
                 except Exception:
                     log('  program did not end'); ok = False
                     pg.screenshot(path=str(ROOT / 'shots' / (tp.stem + '_stuck.png')))
-                out = ''.join(pg.evaluate('window.oodOut'))
+                out = ''.join(pg.evaluate('window.oodOut')).replace('\x07', '')   # (a BEL is ooRexx's beep(), which writes it to standard output here: not text)
                 done = pg.evaluate('window.oodDone')
                 exp = tp.with_suffix('.expect')
                 if exp.exists() and out.strip() != exp.read_text().strip():

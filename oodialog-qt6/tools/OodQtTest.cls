@@ -40,9 +40,11 @@
 ::class OodQtTest public
 ::attribute passed get       -- the last run's count of passing tests
 ::attribute failed get       -- the last run's failing tests, an array
+::attribute stale get        -- v0.36.0: the page steps that no Qt dialect names, over every run (a dialect to review)
 ::method init
-  expose log
+  expose log stale
   log = .LogNullLogger~instance
+  stale = .array~new
 ::method useLogger
   expose log
   use strict arg log
@@ -82,6 +84,14 @@
     path = work"/"name
     env = env 'OODQT_HOME="'work'" OODQT_DELIVER="'work'/.deliver"'
     command = 'cd "'work'" &&' env 'timeout -k 5 90 rexx "'path'" > "'out'" 2> "'err'"'
+    -- a NAME.bus file: the test drives another program's windows over AT-SPI (v0.31.0).  It runs in its own X
+    -- display, D-Bus session and accessibility bus, on xcb (Qt's offscreen platform has no AT-SPI bridge)
+    if sysFileExists(dir || base".bus") then do
+      session = filespec("location", .context~package~name)"atspi_session.sh"
+      env = env~changeStr("QT_QPA_PLATFORM="platform, "QT_QPA_PLATFORM=xcb")
+      command = 'cd "'work'" &&' env 'timeout -k 5 120 xvfb-run -a -s "-screen 0 1280x800x24"' -
+                'dbus-run-session -- sh "'session'" "'out'" "'err'" rexx "'path'" > /dev/null 2>&1'
+    end
     address system command
     code = rc
     output = self~readFile(out)~changeStr(work, "/home/rexx")
@@ -118,6 +128,9 @@
     if verdict == "PASS" then do
       passed += 1
       log~log(.Log~INFO, "PASS" test)
+      do l over problems~makeArray("0a"x)                -- v0.36.0: the measures the steps took (expect ... ==> >N), as the page logs its evals
+        if l~startsWith("oodqt: step ") & l~pos(" got ") > 0 then log~log(.Log~INFO, "   " l)
+      end
     end
     else do
       failed~append(test)
@@ -170,6 +183,7 @@
   address system 'mkdir -p "'work'"'
   if tree \== "" then address system 'cp -r "'tree'"/. "'work'"/'
   address system 'cp "'path'" "'work'"/'
+  -- winsystm.cls: the layer's dist/ (on REXX_PATH) carries the only copy from ooDialog/WASM v0.43.1 (v0.35.0)
   dist = filespec("location", SysSearchPath("REXX_PATH", "oodWeb.cls"))
   do f over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls")
     address system 'cp "'dist || f'" "'work'"/'
@@ -199,7 +213,7 @@
  * page steps it translates with a line "# page steps: sha256 HEX"; the one whose HEX is the page steps' own is
  * taken, else BASE.qt.steps. */
 ::method dialect private
-  expose log
+  expose log stale
   use strict arg base, pageSteps
   dir = filespec("location", .context~package~name)"../tests/steps/"
   plain = dir || base".qt.steps"
@@ -229,6 +243,7 @@
     end
     if hex \== "" then named~append(filespec("name", f))
   end
+  if named~items > 0 then stale~append(filespec("name", pageSteps))   -- v0.36.0: counted for the suite's summary
   if named~items > 0 then                   -- v0.25.0: said, not passed over: the page's steps have changed since the dialect was written
     log~log(.Log~WARN, "   the page steps" filespec("name", pageSteps) "(sha256" sha~left(12)"...) are none of those the Qt dialects were written for:" named~makeString("L", ", "))
   if sysFileExists(plain) then return plain
@@ -269,7 +284,7 @@
     end
     else work = self~stage(p, own, tmp)
     call sysFileDelete steps
-    call lineout steps, "wait .ood-dlg"
+    call lineout steps, "wait .ood-top"           -- a dialog or a message box (v0.30.0)
     call lineout steps, "sleep 600"
     call lineout steps, "shot sweep_"base
     call stream steps, "c", "close"

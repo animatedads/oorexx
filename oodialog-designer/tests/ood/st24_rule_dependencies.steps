@@ -1,0 +1,24 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Rule library
+sleep 500
+click .ood-dlg >> button:text-is("Show Kinds")
+wait .ood-dlg >> text=Showing Kinds: 4
+click .ood-dlg >> button:text-is("Show Groups")
+wait .ood-dlg >> text=Showing Groups: 0
+click .ood-dlg >> button:text-is("Show Dependencies")
+wait .ood-dlg >> text=Showing Dependencies: 4
+sleep 500
+type INPUT:age=20
+mouse down .ood-dlg >> .ood-lv @ 40 62
+mouse up .ood-dlg >> .ood-lv @ 40 62
+sleep 1200
+shot st24_plan
+click .ood-dlg >> button:text-is("Run plan")
+wait .ood-dlg >> text=final is OK approve
+sleep 1000
+shot st24_run
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

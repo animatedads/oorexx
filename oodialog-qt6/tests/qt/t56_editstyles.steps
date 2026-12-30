@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t56_editstyles (Qt only): MULTILINE with NOBORDER and NOWANTRETURN
+wait .ood-dlg >> text=OK
+expect editFrames ==> frame none frame none
+click .ood-dlg textarea >> nth=0
+type one
+press Enter
+type two
+click .ood-dlg textarea >> nth=2
+type a
+press Control+Enter
+type b
+press Enter

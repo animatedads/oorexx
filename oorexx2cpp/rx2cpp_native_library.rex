@@ -31,7 +31,7 @@ source = routines~sanitized
    native package needs. */
 do
   hasClass = .false
-  scanned = .RxLexer~new(source)~scan          /* (comments and strings are not directives) */
+  scanned = .RxLexer~tokensOf(source)          /* (comments and strings are not directives) */
   do k = 1 to scanned~items - 1
     if scanned[k]~text == '::' & scanned[k]~kind == 'OP' & scanned[k+1]~text~upper == 'CLASS' then do
       hasClass = .true
@@ -91,7 +91,7 @@ names = ''
 if routines~implementation \= .nil then do
   routineUnit = routines~implementation
   cpp = cpp || .RxHybridCppEmitter~new~emit(routineUnit, .false, options)
-  header = header || 'std::shared_ptr<CompiledObject> makeGeneratedObject_RX2CPP_ROUTINE_IMPL();' || '0a'x
+  header = header || 'const std::shared_ptr<CompiledObject> &makeGeneratedObject_RX2CPP_ROUTINE_IMPL();' || '0a'x
 end
 do unit over units
   cpp = cpp || .RxHybridCppEmitter~new~emit(unit, .false, options)

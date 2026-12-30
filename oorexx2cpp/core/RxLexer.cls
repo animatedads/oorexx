@@ -1,5 +1,15 @@
 /* Lexical ruleset: quotes, nested Rexx comments, strict supported tokens. */
 ::class RxLexer public
+/* The tokens of source, kept for the next caller with the same text: the passes over a package (extras, routines, gate,
+   options, parser) each read them. The answer is shared: read it, never change it. */
+::method tokensOf class
+  expose keptSource keptTokens
+  use arg source
+  if var('KEPTSOURCE') then if keptSource == source then return keptTokens
+  tokens = self~new(source)~scan
+  keptSource = source
+  keptTokens = tokens
+  return tokens
 ::method init
   expose source p line col out
   use arg source
@@ -21,6 +31,59 @@
   end
   else col = col + 1
   return c
+/* n characters of the same line consumed at once */
+::method skip private
+  expose p col
+  use arg n
+  p = p + n; col = col + n
+/* n characters consumed at once, line ends among them */
+::method skipLines private
+  expose source p line col
+  use arg n
+  part = source~substr(p, n)
+  p = p + n
+  ends = part~countStr('0a'x)
+  if ends == 0 then col = col + n
+  else do
+    line = line + ends
+    col = n - part~lastPos('0a'x) + 1
+  end
+/* the symbol characters from here on */
+::method symbolRest private
+  expose source p col
+  finish = source~verify('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_!?0123456789.', 'N', p)
+  if finish == 0 then finish = source~length + 1
+  value = source~substr(p, finish - p)
+  col = col + finish - p
+  p = finish
+  return value
+/* past the block comment that starts here; .false: it is not closed (everything consumed) */
+::method skipComment private
+  expose source p
+  scan = p + 2
+  depth = 1
+  do while depth > 0
+    closes = source~pos('*/', scan)
+    if closes == 0 then do
+      self~skipLines(source~length - p + 1)
+      return .false
+    end
+    opens = source~pos('/*', scan, closes - scan + 1)
+    if opens > 0 then do
+      depth = depth + 1; scan = opens + 2
+    end
+    else do
+      depth = depth - 1; scan = closes + 2
+    end
+  end
+  self~skipLines(scan - p)
+  return .true
+/* up to the end of this line */
+::method skipLine private
+  expose source p
+  finish = source~pos('0a'x, p)
+  if finish == 0 then finish = source~length + 1
+  self~skip(finish - p)
 ::method emit
   expose out line col
   use arg kind, text, markLine, markCol
@@ -40,29 +103,18 @@
     markLine = line; markCol = col
     c = self~char
     select
-      when c == ' ' | c == '09'x | c == '0d'x then self~move
+      when c == ' ' | c == '09'x | c == '0d'x then do
+        blanksEnd = source~verify(' ' || '09'x || '0d'x, 'N', p)
+        if blanksEnd == 0 then blanksEnd = source~length + 1
+        self~skip(blanksEnd - p)
+      end
       when c == '0a'x | c == ';' then do
         self~move
         self~emit('SEP', '<sep>', markLine, markCol)
       end
-      when c == '-' & self~char(1) == '-' then do
-        do while self~char \== '' & self~char \= '0a'x
-          self~move
-        end
-      end
+      when c == '-' & self~char(1) == '-' then self~skipLine
       when c == '/' & self~char(1) == '*' then do
-        self~move; self~move
-        depth = 1
-        do while depth > 0 & self~char \== ''
-          if self~char == '/' & self~char(1) == '*' then do
-            self~move; self~move; depth = depth + 1
-          end
-          else if self~char == '*' & self~char(1) == '/' then do
-            self~move; self~move; depth = depth - 1
-          end
-          else self~move
-        end
-        if depth > 0 then self~fault('unclosed block comment')
+        if \self~skipComment then self~fault('unclosed block comment')
       end
       when c == "'" | c == '"' then do
         quote = self~move
@@ -94,10 +146,7 @@
         self~emit('STRING', value, markLine, markCol)
       end
       when self~isStart(c) then do
-        value = ''
-        do while self~isSymbolRest(self~char)
-          value = value || self~move
-        end
+        value = self~symbolRest
         self~emit('IDENT', value~translate, markLine, markCol)
       end
       /* Decimal numbers are ONE atom, including .5, 1., and 1.2E-3.
@@ -137,9 +186,7 @@
             value = value || self~move
           end
         end
-        do while self~isSymbolRest(self~char)
-          value = value || self~move~translate
-        end
+        value = value || self~symbolRest~translate
         self~emit('NUMBER', value, markLine, markCol)
       end
       /* Recognise augmented assignment as a distinct token before single
@@ -177,18 +224,12 @@
       /* .. and ... (and .._x): environment symbols whose name starts with a dot; an unknown one is its own name. */
       when c == '.' & self~char(1) == '.' then do
         self~move
-        value = ''
-        do while self~isSymbolRest(self~char)
-          value = value || self~move
-        end
+        value = self~symbolRest
         self~emit('DOTIDENT', value~translate, markLine, markCol)
       end
       when c == '.' & self~isStart(self~char(1)) then do
         self~move
-        value = ''
-        do while self~isSymbolRest(self~char)
-          value = value || self~move
-        end
+        value = self~symbolRest
         self~emit('DOTIDENT', value~translate, markLine, markCol)
       end
       when c == '[' | c == ']' then do

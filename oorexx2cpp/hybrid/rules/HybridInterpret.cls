@@ -13,7 +13,14 @@
   s = ctx~stream
   s~expect('INTERPRET')
   if s~peek~kind == 'SEP' | s~peek~kind == 'EOF' then s~fail('INTERPRET requires an expression')
+  /* a loop that ran in the interpreter goes on at this clause: with the string it evaluated there (RxLoopRoll) */
+  resume = .local['RX2CPP.ROLLED']
+  .local~remove('RX2CPP.ROLLED')
   expr = ctx~logicalExpr~parse(ctx)
+  if resume \== .nil then do
+    parse var resume suffix number
+    expr = '(_rxRe' || suffix '==' number '? (_rxRe' || suffix '= 0, rx::Value(_rxRoll' || suffix || '.string)) : rx::Value(' || expr || '))'
+  end
   /* in a FINALLY clause (RFE #31) a RETURN, EXIT, RAISE ... RETURN / EXIT or SIGNAL of the code would leave the clause:
      98.953 (RexxActivation::checkFinallyExit). The string runs in a FINALLY clause of the helper, so the interpreter
      names the instruction when it runs (rx::interpretInActivation, finallyLine); `leave` is for an interpreter without
@@ -69,6 +76,15 @@
   labelArg = ', ' || labelPart || ', ' || callPart || ', ' || linePart || ', ' || finallyLine || ', ' || exitPart || ', ' || boundaryPart
   /* (the clause's line and trace depth: TRACE of a command that fails in the string shows them) */
   labelArg = labelArg || ', ' || .local['RX2CPP.CLAUSELINE'] || ', ' || ctx~traceDepth
+  /* what SOURCELINE and .CONTEXT~NAME, ~PACKAGE, ~EXECUTABLE in the string answer (rx::InterpretSite) */
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' & ctx~hasMethod('SOURCENAME') then if ctx~sourceName \== '' then do
+    path = .RxExprAtom~filePath
+    if path == '' then path = 'nullptr'
+    else path = .RxQuote~cpp(path)
+    table = table || 'const auto _rxIQ = [&]() -> rx::Value { return RX_ENV_SPECIAL("CONTEXT", ' || .RxExprAtom~contextOf(ctx, 'NAME') || '); }; ' || -
+            'const rx::InterpretSite _rxIW(_rxIQ, &rx::sourceLineBif, &rx2cpp::sourceLines, ' || .RxHybridFunctionCall~sourceFileId(ctx~sourceName) || ', ' || path || '); '
+    labelArg = labelArg || ', nullptr, &_rxIW'
+  end
   ctx~current~addInstruction('{ ' || table || callCode || 'std::optional<rx::Value> _rxInterpreted = rx::interpretInActivation(vars, ' || expr || ', arguments' || labelArg || ');' || exitCode || ' if (_rxInterpreted)' leave '}')
   s~separator
 /* const rx::InterpretCall _rxIC: run the internal routine at entry k with the arguments the string gave */
@@ -96,7 +112,7 @@
       names = names || .RxQuote~cpp(n)
     end
     code = code || 'case ' || method~labels[name] || ': { static const rx::ExposeTable _rxProcExposed{' || names || '}; '
-    code = code || 'rx::Variables _rxProcVars(vars, _rxProcExposed); rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+    code = code || 'rx::Variables _rxProcVars(vars, _rxProcExposed); rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
     code = code || '_rxIr = _rxRun(_rxProcVars); break; } '
   end
   code = code || 'default: _rxIr = _rxRun(vars); } '
@@ -106,3 +122,5 @@
   code = code || 'if (_rxNone) return std::nullopt; return _rxIr; }; '
   return code
 ::requires 'core/RxQuote.cls'
+::requires 'rules/ExprAtom.cls'
+::requires 'hybrid/rules/HybridFunctionCall.cls'

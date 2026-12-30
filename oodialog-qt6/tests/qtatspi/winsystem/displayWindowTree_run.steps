@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# displayWindowTree_run (Qt only, AT-SPI): upstream's displayWindowTree lists t54_target's window and shows its tree
+wait .ood-dlg >> text=Show
+expect lvRows ==> AT-SPI target
+click .ood-dlg >> text=Show
+wait .ood-dlg >> text=OK
+expect tvRows ==> /^:\S+ \S+: AT-SPI target\|  Text: AT-SPI target\|  Handle: :\S+ \S+\|  Class: #32770\|  ID: 0\|  Coordinates: \d+,\d+,\d+,\d+\|  State: Enabled Visible \|  :\S+ \S+: Name:\|  :\S+ \S+: \|  :\S+ \S+: Loud\|  :\S+ \S+: Press me\|  :\S+ \S+: Close$/
+click .ood-dlg >> text=OK
+wait .ood-dlg >> text=Quit
+click .ood-dlg >> text=Quit

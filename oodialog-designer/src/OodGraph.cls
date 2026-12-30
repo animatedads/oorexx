@@ -272,7 +272,7 @@ parseFailed:
   expose lines nodes
   use strict arg parent, slot, index, text
   if \self~isBody(parent, slot) then
-    raise syntax 93.900 array(oodT("err.graph.oneInstruction"))
+    call oodRefuse oodT("err.graph.oneInstruction")
   kids = self~children(parent, slot)
   if index < 1 then index = 1
   if index > kids~items + 1 then index = kids~items + 1
@@ -418,7 +418,7 @@ parseFailed:
 
 ::method insertCode
   use strict arg parent, slot, index, text
-  if text~strip == "" then raise syntax 93.900 array(oodT("err.graph.nothing"))
+  if text~strip == "" then call oodRefuse oodT("err.graph.nothing")
   return self~applyEdits(.array~of(self~insertEdit(parent, slot, index, text)))
 
 ::method deleteCode
@@ -426,7 +426,7 @@ parseFailed:
   use strict arg id
   self~checkId(id)
   if nodes[id]["KIND"] == "when", self~children(nodes[id]["PARENT"], "when")~items = 1 then
-    raise syntax 93.900 array(oodT("err.graph.lastWhen"))
+    call oodRefuse oodT("err.graph.lastWhen")
   return self~applyEdits(.array~of(self~deleteEdit(id)))
 
 -- move node id to index in parent's slot: one deletion and one insertion,
@@ -436,11 +436,11 @@ parseFailed:
   use strict arg id, parent, slot, index
   self~checkId(id)
   if wordpos(nodes[id]["KIND"], "when otherwise catch finally") > 0 then
-    raise syntax 93.900 array(oodT("err.graph.clause", nodes[id]["KIND"]~upper))
+    call oodRefuse oodT("err.graph.clause", nodes[id]["KIND"]~upper)
   -- not into itself
   p = parent
   do while p > 0
-    if p = id then raise syntax 93.900 array(oodT("err.graph.itself"))
+    if p = id then call oodRefuse oodT("err.graph.itself")
     p = nodes[p]["PARENT"]
   end
   text = self~nodeText(id)
@@ -466,7 +466,7 @@ parseFailed:
   use strict arg id, text
   self~checkId(id)
   n = nodes[id]
-  if text~strip == "" then raise syntax 93.900 array(oodT("err.graph.empty"))
+  if text~strip == "" then call oodRefuse oodT("err.graph.empty")
   -- keep the blanks the header ended with (before THEN, say)
   old = self~headerText(id)
   trail = old~substr(old~strip("T")~length + 1)
@@ -485,8 +485,8 @@ parseFailed:
 ::method checkId
   expose nodes
   use strict arg id
-  if \datatype(id, "W") then raise syntax 93.900 array(oodT("err.graph.noBlock", id))
-  if id < 1 | id > nodes~items then raise syntax 93.900 array(oodT("err.graph.noBlock", id))
+  if \datatype(id, "W") then call oodRefuse oodT("err.graph.noBlock", id)
+  if id < 1 | id > nodes~items then call oodRefuse oodT("err.graph.noBlock", id)
   return 0
 
 /* ---- the trace run ------------------------------------------------------------ */
@@ -514,7 +514,8 @@ parseFailed:
 
 /* A trace run: OodDesign~generate(.OodTraceFilter~new) writes the program
    with probes in every event and form method, and the routine they call,
-   which hands each step to the page (window.oodTrace). */
+   which hands each step to the page (window.oodTrace), or, in the native
+   designer, to the sink in .local["OOD.TRACE"] (v0.39). */
 ::class OodTraceFilter public inherit OodModule
 ::method filter
   use strict arg methodName, code, thread
@@ -526,6 +527,7 @@ parseFailed:
   t~append("::method step class")
   t~append("  -- a message, not a CALL: SIGL stays; RESULT is answered as it was")
   t~append("  use arg where, node, thread, vars")
+  t~append("  if .local[""OOD.STOP""] == 1 then raise halt     -- the native designer's Stop (v0.52)")
   t~append("  text = """"")
   t~append("  do n over vars~allIndexes~sort")
   t~append("    v = vars[n]")
@@ -534,7 +536,25 @@ parseFailed:
   t~append("    if s~length > 60 then s = s~left(57)""...""")
   t~append("    text = text || n""="" || s || ""09""x")
   t~append("  end")
-  t~append("  .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
+  t~append("  -- a run in the native designer's own interpreter: its sink (OodCodeFlow.cls)")
+  t~append("  sink = .local[""OOD.TRACE""]")
+  t~append("  if sink \== .nil then sink~step(where, node, thread, text)")
+  t~append("  else .js~page~js.invokeStrict(""oodTrace"", where, node, thread, text)")
+  t~append("  if vars~hasIndex(""RESULT"") then return vars[""RESULT""]")
+  t~append("  return")
+  t~append("")
+  return t
+
+/* A plain run in the native designer (v0.52): the trace's probe points, but
+   each only asks whether Stop was chosen, so a loop can be stopped. */
+::class OodStopFilter public subclass OodTraceFilter
+::method extraLines
+  t = .array~new
+  t~append("-- the native designer's Stop: each step asks whether it was chosen")
+  t~append("::class OodTraceProbe public")
+  t~append("::method step class")
+  t~append("  use arg where, node, thread, vars")
+  t~append("  if .local[""OOD.STOP""] == 1 then raise halt")
   t~append("  if vars~hasIndex(""RESULT"") then return vars[""RESULT""]")
   t~append("  return")
   t~append("")

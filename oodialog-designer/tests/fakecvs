@@ -1,0 +1,209 @@
+#!/bin/sh
+# fakecvs -- a TEST DOUBLE for the cvs command, not CVS.
+#
+# It exists so test_scm_plugins.rex can exercise CvsPlugin.cls on a machine
+# with no cvs installed.  It implements just the subcommands and output
+# shapes the plugin uses (status, update -p, add, commit, log), in real
+# CVS's formats, backed by a plain directory store:
+#
+#   $CVSROOT/<module>/<path>.fake/   one folder per file in the repository
+#     head                           the head revision ("1.3")
+#     <rev>                          the file's text at that revision
+#     <rev>.msg                      the log message
+#     <rev>.meta                     "author<TAB>date"
+#   working copy: CVS/Root, CVS/Repository, CVS/Entries, as real CVS keeps
+#   them (Entries lines /name/revision/date/options/tag; revision 0 is a
+#   scheduled add).  The plugin cds into the working copy, as CVS requires.
+#
+# Limits, by design: dates are constant, the author is $FAKE_AUTHOR
+# (default "tester"), no branches or sticky tags, keyword expansion is not
+# simulated (the plugin always asks for -kk, the stored text), and nothing
+# here talks to a network.  The test copies this file to a bin folder as
+# "cvs" and puts it on PATH.
+
+LC_ALL=C
+export LC_ALL
+FAKEDATE="2026/12/12 09:00:00"
+DASHES="----------------------------"
+EQUALS="=============================================================================="
+
+root=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    -f|-Q) shift ;;
+    -d) root=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
+sub=$1; shift
+rev=""; msgfile=""; target=""; printonly=0
+while [ $# -gt 0 ]; do
+  case $1 in
+    -p) printonly=1; shift ;;
+    -kk|-A) shift ;;
+    -r) rev=$2; shift 2 ;;
+    -F) msgfile=$2; shift 2 ;;
+    -m) shift 2 ;;
+    --) shift ;;
+    -*) echo "fakecvs: unknown option $1" >&2; exit 1 ;;
+    *) target=$1; shift ;;
+  esac
+done
+
+[ -n "$root" ] || root=$(cat CVS/Root 2>/dev/null)
+module=$(cat CVS/Repository 2>/dev/null)
+store="$root/$module/$target.fake"
+name=$(basename "$target")
+dirpart=$(dirname "$target")
+if [ "$dirpart" = "." ]; then entries="CVS/Entries"; else entries="$dirpart/CVS/Entries"; fi
+
+entries_rev() {
+  [ -f "$entries" ] || return 0
+  awk -F/ -v n="$name" '$2 == n { print $3; exit }' "$entries"
+}
+
+entries_set() { # entries_set <revision>
+  mkdir -p "$(dirname "$entries")"
+  touch "$entries"
+  awk -F/ -v n="$name" '$2 != n' "$entries" > "$entries.keep"
+  echo "/$name/$1/Sat Dec 12 09:00:00 2026//" >> "$entries.keep"
+  mv "$entries.keep" "$entries"
+}
+
+save_revision() { # save_revision <rev>: text, message, meta, head, Entries
+  mkdir -p "$store"
+  cp "$target" "$store/$1"
+  cp "$msgfile" "$store/$1.msg"
+  printf '%s\t%s\n' "${FAKE_AUTHOR:-tester}" "$FAKEDATE" > "$store/$1.meta"
+  echo "$1" > "$store/head"
+  entries_set "$1"
+}
+
+cmd_status() {
+  erev=$(entries_rev)
+  if [ -f "$store/head" ]; then
+    head=$(cat "$store/head")
+    if [ "$erev" = "0" ]; then
+      state="Locally Added"
+    elif [ ! -f "$target" ]; then
+      state="Needs Checkout"
+    elif cmp -s "$target" "$store/$head"; then
+      state="Up-to-date"
+    else
+      state="Locally Modified"
+    fi
+    wrev=${erev:-$head}
+    rrev="$head    $root/$module/$target,v"
+  elif [ "$erev" = "0" ]; then
+    state="Locally Added"
+    wrev="New file!"
+    rrev="No revision control file"
+  else
+    state="Unknown"
+    wrev="No entry for $name"
+    rrev="No revision control file"
+    echo "cvs status: use \`cvs add' to create an entry for $target" >&2
+  fi
+  echo "$EQUALS"
+  echo "File: $name           Status: $state"
+  echo ""
+  echo "   Working revision:    $wrev"
+  echo "   Repository revision: $rrev"
+  echo "   Sticky Tag:          (none)"
+  echo "   Sticky Date:         (none)"
+  echo "   Sticky Options:      (none)"
+  return 0
+}
+
+cmd_update() {
+  [ "$printonly" = 1 ] || { echo "fakecvs: update without -p is not implemented" >&2; exit 1; }
+  r=$rev
+  [ -n "$r" ] || r=$(cat "$store/head" 2>/dev/null)
+  if [ -z "$r" ] || [ ! -f "$store/$r" ]; then
+    echo "cvs update: warning: file \`$target' is not (any longer) pertinent" >&2
+    exit 1
+  fi
+  cat "$store/$r"
+}
+
+cmd_add() {
+  if [ ! -d "$(dirname "$entries")" ]; then
+    echo "cvs add: in directory .:" >&2
+    echo "cvs [add aborted]: there is no version control here" >&2
+    exit 1
+  fi
+  if [ -f "$store/head" ]; then
+    echo "cvs add: $name already exists, with version number $(cat "$store/head")" >&2
+    exit 1
+  fi
+  entries_set 0
+  echo "cvs add: scheduling file \`$name' for addition" >&2
+  echo "cvs add: use \`cvs commit' to add this file permanently" >&2
+  return 0
+}
+
+cmd_commit() {
+  erev=$(entries_rev)
+  if [ "$erev" = "0" ] && [ ! -f "$store/head" ]; then
+    save_revision 1.1
+    echo "RCS file: $root/$module/$target,v"
+    echo "done"
+    echo "Checking in $name;"
+    echo "$root/$module/$target,v  <--  $name"
+    echo "initial revision: 1.1"
+    echo "done"
+    return 0
+  fi
+  if [ -f "$store/head" ]; then
+    head=$(cat "$store/head")
+    if cmp -s "$target" "$store/$head"; then
+      echo "cvs commit: Examining ."
+      return 0
+    fi
+    newrev=$(printf %s "$head" | awk -F. '{ $NF = $NF + 1; print }' OFS=.)
+    save_revision "$newrev"
+    echo "Checking in $name;"
+    echo "$root/$module/$target,v  <--  $name"
+    echo "new revision: $newrev; previous revision: $head"
+    echo "done"
+    return 0
+  fi
+  echo "cvs commit: nothing known about $target" >&2
+  exit 1
+}
+
+cmd_log() {
+  if [ ! -f "$store/head" ]; then
+    echo "cvs log: nothing known about $target" >&2
+    exit 1
+  fi
+  head=$(cat "$store/head")
+  revs=$(ls "$store" | grep -E '^[0-9]+(\.[0-9]+)+$' | sort -t. -k1,1n -k2,2n | awk '{ a[NR] = $0 } END { for (i = NR; i >= 1; i--) print a[i] }')
+  total=$(printf '%s\n' "$revs" | wc -l | tr -d ' ')
+  echo "RCS file: $root/$module/$target,v"
+  echo "Working file: $name"
+  echo "head: $head"
+  echo "branch:"
+  echo "locks: strict"
+  echo "access list:"
+  echo "symbolic names:"
+  echo "keyword substitution: kv"
+  printf 'total revisions: %s;\tselected revisions: %s\n' "$total" "$total"
+  echo "description:"
+  for r in $revs; do
+    meta=$(cat "$store/$r.meta")
+    author=$(printf %s "$meta" | cut -f1)
+    date=$(printf %s "$meta" | cut -f2)
+    echo "$DASHES"
+    echo "revision $r"
+    echo "date: $date;  author: $author;  state: Exp;  lines: +1 -0"
+    cat "$store/$r.msg"
+    if [ -s "$store/$r.msg" ] && [ -n "$(tail -c 1 "$store/$r.msg")" ]; then echo; fi
+  done
+  echo "$EQUALS"
+}
+
+case $sub in
+  status|update|add|commit|log) "cmd_$sub" ;;
+  *) echo "fakecvs: unknown subcommand $sub" >&2; exit 1 ;;
+esac

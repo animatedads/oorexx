@@ -1,0 +1,19 @@
+-- The ooDialog Designer's own layout: what the designer writes.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = ooDialog Designer
+description = Two spaces a level, END under its DO, keywords as written, method bodies at the left edge.
+indent.width = 2
+indent.tabs = no
+tab.width = 8
+indent.do = yes
+indent.end = outer
+indent.select = yes
+indent.then = yes
+indent.continuation = 2
+indent.method = 0
+indent.label = left
+comments.indent = code
+keywords.case = keep
+space.after.comma = keep
+blank.lines.max = 2
+trailing.blanks = strip

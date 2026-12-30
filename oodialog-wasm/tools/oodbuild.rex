@@ -28,6 +28,21 @@ do line over in~arrayIn
   else out~lineout(line)
 end
 in~close
+/* SysIni (v0.43.0): the routines of src/winrexxutil.cls go into oodWeb.cls, so that no page or
+   kit that loads the layer needs one more file.  src/winrexxutil.cls is the ooDialog Qt6 chat's
+   file (oodialog-qt6/src/winrexxutil.cls), kept byte for byte; its header is not repeated. */
+say "oodbuild: adding the routines of winrexxutil.cls (SysIni) to oodWeb.cls"
+util = .stream~new("src/winrexxutil.cls")~~open("READ")
+utilLines = util~arrayIn
+util~close
+out~lineout("")
+out~lineout("/* From winrexxutil.cls (ooDialog Qt6 renderer, Claude (Opus 5.5) for Tom Dyer; CPL 1.0): RexxUtil")
+out~lineout("   functions that only ooRexx for Windows has.  Added here by tools/oodbuild.rex, unchanged. */")
+started = .false
+do line over utilLines
+  if \started then if line~strip~left(2) == "::" then started = .true
+  if started then out~lineout(line)
+end
 out~close
 /* The KDE icons go to a file of their own, not into oodWeb.cls: they are under the GNU LGPL
    and oodWeb.cls is under the CPL.  One line for each row of src/kde-icons.map:
@@ -71,8 +86,14 @@ printTo = .stream~new("dist/oodPrint.cls")~~open("WRITE REPLACE")
 printTo~arrayOut(printFrom~arrayIn)
 printFrom~close
 printTo~close
-say "oodbuild: copying the four .cls files and oodKdeIcons.txt to site/ for the demo page"
-do name over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls", "oodPrint.cls", "oodKdeIcons.txt")
+say "oodbuild: copying winsystm.cls"                    -- (v0.43.0) the Qt6 chat's file, byte for byte: WindowsClipboard off Windows
+sysFrom = .stream~new("src/winsystm.cls")~~open("READ")
+sysTo = .stream~new("dist/winsystm.cls")~~open("WRITE REPLACE")
+sysTo~arrayOut(sysFrom~arrayIn)
+sysFrom~close
+sysTo~close
+say "oodbuild: copying the five .cls files and oodKdeIcons.txt to site/ for the demo page"
+do name over .array~of("ooDialog.cls", "oodWeb.cls", "ooShapes.cls", "oodPrint.cls", "winsystm.cls", "oodKdeIcons.txt")
   from = .stream~new("dist/"name)~~open("READ")
   to = .stream~new("site/"name)~~open("WRITE REPLACE")
   to~arrayOut(from~arrayIn)

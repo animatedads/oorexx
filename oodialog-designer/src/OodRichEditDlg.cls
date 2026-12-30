@@ -70,7 +70,7 @@
 -- in initDialog: the editor, its events connected
 ::method richEdit
   use strict arg viewId, proxyId, vbarId = 0, hbarId = 0
-  self~oodreGuardCancel
+  self~oodreConnectDropFiles
   surface = self~newPushButton(viewId)
   edit = self~newEdit(proxyId)
   proxy = .OodEditProxy~new(edit)
@@ -118,24 +118,38 @@
     if t[i] == mouse then return t["V"i~substr(2)]
   end
   return .nil
--- Escape in the proxy is also the dialog's IDCANCEL.  A method of the
--- mixin is found after the dialog's superclass's (UserDialog's cancel wins),
--- so richEdit gives this dialog object a cancel of its own (once): an editor that had a list,
--- a tooltip, the find bar or a drag open takes the Escape, and the dialog
--- stays; otherwise the dialog's class cancel runs as before.
+-- Escape in the proxy is also the dialog's IDCANCEL.  A dialog whose
+-- editors should take Escape first (a list, a tooltip, the find bar or a drag
+-- open) says so in its own cancel:
+--     ::method cancel unguarded
+--       if self~richEditTookEscape then return 0
+--       forward class (super)
+-- (A mixin method is found after UserDialog's cancel, and an object-level
+-- cancel that ran the class's one with run() hung ooRexx/WASM.)
 ::method richEditTookEscape
   t = self~oodreTable
   do i over t~allIndexes
     if i~left(1) == "V" then if t[i]~takeEscape then return .true
   end
   return .false
-::method oodreGuardCancel private
-  expose oodreCancelSet
-  if var("OODRECANCELSET") then return
-  oodreCancelSet = .true
-  self~oodreTable["-CANCEL"] = self~instanceMethod("CANCEL")   -- the one it had: run when no editor takes the Escape
-  self~setMethod("CANCEL", .array~of("if self~richEditTookEscape then return 0", -
-    "self~run(self~oodreTable['-CANCEL'], 'A', arg(1, 'A'))", "if var('RESULT') then return result"), "OBJECT")
+::method oodreConnectDropFiles private
+  expose oodreDropsSet
+  if var("OODREDROPSSET") then return
+  oodreDropsSet = .true
+  if \self~hasMethod("CONNECTDROPFILES") then return
+  self~connectDropFiles("oodre_dropFiles")
+::method oodre_dropFiles unguarded
+  use arg files, point, id = 0, control = .nil
+  if self~richEditDropFiles(files, point) then return 0
+  if self~hasMethod("ONDROPFILES") then return self~onDropFiles(files, point, id, control)
+  return 0
+::method richEditDropFiles                -- files (an Array of names) at point (dialog client coordinates): .true if an editor took them
+  use strict arg files, point
+  hit = self~oodreEditorAt(self, point~x, point~y)
+  if hit == .nil then return .false
+  done = hit[1]~dropAt(hit[2], hit[3], .OodDropPayload~new("FILES", files, "desktop"))
+  if done then hit[1]~proxy~focus
+  return done
 ::method oodre_change unguarded
   use arg wParam
   ed = self~richEditFor(wParam // 65536)
@@ -336,3 +350,4 @@
 ::requires "ooDialog.cls"
 ::requires "OodRichEdit.cls"
 ::requires "OodEditSearch.cls"
+::requires "OodEditDrop.cls"

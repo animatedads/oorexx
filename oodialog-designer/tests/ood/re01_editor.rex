@@ -13,6 +13,9 @@ return 0
 ::requires "OodRichEditDlg.cls"
 
 ::class EditorDemo subclass UserDialog inherit OodRichEditHost
+::method cancel unguarded              -- Escape: the editors first
+  if self~richEditTookEscape then return 0
+  forward class (super)
 ::method init
   forward class (super) continue
   self~create(10, 10, 300, 200, "OodRichEdit: code and a CRM note", "CENTER")

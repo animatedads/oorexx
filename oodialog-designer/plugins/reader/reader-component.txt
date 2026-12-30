@@ -1,0 +1,20 @@
+-- The evidence reader: a document, a question and its choices, answered by
+-- the estate's SLAM reader (Boston Crab: on this computer, it says CANNOT
+-- TELL rather than guess) or by a model command whose endpoint is declared
+-- (docs/PREPACKAGED.md).
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  Boston Crab: Claude (Opus 5.5), Reasoned Thought: Claude / ChatGPT.
+component id=reader class=OodReaderComponent file=OodReaderComponent.cls builder=1 label="Evidence reader (SLAM)" label.de="Beweisleser (SLAM)" events="ANSWERED ERROR" flows="a document, a question and its choices: read on this computer by SLAM, or sent to the model command's endpoint" settingsclass=OodReaderSettings.cls runs=native
+setting key=engine value=slam kind=choice label="Read by" label.de="Gelesen von" choices="slam=the SLAM reader, on this computer|command=a model command (its endpoint declared)" choices.de="slam=dem SLAM-Leser, auf diesem Rechner|command=einem Modellbefehl (sein Endpunkt angegeben)"
+setting key=slam value=oorexx_slam_bostoncrab_v0.61 kind=text label="SLAM reader package" label.de="Paket des SLAM-Lesers"
+setting key=command value="" kind=text label="Model command (e.g. claude -p)" label.de="Modellbefehl (z. B. claude -p)"
+setting key=endpoint value=local:boston-crab kind=text label="It sends to" label.de="Er sendet an"
+setting key=residency value=LOCAL kind=residency label="That endpoint is in" label.de="Dieser Endpunkt liegt in"
+member role=documentLabel kind=STATIC x=0 y=2 w=60 h=10 text="Document" text.de="Dokument"
+member role=document kind=EDIT x=0 y=14 w=330 h=60 opts=MULTILINE
+member role=questionLabel kind=STATIC x=0 y=80 w=60 h=10 text="Question" text.de="Frage"
+member role=question kind=EDIT x=64 y=78 w=266 h=12
+member role=choicesLabel kind=STATIC x=0 y=96 w=60 h=10 text="Choices" text.de="Antworten"
+member role=choices kind=EDIT x=64 y=94 w=266 h=36 opts=MULTILINE
+member role=ask kind=PUSHBUTTON x=270 y=134 w=60 h=14 text="Ask" text.de="Fragen"
+member role=answer kind=EDIT x=0 y=152 w=330 h=40 opts="MULTILINE READONLY"
+handles role=ask event=CLICKED call=ask

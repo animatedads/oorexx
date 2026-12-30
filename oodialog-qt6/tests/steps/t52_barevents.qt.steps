@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t52_barevents.steps (v0.42.0, tool bar, re-bar and calendar events):
+# the tool bar's buttons by the player's .ood-tb scope, with the mouse (their notices come from the mouse,
+# not from a click); the month view's title is QCalendarWidget's month button; the double click off the
+# buttons at a point of the bar right of them (the page's -6 counts from the right edge).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+# page steps: sha256 f4f29d6ebcb324bd5f185b08847bc1802d540194f5a6df734cace18668564181
+wait .ood-dlg >> text="Ok"
+sleep 400
+mouse click .ood-tb >> text=Alpha @ 6 4
+sleep 300
+mouse rclick .ood-tb >> text=Beta @ 6 4
+sleep 300
+mouse move .ood-rbband @ 30 5
+sleep 300
+mouse click .ood-mc-title @ 5 5
+sleep 300
+click .ood-mc-title
+sleep 300
+click .ood-mc-cell >> nth=3
+sleep 300
+mouse dblclick .ood-tb @ 300 4
+wait .ood-dlg >> nth=1 >> text=/Available/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=0 => Gamma
+click .ood-dlg >> nth=1 >> text=/Add/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=1 => Alpha
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Down/
+sleep 300
+select .ood-dlg >> nth=1 >> select >> nth=1 => Beta
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Remove/
+sleep 300
+click .ood-dlg >> nth=1 >> text=/Help/
+sleep 200
+click .ood-dlg >> nth=1 >> text=/Close/
+sleep 500
+click .ood-dlg >> text="Ok"

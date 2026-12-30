@@ -76,6 +76,10 @@ if [[ -n "${RX2CPP_COMPILER_LIB:-}" ]]; then
     [[ -f "$RX2CPP_COMPILER_LIB/librx2cppc.so" ]] || { echo "rx2cpp: no librx2cppc.so in $RX2CPP_COMPILER_LIB" >&2; exit 66; }
     { sed -e "/^::requires '/d" "$ROOT/rx2cpp_native_library.rex"; echo "::requires 'rx2cppc' library"; } > "$TMP/rx2cpp_driver.rex"
     (cd "$ROOT" && LD_LIBRARY_PATH="$RX2CPP_COMPILER_LIB:$LD_LIBRARY_PATH" "$REXX_BIN" "$TMP/rx2cpp_driver.rex" "$SOURCE" "$TMP/generated" "$PACKAGE")
+elif [[ -n "${RX2CPP_GENERATED_COPY:-}" ]]; then
+    # (native/build_self.sh: the generator's files and output as they are, for the fixed point)
+    (cd "$ROOT" && "$REXX_BIN" rx2cpp_native_library.rex "$SOURCE" "$TMP/generated" "$PACKAGE") 2>&1 | tee "$RX2CPP_GENERATED_COPY.log"
+    mkdir -p "$RX2CPP_GENERATED_COPY"; cp "$TMP"/generated* "$RX2CPP_GENERATED_COPY/"
 else
     (cd "$ROOT" && "$REXX_BIN" rx2cpp_native_library.rex "$SOURCE" "$TMP/generated" "$PACKAGE")
 fi
@@ -83,7 +87,14 @@ fi
 # otherwise make them process-wide (STB_GNU_UNIQUE overrides -Bsymbolic) and two loaded libraries would share them.
 uniqueflag=( )
 if "$CXX" -fno-gnu-unique -x c++ -E /dev/null >/dev/null 2>&1; then uniqueflag=( -fno-gnu-unique ); fi
-cxxflags=( -std=c++17 -O2 -fPIC -Wall -Wextra -Werror "${uniqueflag[@]}"
+# A library's thread-local variables are its own (no process-wide copy: above), so a function finds them all with one
+# call (-ftls-model=local-dynamic), and it calls other libraries through their addresses, not a stub (-fno-plt). Someone
+# else's thread-local variable does not link then ("unresolvable R_X86_64_DTPOFF32"): none is used (std::call_once would).
+tlsflags=( )
+if [[ ${#uniqueflag[@]} -gt 0 ]] && "$CXX" -ftls-model=local-dynamic -fno-plt -x c++ -E /dev/null >/dev/null 2>&1; then
+    tlsflags=( -ftls-model=local-dynamic -fno-plt )
+fi
+cxxflags=( -std=c++17 -O2 -fPIC -Wall -Wextra -Werror "${uniqueflag[@]}" "${tlsflags[@]}"
     -I"$OO_INCLUDE" -I"$ROOT/include" -I"$ROOT/hybrid" -I"$TMP" -DRX2CPP_HOST_API "${bifflags[@]}" )
 objs=( )
 # generated.cpp is one self-contained chunk per class (each starts with the compiler-output comment and its own

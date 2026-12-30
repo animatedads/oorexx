@@ -1,0 +1,11 @@
+# WIRE-DIRECT/0.1 declarative model.
+# The Greeter: a Wire definition with a text input and a button, for the
+# ooDialog renderer (Claude (Opus 5.5)); the MailReader is ChatGPT's.
+Window greeter title="Wire Greeter" width=480 height=320
+  Stack body
+    Label prompt text="Your name"
+    TextInput name value=""
+    Button greet text=Greet
+    Label answer text="Nobody greeted yet"
+    Scroll logScroll expand=true
+      Document log value=""

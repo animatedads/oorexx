@@ -1,0 +1,50 @@
+# The Wire studio: an element, its event, behaviour typed and committed,
+# the application run, a property set, the design saved.
+wait .ood-dlg >> text=Window greeter reports no events
+sleep 800
+shot wi03_open
+click .ood-dlg >> .ood-tv >> text=Button greet
+wait .ood-dlg >> text=choose an event
+select .ood-dlg >> select[size] => Click
+wait .ood-dlg >> text=Editing on_greet_Click
+sleep 500
+mouse down .ood-dlg >> button:text-is("code") @ 60 20
+mouse up .ood-dlg >> button:text-is("code") @ 60 20
+sleep 300
+press Control+End
+press Enter
+type event~ui~byId("answer")~text = "Hello from the studio"
+sleep 500
+shot wi03_code
+click .ood-dlg >> button:text-is("Commit")
+wait .ood-dlg >> text=Bound on_greet_Click
+click .ood-dlg >> .ood-tv >> text=Label answer
+wait .ood-dlg >> text=reports no events
+sleep 500
+# the text row chosen, then a click in its value opens its editor
+mouse down .ood-dlg >> button:text-is("grid") @ 20 4
+mouse up .ood-dlg >> button:text-is("grid") @ 20 4
+sleep 500
+mouse down .ood-dlg >> button:text-is("grid") @ 260 4
+mouse up .ood-dlg >> button:text-is("grid") @ 260 4
+sleep 800
+press Control+a
+type Waiting
+press Enter
+wait .ood-dlg >> text=Set text of answer
+# Run last before Save: on Qt's offscreen platform no window is active after the
+# application's window closes, so keys typed after it would reach nothing
+click .ood-dlg >> button:text-is("Run")
+wait .ood-dlg >> text=Waiting
+sleep 800
+click .ood-dlg >> button:text-is("Greet")
+wait .ood-dlg >> text=Hello from the studio
+sleep 300
+shot wi03_ran
+press Escape
+wait .ood-dlg >> text=Ran, with 1 bindings
+click .ood-dlg >> button:text-is("Save")
+wait .ood-dlg >> text=Saved
+sleep 300
+shot wi03_saved
+press Escape

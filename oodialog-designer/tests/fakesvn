@@ -1,0 +1,296 @@
+#!/bin/sh
+# fakesvn -- a TEST DOUBLE for the svn command, not Subversion.
+#
+# It exists so test_scm_plugins.rex can exercise SvnPlugin.cls on a machine
+# with no svn installed.  It implements just the subcommands and output
+# shapes the plugin uses (info, list, cat, add, status, commit, log), in
+# real svn's formats, backed by a plain directory store:
+#
+#   repository root (the file:// URL's directory)
+#     .fakerev                  the global revision counter
+#     .fakehist/<path>.rev      "rev author" of the last change
+#     .fakehist/<path>.v<rev>   the file's text at that revision
+#     .fakehist/<path>.log.<rev>  "author<TAB>date" then the log message
+#     <path>                    the file itself, at HEAD
+#   working copy
+#     .svn/fake-url             the repository URL (file://...)
+#     .svn/fake-added           scheduled-add paths, one a line
+#
+# Limits, by design: dates are constant, authors come from --username or
+# $FAKE_AUTHOR (default "tester"), a path that is both a file and a folder
+# prefix breaks the history store, and nothing here talks to a network.
+# The test copies this file to a bin folder as "svn" and puts it on PATH.
+
+LC_ALL=C
+export LC_ALL
+FAKEDATE="2026-12-12 09:00:00 +0000"
+SEPARATOR="------------------------------------------------------------------------"
+
+decode20() { printf %s "$1" | sed 's/%20/ /g'; }
+encode20() { printf %s "$1" | sed 's/ /%20/g'; }
+
+# a target as a filesystem path (file:// URLs map straight onto the store)
+urlpath() {
+  case $1 in
+    file://*) decode20 "${1#file://}" ;;
+    *) printf %s "$1" ;;
+  esac
+}
+
+# the repository root at or above a path: the folder holding .fakerev
+findroot() {
+  d=$1
+  while [ ! -f "$d/.fakerev" ]; do
+    parent=$(dirname "$d")
+    [ "$parent" = "$d" ] && return 1
+    d=$parent
+  done
+  printf %s "$d"
+}
+
+# the working-copy root at or above a path: the folder holding .svn
+wcroot() {
+  d=$1
+  [ -d "$d" ] || d=$(dirname "$d")
+  while [ ! -d "$d/.svn" ]; do
+    parent=$(dirname "$d")
+    [ "$parent" = "$d" ] && return 1
+    d=$parent
+  done
+  printf %s "$d"
+}
+
+relto() { # relto <root> <path>: path relative to root ("" for root itself)
+  if [ "$2" = "$1" ]; then printf %s ""; else printf %s "${2#"$1"/}"; fi
+}
+
+counter() { cat "$1/.fakerev" 2>/dev/null || echo 0; }
+
+err_nonexistent() { # err_nonexistent <url> <root>
+  echo "svn: E160013: URL '$1' non-existent in revision $(counter "$2")" >&2
+  exit 1
+}
+
+info_block() { # info_block <path> <name> <url> <rooturl> <rev> <kind> <author> <lastrev>
+  echo "Path: $1"
+  echo "Name: $2"
+  echo "URL: $3"
+  echo "Relative URL: ^${3#"$4"}"
+  echo "Repository Root: $4"
+  echo "Repository UUID: 00000000-0000-0000-0000-000000000000"
+  echo "Revision: $5"
+  echo "Node Kind: $6"
+  echo "Last Changed Author: $7"
+  echo "Last Changed Rev: $8"
+  echo "Last Changed Date: $FAKEDATE (Sat, 12 Dec 2026)"
+}
+
+cmd_info() {
+  if [ -f "$target/.svn/fake-url" ]; then
+    url=$(cat "$target/.svn/fake-url")
+    root=$(urlpath "$url")
+    rev=$(counter "$root")
+    info_block "$target" "$(basename "$target")" "$url" "$url" "$rev" directory tester "$rev"
+    return 0
+  fi
+  p=$(urlpath "$target")
+  root=$(findroot "$p") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  [ -e "$p" ] || err_nonexistent "file://$(encode20 "$p")" "$root"
+  rel=$(relto "$root" "$p")
+  rev=$(counter "$root")
+  if [ -d "$p" ]; then kind=directory; else kind=file; fi
+  lastrev=$rev; author=tester
+  if [ -n "$rel" ] && [ -f "$root/.fakehist/$rel.rev" ]; then
+    read lastrev author < "$root/.fakehist/$rel.rev"
+  fi
+  info_block "$(basename "$p")" "$(basename "$p")" "file://$(encode20 "$p")" \
+    "file://$(encode20 "$root")" "$rev" "$kind" "$author" "$lastrev"
+}
+
+cmd_list() {
+  p=$(urlpath "$target")
+  root=$(findroot "$p") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  [ -d "$p" ] || err_nonexistent "file://$(encode20 "$p")" "$root"
+  for e in "$p"/* "$p"/.[!.]*; do
+    [ -e "$e" ] || continue
+    name=$(basename "$e")
+    case $name in .fakerev|.fakehist) continue ;; esac
+    if [ -d "$e" ]; then echo "$name/"; else echo "$name"; fi
+  done | sort
+}
+
+cmd_cat() {
+  p=$(urlpath "$target")
+  root=$(findroot "$p") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  rel=$(relto "$root" "$p")
+  if [ -n "$rev" ] && [ "$rev" != "HEAD" ]; then
+    f="$root/.fakehist/$rel.v$rev"
+  else
+    f="$p"
+  fi
+  [ -f "$f" ] || err_nonexistent "file://$(encode20 "$p")" "$root"
+  cat "$f"
+}
+
+cmd_add() {
+  wc=$(wcroot "$target") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  rel=$(relto "$wc" "$target")
+  root=$(urlpath "$(cat "$wc/.svn/fake-url")")
+  if [ -e "$root/$rel" ]; then
+    echo "svn: warning: W150002: '$target' is already under version control" >&2
+    exit 1
+  fi
+  [ -e "$target" ] || { echo "svn: E200009: '$target' does not exist" >&2; exit 1; }
+  added="$wc/.svn/fake-added"
+  touch "$added"
+  if [ "$parents" = 1 ]; then
+    prefix=""
+    oldifs=$IFS; IFS=/
+    for part in $rel; do
+      if [ -z "$prefix" ]; then prefix=$part; else prefix="$prefix/$part"; fi
+      grep -qxF "$prefix" "$added" || echo "$prefix" >> "$added"
+      echo "A         $prefix"
+    done
+    IFS=$oldifs
+  else
+    grep -qxF "$rel" "$added" || echo "$rel" >> "$added"
+    echo "A         $rel"
+  fi
+}
+
+cmd_status() {
+  wc=$(wcroot "$target") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  rel=$(relto "$wc" "$target")
+  root=$(urlpath "$(cat "$wc/.svn/fake-url")")
+  added="$wc/.svn/fake-added"
+  if [ -d "$target" ]; then
+    [ -f "$added" ] || return 0
+    while IFS= read -r entry; do
+      case $entry in
+        "$rel"/*) echo "A       $wc/$entry" ;;
+        "$rel") [ -n "$rel" ] && echo "A       $wc/$entry" ;;
+      esac
+    done < "$added"
+    return 0
+  fi
+  if [ -f "$added" ] && grep -qxF "$rel" "$added"; then
+    echo "A       $target"
+  elif [ -f "$root/$rel" ]; then
+    cmp -s "$target" "$root/$rel" || echo "M       $target"
+  elif [ -e "$target" ]; then
+    echo "?       $target"
+  fi
+  return 0
+}
+
+cmd_commit() {
+  wc=$(wcroot "$target") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  rel=$(relto "$wc" "$target")
+  root=$(urlpath "$(cat "$wc/.svn/fake-url")")
+  added="$wc/.svn/fake-added"
+  touch "$added"
+  # the files to commit: the target file, or the scheduled adds under a
+  # folder.  Lists are files, one path a line, so blanks in names survive.
+  candidates="$wc/.svn/fake-candidates"
+  changed="$wc/.svn/fake-changed"
+  : > "$candidates"; : > "$changed"
+  if [ -f "$target" ]; then
+    echo "$rel" > "$candidates"
+  else
+    while IFS= read -r entry; do
+      case $entry in
+        "$rel"/*) [ -f "$wc/$entry" ] && echo "$entry" >> "$candidates" ;;
+      esac
+    done < "$added"
+  fi
+  while IFS= read -r f; do
+    if grep -qxF "$f" "$added"; then
+      echo "$f" >> "$changed"
+    elif ! cmp -s "$wc/$f" "$root/$f"; then
+      echo "$f" >> "$changed"
+    fi
+  done < "$candidates"
+  if [ ! -s "$changed" ]; then
+    rm -f "$candidates" "$changed"
+    return 0
+  fi
+  newrev=$(( $(counter "$root") + 1 ))
+  echo "$newrev" > "$root/.fakerev"
+  author=${username:-${FAKE_AUTHOR:-tester}}
+  while IFS= read -r f; do
+    if grep -qxF "$f" "$added"; then verb=Adding; else verb=Sending; fi
+    mkdir -p "$(dirname "$root/$f")" "$(dirname "$root/.fakehist/$f")"
+    cp "$wc/$f" "$root/$f"
+    cp "$wc/$f" "$root/.fakehist/$f.v$newrev"
+    printf '%s %s\n' "$newrev" "$author" > "$root/.fakehist/$f.rev"
+    {
+      printf '%s\t%s\n' "$author" "$FAKEDATE"
+      cat "$msgfile"
+      if [ -s "$msgfile" ] && [ -n "$(tail -c 1 "$msgfile")" ]; then echo; fi
+    } > "$root/.fakehist/$f.log.$newrev"
+    printf '%-15s%s\n' "$verb" "$f"
+  done < "$changed"
+  echo "Transmitting file data .done"
+  echo "Committing transaction..."
+  echo "Committed revision $newrev."
+  # committed files and their folder chain leave the scheduled list
+  keep="$added.keep"
+  : > "$keep"
+  while IFS= read -r entry; do
+    drop=0
+    while IFS= read -r f; do
+      case $f in "$entry"|"$entry"/*) drop=1 ;; esac
+    done < "$changed"
+    [ "$drop" = 0 ] && echo "$entry" >> "$keep"
+  done < "$added"
+  mv "$keep" "$added"
+  rm -f "$candidates" "$changed"
+}
+
+cmd_log() {
+  p=$(urlpath "$target")
+  root=$(findroot "$p") || { echo "svn: E155007: '$target' is not a working copy" >&2; exit 1; }
+  rel=$(relto "$root" "$p")
+  revs=""
+  for vf in "$root/.fakehist/$rel".v*; do
+    [ -e "$vf" ] || continue
+    revs="$revs ${vf##*.v}"
+  done
+  [ -n "$revs" ] || err_nonexistent "file://$(encode20 "$p")" "$root"
+  echo "$revs" | tr ' ' '\n' | sort -rn | head -n "$limit" | while read -r r; do
+    [ -n "$r" ] || continue
+    logfile="$root/.fakehist/$rel.log.$r"
+    meta=$(head -n 1 "$logfile")
+    author=$(printf %s "$meta" | cut -f1)
+    date=$(printf %s "$meta" | cut -f2)
+    nlines=$(tail -n +2 "$logfile" | wc -l)
+    nlines=$(printf %s "$nlines" | tr -d ' ')
+    if [ "$nlines" = 1 ]; then word=line; else word=lines; fi
+    echo "$SEPARATOR"
+    echo "r$r | $author | $date (Sat, 12 Dec 2026) | $nlines $word"
+    echo ""
+    tail -n +2 "$logfile"
+  done
+  echo "$SEPARATOR"
+}
+
+sub=$1; shift
+username=""; rev=""; limit=999; msgfile=""; parents=0; target=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --non-interactive) shift ;;
+    --username) username=$2; shift 2 ;;
+    -r) rev=$2; shift 2 ;;
+    -l) limit=$2; shift 2 ;;
+    -F) msgfile=$2; shift 2 ;;
+    --parents) parents=1; shift ;;
+    --) shift ;;
+    -*) echo "fakesvn: unknown option $1" >&2; exit 1 ;;
+    *) target=$1; shift ;;
+  esac
+done
+
+case $sub in
+  info|list|cat|add|status|commit|log) "cmd_$sub" ;;
+  *) echo "fakesvn: unknown subcommand $sub" >&2; exit 1 ;;
+esac

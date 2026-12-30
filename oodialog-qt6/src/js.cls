@@ -151,11 +151,35 @@
 ::method screen;     return oodqt_call("screen", "")
 ::method windowAt;   return self~send("windowAt", arg(1, "A"))     -- v0.21.0: the window at a point of the screen, "key id"
 ::method deliver;    return self~send("deliver", arg(1, "A"))      -- v0.20.0: a file handed to the user (name, mime, hex, title)
+::method clipboard;  return self~send("clipboard", arg(1, "A"))    -- v0.30.0: the system clipboard (get, set TEXT, empty, has), for winsystm.cls
+::method imagePPM                                                 -- v0.38.0: a picture's bytes (JPEG, PNG, GIF, BMP and what else Qt reads here) as a binary PPM,
+  use strict arg bytes, maxWidth = 0, maxHeight = 0               -- "P6 w h 255", a newline, w*h*3 bytes R G B from the top: on white, turned by its EXIF orientation,
+  in = SysTempFileName(self~tempDir"/oodqt-img-?????.in")          -- sRGB, made smaller (never larger) to fit maxWidth x maxHeight (0: no limit).  A failure answers a
+  out = in~left(in~length - 3)"ppm"                               -- line "error: ...", so the answer starts with "P6" only when it is a picture.  (The ooPaint chat's call.)
+  s = .stream~new(in)
+  if s~open("write replace") \== "READY:" then return "error: cannot write a temporary file in" self~tempDir
+  s~charOut(bytes); s~close
+  answer = oodqt_call("imagePPM", in || self~FS || out || self~FS || maxWidth || self~FS || maxHeight)
+  if answer == "" then do
+    s = .stream~new(out)
+    answer = "error: no picture was written"
+    if s~open("read") == "READY:" then do
+      answer = s~charIn(1, s~chars)
+      s~close
+    end
+  end
+  call SysFileDelete in
+  call SysFileDelete out
+  return answer
+::method tempDir private
+  dir = value("TMPDIR", , "ENVIRONMENT")
+  if dir == "" then dir = "/tmp"
+  return dir~strip("T", "/")
 ::method keyDown;    return self~send("keyDown", arg(1, "A"))      -- v0.24.0: is this virtual key held down now, 1 or 0
 ::method topDialog;  return self~send("topDialog", arg(1, "A"))    -- v0.24.0: the key of the top-level dialog in front, "" for none
 ::method typeof                                                   -- what this renderer has: oodWeb asks before it uses a call that came later
   use strict arg name                                             -- (gdiBatch: oodialog-wasm v0.37.0; gdiShow and the drop calls: v0.38.0, v0.39.0)
-  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree"~caselessWordPos(name) > 0 then return "function"
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard imagePPM"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
 ::method gdiShow;    return oodqt_call("gdiShow", "")             -- v0.24.0 (the page's v0.39.0): what was drawn appears, every layer in one step
 ::method dropPath;   return self~send("dropPath", arg(1, "A"))    -- v0.24.0 (the page's v0.38.0): drop n's file i, its own name on disk
@@ -188,5 +212,8 @@
   end
   return out~makeString("L", self~FS)
 
+-- SysIni and winsystm.cls: from ooDialog/WASM v0.43.1 the layer carries the only copies (v0.35.0): SysIni inside its
+-- oodWeb.cls, winsystm.cls in its dist/.  This renderer wrote them (v0.30.0 to v0.32.1) and sends changes to the
+-- WASM chat as diffs.  winsystm.cls's WindowsClipboard calls this renderer's clipboard below.
 ::routine oodqt_call public external "LIBRARY oodqt oodqt_call"
 ::routine oodqt_next public external "LIBRARY oodqt oodqt_next"

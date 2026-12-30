@@ -1,0 +1,21 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# page steps: sha256 6a1044bc8b001b43f6e7cc8e76e199d2fcec04f51eb220644cd8c5930fecdf1e (oodialog-wasm v0.43.1 2695b0e)
+# Qt dialect of t56_lastmove (v0.35.0): the page sends a press and two moves in one task, then two moves and the
+# release in another, to show its 30 ms thinning no longer drops the last move.  The renderer does not thin; the
+# player's mouse move is six moves from where the pointer was, so each move here is one pixel, one move (as in
+# t55_fastdrag): two drags, then two more, and the last at the release's point.
+wait .ood-dlg >> text=waiting
+sleep 300
+mouse move .ood-dlg .ood-c >> nth=0 @ 20 10
+mouse down .ood-dlg .ood-c >> nth=0 @ 20 10
+mouse move .ood-dlg .ood-c >> nth=0 @ 21 10
+mouse move .ood-dlg .ood-c >> nth=0 @ 22 10
+wait .ood-dlg >> text=/drags: 2/
+sleep 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 23 10
+mouse move .ood-dlg .ood-c >> nth=0 @ 24 10
+mouse up .ood-dlg .ood-c >> nth=0 @ 24 10
+wait .ood-dlg >> text=released
+click .ood-dlg >> text=Close

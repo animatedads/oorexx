@@ -141,21 +141,30 @@
   if \ctx~hasMethod('SELFISVARIABLE') then return .false
   return ctx~selfIsVariable
 ::method fileContext private
+  path = .RxExprAtom~filePath
+  if path == '' then return 'rx::libraryContext()'
+  return 'rx::libraryContext(' || .RxQuote~cpp(path) || ')'
+/* the source file this code came from, when it is not the library's own name ('') */
+::method filePath class
   map = .local['RX2CPP.SOURCEMAP']
   line = .local['RX2CPP.RAWLINE']
-  if map == .nil | line == .nil then return 'rx::libraryContext()'
+  if map == .nil | line == .nil then return ''
   path = ''
   do entry over map
     if entry[1] <= line then path = entry[2]
   end
-  if path == '' | path == value('RX2CPP_PACKAGE_NAME', , 'ENVIRONMENT') then return 'rx::libraryContext()'
-  return 'rx::libraryContext(' || .RxQuote~cpp(path) || ')'
+  if path == value('RX2CPP_PACKAGE_NAME', , 'ENVIRONMENT') then return ''
+  return path
 ::method activationContext private
   use arg ctx
   s = ctx~stream
   following = ''
   if s~is('~') & s~lookAheadKind(1) == 'IDENT' then following = s~lookAheadText(1)
   if following == 'PACKAGE' then return self~fileContext
+  return .RxExprAtom~contextOf(ctx, following)
+/* the context of the activation this code runs in, for the message following (its variables only when it asks for them) */
+::method contextOf class
+  use arg ctx, following
   if \ctx~hasMethod('CURRENT') then return 'rx::libraryContext()'
   method = ctx~current
   if method == .nil then return 'rx::libraryContext()'

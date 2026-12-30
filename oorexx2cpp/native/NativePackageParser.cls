@@ -24,7 +24,7 @@
   interpretedPublic = .array~new
   directives = .array~new     /* every directive at clause start: line kind name words */
   options = .RxNativePackageOptions~new~parse(source)
-  tokens = .RxLexer~new(source)~scan
+  tokens = .RxLexer~tokensOf(source)
   positions = .array~new
   optionsLines = .directory~new
   previous = 'SEP'

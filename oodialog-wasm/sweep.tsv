@@ -31,17 +31,17 @@ examples/openSaveFileDemo.rex	shows
 examples/publicRoutines_demo.rex	shows
 examples/saveFileWithFilter.rex	shows
 examples/simpleFolderBrowse.rex	shows
-examples/stopWatch.rex	outside:winSystm.cls
+examples/stopWatch.rex	shows
 examples/useTools.rex	shows
 ftyperex.rex	outside:winsystm.cls
-menus/BinaryMenuBar.rex	error:Error 98.900 ooDialog/WASM: a BinaryMenuBar needs a reader of binary Windows resources; set .oodn~resourceProv
+menus/BinaryMenuBar.rex	shows
 menus/ContextMenu.rex	shows
 menus/ScriptMenuBar.rex	shows
 menus/UserMenuBar.rex	shows
 mouse/dragNdrop.rex	shows
 mouse/mouseWheel.rex	shows
-oleinfo/oleinfo.rex	outside:WINSYSTM.CLS
-ooRexxTry/ooRexxTry.rex	outside:winsystm.cls
+oleinfo/oleinfo.rex	shows
+ooRexxTry/ooRexxTry.rex	shows
 oobandit.rex	shows
 oobmpvu.rex	shows
 oodStandardDialogs.rex	shows
@@ -50,7 +50,7 @@ oodpbar.rex	shows
 oodraw.rex	shows
 oograph.rex	shows
 oophil.rex	shows
-oovideo.rex	error:Error 6.1 Unmatched comment delimiter ("/*") on line 44.
+oovideo.rex	shows
 oowalk2.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
 oowalker.rex	shows
 propertySheet.tabControls/PropertySheetDemo.rex	shows
@@ -88,7 +88,7 @@ tutorial/employe6.rex	shows
 tutorial/employe7.rex	shows
 tutorial/employe8.rex	shows
 tutorial/employe9.rex	shows
-tutorial/employe9menuDyn.rex	error:Error 98.900 ooDialog/WASM: a BinaryMenuBar needs a reader of binary Windows resources; set .oodn~resourceProv
+tutorial/employe9menuDyn.rex	shows
 tutorial/employee10menuRc.rex	shows
 tutorial/employee11tab.rex	shows
 tutorial/textScroll.rex	shows
@@ -100,7 +100,7 @@ userGuide/exercises/Exercise03/WowView.rex	ended
 userGuide/exercises/Exercise04/CustomerView.rex	ended
 userGuide/exercises/Exercise04/Extras/DlgData/ASimpleDialog.rex	shows
 userGuide/exercises/Exercise04/Extras/DlgData/ASimpleDialog2.rex	error:Error 98.900 ooDialog/WASM: a dialog from a resource file needs a reader of binary Windows resources; set .ood
-userGuide/exercises/Exercise05/ProductView.rex	outside:winsystm.cls
+userGuide/exercises/Exercise05/ProductView.rex	ended
 userGuide/exercises/Exercise06/Customer/CustomerListView.rex	component:Error 43.901 Could not find file "customer\customerview.rex" for ::REQUIRES.
 userGuide/exercises/Exercise06/Customer/CustomerView.rex	message:Unable to find header file "Customer\CustomerView.h"
 userGuide/exercises/Exercise06/Extras/Popups/OffsetPopups.rex	shows

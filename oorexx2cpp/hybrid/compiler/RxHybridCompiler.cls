@@ -153,7 +153,10 @@
     if arg(3, 'E') then getter~setOptions(options)
     /* a stem attribute (name.) answers the stem object of that object variable, as the interpreter's getter does */
     if name~right(1) == '.' & pos('.', name) == length(name) then getter~returnValue('rx::stemArg(fields_, ' || .RxQuote~cpp(name) || ')')
-    else getter~returnValue('rx::get(fields_, ' || .RxQuote~cpp(name) || ')')
+    else do
+      getter~returnValue('rx::get(fields_, ' || .RxQuote~cpp(name) || ')')
+      getter~attributeName = name
+    end
     target~append(getter)
   end
   if mode == 'BOTH' | mode == 'SET' then do
@@ -257,12 +260,12 @@
   if controlDepth <= 0 then self~stream~fail('control stack underflow')
   controlDepth -= 1
 /* processTraps for CALL ON: each queued condition whose trap is not delayed calls its handler, an internal routine,
-   with the condition object as its argument (the trap delayed meanwhile, SIGL = the clause's line, RESULT untouched). */
+   with the condition object as its argument; one queued meanwhile waits for the next clause boundary (the trap delayed meanwhile, SIGL = the clause's line, RESULT untouched). */
 ::method emitCallOnDispatch
   use arg method, calls
   method~addRaw('/* RX2CPP CALL ON routine handlers */')
   slot = method~instructions~items
-  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { _rxTrap.orderTraps(); while (_rxTrap.ready()) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
+  code = 'auto _rxCallOn = [&](int _rxDepth = 0) { _rxTrap.orderTraps(); for (std::size_t _rxN = _rxTrap.queue.size(); _rxN > 0 && _rxTrap.ready(); --_rxN) { const rx::MethodTraps::Queued _rxQ = _rxTrap.take(vars); '
   code = code || 'struct _rxUndelay { rx::MethodTraps &m; int slot; ~_rxUndelay() { m.undelay(slot); } } _rxU{_rxTrap, _rxQ.slot}; '
   code = code || 'rx::set(vars, "SIGL", rx::Value::string(std::to_string(_rxLine))); '
   code = code || 'std::vector<std::optional<rx::Value>> _rxQa{std::optional<rx::Value>(rx::Value::fromObject(_rxQ.object))}; '
@@ -281,6 +284,7 @@
       end
       code = code || 'rx::Variables _rxProcVars(vars, std::vector<std::string>{' || names || '}); '
       code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+      code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
       target = '_rxProcVars'
     end
     code = code || '{ rx::FlagScope _rxFs(_rxExitByReturn, false); (void)_rxBody(' || entry || ', _rxQa, ' || target || ', true); } break; } '
@@ -293,6 +297,9 @@
   /* an EXIT in a handler ends the program: the other pending handlers are dropped, also when the EXIT runs FINALLY
      clauses first (RexxActivation::processTraps, discardTraps: bugs #2212, #2217) */
   code = code || '} catch (const rx::MethodExit &) { _rxTrap.discardTraps(); throw; } '
+  /* RAISE ... RETURN in the handler: it returns, and the condition is raised here (an EXIT form goes on) */
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then -
+    code = code || 'catch (const rx::RaiseToCaller &_rxR) { if (_rxR.becomesError && !_rxTrap.internal) rx::untrappedRaiseError(_rxR); if (_rxR.exitForm || _rxR.delivered) throw; (void)rx::raisedInCaller(_rxR); } '
   code = code || 'rx::noResultPending() = false; vars.numeric = _rxSavedNumeric; } }; (void)_rxCallOn;'
   method~addRaw(code)
   return slot
@@ -329,14 +336,107 @@
     if \.RxBuiltinRules~isBuiltinName(name) then names~append(name)
   end
   return names
+/* The line of a clause that is not a statement of its own (END, WHEN, the CATCH or FINALLY clause a body runs into): the
+   interpreter's current instruction while it runs, so SIGL and POSITION of an error in it - a loop's later tests run
+   from its END (RexxInstructionEnd::execute). '' in a body without traps, which keeps no line. */
+::method clauseLineCode
+  expose lineOffset
+  use arg token, extra = 0
+  offset = 0
+  if var('LINEOFFSET') then offset = lineOffset
+  if self~traced then extra = 0   /* (its indentation is kept at run time) */
+  code = self~clauseEntry(token, extra)
+  if self~current~hasMethod('TRAPPED') then if self~current~trapped then do
+    if code \== '' then code = code || ', '
+    code = code || '_rxLine = ' || (token~line + offset)
+  end
+  if code \== '' then code = code || ';'
+  return code
+/* The ITERATE that goes to a loop's next test: its clause again, at the depth of the loop's body, when that differs */
+::method iterateEntry
+  expose loopScopes
+  use arg token, target
+  if \self~keepsFrame | self~traced then return ''
+  do scope over loopScopes
+    if scope~size < 5 then iterate
+    if scope[2] \== target then iterate
+    if scope[5] + 1 = self~traceDepth then return ''
+    return self~clauseEntry(token, scope[5] + 1 - self~traceDepth) || '; '
+  end
+  return ''
+/* Does the body being compiled have a frame (rx::CodeFrame _rxCF)? */
+::method keepsFrame
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then return .false
+  return self~current~hasMethod('CLAUSES')
+/* Did the code after instruction `from` end a loop (which can change the frame's bias)? */
+::method biasSince
+  use arg from
+  code = self~current~instructions
+  do i = from + 1 to code~items
+    if code[i]~pos('_rxCF.loopEnd(') > 0 then return .true
+  end
+  return .false
+/* The clause that starts at token becomes the frame's running clause (rx::CodeFrame): its line, block depth (+ extra) and
+   source text go into the body's table. Its end is the next separator, or the THEN of an IF or WHEN. '' where the code
+   has no frame (not the native library's). */
+::method clauseEntry
+  expose sourceLines lineOffset
+  use arg token, extra = 0
+  if value('RX2CPP_HOST_API', , 'ENVIRONMENT') == '' then return ''
+  if \self~current~hasMethod('CLAUSES') then return ''
+  s = self~stream
+  i = 0
+  do while s~lookAheadToken(i) \== token & s~lookAheadKind(i) \== 'EOF' & i < 4; i += 1; end
+  if s~lookAheadToken(i) \== token then i = -1   /* (a WHEN: already taken, the stream is after it) */
+  conditional = token~kind == 'IDENT' & wordpos(token~text~upper, 'IF WHEN') > 0
+  alone = token~kind == 'IDENT' & wordpos(token~text~upper, 'THEN ELSE OTHERWISE') > 0
+  last = token
+  text = .nil
+  if alone then text = self~sourceText(token, token~line, token~endCol - 1)
+  else do j = i + 1
+    next = s~lookAheadToken(j)
+    if next~kind == 'EOF' | next~kind == 'SEP' then do
+      semicolon = .false
+      if next~kind == 'SEP' then if next~line <= sourceLines~items then semicolon = sourceLines[next~line]~subchar(next~col) == ';'
+      if semicolon then text = self~sourceText(token, next~line, next~col)
+      else if last~endLine <= sourceLines~items then text = self~sourceText(token, last~endLine, sourceLines[last~endLine]~length)
+      leave
+    end
+    if conditional & next~kind == 'IDENT' then if next~text~upper == 'THEN' then do
+      text = self~sourceText(token, next~line, next~col - 1)
+      leave
+    end
+    last = next
+  end
+  if text == .nil then text = ''
+  offset = 0
+  if var('LINEOFFSET') then offset = lineOffset
+  clauses = self~current~clauses
+  clauses~append('{' || (token~line + offset) || 'u, ' || (self~traceDepth + extra) || ', ' || .RxQuote~cpp(text) || '}')
+  return '_rxCF.at = ' || (clauses~items - 1)
+/* The source from token first to line l2, column c2 (included), as ProgramSource::extract gives it */
+::method sourceLineAt
+  expose sourceLines
+  use arg l
+  if l > sourceLines~items then return ''
+  return sourceLines[l]
+::method sourceText
+  expose sourceLines
+  use arg first, l2, c2
+  l1 = first~line; c1 = first~col
+  if l1 > sourceLines~items | l2 > sourceLines~items then return ''
+  if l1 >= l2 then return sourceLines[l1]~substr(c1, max(c2 - c1 + 1, 0))
+  text = sourceLines[l1]~substr(c1)
+  do l = l1 + 1 to l2 - 1
+    text = text || sourceLines[l]
+  end
+  return text || sourceLines[l2]~left(c2)
 ::method emitStatement
   expose scopes lineOffset
   use arg depth
   /* SIGL: the line (in the original source file) of the clause running when a condition is trapped. */
-  if self~current~hasMethod('TRAPPED') then if self~current~trapped then do
-    if var('LINEOFFSET') = 0 then lineOffset = 0
-    self~current~addRaw('_rxLine = ' || (self~stream~peek~line + lineOffset) || ';')
-  end
+  lineCode = self~clauseLineCode(self~stream~peek)
+  if lineCode \== '' then self~current~addRaw(lineCode)
   /* Each statement starts without clause keywords (a DO body does not inherit its header's TO/BY/...). */
   saved = .local['RX2CPP.CLAUSEWORDS']
   .local['RX2CPP.CLAUSEWORDS'] = ''
@@ -424,7 +524,11 @@
   self~emitStatement(depth)
   self~leaveControl
 ::method block
-  use arg depth, hasEnd, expectedName, stopAtCatch = .false, endCode = ''
+  /* roll: the plan of a loop that can run in the interpreter (RxLoopRoll), .nil for others: the loop can then go on at
+     any clause of its body (_rxRe: its number, 0 when it runs from the top) */
+  use arg depth, hasEnd, expectedName, stopAtCatch = .false, endCode = '', roll = .nil
+  number = 0
+  entries = .directory~new
   if arg(3, 'O') then expectedName = ''
   s = self~stream
   s~skipSeparators
@@ -437,18 +541,37 @@
       if s~atCatch then s~fail('CATCH has no corresponding DO, LOOP, or SELECT')
       s~fail('Error 10.12: FINALLY has no corresponding DO, LOOP, or SELECT')
     end
+    if roll \== .nil then do
+      number += 1
+      self~line(depth, 'if (_rxRe' || roll~suffix '<=' number || ') {')
+      if roll~clauses~hasIndex(number) then do
+        entries[number] = self~current~clauses~items
+        .local['RX2CPP.ROLLED'] = roll~suffix number
+      end
+    end
     self~emitStatement(depth)
+    if roll \== .nil then do
+      self~line(depth, '}')
+      if .local['RX2CPP.ROLLED'] \== '' then do
+        if .local['RX2CPP.ROLLED'] \== .nil then s~fail('internal: the clauses of a rolled loop')
+      end
+    end
     s~skipSeparators
   end
+  if roll \== .nil then roll~place(entries)
   self~traceBy(-1)
   self~leaveControl
   if stopAtCatch & s~atBlockClause then do
+    lineCode = self~clauseLineCode(s~peek, 1)
+    if lineCode \== '' then self~current~addRaw(lineCode)
     /* (TRACE: the END when the body has run, as the block's clauses decide: RxCatchClauses~close) */
     if self~traced then self~current~addInstruction('/*RX2CPP:ENDTRACE-BODY*/')
     return 'CATCH'   /* the clauses and END are the block rule's (RxCatchClauses) */
   end
   endToken = s~peek
   s~expect('END')
+  lineCode = self~clauseLineCode(endToken, 1)   /* (a loop tests from it at its body's indentation) */
+  if lineCode \== '' then self~current~addRaw(lineCode)
   if s~peek~kind == 'IDENT' then do
     suffix = s~next~text
     if expectedName == '' | suffix \= expectedName then s~fail('END control name mismatch: ' || suffix)
@@ -460,7 +583,7 @@
   expose loopScopes
   if var('LOOPSCOPES') = 0 then loopScopes = .array~new
   use arg name, continueLabel, exitLabel, isLoop = .true
-  loopScopes~append(.array~of(name, continueLabel, exitLabel, isLoop))
+  loopScopes~append(.array~of(name, continueLabel, exitLabel, isLoop, self~traceDepth))
 ::method popLoop
   expose loopScopes
   loopScopes~remove(loopScopes~items)
@@ -673,6 +796,8 @@
       current~addRaw('std::function<rx::Value(int, const std::vector<std::optional<rx::Value>> &, rx::Variables &, bool)> _rxBody;')
       current~addRaw('_rxBody = [&](int _rxEntry, const std::vector<std::optional<rx::Value>> &arguments, rx::Variables &vars, bool _rxInternal) -> rx::Value {')
       current~addRaw('(void)_rxInternal; (void)arguments;')
+      current~addRaw('/*RX2CPP:CLAUSETABLE*/')
+      tableSlot = current~instructions~items
       /* PARSE ARG / ARG read this activation's own arguments (an internal routine's, not the method's). */
       current~addRaw('std::vector<rx::Value> _rxProgramArgs; _rxProgramArgs.reserve(arguments.size()); for (const auto &_a : arguments) _rxProgramArgs.push_back(_a ? *_a : rx::Value::string(std::string())); (void)_rxProgramArgs;')
       current~addRaw('rx::MethodTraps _rxTrap; int _rxAt = _rxEntry; std::size_t _rxLine = 0; (void)_rxLine;')
@@ -732,6 +857,7 @@
     if current~hasInternalCalls then do
       if current~selector == 'INIT' then current~addRaw('return rx::Value::string(std::string());')
       current~addRaw('};')
+      if current~clauses~items > 0 then current~instructions[tableSlot] = current~clauseTable
       current~addRaw('try { return _rxBody(0, arguments, vars, false); }')
       current~addRaw('catch (const rx::MethodExit &_rxExit) { if (_rxExit.value) return *_rxExit.value; return rx::noResult(); }')
     end

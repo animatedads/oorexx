@@ -1,5 +1,5 @@
 wait .ood-dlg >> text="Ok"
-expect getComputedStyle(document.querySelectorAll(".ood-dlg input[type=text]")[0]).fontFamily.startsWith("\"Courier New\"") ==> True
+expect getComputedStyle(document.querySelectorAll(".ood-dlg input[type=text]")[0]).fontFamily.replace(/"/g, "").startsWith("Courier New") ==> True
 click .ood-dlg input >> nth=0
 press End
 type abc

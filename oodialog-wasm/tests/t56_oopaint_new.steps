@@ -1,0 +1,68 @@
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+# a size from the list
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+expect [...document.querySelectorAll('.ood-dlg')].at(-1).querySelector('select').selectedOptions[0].textContent ==> Landscape, 1200 x 800
+expect [...[...document.querySelectorAll('.ood-dlg')].at(-1).querySelectorAll('input')].map(e => e.value).join(' ') ==> 1200 800
+select .ood-dlg >> nth=1 >> select => Portrait, 800 x 1200
+sleep 800
+expect [...[...document.querySelectorAll('.ood-dlg')].at(-1).querySelectorAll('input')].map(e => e.value).join(' ') ==> 800 1200
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 800 x 1200 pixels.
+expect document.querySelector('.ood-dlg .ood-title span').textContent ==> ooPaint - untitled
+shot t56_portrait
+# a size typed in, then the dialog starts at the current picture's size
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+expect [...[...document.querySelectorAll('.ood-dlg')].at(-1).querySelectorAll('input')].map(e => e.value).join(' ') ==> 800 1200
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 640
+fill .ood-dlg >> nth=1 >> input >> nth=1 => 480
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 640 x 480 pixels.
+# too small: refused, and the dialog stays
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 50
+click .ood-dlg button >> text=Make it
+wait .ood-msgbox >> text=A picture is 200 to 4000 pixels wide and high.
+click .ood-msgbox button >> text=OK
+expect document.querySelectorAll('.ood-dlg').length ==> 2
+# Cancel changes nothing
+click .ood-dlg button >> text=Cancel
+sleep 500
+expect document.querySelectorAll('.ood-dlg').length ==> 1
+expect [...document.querySelectorAll('.ood-dlg .ood-static')].some(e => e.textContent == 'A new picture, 640 x 480 pixels.') ==> True
+# a picture smaller than the view: a stroke carried off the paper shows only on the paper
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+fill .ood-dlg >> nth=1 >> input >> nth=0 => 300
+fill .ood-dlg >> nth=1 >> input >> nth=1 => 300
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 300 x 300 pixels.
+mouse down .ood-dlg .ood-c >> nth=0 @ 100 100
+mouse move .ood-dlg .ood-c >> nth=0 @ 250 150
+mouse move .ood-dlg .ood-c >> nth=0 @ 400 200
+mouse move .ood-dlg .ood-c >> nth=0 @ 520 380
+mouse up .ood-dlg .ood-c >> nth=0 @ 540 400
+sleep 1500
+eval window.oopaintBlue = (x, y, w, h) => { const cv = [...document.querySelectorAll('.ood-gdi')].find(c => c.height >= 300); const d = cv.getContext('2d').getImageData(x, y, w, h).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 2] > d[i] + 40 && d[i + 2] > d[i + 1] + 40) n++; return n; }; 'on paper ' + window.oopaintBlue(0, 0, 300, 300) + ', on the desk ' + window.oopaintBlue(302, 0, 270, 420)
+expect window.oopaintBlue(0, 0, 300, 300) > 100 ==> True
+expect window.oopaintBlue(302, 0, 270, 420) ==> 0
+expect window.oopaintBlue(0, 302, 300, 110) ==> 0
+shot t56_small
+# the size is the picture's: a saved record says so
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => small
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+expect fetch([...document.querySelectorAll('.ood-deliver a.ood-deliveract')].find(a => a.textContent.trim() == 'Save').href).then(r => r.text()).then(t => t.split('\n').find(l => l.startsWith('SIZE'))) ==> SIZE 300 300
+click .ood-deliver >> text=Close
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

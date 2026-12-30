@@ -103,7 +103,8 @@ groups~append(.array~of(s"/resizableDialogs/DialogAreaU", files(t"/up14/*.rex"))
 groups~append(.array~of(s"/menus", files(t"/up15/BinaryMenuBar.rex")))                         -- an empty BinaryMenuBar (oodialog-wasm v0.35.1)
 groups~append(.array~of(s"/examples", files(t"/up15/imageButton.rex")))                        -- a 64-bit image list handle (oodialog-wasm v0.35.1)
 groups~append(.array~of(s, files(t"/up16/*.rex")))                                             -- upstream samples fixed in r13953 (oodialog-wasm v0.38.1)
-groups~append(.array~of(opts["WASM"]"/demos/oopaint", files(t"/t4?_oopaint*.rex")))           -- ooPaint, with its own folder as the tree (v0.21.0)
+groups~append(.array~of(s"/controls/ToolBar", files(t"/up17/*.rex")))                         -- customizeToolBar from its .rc (oodialog-wasm v0.42.0; v0.29.0)
+groups~append(.array~of(opts["WASM"]"/demos/oopaint", files(t"/t*_oopaint*.rex")))           -- ooPaint, with its own folder as the tree (v0.21.0; v0.36.0: t53-t56 too)
 if opts~hasIndex("PDFKIT") then groups~append(.array~of(opts["PDFKIT"], files(t"/print/*.rex")))   -- the standby printer, with oodialog-wasm's PDF kit as the tree
 if opts~hasIndex("FLOWCHART") then do                                                     -- OodFlowChart's tests, its folder as the tree (v0.25.0)
   fc = files(opts["FLOWCHART"]"/tests/ood/fc0[1-8]_*.rex")
@@ -111,6 +112,14 @@ if opts~hasIndex("FLOWCHART") then do                                           
   else noSlamDb = .true
   groups~append(.array~of(opts["FLOWCHART"], fc))
 end
+-- tests that drive another program's windows over AT-SPI (v0.31.0): only where the estate's D-Bus connector
+-- (dbus.cls on REXX_PATH), at-spi2-core, dbus-run-session and xvfb-run are all here
+atspiWhy = atspiMissing()
+if atspiWhy == "" then do
+  groups~append(.array~of("", files(filespec("location", .context~package~name)"../tests/qtatspi/*.rex")))
+  groups~append(.array~of(s"/winsystem", files(filespec("location", .context~package~name)"../tests/qtatspi/winsystem/*.rex")))   -- upstream's, unchanged (v0.34.0)
+end
+groups~append(.array~of(s"/ooRexxTry", files(filespec("location", .context~package~name)"../tests/qtsamples/ooRexxTry*.rex")))   -- upstream's ooRexxTry, unchanged (v0.30.0)
 own = filespec("location", .context~package~name)"../tests/qt"   -- the renderer's own tests (v0.23.0); t49 needs the Fira Code font
 fira = .array~new
 address system "fc-list" with output using (fira)
@@ -140,9 +149,13 @@ do g over groups
   total += tests~items
   do f over runner~failed; failed~append(f); end
 end
+if atspiWhy \== "" then log~log(.Log~WARN, "tests/qtatspi (AT-SPI) not run, missing:" atspiWhy)
 if var("NOFIRA") then log~log(.Log~WARN, "the renderer's own tests (tests/qt) not run: the Fira Code font is not installed (fc-list)")
 log~log(.Log~INFO, "suite on" opts["PLATFORM"]":" passed "of" total "passed")
 if failed~items > 0 then log~log(.Log~WARN, "failed:" failed~makeString("L", " "))
+if runner~stale~items > 0 then      -- v0.36.0: a dialect for older page steps passed unnoticed from v0.32.0 to v0.35.0 (t50, t51), so it is said at the end
+  log~log(.Log~WARN, "page steps newer than their Qt dialect (review the dialect, then its sha256 line):" runner~stale~makeString("L", " "))
+else log~log(.Log~INFO, "every Qt dialect names its page steps")
 exit failed~items > 0
 
 files: procedure                      -- the matching files, each followed by a blank
@@ -157,3 +170,18 @@ files: procedure                      -- the matching files, each followed by a 
 
 ::requires "OodQtTest.cls"
 ::requires "LogStreamTarget.cls"
+
+::routine atspiMissing                                  -- what the AT-SPI tests need and this machine lacks
+  why = ""
+  if SysSearchPath("REXX_PATH", "dbus.cls") == "" then why = why "dbus.cls (the D-Bus connector) on REXX_PATH;"
+  do tool over .array~of("dbus-run-session", "xvfb-run", "dbus-send")
+    address system "command -v" tool "> /dev/null 2>&1"
+    if rc \= 0 then why = why tool";"
+  end
+  found = .false
+  do l over .array~of("/usr/libexec/at-spi-bus-launcher", "/usr/lib/at-spi2-core/at-spi-bus-launcher", -
+                      "/usr/lib/at-spi2/at-spi-bus-launcher", "/usr/lib/x86_64-linux-gnu/at-spi-bus-launcher")
+    if SysIsFile(l) then found = .true
+  end
+  if \found then why = why "at-spi-bus-launcher (at-spi2-core);"
+  return why~strip

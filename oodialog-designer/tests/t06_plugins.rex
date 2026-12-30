@@ -92,6 +92,9 @@ call check "the page sees its name only", host~secrets~referenceLines == "ANTHRO
 call refuses "a secret not set", "host~secrets~acquire('OPENAI_KEY')"
 host~disable("bostoncrab")
 call check "switched off", host~enabledIds == "" & host~diagnose(code) == ""
+-- (v0.80) a plugin whose folders REXX_PATH has not: the message names them
+host~setLanguage("en"); .OodUi~use("en")
+call check "a plugin whose folders are not on REXX_PATH: refused, the folders named", whyNot(host, "agentbox")~pos("REXX_PATH:" dir"/agentbox" dir"/common") > 0
 say "t06_plugins:" checks - fails "of" checks "checks passed"
 return fails
 
@@ -104,6 +107,14 @@ check: procedure expose fails checks
     fails = fails + 1
   end
   return
+
+whyNot: procedure                         -- the reason a plugin did not load; "" if it did
+  use arg host, id
+  signal on syntax name wnRefused
+  host~enable(id)
+  return ""
+wnRefused:
+  return condition("O")~message
 
 refuses: procedure expose fails checks host
   use arg rfLabel, rfCode

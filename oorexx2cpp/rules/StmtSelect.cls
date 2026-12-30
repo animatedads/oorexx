@@ -31,6 +31,12 @@
       ctx~line(depth, 'const int ' || indentVar || ' = rx::traceIndentNow();')
     end
   end
+  biasVar = ''
+  if \traced & ctx~hasMethod('KEEPSFRAME') then if ctx~keepsFrame then do
+    biasVar = '_rxTB' || ctx~label   /* (as in RxDoStatement: rx::CodeFrame::bias) */
+    ctx~line(depth, 'const int ' || biasVar || ' = _rxCF.bias; (void)' || biasVar || ';')
+    biasFrom = ctx~current~instructions~items
+  end
   ctx~line(depth, '{')
   ctx~line(depth, 'if (false) { goto ' || exitLabel || '; }')
   ctx~pushLoop(label, '', exitLabel, .false)
@@ -73,6 +79,11 @@
       if s~is('THEN') then whenTrace = ctx~traceCall('traceClause', ctx~traceText(whenToken, s~peek~line, s~peek~col - 1))
       else whenTrace = ctx~traceClauseCode('traceClause', whenToken, s~previous, s~peek)
       condition = '([&]() -> bool { ' || whenTrace || ' return ' || condition || '; }())'
+    end
+    /* (the WHEN is the clause running while it is tested: SIGL, POSITION) */
+    if ctx~hasMethod('CLAUSELINECODE') then do
+      lineCode = ctx~clauseLineCode(whenToken)
+      if lineCode \== '' then condition = '(' || lineCode~strip('T', ';') || ', ' || condition || ')'
     end
     s~skipSeparators
     thenToken = s~peek
@@ -122,7 +133,10 @@
     ctx~line(depth, 'else {')
     if traced & catchState == .nil then ctx~line(depth + 1, 'rx::traceUnindent();' self~endTrace(ctx))
     if traced & catchState \== .nil then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE*/')
-    ctx~line(depth + 1, 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
+    /* (raised from the END, or the CATCH or FINALLY clause ahead) */
+    lineCode = ''
+    if ctx~hasMethod('CLAUSELINECODE') then lineCode = ctx~clauseLineCode(s~peek)
+    ctx~line(depth + 1, lineCode 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
     ctx~line(depth, '}')
   end
   if ctx~hasMethod('TRACEBY') then ctx~traceBy(-1)
@@ -130,6 +144,7 @@
     if caseVar \== '' then ctx~line(depth, '}')
     ctx~popLoop
     ctx~line(depth, exitLabel || ':;')
+    if biasVar \== '' then if ctx~biasSince(biasFrom) then ctx~line(depth, '_rxCF.bias = ' || biasVar || ';')
     if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
     ctx~line(depth, '}')
     .RxCatchClauses~close(ctx, depth, catchState, label, .false)
@@ -143,6 +158,7 @@
   if caseVar \== '' then ctx~line(depth, '}')
   ctx~popLoop
   ctx~line(depth, exitLabel || ':;')
+  if biasVar \== '' then if ctx~biasSince(biasFrom) then ctx~line(depth, '_rxCF.bias = ' || biasVar || ';')
   if traced then ctx~line(depth, 'rx::traceIndentSet(' || indentVar || ');')
   ctx~line(depth, '}')
   s~separator

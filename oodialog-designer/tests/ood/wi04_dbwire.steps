@@ -1,0 +1,20 @@
+# A Wire list fed from a table: its data settings, then Run on the database.
+wait .ood-dlg >> text=Window directory reports no events
+sleep 800
+click .ood-dlg >> .ood-tv >> text=VirtualList people
+wait .ood-dlg >> text=VirtualList people: choose an event
+sleep 500
+shot wi04_data
+click .ood-dlg >> button:text-is("Run")
+wait .ood-dlg >> text=Rony Flatscher
+sleep 800
+click .ood-dlg >> .ood-lv >> text=Rony Flatscher
+wait .ood-dlg >> text=Chosen per:2
+sleep 500
+shot wi04_chosen
+press Escape
+wait .ood-dlg >> text=Ran, with 1 bindings
+click .ood-dlg >> button:text-is("Save")
+wait .ood-dlg >> text=Saved
+click .ood-dlg >> .ood-tv >> text=Window directory
+press Escape

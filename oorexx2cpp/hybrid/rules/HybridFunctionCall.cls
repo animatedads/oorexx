@@ -111,7 +111,8 @@
   entry = ctx~current~labels[name]
   offset = 0
   if ctx~hasMethod('LINEOFFSET') then offset = ctx~lineOffset
-  code = '([&]() -> rx::Value { std::vector<std::optional<rx::Value>> _rxIa; '
+  /* (the C stack checked first, as RexxInstructionCall::execute: rx::checkStackSpace, 11.1) */
+  code = '([&]() -> rx::Value { rx::checkStackSpace(); std::vector<std::optional<rx::Value>> _rxIa; '
   if args~items > 0 then code = code || '_rxIa.reserve(' || args~items || '); '
   do argExpr over args
     if argExpr == 'RX2CPP_OMITTED' then code = code || '_rxIa.emplace_back(std::nullopt); '
@@ -131,6 +132,8 @@
     code = code || 'static const rx::ExposeTable _rxProcExposed{' || names || '}; rx::Variables _rxProcVars(vars, _rxProcExposed); '
     /* (its own frame: the body's variables, the exposed ones the caller's) */
     code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
+    /* (messages that take the sender's NUMERIC settings read them through rx::currentNumeric: this routine's own) */
+    code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
     target = '_rxProcVars'
   end
   /* the routine starts with this activation's trap settings and condition (MethodTraps::inheritNext); a RAISE ... RETURN
@@ -151,7 +154,7 @@
   if mode \== 'FUNCTION' then code = code || 'if (_rxExitPending) { rx::noResultPending() = false; return rx::Value::string(std::string()); } '
   code = code || 'const bool _rxNone = std::exchange(rx::noResultPending(), false); vars.numeric = _rxSavedNumeric; '
   if mode == 'FUNCTION' then do
-    code = code || 'if (_rxNone) { rx::SyntaxCondition _rxNo("44.1", "No data returned from function", false); '
+    code = code || 'if (_rxNone) { _rxClock.back(); rx::SyntaxCondition _rxNo("44.1", "No data returned from function", false); '
     code = code || '_rxNo.substitutions.push_back(rx::Value::string(' || .RxQuote~cpp(name) || ')); throw _rxNo; } return _rxIr; }())'
   end
   else code = code || 'if (_rxNone) rx::drop(vars, "RESULT"); else rx::set(vars, "RESULT", _rxIr); return rx::Value::string(std::string()); }())'
@@ -218,13 +221,7 @@
   if name == 'SOURCELINE' & value('RX2CPP_HOST_API', , 'ENVIRONMENT') \== '' then do
     sourceFile = ctx~sourceName
     if sourceFile == '' then s~fail('SOURCELINE needs the name of the source file')
-    if \.local['RX2CPP.SOURCEFILES']~isA(.array) then .local['RX2CPP.SOURCEFILES'] = .array~new
-    files = .local['RX2CPP.SOURCEFILES']
-    id = files~index(sourceFile)
-    if id == .nil then do
-      files~append(sourceFile)
-      id = files~items
-    end
+    id = .RxHybridFunctionCall~sourceFileId(sourceFile)
     return code || 'return rx::sourceLineBif(rx2cpp::sourceLines(' || id || '), _rxSlots); }())'
   end
   /* ARG reads this activation's own argument slots (omitted slots stay omitted). */
@@ -258,6 +255,17 @@
   if name \== 'VALUE' then return .RxNative~pureCall(code)
   return code
 -- rx::QuickBif of a built-in that rx::bifDirect takes, else ''
+/* The number of a source file whose lines the library has (rx2cpp::sourceLines, rx2cpp_native_library.rex): SOURCELINE's. */
+::method sourceFileId class
+  use arg sourceFile
+  if \.local['RX2CPP.SOURCEFILES']~isA(.array) then .local['RX2CPP.SOURCEFILES'] = .array~new
+  files = .local['RX2CPP.SOURCEFILES']
+  id = files~index(sourceFile)
+  if id == .nil then do
+    files~append(sourceFile)
+    id = files~items
+  end
+  return id
 ::method directCode private
   use arg name
   codes = 'LENGTH Length LASTPOS Lastpos LEFT Left POS Pos RIGHT Right SUBSTR Substr WORD Word WORDS Words ABS Abs'

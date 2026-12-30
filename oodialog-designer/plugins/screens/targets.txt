@@ -1,0 +1,3 @@
+-- The terminals screens can be designed for: id, file, class.
+as400 Dspf5250Target.cls Dspf5250Target
+mvs Bms3270Target.cls Bms3270Target

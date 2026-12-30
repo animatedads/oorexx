@@ -1,0 +1,17 @@
+# ooRexxTry_run on the browser port: the ooDialog Qt6 chat's test program and expected output, unchanged
+# (oodialog-qt6/tests/qtsamples); these steps are its steps in the browser tool's dialect.
+wait .ood-dlg >> text=Run
+click .ood-dlg textarea >> nth=1
+type say 1+2
+press Enter
+type return 'done'
+click .ood-dlg >> text=Run
+sleep 600
+expect document.querySelectorAll('.ood-dlg textarea')[3].value.trim() ==> done
+expect document.querySelectorAll('.ood-dlg textarea')[4].value.trim() ==> Code Execution Complete
+shot ooRexxTry
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Copy
+click .ood-menu >> text=Says
+sleep 300
+click .ood-dlg >> text=Exit

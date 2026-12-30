@@ -1,0 +1,23 @@
+wait .ood-dlg >> text=/probes: S/
+eval window.__fc = (id, what) => { const t = [...document.querySelectorAll('.ood-dlg .ood-c')].map(e => e.textContent).find(t => t.startsWith('probes:')); const row = t.slice(7).split(';').map(s => s.trim().split(' ')).find(r => r[0] === id); const el = document.querySelectorAll('.ood-dlg .ood-c')[0]; const c = document.querySelector('.ood-dlg canvas.ood-gdi'); const cr = c.getBoundingClientRect(), er = el.getBoundingClientRect(); const [cx, cy, fy, bx, by] = row.slice(1).map(Number); if (what === 'at') return (cr.left - er.left + cx) + ' ' + (cr.top - er.top + cy); const r = c.width / cr.width; const g = c.getContext('2d'); const px = (x, y) => [...g.getImageData(Math.round(x * r), Math.round(y * r), 1, 1).data].slice(0, 3).join(','); if (what === 'bp') return px(bx, by); return px(cx, fy); }; 'ready'
+expect ['S', 'R', 'V', 'P', 'F'].map(id => window.__fc(id, 'fill')).join(' ') ==> 214,236,214 220,232,252 255,244,200 255,255,255 255,102,102
+shot fc01_start
+mouse click .ood-dlg .ood-c >> nth=0 @ =window.__fc('R', 'at')
+wait .ood-dlg >> text=CLICK R
+click .ood-dlg button >> text=Run
+wait .ood-dlg >> text=PAUSED P
+sleep 300
+expect ['S', 'R', 'V', 'P', 'E'].map(id => window.__fc(id, 'fill')).join(' ') ==> 205,235,205 205,235,205 205,235,205 255,150,60 214,236,214
+shot fc01_paused
+mouse rclick .ood-dlg .ood-c >> nth=0 @ =window.__fc('P', 'at')
+click .ood-mi >> text=Continue
+wait .ood-dlg >> text=DONE
+sleep 300
+expect ['P', 'C', 'E'].map(id => window.__fc(id, 'fill')).join(' ') ==> 205,235,205 205,235,205 255,210,80
+mouse rclick .ood-dlg .ood-c >> nth=0 @ =window.__fc('F', 'at')
+click .ood-mi >> text=Set breakpoint
+wait .ood-dlg >> text=COMMAND F break
+sleep 300
+expect window.__fc('F', 'bp') ==> 210,30,30
+shot fc01_end
+click .ood-dlg button >> text=Close

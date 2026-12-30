@@ -1,0 +1,16 @@
+# Muse's Markdown: in a link's destination, "#" opens the list of the
+# document's heading anchors; "us" narrows it to use-it; Enter takes it.
+wait .ood-gdi >> nth=0
+sleep 800
+press Control+End
+sleep 300
+press Enter
+type See [use](#us
+sleep 600
+shot re06_a_anchors
+press Enter
+sleep 300
+type )
+sleep 500
+shot re06_b_markdown
+click .ood-dlg >> button:text-is("OK")

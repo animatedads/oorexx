@@ -55,17 +55,110 @@
 /*----------------------------------------------------------------------------*/
 
 ::requires "OodUi.cls"    -- the designer's texts, and OodNls: the language support of the designer and its programs
+::requires "OodComponent.cls"   -- components' endpoint rules and settings (v0.57)
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.34.0"
+  return "0.88.0"
 ::method module_lastChanged class
-  return "2026-12-11"
+  return "2026-12-12"
 ::method module_version
-  return "0.34.0"
+  return "0.88.0"
 ::method module_lastChanged
-  return "2026-12-11"
+  return "2026-12-12"
 
+
+/* The history of one design (v0.84): the state as it was last noted, and the
+   states before it and undone, each with the words for the change that left
+   it.  A control's place and size changed again, or an event's code, within two
+   seconds is one step: nudged by the arrow keys, code as it is typed.  Nothing
+   else is joined: two variables removed quickly are two steps. */
+::class OodHistory inherit OodModule
+::constant STEPS 100
+::method init
+  expose design now stamp done undone at
+  use strict arg design
+  now = design~state; stamp = designStamp(now)
+  done = .array~new; undone = .array~new; at = 0
+::method note unguarded
+  expose design now stamp done undone at joins
+  new = design~state; s = designStamp(new)
+  if s == stamp then return .false
+  what = self~words(now, new)
+  numeric digits 20
+  t = .DateTime~new~ticks                  -- seconds
+  same = .false
+  if done~items > 0 & undone~items = 0 & t - at < 2 then same = joins & done[done~items][2] == what
+  if \same then do
+    done~append(.array~of(now, what))
+    if done~items > self~STEPS then done~delete(1)
+  end
+  undone~empty
+  now = new; stamp = s; at = t
+  return .true
+::method next                              -- the words for the next undo and redo, TAB between
+  expose done undone
+  a = ""; b = ""
+  if done~items > 0 then a = done[done~items][2]
+  if undone~items > 0 then b = undone[undone~items][2]
+  return a || "09"x || b
+::method step unguarded
+  expose design now stamp done undone at
+  use strict arg way
+  self~note                                -- a change nobody told of is a step too
+  if way == "UNDO" then do; from = done; to = undone; end
+  else do; from = undone; to = done; end
+  if from~items = 0 then return ""
+  e = from~remove(from~items)
+  to~append(.array~of(now, e[2]))
+  design~takeState(e[1])
+  now = e[1]; stamp = designStamp(now); at = 0
+  return e[2]
+-- what changed, in a few words: controls first, then code, texts, the form
+::method words private unguarded
+  expose joins
+  use strict arg a, b
+  joins = .false                           -- .true: may be one step with the same change just before
+  old = .directory~new; new = .directory~new
+  do c over a[2]; old[c~name~upper] = c; end
+  do c over b[2]; new[c~name~upper] = c; end
+  added = .array~new; gone = .array~new; other = .array~new
+  do c over b[2]
+    if \old~hasIndex(c~name~upper) then added~append(c~name)
+    else if designStamp(old[c~name~upper]) \== designStamp(c) then other~append(c~name)
+  end
+  do c over a[2]; if \new~hasIndex(c~name~upper) then gone~append(c~name); end
+  if added~items = 1 & gone~items = 1 & a[2]~items = b[2]~items then return oodT("undo.renamed", gone[1], added[1])
+  if added~items > 0 then return oodT("undo.added", self~some(added))
+  if gone~items > 0 then return oodT("undo.removed", self~some(gone))
+  if other~items > 0 then do
+    joins = .true
+    do n over other
+      x = old[n~upper]; y = new[n~upper]
+      if designStamp(x~props) \== designStamp(y~props) then joins = .false
+    end
+    return oodT("undo.changed", self~some(other))
+  end
+  do k over self~keys(a[4], b[4])
+    if designStamp(a[4][k]) \== designStamp(b[4][k]) then do
+      if a[4][k] \== .nil & b[4][k] \== .nil then joins = a[4][k]["THREAD"] == b[4][k]["THREAD"]
+      return oodT("undo.code", k)
+    end
+  end
+  if designStamp(a[5]) \== designStamp(b[5]) then return oodT("undo.methods")
+  if designStamp(a[1]) \== designStamp(b[1]) then return oodT("undo.form")
+  if designStamp(.array~of(a[8], a[9], a[10])) \== designStamp(.array~of(b[8], b[9], b[10])) then return oodT("undo.texts")
+  return oodT("undo.lists")
+::method some private unguarded            -- the first three names
+  use strict arg names
+  if names~items <= 3 then return names~makeString("L", ", ")
+  return names~section(1, 3)~makeString("L", ", ")", ... ("names~items")"
+::method keys private unguarded
+  use strict arg a, b
+  k = .set~new
+  do x over a~allIndexes; k~put(x); end
+  do x over b~allIndexes; k~put(x); end
+  return k~allIndexes~sort
 
 /* One kind of control in the catalogue (a "kind" line of ::RESOURCE oodCatalog). */
 ::class OodKind public inherit OodModule
@@ -85,8 +178,9 @@
 ::attribute props
 ::attribute nonvisual
 ::attribute exopts
+::attribute palette                       -- .false: not offered in the palette (a component's object, v0.57)
 ::method init
-  expose type label prefix create access args w h text events connect opts defopts props nonvisual exopts
+  expose type label prefix create access args w h text events connect opts defopts props nonvisual exopts palette
   use strict arg f
   type = oodAt(f, "TYPE")~upper
   label = oodAt(f, "LABEL")
@@ -104,6 +198,7 @@
   props = oodAt(f, "PROPS")~lower
   nonvisual = (oodAt(f, "NONVISUAL") == "1")
   exopts = oodAt(f, "EXOPTS")~upper
+  palette = (oodAt(f, "PALETTE") \== "0")
   if label == "" then label = type
 
 
@@ -138,7 +233,7 @@
       when f["*"] == "form" then formEvents = f["EVENTS"]~upper
       when f["*"] == "action" then actions~append(f)
       when f["*"] == "evargs" then evargs[(f["TYPE"]"."f["EVENT"])~upper] = f["ARGS"]
-      otherwise raise syntax 93.900 array(oodT("err.catalogue", line))
+      otherwise call oodRefuse oodT("err.catalogue", line)
     end
   end
   do line over .resources~oodReserved
@@ -159,7 +254,7 @@
   expose kinds
   use strict arg type
   k = kinds~at(type~upper)
-  if k == .nil then raise syntax 93.900 array(oodT("err.type", type))
+  if k == .nil then call oodRefuse oodT("err.type", type)
   return k
 
 ::method isReserved class
@@ -245,6 +340,7 @@
   form["STYLE"] = "CENTER"
   form["RESIZABLE"] = 0
   form["OBJECT"] = ""; form["OBJECTFILE"] = ""; form["OBJECTKEY"] = ""; form["DATABASES"] = ""
+  form["RESIDENCY"] = "ANY"                -- where the program's data may go (v0.57: components' endpoints)
   controls = .array~new
   vars = .array~new
   events = .directory~new
@@ -252,6 +348,33 @@
   requires = .array~new
   shared = .array~new
   self~checkName(name, .nil)
+
+/* ---- undo (v0.84) ----------------------------------------------------------
+   A design keeps its own history.  Whoever shows it says noteChange after each
+   change (the page's refresh, the studio's changed); a change that was none is
+   not a step.  undo and redo put a whole earlier state back into this same
+   object, so what holds the design goes on holding it.  They answer the words
+   for what was undone, "" when there is nothing. */
+::method history unguarded                 -- made at the first asking: the state then is the start
+  expose history
+  if \history~isA(.OodHistory) then history = .OodHistory~new(self)
+  return history
+::method noteChange unguarded              -- "what undo would undo" TAB "what redo would redo"
+  self~history~note
+  return self~history~next
+::method undo unguarded
+  return self~history~step("UNDO")
+::method redo unguarded
+  return self~history~step("REDO")
+::method state                             -- everything the design is, in copies
+  expose form controls vars events methods requires shared languages userStrings translations
+  return designCopy(.array~of(form, controls, vars, events, methods, requires, shared, languages, userStrings, translations))
+::method takeState
+  expose form controls vars events methods requires shared languages userStrings translations
+  use strict arg state
+  s = designCopy(state)
+  form = s[1]; controls = s[2]; vars = s[3]; events = s[4]; methods = s[5]
+  requires = s[6]; shared = s[7]; languages = s[8]; userStrings = s[9]; translations = s[10]
 
 /* ---- names --------------------------------------------------------------- */
 
@@ -261,32 +384,32 @@
 ::method checkName
   expose controls vars methods
   use strict arg name, forCtl
-  if name == "" then raise syntax 93.900 array(oodT("err.name.needed"))
+  if name == "" then call oodRefuse oodT("err.name.needed")
   if name~left(1)~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_") > 0 then
-    raise syntax 93.900 array(oodT("err.name.start", name))
+    call oodRefuse oodT("err.name.start", name)
   if name~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_0123456789") > 0 then
-    raise syntax 93.900 array(oodT("err.name.chars", name))
+    call oodRefuse oodT("err.name.chars", name)
   if .OodCatalog~isReserved(name) then
-    raise syntax 93.900 array(oodT("err.name.reserved", name))
+    call oodRefuse oodT("err.name.reserved", name)
   if .OodCatalog~isReserved(name"_data") then
-    raise syntax 93.900 array(oodT("err.name.reservedData", name))
+    call oodRefuse oodT("err.name.reservedData", name)
   do c over controls
     if c \== forCtl then do
-      if c~name~caselessEquals(name) then raise syntax 93.900 array(oodT("err.name.inUse", name))
-      if (c~name"_data")~caselessEquals(name) then raise syntax 93.900 array(oodT("err.name.inUseBy", name, c~name))
-      if (c~name"_enabled")~caselessEquals(name) then raise syntax 93.900 array(oodT("err.name.inUseBy", name, c~name))
+      if c~name~caselessEquals(name) then call oodRefuse oodT("err.name.inUse", name)
+      if (c~name"_data")~caselessEquals(name) then call oodRefuse oodT("err.name.inUseBy", name, c~name)
+      if (c~name"_enabled")~caselessEquals(name) then call oodRefuse oodT("err.name.inUseBy", name, c~name)
     end
   end
   do v over vars
-    if v["NAME"]~caselessEquals(name) then raise syntax 93.900 array(oodT("err.name.variable", name))
+    if v["NAME"]~caselessEquals(name) then call oodRefuse oodT("err.name.variable", name)
   end
   do m over methods
-    if m["NAME"]~caselessEquals(name) then raise syntax 93.900 array(oodT("err.name.method", name))
+    if m["NAME"]~caselessEquals(name) then call oodRefuse oodT("err.name.method", name)
   end
-  if name~caselessEquals("sharedScope") then raise syntax 93.900 array(oodT("err.name.sharedScope"))
-  if name~left(3)~caselessEquals("on_") then raise syntax 93.900 array(oodT("err.name.on"))
-  if name~left(6)~caselessEquals("timer_") then raise syntax 93.900 array(oodT("err.name.timer"))
-  if name~left(3)~caselessEquals("nls") then raise syntax 93.900 array(oodT("err.name.nls"))
+  if name~caselessEquals("sharedScope") then call oodRefuse oodT("err.name.sharedScope")
+  if name~left(3)~caselessEquals("on_") then call oodRefuse oodT("err.name.on")
+  if name~left(6)~caselessEquals("timer_") then call oodRefuse oodT("err.name.timer")
+  if name~left(3)~caselessEquals("nls") then call oodRefuse oodT("err.name.nls")
   return 0
 
 ::method newName
@@ -309,7 +432,7 @@
   do c over controls
     if c~name~caselessEquals(name) then return c
   end
-  raise syntax 93.900 array(oodT("err.noControl", name))
+  call oodRefuse oodT("err.noControl", name)
 
 ::method controlNames
   expose controls
@@ -419,7 +542,7 @@
 -- Geometry is in dialog units, whole numbers, inside the form.
 ::method toUnit
   use strict arg v
-  if \datatype(v, "N") then raise syntax 93.900 array(oodT("err.number", v))
+  if \datatype(v, "N") then call oodRefuse oodT("err.number", v)
   v = format(v, , 0)
   if v < 0 then v = 0
   return v
@@ -451,7 +574,7 @@
 -- The property names of a control, its kind's props plus the geometry.
 ::method propNames
   use strict arg name
-  if name~caselessEquals("form") then return "name title w h resizable object objectfile objectkey databases"
+  if name~caselessEquals("form") then return "name title w h resizable residency object objectfile objectkey databases"
   c = self~control(name)
   if c~kind~nonvisual then return ("name" c~kind~props)~space
   names = "name x y w h" c~kind~props
@@ -479,11 +602,11 @@
   do o over controls
     if o~name~caselessEquals(tabName) then t = o
   end
-  if t == .nil then raise syntax 93.900 array(oodT("err.page.noTab", tabName))
-  if t~type \== "TAB" then raise syntax 93.900 array(oodT("err.page.notTab", tabName))
+  if t == .nil then call oodRefuse oodT("err.page.noTab", tabName)
+  if t~type \== "TAB" then call oodRefuse oodT("err.page.notTab", tabName)
   count = t~prop("tabs")~makeArray("|")~items
-  if \datatype(n, "W") then raise syntax 93.900 array(oodT("err.page.number"))
-  if n < 1 | n > count then raise syntax 93.900 array(oodT("err.page.range", tabName, count))
+  if \datatype(n, "W") then call oodRefuse oodT("err.page.number")
+  if n < 1 | n > count then call oodRefuse oodT("err.page.range", tabName, count)
   return t~name":"format(n)
 
 ::method getProp
@@ -514,10 +637,17 @@
         form["NAME"] = value
       end
       when key == "title" then form["TITLE"] = value
+      when key == "residency" then do       -- ANY, LOCAL, or a place: UK, EU, ... (one word)
+        value = value~strip~upper
+        if value == "" then value = "ANY"
+        if words(value) \= 1 | value~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") > 0 then
+          call oodRefuse oodT("err.residency", value)
+        form["RESIDENCY"] = value
+      end
       -- resizable: the class inherits ResizingAdmin and the controls follow
       -- the form's edges by their anchors (defineSizing)
       when key == "resizable" then do
-        if value \== 0 & value \== 1 then raise syntax 93.900 array(oodT("err.bool", key))
+        if value \== 0 & value \== 1 then call oodRefuse oodT("err.bool", key)
         form["RESIZABLE"] = value + 0
       end
       -- the binding: the dialog edits one object of a mapped class
@@ -525,7 +655,7 @@
       -- opens unless the program is given one, the databases ("ent=data/ent ...")
       when key == "object" then do
         value = value~strip
-        if value \== "", \oodIsSymbol(value) then raise syntax 93.900 array(oodT("err.bind.class", value))
+        if value \== "", \oodIsSymbol(value) then call oodRefuse oodT("err.bind.class", value)
         form["OBJECT"] = value
       end
       when key == "objectfile" then form["OBJECTFILE"] = value~strip
@@ -533,7 +663,7 @@
       when key == "databases" then do
         do d over value~space~makeArray(" ")
           parse var d sch "=" path
-          if sch == "" | path == "" | \oodIsSymbol(sch) then raise syntax 93.900 array(oodT("err.bind.databases", d))
+          if sch == "" | path == "" | \oodIsSymbol(sch) then call oodRefuse oodT("err.bind.databases", d)
         end
         form["DATABASES"] = value~space
       end
@@ -542,7 +672,7 @@
         if value < 20 then value = 20
         form[key~upper] = value
       end
-      otherwise raise syntax 93.900 array(oodT("err.form.prop", key))
+      otherwise call oodRefuse oodT("err.form.prop", key)
     end
     return value
   end
@@ -556,18 +686,26 @@
     when key == "w" then self~setGeometry(name, c~x, c~y, value, c~h)
     when key == "h" then self~setGeometry(name, c~x, c~y, c~w, value)
     when key == "page" then do
-      if \self~onPageAllowed(c) then raise syntax 93.900 array(oodT("err.page.not", c~name))
+      if \self~onPageAllowed(c) then call oodRefuse oodT("err.page.not", c~name)
       c~setProp(key, self~checkPage(value))
     end
     when c~kind~props~wordpos(key) = 0 then
-      raise syntax 93.900 array(oodT("err.prop", c~type, key))
+      call oodRefuse oodT("err.prop", c~type, key)
     when key == "bind" then c~setProp(key, self~checkBind(c, value))
+    when key == "settings", c~type == "COMPONENT" then do   -- no secret in a design: a reference, never a value (v0.57)
+      st = oodSettings(value)
+      do k over st~allIndexes
+        if oodLooksSecret(k), st[k] \== "", st[k]~left(9) \== "secret://" then
+          call oodRefuse oodT("err.component.secret", c~name, k~lower)
+      end
+      c~setProp(key, value)
+    end
     when key == "opts" then do
       allowed = c~kind~opts
       value = value~upper~space
       do o over value~makeArray(" ")
         if wordpos(o, allowed) = 0 then
-          raise syntax 93.900 array(oodT("err.style", o, c~type, allowed))
+          call oodRefuse oodT("err.style", o, c~type, allowed)
       end
       c~setProp(key, value)
     end
@@ -576,49 +714,49 @@
       value = value~upper~space
       do o over value~makeArray(" ")
         if wordpos(o, allowed) = 0 then
-          raise syntax 93.900 array(oodT("err.exstyle", o, c~type, allowed))
+          call oodRefuse oodT("err.exstyle", o, c~type, allowed)
       end
       c~setProp(key, value)
     end
     when key == "columns" then do
       do col over value~makeArray("|")
         parse var col title ":" width
-        if title~strip == "" then raise syntax 93.900 array(oodT("err.columns"))
+        if title~strip == "" then call oodRefuse oodT("err.columns")
         if width \== "" then do
-          if \datatype(width, "W") then raise syntax 93.900 array(oodT("err.columnWidth", title))
+          if \datatype(width, "W") then call oodRefuse oodT("err.columnWidth", title)
         end
       end
       c~setProp(key, value)
     end
     when key == "tabs" then do
-      if value == "" then raise syntax 93.900 array(oodT("err.tabs"))
+      if value == "" then call oodRefuse oodT("err.tabs")
       c~setProp(key, value)
     end
     when key == "popup" then do
-      if value~strip == "" then raise syntax 93.900 array(oodT("err.popup"))
+      if value~strip == "" then call oodRefuse oodT("err.popup")
       c~setProp(key, value)
     end
     when key == "checked" | key == "enabled" | key == "groupstart" | key == "grayed" | key == "erase" then do
-      if value \== "0" & value \== "1" then raise syntax 93.900 array(oodT("err.bool", key))
+      if value \== "0" & value \== "1" then call oodRefuse oodT("err.bool", key)
       c~setProp(key, value)
     end
     when key == "role" then do
       value = value~upper
       if wordpos(value, "OK CANCEL") = 0 & value \== "" then
-        raise syntax 93.900 array(oodT("err.role"))
+        call oodRefuse oodT("err.role")
       if value \== "" then do
         if self~eventSummary(c~name)~pos(":1") > 0 then
-          raise syntax 93.900 array(oodT("err.role.code", c~name, value))
+          call oodRefuse oodT("err.role.code", c~name, value)
         do o over controls
           if o \== c then do
-            if o~prop("role")~upper == value then raise syntax 93.900 array(oodT("err.role.taken", o~name, value))
+            if o~prop("role")~upper == value then call oodRefuse oodT("err.role.taken", o~name, value)
           end
         end
       end
       c~setProp(key, value)
     end
     when wordpos(key, "min max pos") > 0 then do
-      if \datatype(value, "W") then raise syntax 93.900 array(oodT("err.whole", key))
+      if \datatype(value, "W") then call oodRefuse oodT("err.whole", key)
       c~setProp(key, value)
     end
     -- anchor: the edges of the form a control keeps its distance from when
@@ -631,7 +769,7 @@
         if v~wordpos(e) > 0 then norm = norm e
       end
       do w over v~makeArray(" ")
-        if wordpos(w, "LEFT TOP RIGHT BOTTOM CENTER") = 0 then raise syntax 93.900 array(oodT("err.anchor", w))
+        if wordpos(w, "LEFT TOP RIGHT BOTTOM CENTER") = 0 then call oodRefuse oodT("err.anchor", w)
       end
       norm = norm~strip
       if norm == "" then norm = "CENTER"
@@ -643,32 +781,32 @@
         do o over controls
           if o~name~caselessEquals(value) then b = o
         end
-        if b == .nil | b == c then raise syntax 93.900 array(oodT("err.buddy", value))
-        if b~kind~nonvisual then raise syntax 93.900 array(oodT("err.buddy", value))
+        if b == .nil | b == c then call oodRefuse oodT("err.buddy", value)
+        if b~kind~nonvisual then call oodRefuse oodT("err.buddy", value)
         value = b~name
       end
       c~setProp(key, value)
     end
     when key == "tip" then do
-      if value~pos("0a"x) > 0 | value~pos("0d"x) > 0 then raise syntax 93.900 array(oodT("err.oneLine", key))
+      if value~pos("0a"x) > 0 | value~pos("0d"x) > 0 then call oodRefuse oodT("err.oneLine", key)
       c~setProp(key, value)
     end
     when key == "interval" then do
-      if \datatype(value, "N") then raise syntax 93.900 array(oodT("err.interval"))
-      if value <= 0 then raise syntax 93.900 array(oodT("err.interval.positive"))
+      if \datatype(value, "N") then call oodRefuse oodT("err.interval")
+      if value <= 0 then call oodRefuse oodT("err.interval.positive")
       c~setProp(key, value)
     end
     when key == "nodes" then do
       do node over value~makeArray("|")
         depth = node~verify(".") - 1
-        if depth < 0 then raise syntax 93.900 array(oodT("err.node", node))
-        if node~substr(depth + 1)~strip == "" then raise syntax 93.900 array(oodT("err.node", node))
+        if depth < 0 then call oodRefuse oodT("err.node", node)
+        if node~substr(depth + 1)~strip == "" then call oodRefuse oodT("err.node", node)
       end
-      if value~left(1) == "." then raise syntax 93.900 array(oodT("err.node.first"))
+      if value~left(1) == "." then call oodRefuse oodT("err.node.first")
       c~setProp(key, value)
     end
     when key == "text" | key == "items" | key == "rows" then do
-      if value~pos("0a"x) > 0 | value~pos("0d"x) > 0 then raise syntax 93.900 array(oodT("err.oneLine", key))
+      if value~pos("0a"x) > 0 | value~pos("0d"x) > 0 then call oodRefuse oodT("err.oneLine", key)
       c~setProp(key, value)
     end
     otherwise c~setProp(key, value)
@@ -706,6 +844,15 @@
     p = o~prop("page")
     if p~caselessPos(old":") = 1 then o~setProp("page", newName":"p~substr(length(old) + 2))
     if o~prop("buddy")~caselessEquals(old) then o~setProp("buddy", newName)
+    if o~type == "COMPONENT" then do       -- a component's members follow it (v0.57)
+      ms = ""
+      do m over o~prop("members")~makeArray(" ")
+        parse var m role "=" who
+        if who~caselessEquals(old) then who = newName
+        if m \== "" then ms = ms role"="who
+      end
+      o~setProp("members", ms~strip)
+    end
   end
   -- its strings' keys follow it, in every language
   do lang over translations~allIndexes
@@ -808,8 +955,8 @@
   expose requires
   use strict arg file
   file = file~strip~strip("B", '"')~strip("B", "'")
-  if file == "" then raise syntax 93.900 array(oodT("err.require.which"))
-  if file~caselessEquals("ooDialog.cls") then raise syntax 93.900 array(oodT("err.require.ood"))
+  if file == "" then call oodRefuse oodT("err.require.which")
+  if file~caselessEquals("ooDialog.cls") then call oodRefuse oodT("err.require.ood")
   do r over requires
     if r~caselessEquals(file) then return 0
   end
@@ -858,9 +1005,9 @@
 ::method setShared
   expose shared
   use strict arg name, value
-  if name == "" then raise syntax 93.900 array(oodT("err.name.needed"))
-  if value~strip == "" then raise syntax 93.900 array(oodT("err.shared.value"))
-  if value~pos("0a"x) > 0 then raise syntax 93.900 array(oodT("err.shared.oneLine"))
+  if name == "" then call oodRefuse oodT("err.name.needed")
+  if value~strip == "" then call oodRefuse oodT("err.shared.value")
+  if value~pos("0a"x) > 0 then call oodRefuse oodT("err.shared.oneLine")
   do e over shared
     if e["NAME"] == name then do
       e["VALUE"] = value
@@ -899,13 +1046,14 @@
   if name~caselessEquals("form") then return .OodCatalog~formEvents
   c = self~control(name)
   if c~prop("role") \== "" then return ""
+  if c~type == "COMPONENT" then return c~prop("events")~upper   -- its component's own (v0.57)
   return c~kind~events
 
 ::method eventKey
   use strict arg name, event
   event = event~upper
   if wordpos(event, self~eventNames(name)) = 0 then
-    raise syntax 93.900 array(oodT("err.event", name, event))
+    call oodRefuse oodT("err.event", name, event)
   return (name"."event)~upper
 
 -- the arguments ooDialog passes the event's method, "" when none are useful
@@ -957,6 +1105,65 @@
 -- piece starts with a heading line: "@@" TAB kind (EVENT or METHOD) TAB
 -- control TAB event (or method name) TAB generated method TAB thread; the
 -- code follows as it is.  The page shows it to read straight through.
+-- (v0.88) Where in the design is the error that a run printed?  PROGRAM is the
+-- text that ran (with a filter's probes or without), OUTPUT what it said.
+-- The first traced clause ("    42 *-* say x") that stands in an event's or a
+-- method's code counts: a clause of ooDialog's own has other text at its line.
+-- Answers KIND CONTROL EVENT-or-METHOD LINE MESSAGE with TABs between, or "".
+::method placeOfError
+  expose methods
+  use strict arg program, output
+  tab = "09"x; lines = program~changeStr("0d"x, "")~makeArray("0a"x)
+  said = output~changeStr("0d"x, "")~makeArray("0a"x)
+  do i = 1 to said~items
+    parse value said[i] with n "*-*" clause
+    n = n~strip; clause = clause~strip
+    if clause == "" | \n~dataType("W") then iterate
+    if n < 1 | n > lines~items then iterate
+    if lines[n]~pos(clause) = 0 then iterate
+    do m = n by -1 to 1 while lines[m]~left(2) \== "::"; end
+    if m < 1 then iterate
+    if lines[m]~word(1)~lower \== "::method" then iterate
+    place = self~placeOfMethod(lines[m]~word(2))
+    if place == .nil then iterate
+    code = place[4]~makeArray("0a"x)
+    do k = min(n - m, code~items) by -1 to 1      -- a probe can have a line of its own, so the text decides
+      if code[k]~strip \== "" then if lines[n]~pos(code[k]~strip) > 0 then return place[1] || tab || place[2] || tab || place[3] || tab || k || tab || self~errorSaid(said, i)
+    end
+  end
+  return ""
+::method placeOfMethod private            -- the event or method with that name in the program: .array(kind, control, event or name, code), or .nil
+  expose methods controls
+  use strict arg method
+  names = .array~of("form")
+  do c over controls; names~append(c~name); end
+  do n over names
+    do ev over self~eventNames(n)~makeArray(" ")
+      if ev \== "" then if self~methodName(n, ev)~caselessEquals(method) then return .array~of("EVENT", n, ev, self~getEventCode(n, ev))
+    end
+  end
+  do m over methods
+    if m["NAME"]~caselessEquals(method) then return .array~of("METHOD", "form", m["NAME"], m["CODE"])
+  end
+  return .nil
+::method errorSaid private                -- the message that goes with the traced clause at line I: "Error 6.3: ..." after it, or ooDialog's own before it
+  use strict arg said, i
+  best = ""
+  do j = i + 1 to said~items
+    l = said[j]~strip
+    if l~left(6) == "Error " then do
+      if l~pos(" running ") = 0 then return l~space
+      if best == "" then best = l~substr(l~pos(": ") + 1)~strip
+    end
+  end
+  if best \== "" then return best
+  do j = i - 1 by -1 to 1
+    l = said[j]~strip
+    if l == "" | l~pos("*-*") > 0 then iterate
+    if l~left(6) == "Error " & l~pos(" running ") > 0 then l = l~substr(l~pos(": ") + 1)~strip
+    return l
+  end
+  return ""
 ::method allCode
   expose events methods controls
   out = .array~new
@@ -1071,12 +1278,12 @@ refused:
   use strict arg name, event, thread
   thread = thread~lower
   e = events~at(self~eventKey(name, event))
-  if e == .nil then raise syntax 93.900 array(oodT("err.thread.noCode"))
+  if e == .nil then call oodRefuse oodT("err.thread.noCode")
   if self~isTimer(name) then return "timer"
   if name~caselessEquals("form") then do
-    if thread \== "ui" then raise syntax 93.900 array(oodT("err.thread.form"))
+    if thread \== "ui" then call oodRefuse oodT("err.thread.form")
   end
-  if wordpos(thread, "ui background") = 0 then raise syntax 93.900 array(oodT("err.thread"))
+  if wordpos(thread, "ui background") = 0 then call oodRefuse oodT("err.thread")
   e["THREAD"] = thread
   return thread
 
@@ -1186,13 +1393,13 @@ refused:
   do code over list~space~makeArray(" ")
     code = .OodDesign~checkLanguage(code)
     do n over new
-      if n == code then raise syntax 93.900 array(oodT("err.lang.twice", code))
+      if n == code then call oodRefuse oodT("err.lang.twice", code)
     end
     new~append(code)
   end
   if languages~items > 0, new~items > 0 then do
     if new[1] \== languages[1] then
-      raise syntax 93.900 array(oodT("err.lang.base", languages[1]))
+      call oodRefuse oodT("err.lang.base", languages[1])
   end
   do lang over translations~allIndexes
     keep = .false
@@ -1210,7 +1417,7 @@ refused:
 ::method addLanguage
   expose languages
   use strict arg code
-  if languages~items = 0 then raise syntax 93.900 array(oodT("err.lang.baseFirst"))
+  if languages~items = 0 then call oodRefuse oodT("err.lang.baseFirst")
   return self~setLanguages(languages~makeString("L", " ") code)
 
 -- a language code: two or three letters, perhaps _ and a region (de, de_AT, pt_BR)
@@ -1218,10 +1425,10 @@ refused:
   use strict arg code
   parse var code lang "_" region
   if lang~length < 2 | lang~length > 3 | \datatype(lang, "M") then
-    raise syntax 93.900 array(oodT("err.lang.code"))
+    call oodRefuse oodT("err.lang.code")
   if code~pos("_") > 0 then do
     if region~length < 2 | region~length > 3 | \datatype(region, "A") then
-      raise syntax 93.900 array(oodT("err.lang.code"))
+      call oodRefuse oodT("err.lang.code")
     return lang~lower"_"region~upper
   end
   return lang~lower
@@ -1251,7 +1458,7 @@ refused:
       return .array~of(self~control(owner)~name, prop~lower)
     end
   end
-  raise syntax 93.900 array(oodT("err.string.none", key))
+  call oodRefuse oodT("err.string.none", key)
 
 ::method userString
   expose userStrings
@@ -1274,7 +1481,7 @@ refused:
   use strict arg lang, key
   if lang == self~baseLanguage then return self~baseText(key)
   t = translations[lang]
-  if t == .nil then raise syntax 93.900 array(oodT("err.lang.none", lang))
+  if t == .nil then call oodRefuse oodT("err.lang.none", lang)
   e = t[key~upper]
   if e == .nil then return ""
   return e[2]
@@ -1285,11 +1492,11 @@ refused:
 ::method setString
   expose translations
   use strict arg lang, key, text
-  if text~pos("0a"x) > 0 | text~pos("0d"x) > 0 then raise syntax 93.900 array(oodT("err.string.oneLine"))
+  if text~pos("0a"x) > 0 | text~pos("0d"x) > 0 then call oodRefuse oodT("err.string.oneLine")
   o = self~keyOwner(key)
   if lang == self~baseLanguage then do
     if o[1] == .nil then do
-      if text == "" then raise syntax 93.900 array(oodT("err.string.baseNeeded"))
+      if text == "" then call oodRefuse oodT("err.string.baseNeeded")
       u = self~userString(key)
       u["TEXT"] = text
     end
@@ -1303,7 +1510,7 @@ refused:
     return text
   end
   t = translations[lang]
-  if t == .nil then raise syntax 93.900 array(oodT("err.lang.none", lang))
+  if t == .nil then call oodRefuse oodT("err.lang.none", lang)
   realKey = self~nlsKeys~at(self~keyIndex(key))
   if text == "" then t~remove(key~upper)
   else t[key~upper] = .array~of(realKey, text)
@@ -1315,17 +1522,17 @@ refused:
   do i = 1 to keys~items
     if keys[i]~caselessEquals(key) then return i
   end
-  raise syntax 93.900 array(oodT("err.string.none", key))
+  call oodRefuse oodT("err.string.none", key)
 
 -- a string for event code: self~nls(key) in any method
 ::method addString
   expose userStrings
   use strict arg key, text
-  if \self~isNls then raise syntax 93.900 array(oodT("err.lang.first"))
+  if \self~isNls then call oodRefuse oodT("err.lang.first")
   if key == "" | key~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.") > 0 then
-    raise syntax 93.900 array(oodT("err.key.chars"))
+    call oodRefuse oodT("err.key.chars")
   do k over self~nlsKeys
-    if k~caselessEquals(key) then raise syntax 93.900 array(oodT("err.key.inUse", key))
+    if k~caselessEquals(key) then call oodRefuse oodT("err.key.inUse", key)
   end
   if key~pos(".") > 0 then do
     parse var key owner "."
@@ -1333,9 +1540,9 @@ refused:
     do c over self~controls
       if c~name~caselessEquals(owner) then taken = .true
     end
-    if taken then raise syntax 93.900 array(oodT("err.key.owned", owner))
+    if taken then call oodRefuse oodT("err.key.owned", owner)
   end
-  if text == "" then raise syntax 93.900 array(oodT("err.string.text"))
+  if text == "" then call oodRefuse oodT("err.string.text")
   d = .directory~new
   d["KEY"] = key
   d["TEXT"] = text
@@ -1346,7 +1553,7 @@ refused:
   expose userStrings
   use strict arg key
   u = self~userString(key)
-  if u == .nil then raise syntax 93.900 array(oodT("err.string.remove"))
+  if u == .nil then call oodRefuse oodT("err.string.remove")
   userStrings~removeItem(u)
   self~dropStrings(key, .true)
   return 0
@@ -1422,7 +1629,7 @@ refused:
 -- the count set, and any key the design does not have.
 ::method importLanguage
   use strict arg lang, text
-  if lang == self~baseLanguage then raise syntax 93.900 array(oodT("err.lang.importBase"))
+  if lang == self~baseLanguage then call oodRefuse oodT("err.lang.importBase")
   n = 0
   unknown = .array~new
   do l over text~changeStr("0d0a"x, "0a"x)~makeArray("0a"x)
@@ -1496,6 +1703,7 @@ refused:
   if form["RESIZABLE"] = 1 then line = line "resizable=1"
   out~append(line)
   if self~isBound then out~append("binding object="oodQ(form["OBJECT"]) "file="oodQ(form["OBJECTFILE"]) "key="oodQ(form["OBJECTKEY"]) "databases="oodQ(form["DATABASES"]))
+  if oodAt(form, "RESIDENCY") \== "", form["RESIDENCY"] \== "ANY" then out~append("residency value="form["RESIDENCY"])
   if languages~items > 0 then out~append("languages list="oodQ(languages~makeString("L", " ")))
   do r over requires
     out~append("requires file="oodQ(r))
@@ -1536,7 +1744,7 @@ refused:
     if events~hasIndex(("FORM."ev)~upper) then keys~append(("FORM."ev)~upper)
   end
   do c over controls
-    do ev over c~kind~events~makeArray(" ")
+    do ev over self~eventNames(c~name)~makeArray(" ")   -- (a component's are its own, v0.57)
       if ev == "" then iterate
       key = (c~name"."ev)~upper
       if events~hasIndex(key) then keys~append(key)
@@ -1574,7 +1782,7 @@ refused:
     end
   end
   userKeys = .array~new
-  if res~items = 0 then raise syntax 93.900 array(oodT("err.read.noDesign"))
+  if res~items = 0 then call oodRefuse oodT("err.read.noDesign")
   d = .nil
   evs = .array~new
   do l over res
@@ -1598,6 +1806,7 @@ refused:
         d~setProp("form", "databases", oodAt(f, "DATABASES"))
       end
       when f["*"] == "requires" then d~addRequire(f["FILE"])
+      when f["*"] == "residency" then d~setProp("form", "residency", f["VALUE"])
       when f["*"] == "shared" then d~setShared(f["NAME"], oodAt(f, "VALUE"))
       when f["*"] == "control" then d~readControl(f)
       when f["*"] == "event" then evs~append(f)
@@ -1605,10 +1814,10 @@ refused:
       when f["*"] == "string" then userKeys~append(f["KEY"])
       when f["*"] == "method" then do
         code = oodMethodBody(lines, f["NAME"])
-        if code == .nil then raise syntax 93.900 array(oodT("err.read.method", f["NAME"]))
+        if code == .nil then call oodRefuse oodT("err.read.method", f["NAME"])
         d~setMethod(f["NAME"], code)
       end
-      otherwise raise syntax 93.900 array(oodT("err.read.line", l))
+      otherwise call oodRefuse oodT("err.read.line", l)
     end
   end
   -- the strings: event strings' keys from the design, every text from the
@@ -1641,7 +1850,7 @@ refused:
   do f over evs
     m = d~methodName(f["CONTROL"], f["EVENT"])
     code = oodMethodBody(lines, m)
-    if code == .nil then raise syntax 93.900 array(oodT("err.read.event", m, f["CONTROL"], f["EVENT"]))
+    if code == .nil then call oodRefuse oodT("err.read.event", m, f["CONTROL"], f["EVENT"])
     d~setEventCode(f["CONTROL"], f["EVENT"], code)
     d~setEventThread(f["CONTROL"], f["EVENT"], f["THREAD"])
   end
@@ -1708,6 +1917,17 @@ refused:
   do r over requires
     out~append("::requires" oodRx(r))
   end
+  comps = self~components
+  if comps~items > 0 then do                -- components (v0.57): the reviewed runtime classes, beside the program
+    self~checkComponents
+    out~append("::requires ""OodComponent.cls""         -- the components' base (shipped with the program)")
+    done = .set~new
+    do c over comps
+      if done~hasIndex(c~prop("file")~upper) then iterate
+      done~put(c~prop("file")~upper)
+      out~append("::requires" oodRx(c~prop("file")) "        -- the" c~prop("component") "component")
+    end
+  end
   out~append("")
   if form["RESIZABLE"] = 1 then out~append("::class" nm "subclass UserDialog inherit ResizingAdmin")
   else out~append("::class" nm "subclass UserDialog")
@@ -1727,6 +1947,7 @@ refused:
   end
   do c over controls
     if c~type == "TIMER" then out~append("::attribute" c~name"_enabled")
+    if c~type == "COMPONENT" then out~append("::attribute" c~name "                -- the" c~prop("component") "component (" || c~prop("class") || ")")
   end
   out~append("")
   -- init: variables, the dialog template, data attributes' first values
@@ -1807,7 +2028,13 @@ refused:
       if self~pageMembers(c)~items > 0 then iterate
     end
     if self~boundEvent(c) == e["EVENT"] then iterate      -- its bound method connects, then forwards to this one
+    if self~componentHandler(c~name, e["EVENT"]) \== .nil then iterate   -- its component's method connects, then forwards
     out~append("  self~"c~kind~connect"("c~dlgId"," oodRx(e["EVENT"])"," oodRx(self~methodName(c~name, e["EVENT"]))")")
+  end
+  -- components: the member events they handle (v0.57)
+  do h over self~componentHandlers
+    m = self~control(h["MEMBER"])
+    out~append("  self~"m~kind~connect"("m~dlgId"," oodRx(h["EVENT"])"," oodRx(h["METHOD"])")")
   end
   -- bound buttons and lists: their own methods (Add, Remove; the fields of the selected row)
   do c over controls
@@ -1934,6 +2161,10 @@ refused:
   end
   self~generateTips(out)
   self~generateMenu(out)
+  -- components: made when the controls are there, before the form's INIT (v0.57)
+  do c over self~components
+    out~append("  self~"c~name "= ."c~prop("class")"~new(self," oodRx(c~name)"," oodRx(c~prop("settings"))"," oodRx(self~liveMembers(c))"," oodRx(form["RESIDENCY"])")")
+  end
   -- execute sets the controls from their data attributes after initDialog,
   -- so INIT runs between a setData and a getData: it sees the first values,
   -- and what it sets is kept (the same order holds on Windows)
@@ -2022,6 +2253,14 @@ refused:
     out~append("      if self~isDialogActive then self~on_"c~name"_tick")
     out~append("    end")
     out~append("  end")
+    out~append("")
+  end
+  -- components: the member events they handle, then the user's code for them
+  do h over self~componentHandlers
+    out~append("::method" h["METHOD"] "unguarded")
+    out~append("  self~"h["COMPONENT"]"~"h["CALL"])
+    if events~hasIndex((h["MEMBER"]"."h["EVENT"])~upper) then
+      out~append("  forward message ("oodRx(self~methodName(h["MEMBER"], h["EVENT"]))")")
     out~append("")
   end
   if bound then self~generateListMethods(out)
@@ -2518,6 +2757,83 @@ refused:
 
 -- Problems a designer should show but need not refuse: one per line.
 -- the dialog edits an object (form OBJECT set)
+/* ---- components (v0.57; docs/PREPACKAGED.md) --------------------------------- */
+::method components                       -- the design's component objects
+  expose controls
+  out = .array~new
+  do c over controls
+    if c~type == "COMPONENT" then out~append(c)
+  end
+  return out
+::method liveMembers                      -- a component's members still on the form: "role=name ..."
+  use strict arg comp
+  out = ""
+  do m over comp~prop("members")~makeArray(" ")
+    if m == "" then iterate
+    parse var m role "=" who
+    if self~hasControl(who) then out = out role"="who
+  end
+  return out~strip
+::method hasControl
+  expose controls
+  use strict arg name
+  do c over controls
+    if c~name~caselessEquals(name) then return .true
+  end
+  return .false
+::method componentHandlers                -- .array of .directory COMPONENT MEMBER EVENT CALL METHOD
+  out = .array~new
+  do comp over self~components
+    roles = .directory~new
+    do m over self~liveMembers(comp)~makeArray(" ")
+      parse var m role "=" who
+      roles[role~upper] = who
+    end
+    do h over comp~prop("handles")~makeArray(" ")
+      if h == "" then iterate
+      parse var h role "." event "=" call
+      who = roles[role~upper]
+      if who == .nil then iterate
+      if self~control(who)~kind~nonvisual then iterate
+      d = .directory~new
+      d["COMPONENT"] = comp~name; d["MEMBER"] = who; d["EVENT"] = event~upper; d["CALL"] = call
+      d["METHOD"] = comp~name"_"role~lower"_"event~lower
+      out~append(d)
+    end
+  end
+  return out
+::method componentHandler                 -- the handler of a member's event, or .nil
+  use strict arg name, event
+  do h over self~componentHandlers
+    if h["MEMBER"]~caselessEquals(name), h["EVENT"] == event~upper then return h
+  end
+  return .nil
+::method dataMap                          -- every component's endpoint: .array of .directory COMPONENT KIND ENDPOINT FLOWS RESIDENCY PROTECTION PROBLEM
+  expose form
+  out = .array~new
+  do c over self~components
+    st = oodSettings(c~prop("settings"))
+    d = .directory~new
+    d["COMPONENT"] = c~name; d["KIND"] = c~prop("component")
+    d["ENDPOINT"] = oodAt(st, "ENDPOINT"); d["FLOWS"] = c~prop("flows")
+    d["RESIDENCY"] = oodAt(st, "RESIDENCY")
+    d["PROTECTION"] = oodEndpointProtection(d["ENDPOINT"], oodAt(st, "PLAIN"))
+    d["PROBLEM"] = oodEndpointProblem(d["ENDPOINT"], d["RESIDENCY"], form["RESIDENCY"], oodAt(st, "PLAIN"))
+    out~append(d)
+  end
+  return out
+::method dataMapLines                     -- the data map, one row a line: COMPONENT KIND ENDPOINT RESIDENCY PROTECTION PROBLEM FLOWS (TAB between)
+  out = .array~new
+  do r over self~dataMap
+    out~append(r["COMPONENT"] || "09"x || r["KIND"] || "09"x || r["ENDPOINT"] || "09"x || r["RESIDENCY"] || "09"x || r["PROTECTION"] || "09"x || r["PROBLEM"] || "09"x || r["FLOWS"])
+  end
+  return out~makeString("L", "0a"x)
+::method checkComponents                  -- refused when made: an endpoint the form's residency or the TLS rule forbids
+  do r over self~dataMap
+    if r["PROBLEM"] \== "" then call oodRefuse oodT("err.component.endpoint", r["COMPONENT"], r["PROBLEM"])
+  end
+  return 0
+
 ::method isBound
   expose form
   return oodAt(form, "OBJECT") \== ""
@@ -2533,29 +2849,29 @@ refused:
   if value == "" then return ""
   if c~type == "COMBOBOX" then do
     parse var value part ":" show
-    if \oodIsSymbol(part) | \oodIsPath(show~strip) then raise syntax 93.900 array(oodT("err.bind.combo", value))
+    if \oodIsSymbol(part) | \oodIsPath(show~strip) then call oodRefuse oodT("err.bind.combo", value)
     return part":"show~strip
   end
   if c~type == "PUSHBUTTON" then do
     parse var value verb ":" list
-    if wordpos(verb~strip~lower, "add remove") = 0 | \oodIsSymbol(list~strip) then raise syntax 93.900 array(oodT("err.bind.button", value))
+    if wordpos(verb~strip~lower, "add remove") = 0 | \oodIsSymbol(list~strip) then call oodRefuse oodT("err.bind.button", value)
     return verb~strip~lower":"list~strip
   end
   if c~type == "EDIT", value~left(1) == "@" then do
     parse var value "@" list "." attr
-    if \oodIsSymbol(list) | \oodIsSymbol(attr) then raise syntax 93.900 array(oodT("err.bind.detail", value))
+    if \oodIsSymbol(list) | \oodIsSymbol(attr) then call oodRefuse oodT("err.bind.detail", value)
     return "@"list"."attr
   end
   if c~type == "LISTVIEW" then do
     parse var value part ":" attrs
-    if \oodIsSymbol(part) | attrs~strip == "" then raise syntax 93.900 array(oodT("err.bind.list", value))
+    if \oodIsSymbol(part) | attrs~strip == "" then call oodRefuse oodT("err.bind.list", value)
     do a over attrs~makeArray(",")
-      if \oodIsPath(a~strip) then raise syntax 93.900 array(oodT("err.bind.list", value))
+      if \oodIsPath(a~strip) then call oodRefuse oodT("err.bind.list", value)
     end
     return part":"attrs~space(0)
   end
-  if \oodIsPath(value) then raise syntax 93.900 array(oodT("err.bind.attr", value))
-  if value~pos(".") > 0, c~type \== "STATIC" then raise syntax 93.900 array(oodT("err.bind.path", c~name, value))
+  if \oodIsPath(value) then call oodRefuse oodT("err.bind.attr", value)
+  if value~pos(".") > 0, c~type \== "STATIC" then call oodRefuse oodT("err.bind.path", c~name, value)
   return value
 
 ::method problems
@@ -2634,7 +2950,85 @@ refused:
   return out
 
 
+/* ---- the change bus (v0.60) ------------------------------------------------
+   Every view of a design (a form's tab, its code, its documentation, the
+   project's overview, a plugin's editor) listens to the design itself, so a
+   change made in one shows in all.  The methods that change a design are
+   named once, in MUTATORS: at load, each is kept as OODRAW_<name> and
+   wrapped by one method that calls it and, when it has succeeded and is not
+   inside another of them, tells every listener
+       listener~modelChanged(design, what, args)
+   what: the method's name (SETPROP, ADDCONTROL, ...); args: its arguments.
+   A refused change (a syntax condition) tells nobody.  A listener that fails
+   is skipped: it cannot stop the design or the other listeners.
+   revision counts the changes. */
+::method mutators class                    -- the methods that change a design
+  return .array~of("ADDCONTROL", "REMOVECONTROL", "SETGEOMETRY", "MOVECONTROL", "SETPROP", -
+    "RENAMECONTROL", "SETVAR", "REMOVEVAR", "SETMETHOD", "ADDREQUIRE", "USEREQUIRE", -
+    "REMOVEREQUIRE", "SETSHARED", "REMOVESHARED", "SETEVENTCODE", "SETEVENTTHREAD", -
+    "SETLANGUAGES", "ADDLANGUAGE", "SETSTRING", "ADDSTRING", "REMOVESTRING", -
+    "DROPSTRINGS", "IMPORTLANGUAGE")
+::method activate class                    -- each mutator wrapped, once
+  expose oodWrapped
+  src = .array~of( -
+    "expose oodDepth", -
+    "if \var('OODDEPTH') then oodDepth = 0", -
+    "name = .context~name", -
+    "oodDepth += 1", -
+    "signal on syntax name refused", -
+    "forward message ('OODRAW_' || name) continue", -
+    "oodDepth -= 1", -
+    "has = var('RESULT')", -
+    "if has then answer = result", -
+    "if oodDepth = 0 then self~oodChanged(name, arg(1, 'A'))", -
+    "if has then return answer", -
+    "return", -
+    "refused: oodDepth -= 1", -
+    "raise propagate")
+  if var("OODWRAPPED") then return             -- (wrapped once)
+  oodWrapped = .true
+  do n over self~mutators
+    self~define("OODRAW_"n, self~method(n))    -- (the class's own method: Class~method)
+    self~define(n, .Method~new(n, src))
+  end
+::method addListener                       -- listener~modelChanged(design, what, args) after each change
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then oodListeners = .array~new
+  do o over oodListeners; if o == l then return; end
+  oodListeners~append(l)
+::method removeListener
+  expose oodListeners
+  use strict arg l
+  if \var("OODLISTENERS") then return
+  i = oodListeners~index(l)
+  if i \== .nil then oodListeners~delete(i)
+::method revision                          -- how many changes it has had
+  expose oodRevision
+  if \var("OODREVISION") then oodRevision = 0
+  return oodRevision
+::method touched                           -- a change made around the mutators (a direct attribute's): told as one
+  use strict arg what = "TOUCHED", args = (.array~new)
+  self~oodChanged(what~upper, args)
+::method oodChanged private
+  expose oodListeners oodRevision
+  use strict arg what, args
+  if \var("OODREVISION") then oodRevision = 0
+  oodRevision += 1
+  if \var("OODLISTENERS") then return
+  do l over oodListeners~copy
+    call oodTell l, self, what, args
+  end
+
+
 /* ---- routines ------------------------------------------------------------ */
+
+::routine oodTell                          -- one listener told; its failure is its own
+  use strict arg l, design, what, args
+  signal on syntax name failed
+  l~modelChanged(design, what, args)
+failed:
+  return
 
 -- A design line: a keyword, then key=value pairs; a value with a blank, a
 -- quote or = in it is in double quotes, a quote in it doubled.
@@ -2646,7 +3040,7 @@ refused:
   rest = rest~strip
   do while rest \== ""
     eq = rest~pos("=")
-    if eq = 0 then raise syntax 93.900 array(oodT("err.read.keyValue", line))
+    if eq = 0 then call oodRefuse oodT("err.read.keyValue", line)
     key = rest~left(eq - 1)~strip~upper
     rest = rest~substr(eq + 1)
     if rest~left(1) == '"' then do
@@ -2655,7 +3049,7 @@ refused:
       closed = .false
       do while \closed
         q = rest~pos('"', p)
-        if q = 0 then raise syntax 93.900 array(oodT("err.read.quote", line))
+        if q = 0 then call oodRefuse oodT("err.read.quote", line)
         val = val || rest~substr(p, q - p)
         if rest~substr(q + 1, 1) == '"' then do
           val = val || '"'
@@ -2689,6 +3083,56 @@ refused:
     if \oodIsSymbol(w) then return .false
   end
   return .true
+
+-- a design's data copied all the way down: arrays, directories, controls; a string is itself
+::routine designCopy
+  use strict arg x
+  select
+    when x~isA(.OodControl) then do
+      c = x~copy
+      c~props = designCopy(x~props)
+      return c
+    end
+    when x~isA(.Array) then do
+      c = .array~new
+      do i over x~allIndexes; c[i] = designCopy(x[i]); end
+      return c
+    end
+    when x~isA(.Directory) then do
+      c = .directory~new
+      do k over x~allIndexes; c[k] = designCopy(x[k]); end
+      return c
+    end
+    otherwise return x
+  end
+-- the same data as one string, equal when the data are
+::routine designStamp
+  use strict arg x
+  b = .mutableBuffer~new
+  call designStampTo b, x
+  return b~string
+::routine designStampTo
+  use strict arg b, x
+  select
+    when x == .nil then b~append("N;")
+    when x~isA(.OodControl) then do
+      b~append("C(")
+      do v over .array~of(x~type, x~name, x~id, x~x, x~y, x~w, x~h, x~props); call designStampTo b, v; end
+      b~append(")")
+    end
+    when x~isA(.Array) then do
+      b~append("A(")
+      do i over x~allIndexes; b~append(i":"); call designStampTo b, x[i]; end
+      b~append(")")
+    end
+    when x~isA(.Directory) then do
+      b~append("D(")
+      do k over x~allIndexes~sort; b~append(k~length":"k"="); call designStampTo b, x[k]; end
+      b~append(")")
+    end
+    otherwise do; v = x~string; b~append(v~length":"v";"); end
+  end
+  return
 
 ::routine oodAt public
   use strict arg f, key
@@ -2751,7 +3195,7 @@ refused:
   clean = .array~new
   do l over lines
     l = l~strip("T")
-    if l~strip~left(2) == "::" then raise syntax 93.900 array(oodT("err.code.directive"))
+    if l~strip~left(2) == "::" then call oodRefuse oodT("err.code.directive")
     clean~append(l)
   end
   do while clean~items > 0
@@ -2822,9 +3266,10 @@ kind type=TREEVIEW label="Tree view" prefix=tv create=createTreeView access=newT
 kind type=TRACKBAR label="Track bar" prefix=trk create=createTrackBar access=newTrackBar args="" w=100 h=16 events="DRAG ENDTRACK" connect=connectTrackBarEvent opts="HORIZONTAL VERTICAL AUTOTICKS NOTICKS BOTH TOP BOTTOM GROUP NOTAB DISABLED HIDDEN" defopts="HORIZONTAL AUTOTICKS" props="min max pos opts tip anchor"
 kind type=DATETIME label="Date picker" prefix=dtp create=createDateTimePicker access=newDateTimePicker args="" w=80 h=12 events=DATETIMECHANGE connect=connectDateTimePickerEvent opts="SHORT LONG TIME SHOWNONE UPDOWN GROUP NOTAB DISABLED HIDDEN" defopts=SHORT props="opts tip anchor"
 kind type=UPDOWN label="Up-down" prefix=ud create=createUpDown access=newUpDown args="" w=10 h=12 events=DELTAPOS connect=connectUpDownEvent opts="SETBUDDYINT ARROWKEYS WRAP NOTHOUSANDS AUTOBUDDY RIGHT LEFT DISABLED HIDDEN" defopts="SETBUDDYINT ARROWKEYS" props="min max pos buddy opts tip anchor"
-kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=150 h=110 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
+kind type=MONTHCALENDAR label="Month calendar" prefix=cal create=createMonthCalendar access=newMonthCalendar args="" w=148 h=100 events="SELECT SELCHANGE" connect=connectMonthCalendarEvent opts="NOTODAY GROUP NOTAB DISABLED HIDDEN" props="opts tip anchor"
 kind type=MENUITEM label="Menu item" prefix=mnu nonvisual=1 events=CLICKED props="popup text checked grayed"
 kind type=TIMER label="Timer thread" prefix=tmr nonvisual=1 events=TICK props="interval enabled"
+kind type=COMPONENT label="Component" prefix=cmp nonvisual=1 palette=0 events="" props="component class file events handles members settings flows"
 kind type=DRAWAREA label="Drawing area" prefix=draw create=createWhiteRect access=newStatic args="" w=120 h=80 events=DRAW opts="HIDDEN" props="erase opts tip anchor"
 form events="INIT OK CANCEL SAVED KEYDOWN"
 evargs type=LISTVIEW event=SELECTCHANGED args="id, item, state, list"
@@ -2876,6 +3321,7 @@ action types=UPDOWN label="Set its position" code="self~%n~setPosition(1)"
 action types=UPDOWN label="Set its range" code="self~%n~setRange(0, 100)"
 action types=MONTHCALENDAR label="The selected date" code="day = self~%n~date"
 action types=MONTHCALENDAR label="Select today" code="self~%n~date = .DateTime~today"
+action types=MONTHCALENDAR label="Give it the size it needs" code="r = .Rect~new; self~%n~getMinRect(r); self~%n~resizeTo(max(r~right, self~%n~getMaxTodayWidth), r~bottom)"
 action types=MONTHCALENDAR label="Limit the dates" code="self~%n~setRange(.array~of(.DateTime~fromStandardDate(""20260101""), .DateTime~fromStandardDate(""20261231"")))"
 action types=DATETIME label="Its date and time" code="dt = self~%n~getDateTime"
 action types=DATETIME label="Set it to now" code="self~%n~setDateTime(.DateTime~new)"

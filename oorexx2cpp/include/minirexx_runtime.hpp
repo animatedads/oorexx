@@ -3,6 +3,9 @@
 // Tiny standalone execution support for the intentionally restricted rx2cpp proof.
 // Copyright (c) 2026. SPDX-License-Identifier: MIT
 // NOT the ooRexx runtime, nor an implementation of the complete Rexx semantics.
+#include <pthread.h>
+#include <cstdio>
+#include <unistd.h>
 #include <boost/multiprecision/cpp_int.hpp>
 #include <algorithm>
 #include <array>
@@ -60,13 +63,33 @@ struct NativeRefBase;
 // Interpreter memory pressure. Compiled strings live outside the interpreter's heap, so a compiled loop that churns
 // large strings would never let the interpreter collect garbage (weak references, UNINIT): each string above the
 // inline limit is counted, and every pressureLimit bytes the interpreter is asked to collect (see the object bridge).
+// A collection marks and sweeps everything alive, so the limit grows with the process (its memory now, over what it had
+// at the first count), as the interpreter's own heap does: the collections stay a fixed share of the work. With a fixed
+// 8 MB, a program appending to a 4 MB string collected at every second append (the compiler itself: 9 of 10 minutes).
 inline void (*&collectHook())() { static void (*hook)() = nullptr; return hook; }
+inline std::size_t residentBytes() {   // (0: not known)
+#if defined(__linux__)
+    std::size_t total = 0, resident = 0;
+    if (std::FILE *f = std::fopen("/proc/self/statm", "r")) {
+        if (std::fscanf(f, "%zu %zu", &total, &resident) != 2) resident = 0;
+        std::fclose(f);
+    }
+    return resident * static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+#else
+    return 0;
+#endif
+}
 inline void notePressure(std::size_t bytes) {
-    static constexpr std::size_t pressureLimit = std::size_t(8) << 20;
-    static thread_local std::size_t pending = 0;
+    static constexpr std::size_t leastLimit = std::size_t(8) << 20;
+    static thread_local std::size_t pending = 0, pressureLimit = leastLimit, atStart = 0;
     if (!collectHook()) return;
+    if (atStart == 0) atStart = residentBytes() + 1;
     pending += bytes;
-    if (pending >= pressureLimit) { pending = 0; collectHook()(); }
+    if (pending < pressureLimit) return;
+    pending = 0;
+    collectHook()();
+    const std::size_t now = residentBytes();
+    pressureLimit = leastLimit + (now > atStart ? now - atStart : 0);
 }
 // The numeric form of a string, kept with it as RexxString keeps its NumberString (RexxString::numberString): parsed
 // once, then every arithmetic operation, comparison and whole-number conversion on the same value (a variable, an array
@@ -220,6 +243,7 @@ public:
         release(); setEmpty(); num_.reset(); put(std::move(s));
         return *this;
     }
+    bool sameBuffer(const RxStr &o) const { return onHeap() && o.onHeap() && block() == o.block(); }
     bool shared() const { return onHeap() && block()->refs.load(std::memory_order_relaxed) > 1; }
     size_type size() const { return view().size(); }
     size_type length() const { return view().size(); }
@@ -478,6 +502,9 @@ struct NotReadyCondition : std::runtime_error {
 };
 // A message send to an interpreter object while the running compiled activation traps conditions the interpreter
 // raises (see rx_object_bridge.hpp trappedSend); nullopt: send it the ordinary way.
+inline void (*&noMethodHook())(void *, const std::string &, const std::vector<Value> &, const std::string &) {
+    static void (*hook)(void *, const std::string &, const std::vector<Value> &, const std::string &) = nullptr; return hook;
+}
 inline std::optional<std::optional<Value>> (*&trappedSendHook())(void *, const std::string &, const std::vector<Value> &) {
     static std::optional<std::optional<Value>> (*hook)(void *, const std::string &, const std::vector<Value> &) = nullptr;
     return hook;
@@ -486,7 +513,9 @@ inline std::optional<std::optional<Value>> (*&trappedSendHook())(void *, const s
 // A thread's activation state in one thread-local object: one lookup (a call into the TLS resolver, in a shared library)
 // where an activation saves and sets several of them.
 struct ActivationScope;
+struct CodeFrame;
 struct ThreadState {
+    CodeFrame *frames = nullptr;   // the running compiled code, innermost first (tracebacks)
     std::string pendingCallType;
     std::string trace = "N", address = "sh", alternate = "sh";
     // The trace indentation the running level began with (RexxActivation's settings.traceIndent): 0 in a method,
@@ -504,6 +533,7 @@ struct ThreadState {
     void *currentSender = nullptr;
     void *currentState = nullptr;
     bool noResultPending = false;
+    bool askingString = false;    // MAKESTRING is asked for by the runtime (requestString), not by the program: no NOMETHOD
     bool pendingDirectMethod = false;   // compiled code calls a compiled method directly (ActivationScope::directCall)
     // Argument vectors of native method calls (native_package_template.cpp.in PooledArgs), kept empty for reuse.
     std::vector<std::vector<std::optional<Value>>> argPool;
@@ -520,6 +550,62 @@ inline ThreadState &threadState() {
     if (__builtin_expect(t == nullptr, 0)) t = makeThreadState();
     return *t;
 }
+// ---- Tracebacks (RexxActivation::getTraceBack, PackageClass::traceBack) ----
+// A clause of a compiled body: its line, its depth in the body's blocks and its source text. Each body has a table of
+// them, and a frame that says which one runs; an entry from the interpreter is a frame with the entry's name.
+struct ClauseInfo { unsigned line; int depth; const char *text; };
+// A loop whose INTERPRETs run in the interpreter with the loop round them (rx::rollLoop): the entries of its clauses in
+// the body's table, DO to END. A static of the generated code.
+struct RolledClauses { unsigned first, last; };
+struct CodeFrame {
+    ThreadState &ts;
+    CodeFrame *up;
+    const ClauseInfo *table;
+    const char *entry;
+    unsigned at = 0;
+    int bias = 0;   // what the ends of loops took off the indentation (endLoop unindents once more after a second pass)
+    int base = 0;   // ThreadState::traceIndent of this level while it calls another
+    bool forwards = false;   // a FORWARD's message is running (it is sent by SENDWITH, which the interpreter's FORWARD is not)
+    const RolledClauses *rolled = nullptr;   // such a loop is running there now,
+    int rolledShift = 0;                     // how much deeper the helper's blocks put its DO,
+    std::size_t *rolledLine = nullptr;       // and the body's line variable (SIGL), when it has one
+    explicit CodeFrame(const ClauseInfo *t, const char *e = nullptr) : CodeFrame(threadState(), t, e) {}
+    CodeFrame(ThreadState &state, const ClauseInfo *t, const char *e = nullptr) : ts(state), up(ts.frames), table(t), entry(e) {
+        if (e && up) up->base = ts.traceIndent;
+        ts.frames = this;
+    }
+    ~CodeFrame() { ts.frames = up; }
+    CodeFrame(const CodeFrame &) = delete;
+    CodeFrame &operator=(const CodeFrame &) = delete;
+    // a loop of block depth `depth` ended by its own test: saved is the indentation it began with
+    void loopEnd(int saved, bool again, int depth) {
+        bias = saved;
+        if (again && ts.traceIndent + bias + depth > 0) --bias;
+    }
+};
+inline int traceBias() { CodeFrame *f = threadState().frames; return f ? f->bias : 0; }
+struct TraceFrame { const ClauseInfo *clause; int indent; const char *entry; bool forwards = false; const RolledClauses *rolled = nullptr; const ClauseInfo *table = nullptr; int rolledShift = 0; };
+struct ActivationScope;
+struct TraceFrames : std::vector<TraceFrame> { const ActivationScope *scope = nullptr; };   // (scope: the activation it was taken in)
+inline const ActivationScope *notForwarded(const ActivationScope *a);
+inline std::shared_ptr<TraceFrames> liveFrames() {
+    ThreadState &t = threadState();
+    if (!t.frames) return nullptr;
+    auto out = std::make_shared<TraceFrames>();
+    out->scope = notForwarded(t.scope);
+    int base = t.traceIndent;
+    for (CodeFrame *f = t.frames; f; f = f->up) {
+        if (f->entry) out->push_back({nullptr, 0, f->entry, false});
+        else out->push_back({&f->table[f->at], base + f->bias + f->table[f->at].depth, nullptr, f->forwards, f->rolled, f->table, f->rolledShift});
+        if (f->up) base = f->up->base;
+    }
+    return out;
+}
+struct AskingString {
+    ThreadState &t = threadState();
+    AskingString() { t.askingString = true; }
+    ~AskingString() { t.askingString = false; }
+};
 inline bool &noResultPending() { return threadState().noResultPending; }
 inline std::string &pendingCallType() { return threadState().pendingCallType; }
 // The clock of an activation (RexxActivation::getTime / getElapsed): one time stamp per clause, read at the first
@@ -569,6 +655,7 @@ struct ActivationScope {
     // The caller is compiled code that called this method or routine directly: its activation is `saved` (a RAISE asks
     // whether it traps the condition: rx::raiseBecomesError). Not so when the interpreter called it.
     bool directCall = false;
+    bool forwarding = false;        // a FORWARD ends this activation: its caller's traps are asked (RexxActivation isForwarded)
     bool programMain = false;       // a compiled program's main code (RX2CPP_MAIN): its launcher traps nothing
     std::unique_ptr<std::unordered_map<std::string, Value>> table;
     bool seeded = false;
@@ -589,6 +676,7 @@ struct ActivationScope {
     }
     static void startSettings(ThreadState &t) { t.trace.assign(1, 'N'); t.address.assign("sh", 2); t.alternate.assign("sh", 2); }
     ActivationScope(Kind k, ThreadState &t) : ts(t), kind(k), saved(t.scope), savedTraceIndent(std::exchange(t.traceIndent, 0)) {
+        if (t.frames) t.frames->base = savedTraceIndent;
         if (securityHook()) security = securityHook()();
         if (!t.pendingCallType.empty()) callType = std::exchange(t.pendingCallType, std::string());
         directCall = !callType.empty() || std::exchange(t.pendingDirectMethod, false);
@@ -652,6 +740,28 @@ struct ActivationScope {
         return s->seed;
     }
 };
+// The activation an error raised now is in: a method that ended with FORWARD is not there any more, the message is its caller's.
+inline const ActivationScope *notForwarded(const ActivationScope *a) {
+    while (a && a->forwarding && a->directCall && a->saved) a = a->saved;
+    return a;
+}
+// FORWARD, while its message runs. ends: without CONTINUE, the activation is no longer there for its conditions.
+struct Forwarding {
+    ActivationScope *scope;
+    CodeFrame *frame = threadState().frames;
+    const int exceptions = std::uncaught_exceptions();
+    explicit Forwarding(bool ends = true) : scope(ends ? ActivationScope::current() : nullptr) {
+        if (scope) scope->forwarding = true;
+        if (frame) frame->forwards = true;
+    }
+    // (left by an error: it stays so, and the activation's own traps, CATCH and FINALLY clauses do not see the error)
+    ~Forwarding() {
+        if (scope && std::uncaught_exceptions() == exceptions) scope->forwarding = false;
+        if (frame) frame->forwards = false;
+    }
+    Forwarding(const Forwarding &) = delete;
+    Forwarding &operator=(const Forwarding &) = delete;
+};
 using StreamScope = ActivationScope;
 // An internal routine call works on a copy of its caller's clock (RexxActivation settings are copied for INTERNALCALL):
 // TIME('R') there does not reset the caller's elapsed time; the caller's clause time stamp is kept.
@@ -666,8 +776,11 @@ struct InternalCallClock {
     InternalCallClock(ThreadState &t, int site) : saved(ActivationScope::clock()), savedTrace(t.trace), savedAddress(t.address),
                                                  savedAlternate(t.alternate), savedIndent(t.traceIndent) {
         ActivationScope::clock().valid = false;
+        if (t.frames) { t.frames->base = savedIndent; t.traceIndent += t.frames->bias; }
         t.traceIndent += site + 1;
     }
+    // (the routine is back: a 44.1 of its call is an error of the calling clause, with that clause's indentation)
+    void back() { threadState().traceIndent = savedIndent; }
     ~InternalCallClock() {
         ThreadState &t = threadState();
         t.traceIndent = savedIndent;
@@ -1124,7 +1237,7 @@ template <typename F> void forEachVariable(const Variables &vars, F &&each) {
 inline std::string &traceSetting() { return threadState().trace; }
 // SIGNAL (the instruction or a trap) ends every block of the level and sets its trace indentation to 0
 // (RexxActivation::signalTo).
-inline void traceIndentReset() { threadState().traceIndent = 0; }
+inline void traceIndentReset() { ThreadState &t = threadState(); t.traceIndent = 0; if (t.frames) t.frames->bias = 0; }
 // A command clause as TRACE shows it when the command fails: its line, its text as written (ProgramSource::extract) and
 // its depth in the blocks of its code. Made at translation (HybridCommand, StmtAddress).
 struct CommandTrace {
@@ -1190,7 +1303,7 @@ inline std::string traceLineNumber(std::size_t line) {
     return std::string(6 - number.size(), ' ') + number;
 }
 inline void traceClauseLine(const CommandTrace &c) {
-    const int indent = std::min(20, std::max(0, threadState().traceIndent + c.depth));
+    const int indent = std::min(20, std::max(0, threadState().traceIndent + traceBias() + c.depth));
     traceOutput(traceLineNumber(c.line) + " *-* " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + c.text);
 }
 // RexxActivation::traceInstruction (TRACE A, R): the clause about to run; traceLabel (A, R, L): a label reached.
@@ -1200,14 +1313,14 @@ inline void traceLabel(const CommandTrace &c) { if (tracingLabels()) traceClause
 inline void traceCommand(const CommandTrace &c) { if (tracingCommands()) traceClauseLine(c); }
 // RexxActivation::traceValue: a result, at the clause's indentation (depth: the clause's in its code), not capped.
 inline void traceValueLine(const Value &v, int depth, const char *prefix = ">>>") {
-    const int indent = std::max(0, threadState().traceIndent + depth);
+    const int indent = std::max(0, threadState().traceIndent + traceBias() + depth);
     traceOutput(std::string("       ") + prefix + "   " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + traceString(v) + '"');
 }
 inline void traceResult(const Value &v, int depth) { if (tracingResults()) traceValueLine(v, depth); }
 // RexxActivation::traceTaggedValue for traceKeywordResult: >K>   "TO" => "10"
 inline void traceKeywordResult(const char *keyword, const Value &v, int depth) {
     if (!tracingResults()) return;
-    const int indent = std::max(0, threadState().traceIndent + depth);
+    const int indent = std::max(0, threadState().traceIndent + traceBias() + depth);
     traceOutput(std::string("       >K>   ") + std::string(static_cast<std::size_t>(indent) * 2, ' ') + '"' + keyword + "\" => \"" + traceString(v) + '"');
 }
 // The trace indentation of a body that can trace (rx2cpp: its clauses are compiled with depth 0) follows the
@@ -1269,6 +1382,13 @@ inline Value get(const Variables &vars, const std::string &name) {
     if (v) return *v;
     if (const bool *armed = threadState().novalueArmed; armed && *armed) raiseNoValue(name);
     return Value::string(name);
+}
+// A ::ATTRIBUTE's getter: the object variable's value, or its name when it has none. The interpreter runs no Rexx code
+// for one (AttributeGetterCode::run), so it has no activation of its own here either, and its caller's SIGNAL ON NOVALUE
+// is not asked.
+inline Value attributeValue(const Variables &fields, const std::string &name) {
+    const Value *v = lookup(fields, name);
+    return v ? *v : Value::string(name);
 }
 inline void set(Variables &vars, const std::string &name, Value value) {
     Variables &owner = variableOwner(vars, name);
@@ -1549,9 +1669,41 @@ struct SyntaxCondition : std::runtime_error {
     bool ported = false;   // raised by a ported built-in with the interpreter's code and substitutions: not re-run there
     std::size_t line = 0;  // the line of the clause that raised it, when that is not where it is taken (a RAISE without
                            // RETURN in an internal routine: its POSITION is the RAISE's, trunk r13900, bug #2214)
+    std::shared_ptr<TraceFrames> frames;   // the compiled code running when it was raised, for its TRACEBACK
+    const void *leaving = nullptr;   // the top-level activation's MethodTraps it leaves untrapped (RAISE PROPAGATE below)
+    bool propagated = false;   // RAISE PROPAGATE: its POSITION is the clause's that takes it (Activity::reraiseException)
     SyntaxCondition(std::string c, const std::string &text, bool skip)
-        : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip) {}
+        : std::runtime_error("Error " + c + ": " + text), code(std::move(c)), skipInternalTraps(skip), frames(liveFrames()) {}
 };
+// Activity::checkStackSpace: error 11.1 when the C stack is down to errorRecoveryStack bytes above its base
+// (SysActivity::getStackBase: the thread's stack attributes, pthread_getattr_np), checked where the interpreter checks
+// it: on each internal call (RexxInstructionCall::execute, RexxCode::call). Compiled code calls itself in C++, so
+// without it a deep recursion overflowed the stack (SIGSEGV) where the interpreter raises 11.1. The depth at which
+// it is raised differs: a compiled call level takes more C stack than an interpreted one.
+inline char *stackLimit() {
+#if defined(__GLIBC__)
+    thread_local char *const limit = []() -> char * {
+        pthread_attr_t attrs;
+        if (pthread_getattr_np(pthread_self(), &attrs) != 0) return nullptr;
+        void *base = nullptr;
+        std::size_t size = 0;
+        const int rc = pthread_attr_getstack(&attrs, &base, &size);
+        pthread_attr_destroy(&attrs);
+        if (rc != 0 || base == nullptr) return nullptr;
+        constexpr std::size_t errorRecoveryStack = 1024 * (32 + (4 * sizeof(void *)));   // Activity.hpp
+        return static_cast<char *>(base) + errorRecoveryStack;
+    }();
+    return limit;
+#else
+    return nullptr;
+#endif
+}
+inline void checkStackSpace() {
+    char probe;
+    char *const limit = stackLimit();
+    if (limit != nullptr && &probe < limit)
+        throw SyntaxCondition("11.1", "Insufficient control stack space; cannot continue execution.", false);
+}
 [[noreturn]] inline void raiseAddressName(const std::string &name) {
     SyntaxCondition e("29.1", "Environment name exceeds 250 characters; found \"" + name + "\"", false);
     e.substitutions = {Value::string("250"), Value::string(name)};
@@ -1583,20 +1735,35 @@ inline int uncaughtStatus(const std::string &what) {
     return 2;
 }           // EXIT executed inside an internal routine
 // RAISE ... ADDITIONAL(value): an array's items, or a string's lines (the interpreter applies MAKEARRAY).
+// (an array item left out, as the object bridge has it: rx::omittedArgument)
+inline Value (*&omittedItemHook())() { static Value (*hook)() = nullptr; return hook; }
 inline std::vector<Value> additionalItems(const Value &v) {
     std::vector<Value> out;
     if (v.isObject()) {
-        MessageResult items = v.object->sendMessage("MAKEARRAY", {});
-        if (items && items->isObject()) {
-            MessageResult n = items->object->sendMessage("ITEMS", {});
-            const long count = n && !n->isObject() ? std::stol(n->bytes.str()) : 0;
-            for (long i = 1; i <= count; ++i) {
-                MessageResult item = items->object->sendMessage("[]", {Value::string(std::to_string(i))});
-                out.push_back(item ? *item : Value::string(""));
-            }
-            return out;
+        // (RexxObject::requestArray; what has no array form, or one of several dimensions: 98.939)
+        auto wrong = [] { return SyntaxCondition("98.939", "Additional information for SYNTAX errors must be a single-dimensional array of values.", false); };
+        auto number = [](const MessageResult &n) { return n && !n->isObject() ? std::stol(n->bytes.str()) : 0L; };
+        if (dynamic_cast<NilObject *>(v.object.get())) throw wrong();
+        MessageResult items;
+        MessageResult array = v.object->sendMessage("HASMETHOD", {Value::string("DIMENSION")});
+        if (array && !array->isObject() && array->bytes == "1") items = v;   // (itself: MAKEARRAY of an array closes its gaps)
+        else {
+            try { items = v.object->sendMessage("MAKEARRAY", {}); }
+            catch (const NoMethod &) { throw wrong(); }
         }
-        out.push_back(v);
+        if (!items || !items->isObject()) throw wrong();
+        const long count = number(items->object->sendMessage("ITEMS", {}));
+        if (number(items->object->sendMessage("DIMENSION", {})) > 1) throw wrong();
+        const long last = number(items->object->sendMessage("SIZE", {}));
+        for (long i = 1; i <= last; ++i) {
+            const Value at = Value::string(std::to_string(i));
+            if (count != last) {   // (an item left out: nothing to put in the message)
+                MessageResult there = items->object->sendMessage("HASINDEX", {at});
+                if (!there || there->isObject() || there->bytes != "1") { out.push_back(omittedItemHook() ? omittedItemHook()() : Value::string("")); continue; }
+            }
+            MessageResult item = items->object->sendMessage("[]", {at});
+            out.push_back(item ? *item : Value::string(""));
+        }
         return out;
     }
     const std::string_view s = v.bytes.view();
@@ -1621,6 +1788,8 @@ struct RaiseToCaller {
     // an untrapped HALT / NOMETHOD that becomes its error (4.1, 97.1, 97.5) in the method, routine or program, once the
     // internal routines in between are left (RexxActivation::raiseExit with raiseBecomesError, trunk r13762)
     bool becomesError = false;
+    std::shared_ptr<TraceFrames> frames = liveFrames();   // the compiled code running at the RAISE, for the TRACEBACK
+    std::shared_ptr<ObjectDispatch> object;   // RAISE PROPAGATE: the condition object, the one that was being handled
 };
 // THROW of a condition other than SYNTAX (RFE #31, trunk r13547+), or one the interpreter threw: raised where it was
 // thrown, it goes from caller to caller until a CATCH clause or a SIGNAL ON trap takes it, as a SYNTAX error does
@@ -2134,7 +2303,7 @@ inline Value requestString(const Value &v) {
     }
     else if (viaString) r = v.object->sendMessage("STRING", {});
     else {
-        try { r = v.object->sendMessage("MAKESTRING", {}); }
+        try { const AskingString asking; r = v.object->sendMessage("MAKESTRING", {}); }
         catch (const NoMethod &) { r = v.object->sendMessage("STRING", {}); viaString = true; }
         if (!viaString && (!r || r->isObject())) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }
@@ -2146,7 +2315,14 @@ inline Value sendBinaryOp(const Value &lhs, const char *sel, std::size_t n, cons
                           const ActivationNumeric &numeric) {
     // (the receiver held while its method runs: an operand may be a variable's value read in place, and the method
     // could assign that variable)
-    if (lhs.isObject()) { const std::shared_ptr<ObjectDispatch> receiver = lhs.object; return receiver->sendBinary(std::string(sel, n), rhs); }
+    if (lhs.isObject()) {
+        const std::shared_ptr<ObjectDispatch> receiver = lhs.object;
+        // (a stem's concatenations are Object's, which ask it for its string, with NOSTRING: RexxObject::concatRexx; its
+        // other operators go to its default value)
+        const bool concatenation = n == 0 || (n == 1 && sel[0] == ' ') || (n == 2 && sel[0] == '|' && sel[1] == '|');
+        if (concatenation && receiver->asStem()) return sendBinaryOp(requestString(Value::fromObject(receiver)), sel, n, rhs, numeric);
+        return receiver->sendBinary(std::string(sel, n), rhs);
+    }
     // A string receiver with an object argument (s = obj, s || obj, 1 + obj): the String method requests the
     // argument's string value, as the interpreter's String class does.
     // A string compared with .nil: the String (and NumberString) comparison methods answer without asking .nil for a
@@ -2249,16 +2425,17 @@ inline Value sendUnary(const std::string &selector, const Value &operand) {
 }
 // Where a logical value is required (RexxObject::truthValue's error code): 34.1 IF, 34.2 WHEN, 34.3 WHILE, 34.4 UNTIL,
 // 34.6 an element of a logical list, 34.901 a logical operator or method (& | && \), 34.905 a SELECT CASE comparison.
-enum class Truth { If, When, While, Until, List, Method, Case, Guard };
+enum class Truth { If, When, While, Until, List, Method, Case, Guard, Supplier };
 [[noreturn]] inline void badLogicalValue(const Value &v, Truth where) {
-    static const char *const codes[] = {"34.1", "34.2", "34.3", "34.4", "34.6", "34.901", "34.905", "34.902"};
+    static const char *const codes[] = {"34.1", "34.2", "34.3", "34.4", "34.6", "34.901", "34.905", "34.902", "34.906"};
     static const char *const lead[] = {"Value of expression following IF keyword", "Value of expression following WHEN keyword",
                                        "Value of expression following WHILE keyword", "Value of expression following UNTIL keyword",
                                        "Value of logical list expression element", "Logical value", "SELECT CASE comparison result",
-                                       "Value of expression following GUARD keyword"};
+                                       "Value of expression following GUARD keyword", "Supplier AVAILABLE method"};
     const int k = static_cast<int>(where);
     const std::string found = v.isObject() ? v.object->display() : v.bytes.str();
-    SyntaxCondition e(codes[k], std::string(lead[k]) + " must be exactly \"0\" or \"1\"; found \"" + found + "\"", false);
+    const char *const must = where == Truth::Supplier ? " did not return" : " must be";
+    SyntaxCondition e(codes[k], std::string(lead[k]) + must + " exactly \"0\" or \"1\"; found \"" + found + "\"", false);
     e.substitutions.push_back(v);
     throw e;
 }
@@ -2283,6 +2460,68 @@ inline bool condition(const Value &v, Truth where) {
     badLogicalValue(v, where);
 }
 inline bool condition(const Value &v) { return condition(v, Truth::Method); }
+// DO WITH INDEX i ITEM x OVER source (WithLoop, SupplierClass::loopNext and the like): the source is sent SUPPLIER, whose
+// answer must be a Supplier (or an instance of a subclass of it, whose methods are then the ones that run: 91.999 when
+// one that must answer does not); loopSupplierHook: is it one (the library lane asks the interpreter's class).
+inline bool (*&loopSupplierHook())(const Value &) { static bool (*hook)(const Value &) = nullptr; return hook; }
+inline Value loopSupplier(const Value &source) {
+    static const std::string selector("SUPPLIER");
+    MessageResult made = sendMessage(source, selector, {});
+    if (made && made->isObject() && (!loopSupplierHook() || loopSupplierHook()(*made))) return std::move(*made);
+    SyntaxCondition e("98.994", "Unable to convert object \"" + (source.isObject() ? source.object->display() : source.bytes.str()) +
+                                "\" to a supplier object", false);
+    e.substitutions.push_back(source);
+    throw e;
+}
+// DO x OVER source (OverLoop::setup, DoBlock::checkOver): an Array gives its items, holes left out, as they are when the
+// loop starts; anything else is asked for an array (RexxInternalObject::requestArray: MAKEARRAY, REQUEST('ARRAY') when it
+// is of a class that is not built in), whose items are taken one at a time, a hole as .nil; no array: error 98.913.
+inline int (*&overElementHook())(const Value &, std::size_t, Value &) { static int (*hook)(const Value &, std::size_t, Value &) = nullptr; return hook; }
+class OverItems {
+    std::vector<Value> items;
+    std::optional<Value> array;   // the array the source answered: read as the loop goes on
+    std::size_t at = 0;
+public:
+    explicit OverItems(const Value &source) {
+        if (!overElementHook()) { items = arrayItems(source); return; }
+        if (source.isObject()) {
+            if (auto *snapshot = dynamic_cast<ItemSnapshot *>(source.object.get()))
+                if (auto own = snapshot->snapshotItems()) { items = std::move(*own); return; }
+            Value v = nil();
+            int is = overElementHook()(source, 1, v);
+            if (is != 0) {
+                for (std::size_t i = 1; is > 0; is = overElementHook()(source, ++i, v)) if (is == 1) items.push_back(v);
+                return;
+            }
+        }
+        MessageResult made;
+        if (source.isObject() && source.object->notBaseClass()) made = sendMessage(source, "REQUEST", {Value::string("ARRAY")});
+        else {
+            try { const AskingString asking; made = sendMessage(source, "MAKEARRAY", {}); }
+            catch (const NoMethod &) {}
+        }
+        Value v = nil();
+        if (!made || !made->isObject() || overElementHook()(*made, 1, v) == 0) {
+            SyntaxCondition e("98.913", "Unable to convert object \"" + (source.isObject() ? source.object->display() : source.bytes.str()) +
+                                        "\" to a single-dimensional array value", false);
+            e.substitutions.push_back(source);
+            throw e;
+        }
+        array = std::move(*made);
+    }
+    bool next(Value &out) {
+        if (array) return overElementHook()(*array, ++at, out) > 0;
+        if (at >= items.size()) return false;
+        out = std::move(items[at++]);
+        return true;
+    }
+};
+inline void loopSupplierNext(const Value &supplier) { static const std::string selector("NEXT"); (void)sendMessage(supplier, selector, {}); }
+inline bool loopSupplierAvailable(const Value &supplier) {
+    static const std::string selector("AVAILABLE");
+    return condition(messageValue(supplier, selector, {}, false), Truth::Supplier);
+}
+inline Value loopSupplierValue(const Value &supplier, const char *which) { return messageValue(supplier, which, {}, false); }
 // rx::condition(stemGet1(...), where) without copying the element
 template <typename T>
 inline bool stemCondition1(const Value *stemVar, const Variables &vars, const char *stem, const T &tail, Truth where) {
@@ -2463,6 +2702,31 @@ inline bool within(std::int64_t current, std::int64_t limit, std::int64_t step) 
     if (step == 0) throw std::runtime_error("DO BY 0 unsupported");
     return step > 0 ? current <= limit : current >= limit;
 }
+// X = X || a || b (rules/StmtAssign.cls): the same evaluation, order and result as the || messages, but when nobody else
+// holds X's string the pieces are appended to it where it is, so a string built piece by piece is not copied for each.
+// left holds the string meanwhile: a piece that changes X, or takes a copy of it, sees and keeps what it should.
+class Append {
+    Value left;
+    std::string tail;
+    const ActivationNumeric &numeric;
+public:
+    Append(const Value &x, const ActivationNumeric &n) : left(x), numeric(n) {}
+    void add(const Value &piece) {
+        if (left.isObject()) { const Value receiver = left; left = sendBinary(receiver, "||", piece, numeric); return; }
+        if (!piece.isObject()) { tail.append(piece.bytes.view()); return; }
+        const Value held = piece;
+        tail.append(requestString(held).bytes.view());
+    }
+    Value take(const Value *variable) {
+        if (tail.empty()) return std::move(left);
+        if (variable && !variable->isObject() && left.bytes.sameBuffer(variable->bytes)) {
+            left = Value::string(std::string());
+            left = variable->bytes.shared() ? *variable : std::move(const_cast<Value &>(*variable));
+        }
+        left.bytes += tail;
+        return std::move(left);
+    }
+};
 // SAY output: standard output, or (in a native library) the interpreter's .OUTPUT, as Activity::sayOutput does.
 inline void (*&sayHook())(const std::string &) { static void (*hook)(const std::string &) = nullptr; return hook; }
 inline void say(const std::vector<Value> &items) {
@@ -2472,7 +2736,7 @@ inline void say(const std::vector<Value> &items) {
         for (const auto &item : items) {
             if (!first) line += ' ';
             first = false;
-            line += item.isObject() ? item.object->display() : item.bytes.str();
+            line += item.isObject() ? requestString(item).bytes.str() : item.bytes.str();   // (NOSTRING: evaluateStringExpression)
         }
         sayHook()(line);
         return;
@@ -2493,7 +2757,7 @@ inline void sayTraced(const std::vector<Value> &items, int depth) {
     for (const auto &item : items) {
         if (!first) line += ' ';
         first = false;
-        line += item.isObject() ? item.object->display() : item.bytes.str();
+        line += sayHook() && item.isObject() ? requestString(item).bytes.str() : item.isObject() ? item.object->display() : item.bytes.str();
     }
     const Value said = Value::string(line);
     traceValueLine(said, depth);

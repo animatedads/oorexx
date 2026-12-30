@@ -65,6 +65,13 @@ do f over .array~of("ooRexx.js", "ooRexx-worker.js", "rexx.js", "rexx.wasm", "re
   call copy runtime || sep || f, "site" || sep || f
 end
 call log "build: ooDialog/WASM" oodDist
+-- (v0.72) its version, read from its oodWeb.cls, said and checked: the designer needs batched
+-- drawing (v0.37.0, gdiBatch); an older dist (a checkout left behind) is refused, not shipped
+needOod = "0.37.0"
+haveOod = oodVersion(oodDist"/oodWeb.cls")
+call log "build: ooDialog/WASM version" haveOod
+if oodVersionBelow(haveOod, needOod) then raise syntax 93.900 array("build: ooDialog/WASM" haveOod "in" oodDist "is older than the" needOod "the designer needs (batched drawing): update that checkout")
+if oodVersionBelow(haveOod, "0.39.0") then call log "build: WARNING ooDialog/WASM" haveOod "has no back buffer (v0.39.0): a paint on the page may be seen half drawn"
 call SysMkDir "site" || sep || "ood"
 -- the five files a host loads, all in one folder (ooDialog/WASM v0.31.0+:
 -- its KDE icons are oodKdeIcons.txt, no longer inside oodWeb.cls)
@@ -79,8 +86,14 @@ do f over .array~of("COPYING-ICONS", "SOURCE.txt")
   if stream(kde, "c", "query exists") == "" then raise syntax 93.900 array("build: ooDialog/WASM's src/kde/"f "is missing: the KDE icons need it beside them")
   call copy kde, "site/ood/"f
 end
+-- (v0.66) ooDialog/WASM's names for Windows paths, for the studio's page
+do f over .array~of(oodDist"/oodfiles.js", oodDist"/../site/oodfiles.js")
+  if stream(f, "c", "query exists") \== "" then do; call copy f, "site/ood/oodfiles.js"; leave; end
+end
 call copy "src" || sep || "OodDesigner.cls", "site" || sep || "OodDesigner.cls"
 call copy "src/OodGraph.cls", "site/OodGraph.cls"
+call copy "src/OodComponent.cls", "site/OodComponent.cls"
+call copy "src/OodComponents.cls", "site/OodComponents.cls"
 call copy "src/OodBoundGraph.cls", "site/OodBoundGraph.cls"
 call copy "src/OodNls.cls", "site/OodNls.cls"
 call copy "src/OodPlugins.cls", "site/OodPlugins.cls"
@@ -93,6 +106,21 @@ if rc \= 0 then raise syntax 93.900 array("build: tools/plugins.rex failed:" rc)
 address system 'rexx tools/database.rex "'estate~strip'" site/database-lab'
 if rc \= 0 then raise syntax 93.900 array("build: tools/database.rex failed:" rc)
 call copy "src/OodUi.cls", "site/OodUi.cls"
+-- (v0.71) the project (tabs, documentation pages, the bundle) and the layouts, for the page
+call copy "src/OodProject.cls", "site/OodProject.cls"
+call copy "src/OodLayout.cls", "site/OodLayout.cls"
+-- (v0.75) what a plugin with views requires (none has ooDialog code): read when such a plugin is switched on
+do f over .array~of("OodPluginViews.cls", "OodLanguages.cls", "OodFlowModel.cls", "OodFlowLayout.cls", "OodFlowView.cls", "OodFlowSvg.cls", "OodEditLang.cls", "OodEditAssist.cls", "OodEditModel.cls", "OodEditGuard.cls")
+  call copy "src/"f, "site/"f
+end
+call SysFileTree "layouts/*.layout.txt", "lt.", "FO"
+names = .array~new
+do i = 1 to lt.0
+  n = filespec("name", lt.i)
+  call copy lt.i, "site/"n
+  names~append(n)
+end
+call write "site/layouts.txt", names~sort~makeString("L", "0a"x)
 -- the game pieces a program made with the designer can ::requires (v0.30)
 call copy "src/OodGame.cls", "site/OodGame.cls"
 -- the Libraries panel and what it runs on: the Object Editor's reflection
@@ -104,6 +132,21 @@ call copy objEd"/site/libraries.js", "site/libraries.js"
 call copy objEd"/site/libraries.css", "site/libraries.css"
 call SysMkDir "site/catalogue"
 call copy objEd"/catalogue/alchemy.idx", "site/catalogue/alchemy.idx"
+-- (v0.83) that index is as old as the day it was made; the estate is here, so it is made again
+-- (tools/libindex.rex, the Object Editor's).  Without its clone beside packages/, the old one stays, said.
+clone = estate~strip~strip("T", "/")
+if clone~right(9) == "/packages" then clone = clone~left(clone~length - 9)
+ed = .File~new(objEd)~absolutePath
+oldPath = value("REXX_PATH", ed"/src" || .File~pathSeparator || .File~new("src")~absolutePath || .File~pathSeparator || value("REXX_PATH", , "ENVIRONMENT"), "ENVIRONMENT")
+address system 'rexx "'ed'/tools/libindex.rex" "'clone'" packages/ alchemy site/catalogue/alchemy.new' with output stem said.
+made = rc = 0 & SysIsFile("site/catalogue/alchemy.new")
+call value "REXX_PATH", oldPath, "ENVIRONMENT"
+if made then do
+  call SysFileDelete "site/catalogue/alchemy.idx"
+  call SysFileMove "site/catalogue/alchemy.new", "site/catalogue/alchemy.idx"
+  call log "build: the library index made from the estate --" said.[said.0]
+end
+else call log "build: the library index is the Object Editor's own, not made from the estate (libindex.rex:" rc")"
 call SysMkDir "site" || sep || "examples"
 call write "site/examples/Calculator.rex", .calcDesign~build~generate
 call write "site/examples/Threads.rex", .threadsDesign~build~generate
@@ -117,8 +160,41 @@ call write "site/examples/Platformer.rex", .platformerDesign~build~generate
 -- classes and database (tools/data.rex)
 address system 'rexx tools/data.rex . "'estate~strip'" site/data'
 if rc \= 0 then raise syntax 93.900 array("build: tools/data.rex failed:" rc)
+-- (v0.66) the studio (oodstudio.rex) on the page: studio.html runs it under
+-- ooDialog/WASM on the files tools/wiretree.rex lays out (the designer's
+-- classes, its plugins and the estate files they need), listed for the page
+address system 'rexx tools/wiretree.rex . "'estate~strip'" site/studio site/plugins'
+if rc \= 0 then raise syntax 93.900 array("build: tools/wiretree.rex failed:" rc)
+call studioFiles "site/studio", "site/studio-files.json", "site/studio-files.data"
 call log "build: done"
 return 0
+
+studioFiles: procedure                     -- the studio's files, relative to its folder, as a JSON list; and all in one
+  use arg dir, out, bundle                 -- file (v0.82): a line of JSON, [[name, bytes], ...], then their bytes in that order
+  call SysFileTree dir"/*", "sf.", "FOS"
+  full = .File~new(dir)~absolutePath     -- (SysFileTree answers full paths)
+  names = .array~new
+  do i = 1 to sf.0
+    names~append(sf.i~substr(length(full) + 2)~changeStr("\", "/"))
+  end
+  names = names~sort
+  text = "["
+  do i = 1 to names~items
+    if i > 1 then text = text","
+    text = text || '"' || names[i]~changeStr("\", "\\")~changeStr('"', '\"') || '"'
+  end
+  call write out, text"]"
+  index = "["; bytes = .mutableBuffer~new
+  do i = 1 to names~items
+    s = .stream~new(dir"/"names[i]); s~open("READ")
+    data = ""; if s~chars > 0 then data = s~charIn(1, s~chars)
+    s~close
+    if i > 1 then index = index","
+    index = index || '["' || names[i]~changeStr("\", "\\")~changeStr('"', '\"') || '",' || data~length || "]"
+    bytes~append(data)
+  end
+  s = .stream~new(bundle); s~open("WRITE REPLACE"); s~charOut(index"]" || "0a"x); s~charOut(bytes~string); s~close
+  return
 
 makeDirs: procedure
   use arg mdPath
@@ -129,6 +205,29 @@ makeDirs: procedure
     call SysMkDir mdSoFar
   end
   return
+
+oodVersion: procedure                      -- the version oodWeb.cls says (OodDlg~module_version), or "0" when it says none
+  use arg file
+  if stream(file, "c", "query exists") == "" then return "0"
+  s = .stream~new(file); text = s~charIn(1, s~chars); s~close
+  at = text~pos("::class OodDlg")
+  if at = 0 then return "0"
+  m = text~pos("::method module_version class", at)
+  if m = 0 then return "0"
+  parse value text~substr(m) with . 'return "' v '"' .
+  if v == "" then return "0"
+  return v
+oodVersionBelow: procedure                 -- version a below version b (dotted numbers)
+  use arg a, b
+  a = a~makeArray("."); b = b~makeArray(".")
+  do i = 1 to max(a~items, b~items)
+    x = 0; y = 0
+    if i <= a~items then if a[i]~datatype("W") then x = a[i]
+    if i <= b~items then if b[i]~datatype("W") then y = b[i]
+    if x < y then return .true
+    if x > y then return .false
+  end
+  return .false
 
 log: procedure
   use arg logText

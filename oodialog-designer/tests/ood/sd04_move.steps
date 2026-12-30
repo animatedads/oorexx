@@ -1,0 +1,52 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing AS/400 display file
+sleep 800
+mouse down .ood-dlg >> .ood-lv @ 40 30
+mouse up .ood-dlg >> .ood-lv @ 40 30
+sleep 500
+click .ood-dlg >> button:text-is("Source to form")
+sleep 800
+press Control+A
+type NAME=Smith; F6
+click .ood-dlg >> button:text-is("Try")
+sleep 2500
+sleep 500
+shot sd04_try
+press Control+A
+type DSPATR(RI)
+mouse down .ood-dlg >> .ood-lv @ 40 46
+mouse up .ood-dlg >> .ood-lv @ 40 46
+sleep 500
+click .ood-dlg >> button:text-is("Set")
+sleep 2500
+sleep 500
+shot sd04_set
+press Control+A
+type ORDER
+click .ood-dlg >> button:text-is("New screen")
+wait .ood-dlg >> text=Form ORDER made
+sleep 500
+shot sd04_new
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Plugin views
+wait .ood-dlg >> text=Showing Screens (MVS, 3270)
+sleep 800
+click .ood-dlg >> button:text-is("Try")
+sleep 800
+press Control+A
+type CUSTREC
+click .ood-dlg >> button:text-is("Form to source")
+sleep 2500
+sleep 500
+shot sd04_tosource
+press Control+A
+press Delete
+click .ood-dlg >> button:text-is("Terminal check")
+sleep 2500
+sleep 500
+shot sd04_check
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

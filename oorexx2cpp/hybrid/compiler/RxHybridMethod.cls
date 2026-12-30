@@ -11,6 +11,8 @@
 ::attribute seenStatement get
 ::attribute guard get
 ::attribute attributeSetter get
+/* the name a ::ATTRIBUTE getter answers (not a stem's), else '' */
+::attribute attributeName
 ::attribute labels get          /* label name -> case index (1..n), for SIGNAL and SIGNAL ON ... NAME */
 ::attribute trapped get         /* the body has labels or SIGNAL: it runs inside a trap loop */
 /* Internal routines of this method (labels used by CALL name / name(...)): label -> directory PROCEDURE, EXPOSE. */
@@ -48,6 +50,18 @@
   if var('CALLON') then return callOn
   return .false
 /* The body can turn tracing on (RxStream~methodBodyTrace, ::OPTIONS TRACE): its clauses and results are traced. */
+/* The clauses of the body as its traceback shows them (rx::ClauseInfo initializers), in the order they are compiled */
+::method clauses
+  expose clauses
+  if \var('CLAUSES') then clauses = .array~new
+  return clauses
+::method clauseTable
+  text = ''
+  do c over self~clauses
+    if text \== '' then text = text || ', '
+    text = text || c
+  end
+  return 'static const rx::ClauseInfo _rxCT[] = {' || text || '}; rx::CodeFrame _rxCF(_rxCT); (void)_rxCF;'
 ::method setTraced
   expose traced
   use arg traced
@@ -115,6 +129,7 @@
   isAbstract = .false
   guard = ''
   attributeSetter = .false
+  self~attributeName = ''
   parameter = ''
   parameters = .array~new
   exposed = .array~new

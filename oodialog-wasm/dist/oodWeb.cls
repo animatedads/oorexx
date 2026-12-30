@@ -17,6 +17,15 @@
  * what is missing is always visible; .oodn~implemented lists what is here.
  */
 .local~oodn = .OodNative~new
+/* In the browser the page's part (window.__ood) is installed now, not at the first dialog
+   (v0.43.0): winsystm.cls's WindowsClipboard asks the page for it and may be used before any
+   dialog is made.  Only on ooRexx/WASM: another renderer's page is its own, and is there already. */
+if .rexxInfo~platform == "EMSCRIPTEN" then do
+  signal on syntax name oodPageLater             -- (a run without the page: the first dialog will say so)
+  .oodn~webRaw
+end
+oodPageLater:
+signal off syntax
 .local~constDirUsage = "use never"
 .local~systemErrorCode = 0
 
@@ -28,9 +37,9 @@
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.42.1"
+  return "0.43.2"
 ::method module_lastChanged class
-  return "2026-12-21"
+  return "2026-12-29"
 ::attribute key unguarded
 ::attribute rexxSelf unguarded
 ::attribute library unguarded
@@ -10896,6 +10905,26 @@ noPackage:
   const ood = W.__ood = { version: '0.1.0', dialogs: new Map(), handler: null, z: 5000, scale: 1.25, log: [], clip: '' };
   // WM_COPY and WM_CUT: the page keeps the text for WM_PASTE (a page cannot read the system clipboard
   // without the user's leave and a promise); the system clipboard is also offered the text where allowed.
+  /* ood.clipboard(op, text) (v0.43.0): the call winsystm.cls's WindowsClipboard makes on a renderer
+     (the ooDialog Qt6 chat's contract): get answers the text ('' for none), set and empty '0', has
+     '1' or '0'.  The page's clipboard is ood.clip, the one WM_COPY, WM_CUT and WM_PASTE use.  It is
+     kept in step with the system's as far as a page may: what is set is offered to the system
+     clipboard, and what the user copies, cuts or pastes in the page is taken into it.  Text another
+     program put on the system clipboard is seen only when the user pastes it into the page. */
+  ood.clipboard = (op, text) => {
+    const offer = () => { try { if (navigator.clipboard) navigator.clipboard.writeText(ood.clip).catch(() => {}); } catch (e) { /* not allowed here */ } };
+    switch (String(op)) {
+      case 'get': return ood.clip;
+      case 'set': ood.clip = text === undefined || text === null ? '' : String(text); offer(); return '0';
+      case 'empty': ood.clip = ''; offer(); return '0';
+      case 'has': return ood.clip === '' ? '0' : '1';
+    }
+    return '';
+  };
+  D.addEventListener('copy', () => { const s = String(W.getSelection ? W.getSelection() : ''), a = D.activeElement;
+    const t = a && typeof a.selectionStart === 'number' && a.selectionEnd > a.selectionStart ? a.value.slice(a.selectionStart, a.selectionEnd) : s; if (t) ood.clip = t; }, true);
+  D.addEventListener('cut', () => { const a = D.activeElement; if (a && typeof a.selectionStart === 'number' && a.selectionEnd > a.selectionStart) ood.clip = a.value.slice(a.selectionStart, a.selectionEnd); }, true);
+  D.addEventListener('paste', (e) => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) ood.clip = t; }, true);
   function clipPut(m) {
     ood.clip = m.value.slice(m.selectionStart, m.selectionEnd);
     try { if (navigator.clipboard) navigator.clipboard.writeText(ood.clip).catch(() => {}); } catch (e) { /* not allowed here */ }
@@ -10913,6 +10942,9 @@ noPackage:
 .ood-x{width:2.6em;height:100%;border:0;background:transparent;cursor:pointer;font-size:1em}
 .ood-x:hover{background:#e81123;color:#fff}
 .ood-client{position:relative;overflow:hidden}
+.ood-grip{position:absolute;right:0;bottom:0;width:14px;height:14px;z-index:5;cursor:nwse-resize;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(135deg,transparent 0 46%,#8a8a8a 46% 54%,transparent 54% 64%,#8a8a8a 64% 72%,transparent 72% 82%,#8a8a8a 82% 90%,transparent 90%)}
+@media (pointer:coarse){.ood-grip{width:28px;height:28px}}   /* a finger: at 14 px, scaled into a phone's window, the touch goes to the control beside it */
 .ood-c{position:absolute;margin:0}
 .ood-c[hidden]{display:none}
 button.ood-c{padding:0;border:1px solid #adadad;background:#e1e1e1;border-radius:0;cursor:default;white-space:nowrap;overflow:hidden;color:#000}
@@ -11117,7 +11149,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     for (const c of ctrls || []) addControl(dlg, c);
     if (!host) wireDialog(dlg);
     if (!host && has(opts, 'THICKFRAME')) {                  // a sizing border: the client area can be dragged larger or smaller
-      client.style.resize = 'both'; client.style.minWidth = '60px'; client.style.minHeight = '30px';
+      sizeGrip(dlg); client.style.minWidth = '60px'; client.style.minHeight = '30px';
     }
     if (!host && W.ResizeObserver) {
       let first = true, timer = null;
@@ -11157,9 +11189,31 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     for (const row of ra.ctrls) add(row[0], row.slice(1));
     for (const [id, c] of dlg.ctrls) if (!c.parentCtl) add(id, ra.def);
     dlg.ra = ra;
-    cl.style.resize = 'both';
+    sizeGrip(dlg);
     raLimits(dlg, ra.min, ra.max);
     return '1';
+  }
+  /* The sizing corner of a dialog with a sizing border (v0.43.0).  The page's own, on pointer events:
+     the browser's own corner (CSS resize) does not answer a touch, is missing on phones' browsers,
+     and did not answer the mouse in WebKit's test build.  It sets the client area's width and
+     height, as the browser's corner did, so min and max sizes and the resize notices work as before. */
+  function sizeGrip(dlg) {
+    if (dlg.grip) return;
+    const cl = dlg.client, g = dlg.grip = D.createElement('div'); g.className = 'ood-grip';
+    let s = null;
+    g.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      const cs = W.getComputedStyle(cl); s = { x: e.clientX, y: e.clientY, w: parseFloat(cs.width), h: parseFloat(cs.height) };
+      try { g.setPointerCapture(e.pointerId); } catch (x) { /* (a pointer that is already gone) */ }
+    });
+    g.addEventListener('pointermove', (e) => {
+      if (!s) return;
+      const k = shrink(cl);                                    // (a dialog scaled into a phone's window: the corner stays under the pointer)
+      cl.style.width = Math.max(0, s.w + (e.clientX - s.x) / k) + 'px'; cl.style.height = Math.max(0, s.h + (e.clientY - s.y) / k) + 'px';
+    });
+    const end = (e) => { if (!s) return; s = null; try { g.releasePointerCapture(e.pointerId); } catch (x) { /* (released already) */ } };
+    g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+    cl.appendChild(g);
   }
   function raLimits(dlg, min, max) {                           // "initial": the size the dialog has now; null: none
     const ra = dlg.ra, cl = dlg.client; ra.min = min; ra.max = max;
@@ -11500,7 +11554,21 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         if (has(o, 'VERTICAL')) { main.style.writingMode = 'vertical-lr'; }
         const send = (code, pos) => fire(dlg.key, 'SB', c.id, code, pos);
         main.addEventListener('pointerdown', () => { dragging = true; c.dragging = true; });   // (while the thumb is dragged it follows the pointer, whatever the program sets)
-        main.addEventListener('keydown', (e) => { key = e.key; });
+        /* Keys (v0.43.0): answered here, not by the browser's range, whose keys differ between engines
+           (on a vertical range Chromium's Arrow Down goes up the scale and Firefox's down it).  As
+           Windows' scroll bar: left and up are SB_LINEUP, right and down SB_LINEDOWN, Page Up and
+           Page Down the pages, Home SB_TOP, End SB_BOTTOM; then SB_ENDSCROLL.  A key at the end of
+           the range sends its code all the same (v0.43.1): the program owns the position, and Wine's
+           scroll bar (dlls/win32u/scroll.c, handle_kbd_event) sends without looking at it.  Until
+           v0.43.0 such a key sent nothing.  (Wine sends no SB_ENDSCROLL after a key; this page and
+           the Qt6 renderer both do, and Windows itself has not been checked.) */
+        main.addEventListener('keydown', (e) => {
+          const lo = Number(main.min), hi = Number(main.max);
+          const k = { ArrowLeft: [0, -1], ArrowUp: [0, -1], ArrowRight: [1, 1], ArrowDown: [1, 1], PageUp: [2, -1], PageDown: [3, 1], Home: [6, -1], End: [7, 1] }[e.key];
+          if (!k || e.ctrlKey || e.altKey || e.metaKey) { key = e.key; return; }
+          e.preventDefault();
+          send(k[0], 0); send(8, 0);
+        });
         main.addEventListener('input', () => {
           const v = Number(main.value), lo = Number(main.min), hi = Number(main.max);
           if (dragging) { send(5, v); return; }
@@ -12786,6 +12854,15 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     g.stroke();
     return t;
   }
+  /* A font's ascent and descent from the alphabetic baseline (v0.43.0).  Measured from that baseline
+     whatever the context's is: from the top baseline WebKit answers an ascent of 0, which the old
+     "|| 10" took for no answer and doubled the height of a line of text. */
+  function gdiFontBox(g) {
+    const was = g.textBaseline; g.textBaseline = 'alphabetic';
+    const m = g.measureText('Mg'); g.textBaseline = was;
+    const a = m.fontBoundingBoxAscent, d = m.fontBoundingBoxDescent;
+    return typeof a === 'number' && typeof d === 'number' && a + d > 0 ? { a, d } : { a: 10, d: 3 };
+  }
   function gdiRgb(css) {                                       // a CSS colour as [r, g, b]
     const t = D.createElement('canvas'); t.width = t.height = 1;
     const g = t.getContext('2d'); g.fillStyle = css; g.fillRect(0, 0, 1, 1);
@@ -12839,24 +12916,34 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         const d = g.getImageData(n(0), n(1), 1, 1).data; return d[3] === 0 ? '-1' : String(d[0] + d[1] * 256 + d[2] * 65536); }
       case 'fillRect': if (brush()) g.fillRect(Math.min(n(0), n(2)), Math.min(n(1), n(3)), Math.abs(n(2) - n(0)), Math.abs(n(3) - n(1))); return '1';
       case 'clear': if (v[0] === '') g.clearRect(0, 0, cv.width, cv.height); else g.clearRect(Math.min(n(0), n(2)), Math.min(n(1), n(3)), Math.abs(n(2) - n(0)), Math.abs(n(3) - n(1))); return '1';
-      case 'extent': { g.font = font || getComputedStyle(dlg.client).font; const m = g.measureText(v[0]);
-        return Math.ceil(m.width) + ' ' + Math.ceil((m.fontBoundingBoxAscent || 10) + (m.fontBoundingBoxDescent || 3)); }
+      case 'extent': { g.font = font || getComputedStyle(dlg.client).font; const m = g.measureText(v[0]), fb = gdiFontBox(g);
+        return Math.ceil(m.width) + ' ' + Math.ceil(fb.a + fb.d); }
       case 'text': {
         g.font = font || getComputedStyle(dlg.client).font;
         const words = ' ' + (align || '') + ' ';
         g.textAlign = words.includes(' CENTER ') ? 'center' : words.includes(' RIGHT ') ? 'right' : 'left';
-        g.textBaseline = words.includes(' BASELINE ') ? 'alphabetic' : words.includes(' BOTTOM ') ? 'bottom' : 'top';
+        const base = words.includes(' BASELINE ') ? 'alphabetic' : words.includes(' BOTTOM ') ? 'bottom' : 'top';
         const lines = String(v[2]).split('\n');
-        const m = g.measureText('Mg'), lh = Math.ceil((m.fontBoundingBoxAscent || 10) + (m.fontBoundingBoxDescent || 3));
+        const fb = gdiFontBox(g), lh = Math.ceil(fb.a + fb.d);
+        /* The top and bottom baselines (v0.43.0): Chromium and Firefox take them from the em square, WebKit
+           from the font's ascent and descent, which puts its text up to 2 px lower or higher.  Where the
+           engine's is the font's (the measure from that baseline is 0), the text is drawn from the
+           alphabetic baseline at the em square's place. */
+        g.textBaseline = base; let dy = 0;
+        if (base !== 'alphabetic') {
+          const mb = g.measureText('Mg'), px = Number((/([\d.]+)px/.exec(g.font) || [])[1]) || fb.a + fb.d;
+          if (base === 'top' && mb.fontBoundingBoxAscent === 0) { g.textBaseline = 'alphabetic'; dy = px * fb.a / (fb.a + fb.d); }
+          if (base === 'bottom' && mb.fontBoundingBoxDescent === 0) { g.textBaseline = 'alphabetic'; dy = -px * fb.d / (fb.a + fb.d); }
+        }
         lines.forEach((t, i) => {
           const y = n(1) + i * lh;
           if (bkMode === 'O') {
             const w = g.measureText(t).width;
             const x0 = g.textAlign === 'center' ? n(0) - w / 2 : g.textAlign === 'right' ? n(0) - w : n(0);
-            const y0 = g.textBaseline === 'alphabetic' ? y - (m.fontBoundingBoxAscent || 10) : g.textBaseline === 'bottom' ? y - lh : y;
+            const y0 = base === 'alphabetic' ? y - fb.a : base === 'bottom' ? y - lh : y;
             g.fillStyle = bkColor || '#fff'; g.fillRect(x0, y0, w, lh);
           }
-          g.fillStyle = textColor || '#000'; g.fillText(t, n(0), y);
+          g.fillStyle = textColor || '#000'; g.fillText(t, n(0), y + dy);
         });
         return '1'; }
       case 'flood': {                                          // FloodFill(): from x, y out to the border colour
@@ -13071,7 +13158,30 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
     const mine = (e) => !mouse.capture || mouse.capture.host === host;     // a captured mouse belongs to the capturing window
     const button = { L: 0, M: 1, R: 2 }[name[0]];
     const on = (type, f) => host.addEventListener(type, (e) => { if (mine(e)) f(e); });
-    if (name === 'MOUSEMOVE') { let last = 0; on('pointermove', (e) => { const t = performance.now(); if (t - last < 30) return; last = t; mouseFire(dlg, id, host, name, e); }); }
+    if (name === 'MOUSEMOVE') {
+      /* Moves are thinned to one in 30 ms.
+         - A move whose buttons differ from the last one sent is never dropped (v0.43.0): a pointer that
+           hovers to a place, presses and moves on within 30 ms had its first move with the button down
+           dropped, and a fast drag was seen as a click.
+         - A move that is held back is not lost (v0.43.1): it is sent when its 30 ms are up, or at once
+           before the next button event, unless a newer move replaced it.  So the program always hears
+           of the place the pointer stopped at, and hears of it before the button's release.  Until then
+           the last move of a quick drag could be dropped, and a program that places things in its
+           MOUSEMOVE handler left them short of the release (found by the designer chat on WebKit). */
+      const mv = { last: 0, buttons: -1, held: null, timer: 0 };
+      const sendMove = (e) => { mv.last = performance.now(); mv.buttons = e.buttons; mouseFire(dlg, id, host, name, e); };
+      const flush = () => { const e = mv.held; if (!e) return; mv.held = null; clearTimeout(mv.timer); if (host.isConnected) sendMove(e); };
+      on('pointermove', (e) => {
+        const wait = 30 - (performance.now() - mv.last);
+        if (wait > 0 && e.buttons === mv.buttons) {
+          if (!mv.held) mv.timer = setTimeout(flush, wait);
+          mv.held = e; return;
+        }
+        mv.held = null; clearTimeout(mv.timer); sendMove(e);
+      });
+      host.addEventListener('pointerdown', flush, true); host.addEventListener('pointerup', flush, true);
+      (dlg.mouseFlush = dlg.mouseFlush || []).push(flush);
+    }
     else if (name === 'MOUSEWHEEL') host.addEventListener('wheel', (e) => { e.preventDefault(); e.stopPropagation(); mouseFire(dlg, id, host, name, e, e.deltaY < 0 ? 120 : -120); }, { passive: false });   // the program scrolls, not the browser
     else if (name === 'MOUSELEAVE') on('pointerleave', (e) => mouseFire(dlg, id, host, name, e));
     else if (name === 'MOUSEHOVER') { let t = 0; on('pointerenter', (e) => { clearTimeout(t); t = setTimeout(() => mouseFire(dlg, id, host, name, e), 400); }); host.addEventListener('pointerleave', () => clearTimeout(t)); }
@@ -13087,6 +13197,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const cap = mouse.capture;
       if (!cap || cap.host.contains(e.target)) return;
       const name = type === 'pointermove' ? names[0] : names[e.button] || names[0];
+      for (const f of cap.dlg.mouseFlush || []) f();     // a move held back inside the window comes first
       if (cap.dlg.mouseSubs && cap.dlg.mouseSubs.has(cap.id + '.' + name)) mouseFire(cap.dlg, cap.id, cap.host, name, e);
     }, true);
   }
@@ -13247,10 +13358,19 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         else { dlg.client.style.width = Number(a) + 'px'; dlg.client.style.height = Math.max(0, Number(b) - dlg.titleEl.offsetHeight) + 'px'; if (dlg.child && dlg.ra) raLayout(dlg); }   // (an embedded dialog has no observer: lay it out now)
         return '1';
       case 'sizing': {                                         // the answer to RESIZING: the dialog's rectangle "l t r b"
-        if (c) return '0'; const q = String(a).split(' ').map(Number), cs = getComputedStyle(dlg.client);
-        const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+        if (c) return '0'; const q = String(a).split(' ').map(Number);
         el.style.left = q[0] + 'px'; el.style.top = q[1] + 'px';
-        if (dw || dh) { dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px'; }
+        /* The client area is given the difference between the size asked for and the dialog's size now,
+           and the dialog is measured again (v0.43.1): one step is not enough when the corner has been
+           dragged in under the width the title bar needs, because the dialog is then wider than its
+           client area plus its frame.  Until v0.43.1 one step was made, and the dialog could end
+           narrower than the program asked (seen as 14 pixels on WebKit, about one run in ten). */
+        for (let pass = 0; pass < 3; pass++) {
+          const dw = (q[2] - q[0]) - el.offsetWidth, dh = (q[3] - q[1]) - el.offsetHeight;
+          if (!dw && !dh) break;
+          const cs = getComputedStyle(dlg.client);
+          dlg.client.style.width = (parseFloat(cs.width) + dw) + 'px'; dlg.client.style.height = (parseFloat(cs.height) + dh) + 'px';
+        }
         dlg.sizingW = el.offsetWidth; dlg.sizingH = el.offsetHeight; dlg.sizingWant = String(a);
         return '1'; }
       case 'closeBox': { const x = dlg.titleEl.querySelector('.ood-x'); if (x) { x.disabled = (a === '0'); x.style.opacity = a === '0' ? '.35' : ''; } dlg.noClose = (a === '0'); return '1'; }
@@ -13910,3 +14030,73 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   else answer = dlg~send(method, left[1], right[1], param)
   if \answer~datatype("W") then return 0
   return answer
+
+/* From winrexxutil.cls (ooDialog Qt6 renderer, Claude (Opus 5.5) for Tom Dyer; CPL 1.0): RexxUtil
+   functions that only ooRexx for Windows has.  Added here by tools/oodbuild.rex, unchanged. */
+::routine SysIni public
+  use arg file = "WIN.INI", app = "", key = "", value = .nil
+  if file == "" then file = "WIN.INI"
+  if app~caselessEquals("ALL:") | key~caselessEquals("ALL:") then
+    raise syntax 98.900 array("SysIni ALL: is not provided off Windows (it fills the caller's stem)")
+  lines = iniRead(file)
+  first = 0; last = 0                                -- the section's header line and its last line
+  do i = 1 to lines~items
+    t = lines[i]~strip
+    if t~left(1) == "[" then do
+      if first > 0 then leave
+      if t~substr(2)~left(t~length - 2)~strip~caselessEquals(app) & t~right(1) == "]" then first = i
+    end
+    if first > 0 & t \== "" then last = i
+  end
+  if key~caselessEquals("DELETE:") then do           -- the whole section
+    if first = 0 then return ""
+    do last - first + 1; lines~delete(first); end
+    return iniWrite(file, lines)
+  end
+  at = 0
+  do i = first + 1 to last while first > 0
+    t = lines[i]
+    if t~strip~left(1) == ";" then iterate
+    if t~pos("=") > 0 then if t~left(t~pos("=") - 1)~strip~caselessEquals(key) then do; at = i; leave; end
+  end
+  if value == .nil then do                           -- read
+    if at = 0 then return "ERROR:"
+    t = lines[at]
+    return t~substr(t~pos("=") + 1)~strip
+  end
+  if value~caselessEquals("DELETE:") then do
+    if at > 0 then lines~delete(at)
+    return iniWrite(file, lines)
+  end
+  if at > 0 then lines[at] = key"="value
+  else if first > 0 then lines~insert(key"="value, last)
+  else do
+    if lines~items > 0 then if lines[lines~last]~strip \== "" then lines~append("")
+    lines~append("["app"]")
+    lines~append(key"="value)
+  end
+  return iniWrite(file, lines)
+
+::routine iniRead
+  use arg file
+  lines = .array~new
+  if \sysFileExists(file) then return lines
+  s = .stream~new(file)
+  do line over s~arrayIn
+    lines~append(line~strip("T", "0d"x))
+  end
+  s~close
+  return lines
+
+::routine iniWrite
+  use arg file, lines
+  s = .stream~new(file)
+  if s~open("write replace") \== "READY:" then return "ERROR:"
+  started = .false
+  do line over lines
+    if \started & line~strip == "" then iterate        -- no blank lines before the first section
+    started = .true
+    s~lineOut(line)
+  end
+  s~close
+  return ""

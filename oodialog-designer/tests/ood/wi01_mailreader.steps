@@ -1,0 +1,17 @@
+# The MailReader, defined for GTK4, on ooDialog: a mailbox, a message, and
+# the next window of 200,000 messages asked for by the scroll bar.
+wait .ood-dlg >> text=Mailbox 2
+sleep 800
+shot wi01_open
+click .ood-dlg >> .ood-lv >> text=Mailbox 2
+wait .ood-dlg >> text=Messages in folder:2
+click .ood-dlg >> .ood-lv >> text=Message 7
+sleep 1000
+shot wi01_selected
+press F5
+wait .ood-dlg >> text=Message 199
+sleep 500
+shot wi01_paged
+click .ood-dlg >> .ood-lv >> text=Message 150
+sleep 1000
+press Escape

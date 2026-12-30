@@ -43,7 +43,7 @@
  *                                [--only a.rex,dir/b.rex]   (only these, relative to DIR)
  *
  * Every .rex file under DIR that names ooDialog is started in a fresh directory holding its own directory's
- * files (as oodqt_test.rex stages a test), with a three-step script: wait for a dialog, wait 600 ms, take a
+ * files (as oodqt_test.rex stages a test), with a three-step script: wait for a dialog or a message box, wait 600 ms, take a
  * screenshot.  Nothing is clicked; the program is stopped after N seconds (8).  Verdicts:
  *   SHOWN   a dialog came up and no Rexx error was raised
  *   ERROR   a Rexx error was raised (the first one is reported)
@@ -107,6 +107,15 @@ runner = .OodQtTest~new
 log = .ToolProgress~new("oodqt-sweep", runner, "SWEEP")~logger
 runner~useLogger(log)
 log~log(.Log~INFO, programs~items "programs under" root)
+-- the layer the programs will load is the first oodWeb.cls on REXX_PATH: say which, so a report names it (v0.30.0)
+layer = SysSearchPath("REXX_PATH", "oodWeb.cls")
+layerVersion = "none"
+if layer \== "" then do
+  s = .stream~new(layer)
+  text = s~charIn(1, min(s~chars, 4000)); s~close
+  parse var text "::method module_version class" . 'return "' layerVersion '"'
+end
+log~log(.Log~INFO, "layer: oodWeb.cls" layerVersion "("layer")")
 results = runner~sweep(programs, opts["SHOTS"], opts["PLATFORM"], opts["SECONDS"])
 
 count = .stringtable~new
@@ -114,6 +123,7 @@ count["SHOWN"] = 0; count["ERROR"] = 0; count["NOSHOW"] = 0
 count["MODULE"] = modules~items
 lines = .array~new
 lines~append("# ooDialog samples on the Qt6 renderer: sweep of" date("S") time())
+lines~append(""); lines~append("Layer: oodWeb.cls" layerVersion "(" || layer || ")")
 lines~append("")
 lines~append("Platform:" opts["PLATFORM"]". Each program started, nothing clicked, stopped after" opts["SECONDS"] "s.")
 lines~append("")

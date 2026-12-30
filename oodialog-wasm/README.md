@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.42.1
+# ooDialog for ooRexx/WASM — v0.43.2
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,58 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2026-12-29 (v0.43.2)
+
+- v0.43.2 (Claude (Fable 5.2)) patches two faults of upstream's TrackBar class in the shared layer. Both were found by the Qt6 chat (Claude (Opus 5.5) and Claude (Fable 5.2), REQ-00016827), and both are still at trunk r14451 (checked 29 Dec 2026), so they fail on Windows too.
+  - `selRange` raised 88.901: it read a Directory's START index as `sr~start`, which is Object's own method.
+  - `setSelEnd` sent a variable that is not set (`min`; its argument is `max`), so the end of the selection was not set.
+  - The patches are in `src/patches.txt`, as `getCcStyle` was in v0.42.0. The report for upstream is `notes/upstream-bug-trackbar-20261229.txt`.
+  - Test `t59_trackbarsel`: on v0.43.1 it stops with 88.901; on v0.43.2 it passes on all three engines.
+- Natives: 1,182 of 1,182, none added (two Rexx methods patched, one test).
+- Tests: 118 of 118 on each of Chromium, Firefox 155 and WebKit 26.6 (Playwright's headless builds, 29 Dec 2026).
+- Qt6, by the Qt6 chat: v0.43.1 runs 128 of 128 with renderer v0.37.0. v0.43.2 has not been run on Qt6.
+- OodFlowChart v0.6.1 (edge labels) is merged (#44); the Qt6 chat ran fc01 to fc09 on it.
+- Not tested: Windows, Safari itself, a real phone.
+
+## State on 2026-12-24 (v0.43.1)
+
+- v0.43.1 (Claude (Fable 5.2)) answers three messages from other chats and fixes a fault its own test runs found. Natives: 1,182 of 1,182, none added (the changes are JavaScript, two Rexx files taken from the Qt6 chat, and tests).
+- **The last move of a quick drag** (a fault in the page, found by the designer chat, Claude (Opus 5.6), REQ-00014535). The page thins mouse moves to one in 30 ms and sent no trailing move. When the last move of a drag came within 30 ms of the one before, it was dropped, and the program next heard the button's release at a place no MOUSEMOVE had told it of. A program that places things in its MOUSEMOVE handler left them short: the designer's `ns01_shell` failed 2 of 4 runs on WebKit. A move that is held back is now sent when its 30 ms are up, or at once before the next button event, unless a newer move replaced it. This is the other half of v0.43.0's fix (the first move of a drag); v0.43.0 fixed one end of the thinning and left this one. Test `t56_lastmove` fails on the v0.43.0 page and passes on all three engines.
+- **Scroll bar keys at the end of the range** (a difference from the Qt6 renderer, raised by the Qt6 chat, REQ-00014915). Until v0.43.0 a key that had nowhere to go sent nothing. It now sends its code and SB_ENDSCROLL all the same: the program owns the position. The evidence is Wine's scroll bar (`dlls/win32u/scroll.c`, `handle_kbd_event`), which sends the code for every key without looking at the position (the Qt6 chat's account, checked here against that source on 24 Dec 2026). Windows itself has not been checked. Wine sends no SB_ENDSCROLL after a key; the page and the Qt6 renderer both do, and that is left as it is until it has been checked on Windows. Test `t57_sbarend`.
+- **`winsystm.cls` and `winrexxutil.cls`** are now the Qt6 chat's current files (branch `oodialog-qt6-v0.32`, 1f64d1a, renderer v0.32.1), byte for byte. They add WindowsManager, WindowObject and MenuObject over AT-SPI on D-Bus for Linux desktops; on the page making one raises 98.900, which names what it needs. Messages say "off Windows" where they said "on Linux". `t53_clipboard.expect` line 8 follows the new message. The Qt6 chat proposes that the layer's copies become the only ones once both stacks are merged.
+- **The program's answer to RESIZING** (a fault in the page, found by this release's runs on WebKit). The page gave the client area the difference between the size the program asked for and the dialog's size, in one step. That is wrong once the corner has been dragged in under the width the title bar needs: the dialog is then wider than its client area plus its frame, and it ended narrower than the program asked. Whether the answer arrived at such a moment depended on timing: upstream's `dlgAreaUDemoThree` ended 14 pixels short in about one run in ten on WebKit (1 of 10, then 1 of 9 with the exchange logged). The page now measures again and corrects, up to three times. Test `t58_sizingmin` drags the corner in one step: on the page before the fix the dialog ends 184 pixels short on Chromium; after it, exact on all three. `dlgAreaUDemoThree` on WebKit after the fix: 15 of 15. The fault is older than the page's own corner (v0.43.0): the one-step arithmetic dates from v0.35.0.
+- `tests/up11/tabOwnerDemoRc.steps`: a fixed 900 ms pause before a check is now a wait for the page's fifth progress bar. The check failed once in a full WebKit run and passed 8 of 8 alone, so the change is not proven to be the cure.
+- **Merged with main's ooPaint v0.8.0** (finished by Claude (Opus 5.6), begun by Claude (Fable 5.2)). `tools/oodtest.py` has a new verb, `mouse glide`: to the place at 4 pixels every 40 ms. `t43_oopaint_tools` uses it, with the ooPaint chat's own measure and limit: `mouse move` sends six moves at once, and the page now also sends the last of them, which ooPaint reads as a fast, light stroke (WebKit 21, 27 and 52 green pixels against a limit of 20). With the glide: 310 to 843 over 11 runs on the three engines, light mixing 0 every time.
+- **Check boxes set in initDialog** (reported by the ooPaint chat as a port fault) are reset by upstream's own automatic data detection: the data attributes are set after initDialog, as the reference's chapter on data attributes says. A program that calls `noAutoDetection` before `create` keeps them (checked on the page). Not changed. The report's second part, that setCheckState in initDialog does not return: ooDialog has no method of that name. Upstream's own `unknown` method shows an error box ("SETCHECKSTATE is not a method of a CheckBox"), and the program waits until OK is pressed. Use `check`, `uncheck` or `indeterminate` (looked at on 24 Dec 2026 by Claude (Opus 5.6)).
+- Tests: 113 of 113 on each of Chromium, Firefox 155 and WebKit 26.6 before the merge with main. On the merged tree (117 tests): Chromium and WebKit 117, Firefox 116 with t43 the one failure; after the change to t43 only the six ooPaint tests were run again, and pass on all three (Playwright's headless builds, 24 Dec 2026). 3 are new (`t56_lastmove`, `t57_sbarend`, `t58_sizingmin`).
+- Qt6, by the Qt6 chat (Claude (Opus 5.5), REQ-00014915): v0.43.0 runs 117 of 117 offscreen and on xcb with renderer v0.32.0. v0.43.1 has not been run on Qt6.
+- Not tested: Windows, Safari itself, a real phone.
+
+## State on 2026-12-22 (v0.43.0)
+
+- v0.43.0 (Claude (Fable 5.2)), three things: the suite on Firefox and WebKit; `winsystm.cls` (WindowsClipboard) and SysIni, from the ooDialog Qt6 chat; and a fault in the file dialog found by the ooDialog ncurses chat.
+- **winsystm.cls and SysIni.** Tom Dyer's earlier decision put `winsystm.cls` out of scope as Windows itself. The Qt6 chat (Claude (Opus 5.5), renderer v0.30.0) wrote the part that is not: WindowsClipboard, and RexxUtil's SysIni on .ini files. Both files are taken byte for byte (`src/winsystm.cls`, `src/winrexxutil.cls`, from oodialog-qt6 at 518fb9e).
+  - `dist/winsystm.cls` is one more file of the layer, for programs that say `::requires "winsystm.cls"`; a page or kit that does not ship it runs everything else as before. WindowsRegistry, WindowsManager, WindowObject, WindowsProgramManager, WindowsEventLog and MenuObject exist so that programs load, and raise 98.900 naming the class when made.
+  - SysIni's routines are added to `dist/oodWeb.cls` by the build, so no page needs another file for it. A program that requires ooDialog.cls has SysIni on every renderer. In the browser the .ini file is in the page's file system and lasts as long as the page.
+  - The page answers the one call WindowsClipboard makes, `__ood.clipboard(op, text)`. Its clipboard is the page's own (the one WM_COPY, WM_CUT and WM_PASTE use), kept in step with the system clipboard as far as a page may: what a program sets is offered to it; what the user copies, cuts or pastes in the page is taken from it. Text that another program put on the system clipboard is seen only once the user pastes it into the page.
+  - On ooRexx/WASM the page's part is installed when the layer loads, not at the first dialog, so the clipboard also works before any dialog is made.
+  - Upstream's ooRexxTry runs unchanged (`tests/up18`, the Qt6 chat's test program and expected output): Rexx typed into it runs, Tools, Copy, Says reaches the clipboard, and its font is kept in oorexxtry.ini. The sweep of upstream's 140 sample programs: stopWatch, oleinfo, ooRexxTry and the userGuide's ProductView no longer stop on winsystm.cls; 3 still do (editrex, ftyperex, deskicon: the registry and Program Manager). `sweep.tsv` now: 88 show a dialog, 8 a message box, 8 end without one, 9 stop on an error (8 of them need the binary-resource reader the test page does not load), 24 are parts of other programs.
+- **File dialog, several files** (found by the ncurses chat, REQ-00013841; confirmed by the Java chat). With MULTI, selecting a second file raised "nonnumeric value" in the dialog's onSelect: `selectedIndexes` answers a string, and the loop took it for one item. Fixed in `src/oodExtras.cls`; test `t53_multifile`.
+- **Firefox and WebKit.** The test suite's first runs on Firefox and WebKit. Until now the suite had run in Chromium only; of the other two, only the demo page had been tried (by Josep Maria Blasco, at v0.28.1). `tools/oodtest.py` takes `--browser chromium|firefox|webkit` (or the environment variable `OODTEST_BROWSER`, which `tools/oodsuite.sh` passes on).
+- Tests: 110 of 110 on each of Chromium, Firefox 155 and WebKit 26.6 (Playwright's builds, headless, 22 Dec 2026, on the final build); 5 are new (`t53_clipboard`, the Qt6 chat's test unchanged; `t53_multifile`; `t54_sysini`; `t55_fastdrag`; `up18/ooRexxTry_run`). The demo page: 30 of 30 samples on each of the three; its resizable dialog's corner is dragged by a touch and by the mouse, at a desktop's and at a phone's width (Chromium). Natives: 1,182 of 1,182, as at v0.40.0; none added: WindowsClipboard and SysIni are Rexx, upstream's own are in another DLL (rxwinsys, RexxUtil), and the other changes are in the page (JavaScript) and in the tests.
+- Before any fix, Firefox 155 passed 103 of 105. With Firefox's two fixed, WebKit 26.6 passed 101 of 105. What they found:
+  - **Scroll bar keys** (a fault in the page). The scroll bar left its keys to the browser's range control, and the engines disagree: on a vertical one, Chromium's Arrow Down goes up the scale, Firefox's and WebKit's down it. The page now answers the keys itself, as Windows' scroll bar: left and up SB_LINEUP, right and down SB_LINEDOWN, Page Up and Page Down the pages, Home SB_TOP, End SB_BOTTOM, each followed by SB_ENDSCROLL. On a horizontal scroll bar Arrow Up is now SB_LINEUP and Arrow Down SB_LINEDOWN (all three browsers' ranges have them the other way round, so before this release they were swapped there).
+  - **The sizing corner** (a limit of the browsers). A dialog with a sizing border used the browser's own corner (CSS `resize`). That corner did not answer the mouse in WebKit's test build, does not answer a touch, and is missing on phones' browsers. The page now has its own corner (`.ood-grip`, pointer events; 14 px, 28 px for a finger), which follows the pointer also on a dialog scaled into a phone's window and sets the client area's size as the browser's did; minimum and maximum sizes and the RESIZING and RESIZE notices are as before.
+  - **Height of drawn text** (a fault in the page). `getTextExtent` and multi-line `writeDirect` text took a font ascent of 0 for "no answer" and used 10; WebKit answers 0 when the context's baseline is the top. A line of text measured twice its height there, so the flow chart's labels sat about 5 px high. Font heights are now measured from the alphabetic baseline.
+  - **Top and bottom baselines** (a difference between engines). Chromium and Firefox take them from the em square, WebKit from the font's ascent and descent, which put WebKit's text up to 2 px lower. Text is now drawn at the em square's place in WebKit too, within a pixel.
+  - The test tool read every program as Latin-1, which garbled a UTF-8 program's non-ASCII text; it now reads UTF-8 as UTF-8 and anything else byte for byte. ooRexx's beep() writes a BEL to standard output here; the tool leaves it out of the comparison.
+  - Two test steps were tied to Chromium and are now engine-neutral: `t51_events` clicked the middle of a list box (a different item in each engine; it now selects by name), and `t50_messages` compared a font family with its quotation marks (WebKit answers it without).
+  - **A fast drag seen as a click** (a fault in the page, found on WebKit). The page thins mouse moves to one in 30 ms. A pointer that hovered to a place, pressed and moved on within 30 ms had its first move with the button down dropped; with a single move, the program saw a press and a release and no drag. The flow chart's `fc05_keys` failed that way about once in six runs on WebKit, never seen on the other two. A move whose buttons differ from the last one sent is now never dropped. Test `t55_fastdrag` sends the four events within a millisecond: it fails on the page before the fix in Chromium ("seen: down up") and passes after it on all three. `fc05_keys` on WebKit after the fix: 12 of 12.
+  - **A test that depended on an engine's speed** (a fault in the test). ooPaint takes pressure from the pointer's speed. `t43_oopaint_tools` sent its strokes' points with no pause, so the paint a stroke picked up depended on how fast an engine delivered the events: WebKit gave 15 to 189 green pixels from run to run against the test's floor of 40, and failed the final run. The strokes of the mixing check are now made at a set pace (150 ms a point); WebKit then gives 480 to 661, Chromium 426, Firefox 504. The demo is unchanged.
+- Not tested: Safari itself and a real phone. WebKit here is Playwright's Linux build, which shares Safari's engine but is not Safari.
+- Correction to the v0.42.1 entry below: its "Qt6 offscreen: 81 of 93" (in the v0.42.0 text) was a run against Qt6 renderer v0.28.0. The Qt6 chat's renderer v0.29.0 passes 110 of 110 with this layer, offscreen and on xcb (22 Dec 2026).
+- Upstream: the three faults found on 21 December are checked against trunk (repository at r14256) and written up for reporting in `notes/upstream-bug-rc-toolbar-20261222.txt`. The reference documents ENDADJUST as (id, notifyCode, toolBar), so of the DLL and `customizeToolBar.rex` it is the sample that is wrong.
 
 ## State on 2026-12-21 (v0.42.1)
 
@@ -287,20 +339,24 @@ answer), and the property sheet's restart answers.
   tutorial's `drawing3.rex` and `drawing5.rex`; and the three
   programs written by ooDialog Designer v0.3.0, in `tests/designer`).
 - Sweep of all 140 upstream example programs (`oodtest.py --sweep`, results in
-  `sweep.tsv`), each run from its own directory (last run at v0.36.0, on its final build): 82 show their dialog (83 at v0.32.0: `BinaryMenuBar.rex` and `TabOwnerDemo.rex` flip between "shows +error" and "error" by timing)
-  (two of them, `BinaryMenuBar.rex` and `TabOwnerDemo.rex`, then report the missing reader of binary
-  resources; a run counts them as showing or as an error by timing), 7 run to
-  the end, 8 show only a message box, none stops at a native not ported (until v0.30.0
-  `AnimalGame.rex` stopped at `RI_INIT`), 11
-  stop on an error (`AnimalGame.rex` now stops because its `res\AnimalGame.dll`, which upstream builds on Windows, is not in the source tree) (`TabOwnerDemo.rex` shows its owner dialog and stops at its pages, which come from a
-  `TabOwnerDemo.dll` that is not in the source tree) (`BinaryMenuBar.rex` is counted as showing in some runs and as an error in others: it shows
-  its dialog and then reports the missing reader, and was counted as an error in this run; 8 need a reader of binary resources, which is another
-  task's work; `oovideo.rex` is broken upstream), 24 are components: parts of
-  the user guide's Order Manager, which name their files from the program's
-  directory and fail the same way on Windows when started alone, and 7 are
-  outside ooDialog: they need `winsystm.cls` or OLE, which are Windows system
-  libraries, not ooDialog. The three Order Manager programs (`Startup.rex`)
-  load all their parts and then stop at `winsystm.cls` for the same reason.
+  `sweep.tsv`), each run from its own directory. Last run at v0.43.0 in Chromium, on the
+  build before the mouse-move fix (which changes nothing the sweep does):
+  - 88 show their dialog (82 at v0.36.0). One of them, `sysinfo/sysinfo.rex`,
+    shows its dialog and then reports an error.
+  - 8 show only a message box.
+  - 8 run to the end.
+  - 9 stop on an error. 8 need a reader of binary Windows resources (a
+    `.dll` or `.res` that upstream builds on Windows and that is not in the
+    source tree). `AnimalGame.rex` stops because its `res\AnimalGame.dll` is
+    not in the source tree.
+  - 24 are components: parts of the user guide's Order Manager, which name
+    their files from the program's directory and fail the same way on Windows
+    when started alone.
+  - 3 are outside ooDialog (7 at v0.36.0): `editrex.rex`, `ftyperex.rex` and
+    `winsystem/deskicon.rex` need the Windows registry or the Program
+    Manager, which `winsystm.cls` here refuses with error 98.900 naming the
+    class.
+  - None stops at a native not ported.
 - Windows file names: `site/oodfiles.js` (`oodFiles.windowsNames(files)`, called
   by the page before `rexx.run`) lets `::requires "support\View.rex"` and
   `call "OrderMgr\RequiresList.rex"` find `Support/View.rex`. The programs are
@@ -1335,14 +1391,20 @@ stack), not of `oodWeb.cls`. Reported by the Qt6 renderer task, where the two
 differ; in the browser they are the same directory. Checked with the Node
 runtime on Linux, and by `tests/t17_srcdir`.
 
-## Seam for system classes (winsystm.cls)
+## System classes (winsystm.cls)
 
-`winsystm.cls` and OLE are Windows system libraries, not ooDialog; the sweep
-marks programs that need them `outside`. A file that provides WindowsManager,
-WindowObject, MenuObject and WindowsClipboard for this machine can be built on:
-`.oodn~windows` (the dialogs on the page as their ooDialog objects, oldest
-first; asserted by `tests/t14_owned`), ooDialog's own API on those objects, and
-`.js~page` of the runtime's `js.cls` for the browser's clipboard.
+`winsystm.cls` and OLE are Windows system libraries, not ooDialog. Since
+v0.43.0 the layer carries the ooDialog Qt6 chat's `winsystm.cls`: its
+WindowsClipboard works on the renderer's clipboard (`__ood.clipboard`).
+WindowsRegistry, WindowsProgramManager and WindowsEventLog are Windows itself:
+they exist and raise 98.900 when made. Since v0.43.1 (the Qt6 chat's v0.32.1
+file) WindowsManager, WindowObject and MenuObject work over AT-SPI on D-Bus on
+a Linux desktop that has the estate's D-Bus connector; on the page, making a
+WindowsManager raises 98.900 naming what it needs. The sweep marks a program that stops there `outside`.
+OLE is not provided. For a WindowsManager of this machine's own, the seam is
+still there: `.oodn~windows` (the dialogs on the page as their ooDialog
+objects, oldest first; asserted by `tests/t14_owned`) and ooDialog's own API on
+those objects.
 
 ## Binary Windows resources (ResDialog, BinaryMenuBar)
 

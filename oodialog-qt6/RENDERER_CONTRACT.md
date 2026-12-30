@@ -253,7 +253,7 @@ Two new page calls, so the renderer's messages are now 19:
 - `SCROLLBAR` controls (VERTICAL or horizontal). The thumb's place is the program's: it changes only by `sb.pos`. The user's actions are sent as `SB id code position`, codes as Windows' SB_ values: 0 line back, 1 line on, 2 page back, 3 page on, 4 thumb released at position, 5 thumb dragged to position (once for each place), 6 top, 7 bottom, 8 end; after 0–4, 6 and 7 comes an 8. After the event the thumb goes back to the program's place; while it is dragged it follows the pointer. Ops: `sb.range lo hi`, `sb.getRange` (`lo hi`), `sb.pos n`, `sb.getPos`. Left/Up are a line back and Right/Down a line on, PageUp/PageDown a page, Home/End top and bottom. (The `sb.` prefix is shared with the status bar; the control's kind decides.)
 - Every control sends `NM_CLICK`, `NM_DBLCLK`, `NM_RCLICK`, `NM_RETURN`, `NM_SETFOCUS`, `NM_KILLFOCUS` as NOTIFY when connected (connectNotifyEvent), to each control that holds the widget, as the page's events bubble.
 - A subscription `*.*` (addUserMsg on WM_COMMAND for every control) matches every command.
-- Track bar selection: TBM_SETSEL, SETSELSTART, SETSELEND, GETSELSTART, GETSELEND, CLEARSEL are kept and answered; the selection is not drawn.
+- Track bar selection: TBM_SETSEL, SETSELSTART, SETSELEND, GETSELSTART, GETSELEND, CLEARSEL are kept and answered. With the ENABLESELRANGE style the range is drawn in the channel in the highlight colour (v0.37.0), as Windows; without the style nothing is drawn. The page keeps the range and does not draw it.
 - Tool tips: `tip.colors bg fg` (CSS, `''` for the usual), `tip.margin "left top right bottom"` (pixels added to the usual padding of 3 and 7), `tip.toolRect key "l t r b"`, `tip.measure text` (`w h` the tip of that text takes).
 - Ops: `gbAlign LEFT|CENTER|RIGHT` (a group box's title); `scrollPos H|V [new]` (a scrolled control's place, or the place before when `new` is given); `dtp.range min max` and `dtp.getRange` (`min 1F max`, as given: `yyyy-MM-dd`, `''` for none); `idealSize` (`w h`, the control's or dialog's wanted size); `optAt x y` (a list box's nearest item and whether the point is in the control, `index inside`); `childAt x y` (the control at a client point, `0` for none, `''` outside the client area); `lv.setCol i "text 1F width 1F align [1F 1]"` (each `''` to leave it; a fourth field `1` means an empty text is meant); `tab.itemRect i` (one tab, `l t r b` in the control).
 - A list-view column's format (`left`, `right`, `center`, in any case) aligns its header and cells.
@@ -369,3 +369,50 @@ ood3d (oorexx_ood3d) runs in the same process as liboodqt.so and lays its 3D vie
 ## An embedded dialog starts hidden (added 19 Dec 2026, v0.26.0, found by oodialog-wasm v0.40.0's t48_catdlg)
 
 - **A dialog made with `parent` (a ControlDialog, a property sheet page, a CategoryDialog page) is hidden until it is shown**, by `show KEY` or the op `show` on it (id 0), as the page's `visibility: hidden` until `ood.show`. Before, it showed with its owner whether or not it had been shown, so a CategoryDialog's pages, all made before the dialog showed, came up together.
+
+## A move that does not move (added 19 Dec 2026, v0.27.0, found by the designer's ns01_shell)
+
+- **`MOUSEMOVE` is sent only when the pointer has moved** since the last mouse event the renderer passed on. Qt's synthetic MouseMove to a still pointer (widgets under it shown or hidden) is dropped, as the page and X give none.
+
+## Undo, and a month calendar's delta (added 19 Dec 2026, v0.28.0, for ooRexx bug #2258)
+
+- `msg` on an edit: `EM_CANUNDO` (0xC6), `EM_UNDO` (0xC7) and `WM_UNDO` (0x304), `EM_EMPTYUNDOBUFFER` (0xCD), with Windows' one-level undo that undoes itself. The page answers 0 to EM_CANUNDO (a browser does not say).
+- `msg` on a month calendar: `MCM_SETMONTHDELTA` (0x1014) gives the old delta back; `MCM_GETMONTHDELTA` (0x1013) the delta, or 1. The arrows move by it.
+- `PSM_RECALCPAGESIZES` answers 0, as Windows does.
+
+## The port's messages and events of v0.40.1 to v0.42.0 (added 21 Dec 2026, v0.29.0)
+
+The renderer answers the messages and sends the notices oodialog-wasm v0.40.1, v0.41.0 and v0.42.0 added to the page, with the page's names and arguments (`oodialog-web.js` is the reference):
+- `msg`: 0x300-0x302 (WM_CUT, WM_COPY, WM_PASTE), 0xB6, 0xCE, 0xD3, 0xD4 on edits; 0x15B, 0x15D, 0x15E on combo boxes; 0x183, 0x195, 0x19B on list boxes; 0x403, 0x404, 0x409, 0x410, 0x415, 0x416 on track bars; 0x1014, 0x1028, 0x1033, 0x1047, 0x1048 on list-views; 0x1106, 0x1107, 0x1110, 0x1113 on tree-views; 0x2005-0x2008 on any control; 0x1009, 0x100A on date-time pickers; 0x1004 on month calendars. Op `reposition` on a dialog.
+- NOTIFY: CHANGING, INSERTED, DELETE, DELETEALL, KEYDOWNEX (list-view); SELCHANGING, DELETE, KEYDOWNEX (tree-view); KEYDOWN (tab); HOTITEM (button); VKEYTOITEM (KEYINPUT list box); TRACK with UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM, ENDTRACK (track bar keys); SBCLICK, SBDBLCLK, SBRCLICK, SBRDBLCLK, SIMPLEMODECHANGE (status bar); RELEASED (month calendar, tool bar, re-bar); TBCLICK, TBRCLICK, TBRDBLCLK, TBCUSTOMIZE (tool bar); NCHITTEST (re-bar); VIEWCHANGE (month calendar).
+- Ops: `view` on a month calendar (set with a view name, ask without); `delete` on a tool bar.
+- Tool bars and re-bars dock as Windows: top; bottom with CCS_BOTTOM; their own rectangle with CCS_NOPARENTALIGN or CCS_NORESIZE.
+
+## The clipboard (added 22 Dec 2026, v0.30.0, for winsystm.cls)
+
+`clipboard(op, text)` on the renderer object: `get` returns the clipboard's text ("" for none); `set TEXT` puts it there and returns 0; `empty` clears it and returns 0; `has` returns 1 when there is text, else 0 (rxwinsys's values). js.cls's `typeof("clipboard")` is "function". winsystm.cls's WindowsClipboard is written on this call alone, so another renderer that offers it can use the same file. The player's `.ood-top` selector is the newest shown message box or dialog.
+
+## Other programs' windows (added 22 Dec 2026, v0.31.0)
+
+Nothing new in the renderer itself: Qt's own AT-SPI bridge exposes every ooDialog control (dialogs as "dialog", push buttons, check boxes, edits as "text", labels, the menu bar and its popup menus with their items, checked state and separators). winsystm.cls's WindowsManager reads and drives them, and any other AT-SPI program, through the estate's D-Bus connector. Qt 6.4 publishes no control ids on AT-SPI, so WindowObject~Id is 0.
+
+## oodialog-wasm v0.43.0 (added 24 Dec 2026, v0.32.0)
+
+Nothing new between the layer and the renderer: v0.43.0's layer changes are its own, plus winsystm.cls and SysIni, which it carries from this renderer (see above). The player's `select SELECTOR => A | B` selects several items in a list box that takes several (MULTI file dialogs), each as a control click; one name keeps the old meaning.
+
+## Edits and overlapping controls (added 24 Dec 2026, v0.33.0)
+
+- A MULTILINE edit honours NOBORDER (no frame) and NOWANTRETURN (Enter is the dialog's: its default button; Ctrl+Enter puts in a new line), as the page does and as upstream's createEdit means them (ES_WANTRETURN unless NOWANTRETURN).
+- Overlapping controls: on Windows the control made first is on top of the ones made after it (new child windows go to the bottom of the Z order). On this renderer, as on the page, the control made last is on top. A program that lays one control over another sees the other order here; make the control that must be on top last, or do not overlap them.
+
+## The player's regular expressions (added 24 Dec 2026, v0.34.0)
+
+`expect WORD ... ==> /RE/` passes when the answer matches RE (a Qt regular expression), as `text=/RE/` does for a selector. For answers that hold handles, object paths or coordinates that change from run to run.
+
+## Pictures decoded (added 29 Dec 2026, v0.38.0)
+
+- `imagePPM(bytes, maxWidth, maxHeight)` on the renderer object (`.js~page["__ood"]`; `typeof("imagePPM")` is `function`): the bytes of a picture file as a binary PPM, `P6 w h 255`, one newline, then w*h*3 bytes R G B, rows from the top. On white; turned by its EXIF orientation; sRGB; made smaller, never larger, to fit maxWidth x maxHeight (0 or omitted: no limit). A failure answers `error: ` and the reason. The page has no such call (the browser decodes for it); ooPaint is its user.
+
+## Multi-line edits and wrapping (added 29 Dec 2026, v0.38.0)
+
+- A MULTILINE edit wraps at its width unless its options hold HSCROLL or AUTOSCROLLH, as Windows and the page. A horizontal scroll bar shows only with HSCROLL.

@@ -113,7 +113,7 @@
 
 ::method refuse
   use strict arg key, a1 = "", a2 = ""
-  raise syntax 93.900 array(self~nls(key, a1, a2))
+  do; refusal = self~nls(key, a1, a2); raise syntax 93.900 array(refusal); end
 
 /* One MCP tool call.  Answers the payload (a Directory); refused when the
    store says no, with its reason. */

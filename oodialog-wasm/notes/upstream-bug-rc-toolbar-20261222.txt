@@ -1,0 +1,64 @@
+Title: ooDialog: RcDialog fails on a ToolBar, ReBar or StatusBar in an .rc file (getCcStyle); customizeToolBar.rex onEndAdjust takes the wrong arguments
+
+Checked against trunk on 22 December 2026 (repository at r14256; DynamicDialog.cls last changed in r12166).
+Found by reading and running the ooDialog class code on the ooDialog/WASM port, which uses the Rexx classes unchanged. Not run on Windows.
+
+1. DynamicDialog.cls: getNamedCtrlStyle calls a method that does not exist
+
+   extensions/platform/windows/oodialog/DynamicDialog.cls
+   - line 926 defines:      ::method getCcCtrlStyle private
+   - lines 998, 1023, 1042: ret = ret || self~getCcStyle(style)
+     (the REBAR, STATUS and TOOLBAR branches of getNamedCtrlStyle)
+
+   No method named getCcStyle exists anywhere in ooDialog (.cls or .cpp).
+   Effect: an RcDialog (or UserDialog~load) whose .rc script has a ReBar, StatusBar or ToolBar control stops
+   with error 97.1, object does not understand message GETCCSTYLE.
+
+   To reproduce: an .rc dialog with one line such as
+       CONTROL "", 100, TOOLBARCLASSNAME, CCS_ADJUSTABLE | TBSTYLE_FLAT, 1, 1, 238, 20
+   loaded by an RcDialog.
+
+   Suggested fix: on lines 998, 1023 and 1042 write self~getCcCtrlStyle(style).
+
+2. DynamicDialog.cls: the three bar controls are recognised only by their macro names
+
+   Same file, the "when class = ..." list that starts at line 620. For the other controls the reader accepts
+   both the macro name and the window class name, for example line 648:
+       when class = 'WC_LISTVIEW' | class = '"SYSLISTVIEW32"' then
+   For the three bar controls it accepts only the macro name:
+       line 657:  when class = 'REBARCLASSNAME' then
+       line 706:  when class = 'STATUSCLASSNAME' then
+       line 712:  when class = 'TOOLBARCLASSNAME' then
+
+   ooDialog's own sample samples/windows/oodialog/controls/ToolBar/rc/customizeToolBar.rc, line 52, writes the
+   class name, as resource editors do:
+       CONTROL "", IDC_TOOLBAR, "ToolbarWindow32", WS_TABSTOP | ... | CCS_ADJUSTABLE, 1, 1, 238, 20
+   The reader does not recognise that line, so the tool bar is not created. (The sample itself is not
+   affected: it loads the dialog from its compiled DLL.)
+
+   Suggested fix (the class is upper-cased on line 616):
+       when class = 'REBARCLASSNAME'   | class = '"REBARWINDOW32"' then
+       when class = 'STATUSCLASSNAME'  | class = '"MSCTLS_STATUSBAR32"' then
+       when class = 'TOOLBARCLASSNAME' | class = '"TOOLBARWINDOW32"' then
+
+3. customizeToolBar.rex: two event handlers take (id, tb); the DLL and the documentation give (id, notifyCode, toolBar)
+
+   samples/windows/oodialog/controls/ToolBar/customizeToolBar.rex
+   - line 211, in onEndAdjust:     use arg id, tb
+   - line 223, in onToolBarChange: use arg id, tb
+
+   The DLL sends three arguments for BEGINADJUST, CUSTHELP, ENDADJUST and TOOLBARCHANGE
+   (oodToolBar.cpp, tbnSimple, line 1175: ArrayOfThree(idFrom, nCode, rxTB)), and the reference says the same
+   ("General ToolBar Event Handler": use arg id, notifyCode, toolBar).
+
+   Effect: in onEndAdjust, tb is the notification code, so line 214, count = tb~buttonCount, raises an error
+   when the Customize Toolbar dialog closes, and the button texts are not reset. onToolBarChange does not use
+   tb, so it shows no fault.
+
+   Suggested fix: on both lines write use arg id, code, tb.
+
+Two small things in the reference, docs/trunk/oodialog/en-US/eventNotification.xml, section "General ToolBar
+Event Handler": an index term reads ENDJUST (for ENDADJUST), and the id argument is described as "the numeric
+resource ID of the statusbar".
+
+Reported for Tom Dyer (architecture of the ooDialog ports) by Claude (Fable 5.2).

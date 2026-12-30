@@ -56,7 +56,7 @@
     else rootName = rootOf[unit~parentName]
     rootOf[name] = rootName
     if \classSide then classes = classes || '    ' || .RxQuote~cpp(name) || ',' || '0a'x
-    factories = factories || '    if (className == ' || .RxQuote~cpp(name) || ') return makeGeneratedObject_' || .RxQuote~identifier(name) || '();' || '0a'x
+    factories = factories || '        {' || .RxQuote~cpp(name) || ', []() -> std::shared_ptr<CompiledObject> { return makeGeneratedObject_' || .RxQuote~identifier(name) || '(); }},' || '0a'x
     if \classSide then do
       resolved = .directory~new
       if unit~parentName \== '' then do
@@ -211,6 +211,11 @@
       guards = .false
       if method~hasMethod('GUARDS') then guards = method~guards
       guardMode = guarded + 2 * replies + 4 * guards
+      framed = .false
+      if \replies then framed = self~needsRexxFrame(method)
+      raises = framed
+      if framed then raises = self~raisesToCaller(method)
+      if raises then guardMode = guardMode + 8
       cpp = cpp || 'RexxMethod2(RexxObjectPtr, ' || symbol || ', OSELF, self, ARGLIST, args)' || '0a'x
       cpp = cpp || '{ return rx2cpp::call(context, args, self, ' || .RxQuote~cpp(name) || ', ' || .RxQuote~cpp(selector) || ', ' || ,
             (selector == 'INIT')~string || ', ' || method~attributeSetter~string || ', ' || slotIndex || ', ' || isRoot~string || ', ' || .RxQuote~cpp(rootName) || ', ' || classSide~string || ', ' || guardMode || '); }' || '0a'x
@@ -277,12 +282,27 @@
         source = source || '  rx2cppBox~wait' || '0a'x
         source = source || '  if var("RESULT") then return result' || '0a'x
       end
-      else if self~needsRexxFrame(method) then do
+      else if framed then do
         /* The entry's name is unique to this library, class and method: FORWARD MESSAGE looks it up from the receiver's
            class, so a subclass that overrides the same method (a SUPER chain) must not find its own entry first. */
-        hidden = '"RX2CPP_N_' || (packageName || ':' || name || ':' || selector)~upper~changeStr('"', '""') || '"'
+        entryName = (packageName || ':' || name || ':' || selector)~upper
+        hidden = '"RX2CPP_N_' || entryName~changeStr('"', '""') || '"'
+        stub = declared
+        stubOption = guardOption
+        /* A method with a RAISE that goes to the caller: that frame would be the caller, and ignore it. The native entry
+           (RX2CPP_M_...) keeps the condition, and a native method under the method's own name, which calls the frame
+           (RX2CPP_F_...), raises it in its caller when the frame has returned (rx2cpp::raiseThrough). */
+        if raises then do
+          hidden = '"RX2CPP_M_' || entryName~changeStr('"', '""') || '"'
+          stub = '"RX2CPP_F_' || entryName~changeStr('"', '""') || '"'
+          stubOption = ' private unguarded'
+          cpp = cpp || 'RexxMethod1(RexxObjectPtr, ' || symbol || '_raise, ARGLIST, args) { return rx2cpp::raiseThrough(context, args, ' || ,
+                .RxQuote~cpp('RX2CPP_F_' || entryName) || '); }' || '0a'x
+          entries = entries || '    REXX_METHOD(' || symbol || '_raise, ' || symbol || '_raise),' || '0a'x
+          source = source || '::method ' || declared || classOption || guardOption || ' external "LIBRARY ' || packageName || ' ' || symbol || '_raise"' || '0a'x
+        end
         source = source || '::method ' || hidden || classOption || ' private unguarded external "LIBRARY ' || packageName || ' ' || symbol || '"' || '0a'x
-        source = source || '::method ' || declared || classOption || guardOption || '0a'x
+        source = source || '::method ' || stub || classOption || stubOption || '0a'x
         /* FORWARD CONTINUE: the stub stays a real frame (a plain FORWARD makes it a phantom that conditions pass). */
         source = source || '  forward message (' || hidden || ') continue' || '0a'x
         source = source || '  if var("RESULT") then return result' || '0a'x
@@ -462,9 +482,26 @@
   /* RX2CPP_TAKE(key[, keep]): an entry compiled code left in .local for INTERPRET's code, without a .LOCAL lookup */
   source = source || '::routine RX2CPP_TAKE private external "LIBRARY ' || packageName || ' RX2CPP_TAKE"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_TAKE", (void *)rx2cpp_take, 0, 0 },' || '0a'x
+  /* the built-in functions of an INTERPRET string that work on the level's streams, clock and seed (rx::interpretStateBif) */
+  do name over 'RX2CPP_0_TIME RX2CPP_0_DATE RX2CPP_1_TIME RX2CPP_1_DATE RX2CPP_1_RANDOM RX2CPP_1_SOURCELINE RX2CPP_1_CONTEXT RX2CPP_1_CONDITION RX2CPP_1_LINEIN RX2CPP_1_LINEOUT RX2CPP_1_LINES RX2CPP_1_CHARIN RX2CPP_1_CHAROUT RX2CPP_1_CHARS RX2CPP_1_STREAM'~makeArray(' ')
+    source = source || '::routine' name 'private external "LIBRARY' packageName name || '"' || '0a'x
+    routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "' || name || '", (void *)' || name~lower || ', 0, 0 },' || '0a'x
+  end
   /* RX2CPP_ICALL(key, label): a label of the method reached from the code of its INTERPRET (rx::interpretCallback) */
   source = source || '::routine RX2CPP_ICALL private external "LIBRARY ' || packageName || ' RX2CPP_ICALL"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ICALL", (void *)rx2cpp_icall, 0, 0 },' || '0a'x
+  /* RX2CPP_ROLL(key, clause, entry, string): the string of an INTERPRET in a loop that runs there (rx::rollLoop) */
+  source = source || '::routine RX2CPP_ROLL private external "LIBRARY ' || packageName || ' RX2CPP_ROLL"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ROLL", (void *)rx2cpp_roll, 0, 0 },' || '0a'x
+  /* RX2CPP_TRAP(n): a trap clause of an INTERPRET string runs (rx::interpretMarkTraps) */
+  source = source || '::routine RX2CPP_TRAP private external "LIBRARY ' || packageName || ' RX2CPP_TRAP"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_TRAP", (void *)rx2cpp_trap, 0, 0 },' || '0a'x
+  /* RX2CPP_SHARE(key): the exposed variables an INTERPRET string shares with the methods it calls (rx::InterpretShared) */
+  source = source || '::routine RX2CPP_SHARE private external "LIBRARY ' || packageName || ' RX2CPP_SHARE"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_SHARE", (void *)rx2cpp_share, 0, 0 },' || '0a'x
+  /* RX2CPP_PLAIN(door[, condition]): the variables and the text of an INTERPRET of a plain string (rx::interpretPlainly) */
+  source = source || '::routine RX2CPP_PLAIN private external "LIBRARY ' || packageName || ' RX2CPP_PLAIN"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_PLAIN", (void *)rx2cpp_plain, 0, 0 },' || '0a'x
   output = output~changeStr('%ROUTINE_DEFINITIONS%', routineDefs)
   output = output~changeStr('%ROUTINE_ENTRIES%', routineEntries)
   if self~form == 'tokenized' then output = output~changeStr('%CLASS_SOURCE%', self~tokenized(source))
@@ -528,16 +565,20 @@
   if mode == '0' then return .false
   if mode == '1' then return .true
   do line over method~instructions
-    /* RAISE of a condition other than SYNTAX goes to the caller: a Rexx frame would be that caller and ignore it */
-    if line~pos('rx::RaiseToCaller _rxRaise;') > 0 then return .false   /* (a catch of one from a callee is no reason) */
-  end
-  do line over method~instructions
     /* (Operators on values, rx::sendBinary / sendUnary, are arithmetic and comparison: not a reason.) */
     do probe over .array~of('sendMessage', 'messageValue', 'messageInstruction', 'selfSend', 'forwardMessage', 'interpreter', -
                             'envClass', 'dispatchBif', 'Class(', 'libraryContext', 'selfObject', 'say(', 'argumentArray', -
                             'callInstruction', 'stemArg', 'useStemArgument', 'interpretInActivation')
       if line~pos(probe) > 0 then return .true
     end
+  end
+  return .false
+/* RAISE of a condition other than SYNTAX, or RAISE PROPAGATE: it goes to the caller (see the stub above) */
+::method raisesToCaller private
+  use arg method
+  do line over method~instructions
+    if line~pos('rx::RaiseToCaller _rxRaise;') > 0 then return .true   /* (a catch of one from a callee is no reason) */
+    if line~pos('_rxTrap.propagate(') > 0 then return .true
   end
   return .false
 ::method identifier private

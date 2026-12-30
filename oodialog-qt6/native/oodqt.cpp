@@ -76,6 +76,7 @@
 #include <QStyleHints>
 #include <QScrollBar>
 #include <QStyleOptionSlider>
+#include <QStylePainter>
 #include <QPainter>
 #include <QListView>
 #include <QPainterPath>
@@ -87,6 +88,9 @@
 #include <QTreeWidgetItemIterator>
 #include <QBuffer>
 #include <QImageReader>
+#include <QTextBlock>
+#include <QTextLayout>
+#include <QColorSpace>
 #include <QGraphicsOpacityEffect>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -123,6 +127,7 @@
 #include <QFileInfo>
 #include <QDropEvent>
 #include <QMimeData>
+#include <QClipboard>
 #include <QStyleOptionButton>
 #include <QStylePainter>
 #include <QPointer>
@@ -289,6 +294,7 @@ struct Dlg {
 };
 
 std::map<int, Dlg *> dialogs;
+bool dlgAlive(int key, const Dlg *d) { auto f = dialogs.find(key); return f != dialogs.end() && f->second == d; }   // v0.29.0: for filters that may outlive their dialog
 std::map<QString, std::pair<QString, QPixmap>> images;   // name -> (data URL header, picture)
 std::map<QString, QByteArray> svgImages;                 // name -> the SVG of an image given as image/svg+xml (v0.26.0: the KDE icons), to draw at any size
 QPixmap svgAt(const QString &name, int size) {           // an SVG image drawn at size x size; a null pixmap without Qt's svg image plugin
@@ -431,7 +437,7 @@ protected:
         }
         if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) {
             QWidget *f = focusWidget();
-            if (qobject_cast<QPlainTextEdit *>(f)) return;
+            if (qobject_cast<QPlainTextEdit *>(f) && !f->property("oodNoReturn").toBool()) return;   // v0.33.0: NOWANTRETURN comes here
             if (auto *b = qobject_cast<QPushButton *>(f)) { b->click(); return; }
             auto it = d->ctrls.find(d->defId);
             if (it != d->ctrls.end() && it->second.kind == "BUTTON") {
@@ -653,6 +659,66 @@ public:
         for (auto &kv : d->d->ctrls) if (kv.first > 0 && kv.second.el && first && (kv.second.el == first || kv.second.el->isAncestorOf(first))) fc = kv.first;
         fire(d->d->key, "KEY", QString::number(vk), mods, QString::number(fc));
         return false;
+    }
+};
+
+/* A multi-line edit without ES_WANTRETURN (v0.33.0; the cornerman-teach chat, REQ-00014341): Enter is the
+ * dialog's (its default button), as on Windows; Ctrl+Enter still puts in a new line.  The page does the same. */
+/* v0.37.0: a track bar with ENABLESELRANGE draws its selection range (TBM_SETSEL and friends), as Windows: the part
+ * of the channel from the start to the end in the highlight colour.  Without the style Windows keeps the range and
+ * draws nothing, and so does this. */
+class SelSlider : public QSlider {
+public:
+    using QSlider::QSlider;
+    QRect selRect() const {                               // the highlighted part of the channel, empty when there is none
+        if (!property("oodSelRange").toBool()) return QRect();
+        const int a = std::max(minimum(), property("oodSelStart").toInt()), b = std::min(maximum(), property("oodSelEnd").toInt());
+        if (b <= a) return QRect();
+        QStyleOptionSlider o; initStyleOption(&o);
+        const QRect g = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderGroove, this);
+        const QRect h = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderHandle, this);
+        if (orientation() == Qt::Horizontal) {
+            const int span = g.width() - h.width(), x0 = g.left() + h.width() / 2;
+            const int xa = x0 + QStyle::sliderPositionFromValue(minimum(), maximum(), a, span, o.upsideDown);
+            const int xb = x0 + QStyle::sliderPositionFromValue(minimum(), maximum(), b, span, o.upsideDown);
+            return QRect(QPoint(std::min(xa, xb), g.center().y() - 2), QPoint(std::max(xa, xb), g.center().y() + 2));
+        }
+        const int span = g.height() - h.height(), y0 = g.top() + h.height() / 2;
+        const int ya = y0 + QStyle::sliderPositionFromValue(minimum(), maximum(), a, span, o.upsideDown);
+        const int yb = y0 + QStyle::sliderPositionFromValue(minimum(), maximum(), b, span, o.upsideDown);
+        return QRect(QPoint(g.center().x() - 2, std::min(ya, yb)), QPoint(g.center().x() + 2, std::max(ya, yb)));
+    }
+protected:
+    void paintEvent(QPaintEvent *e) override {
+        const QRect r = selRect();
+        if (r.isEmpty()) { QSlider::paintEvent(e); return; }
+        QStyleOptionSlider o; initStyleOption(&o);
+        QStylePainter p(this);
+        o.subControls = QStyle::SC_SliderGroove | (tickPosition() != NoTicks ? QStyle::SC_SliderTickmarks : QStyle::SC_None);
+        p.drawComplexControl(QStyle::CC_Slider, o);       // the channel and tics, then the range, then the thumb over it
+        p.fillRect(r, palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Highlight));
+        o.subControls = QStyle::SC_SliderHandle;
+        if (isSliderDown()) { o.activeSubControls = QStyle::SC_SliderHandle; o.state |= QStyle::State_Sunken; }
+        p.drawComplexControl(QStyle::CC_Slider, o);
+    }
+};
+
+class NoReturn : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (e->type() != QEvent::KeyPress) return false;
+        auto *k = static_cast<QKeyEvent *>(e);
+        if (k->key() != Qt::Key_Return && k->key() != Qt::Key_Enter) return false;
+        if (k->modifiers() & Qt::ControlModifier) {          // Qt's edit ignores Ctrl+Enter; Windows' puts in a new line
+            if (auto *t = qobject_cast<QPlainTextEdit *>(o); t && !t->isReadOnly()) { t->textCursor().insertText("\n"); return true; }
+            return false;
+        }
+        auto *w = qobject_cast<QWidget *>(o);
+        if (!w || !w->window()) return false;
+        QKeyEvent copy(QEvent::KeyPress, k->key(), k->modifiers());
+        QCoreApplication::sendEvent(w->window(), &copy);
+        return true;
     }
 };
 
@@ -926,6 +992,7 @@ void lvLater(std::shared_ptr<Lv> L, double fx) {
 }
 void lvSel(Dlg *d, int id, std::shared_ptr<Lv> L, int i, bool on) {
     if (i < 0 || i >= (int)L->rows.size() || L->rows[i].sel == on) return;
+    note(d, id, "CHANGING", QString::number(i));          // v0.29.0: LVN_ITEMCHANGING, before the change (oodialog-wasm v0.41.0)
     L->rows[i].sel = on;
     lvLater(L, d->fx);
     note(d, id, "SEL", QString::number(i) + FS + (on ? "SELECTED" : "UNSELECTED"));
@@ -1015,6 +1082,18 @@ bool lvOnState(Lv &L, int row) {
 void tvRender(Tv &T);
 void tvLater(std::shared_ptr<Tv> T);
 void tvSelect(Dlg *d, int id, std::shared_ptr<Tv> T, int h, const QString &action);
+/* v0.29.0: KEYDOWNEX's arguments, as the page gives them: "vKey FS shift control alt FS info", info as
+   "numOff capsOff lShift lControl lAlt scrollOff" (Qt says nothing of the lock keys or of the side: off and left). */
+QString keyEx(QKeyEvent *ke) {
+    const Qt::KeyboardModifiers m = ke->modifiers();
+    QString info = "numOff capsOff";
+    if (m & Qt::ShiftModifier) info += " lShift";
+    if (m & Qt::ControlModifier) info += " lControl";
+    if (m & Qt::AltModifier) info += " lAlt";
+    info += " scrollOff";
+    return QString::number(virtualKey(ke->key(), m)) + FS + QString("%1 %2 %3").arg(m & Qt::ShiftModifier ? 1 : 0).arg(m & Qt::ControlModifier ? 1 : 0).arg(m & Qt::AltModifier ? 1 : 0) + FS + info;
+}
+
 class ItemEvents : public QObject {
 public:
     ItemEvents(Dlg *d, int id, QTreeWidget *tw, std::shared_ptr<Lv> L, std::shared_ptr<Tv> T, bool editLabels)
@@ -1123,6 +1202,7 @@ public:
         if (t == QEvent::KeyPress && (o == tw || (L && L->iv && o == L->iv))) {
             auto *ke = static_cast<QKeyEvent *>(e);
             if (T) note(d, id, "KEYDOWN", QString::number(virtualKey(ke->key(), ke->modifiers())));
+            note(d, id, "KEYDOWNEX", keyEx(ke));          // v0.29.0: the key and what upstream reads with GetAsyncKeyState
             if (ke->key() == Qt::Key_F2 && editLabels) {
                 const int item = L ? L->focusIdx : T->selH;
                 if ((L && item >= 0) || (T && item)) edit(item);
@@ -1237,12 +1317,13 @@ QString lvOp(Dlg *d, int id, std::shared_ptr<Lv> L, const QString &name, const Q
         LvRow r; r.cells = b.split(FS); r.uid = ++L->uid;
         rows.insert(rows.begin() + at, r);
         if (L->focusIdx >= at) L->focusIdx++;
+        note(d, id, "INSERTED", QString::number(at));     // v0.29.0: LVN_INSERTITEM
         lvLater(L, d->fx); return c2 == "U" ? QString::number(at) + " " + QString::number(r.uid) : QString::number(at);   // with 'U': the index and the new row's uid (v0.22.0)
     }
     if (name == "setCell") { if (i < 0 || i >= nr) return "0"; const int k = b.toInt(); while (rows[i].cells.size() <= k) rows[i].cells << ""; rows[i].cells[k] = c2; lvLater(L, d->fx); return "1"; }
     if (name == "cell") { const int k = b.toInt(); return i >= 0 && i < nr && k >= 0 && k < rows[i].cells.size() ? rows[i].cells[k] : ""; }
-    if (name == "del") { if (i < 0 || i >= nr) return "0"; rows.erase(rows.begin() + i); if (L->focusIdx == i) L->focusIdx = -1; else if (L->focusIdx > i) L->focusIdx--; lvLater(L, d->fx); return "1"; }
-    if (name == "clear") { rows.clear(); L->focusIdx = -1; lvLater(L, d->fx); return "1"; }
+    if (name == "del") { if (i < 0 || i >= nr) return "0"; note(d, id, "DELETE", QString::number(i)); rows.erase(rows.begin() + i); if (L->focusIdx == i) L->focusIdx = -1; else if (L->focusIdx > i) L->focusIdx--; lvLater(L, d->fx); return "1"; }
+    if (name == "clear") { note(d, id, "DELETEALL", ""); rows.clear(); L->focusIdx = -1; lvLater(L, d->fx); return "1"; }
     if (name == "next") return QString::number(lvNext(*L, i, b));
     if (name == "state") {
         if (i < 0 || i >= nr) return "0";
@@ -1398,6 +1479,7 @@ bool tvOpen(Dlg *d, int id, std::shared_ptr<Tv> T, int h, const QString &how) {
 void tvSelect(Dlg *d, int id, std::shared_ptr<Tv> T, int h, const QString &action) {
     if (T->selH == h) return;
     const int old = T->selH;
+    note(d, id, "SELCHANGING", QString::number(old) + FS + QString::number(h) + FS + action);   // v0.29.0: TVN_SELCHANGING, before (oodWeb vetoes it, with willReply)
     T->selH = h;
     T->selSince.start();
     tvLater(T);
@@ -1411,11 +1493,12 @@ std::vector<int> tvVisible(Tv &T) {
     walk(T.roots);
     return out;
 }
-void tvDrop(Tv &T, int h) {
+void tvDrop(Tv &T, int h, const std::function<void(int)> &each = nullptr) {   // each: v0.29.0, TVN_DELETEITEM for the item and each below it, as Windows
     auto it = T.nodes.find(h);
     if (it == T.nodes.end()) return;
     const std::vector<int> kids = it->second.kids;
-    for (int k : kids) tvDrop(T, k);
+    for (int k : kids) tvDrop(T, k, each);
+    if (each) each(h);
     T.nodes.erase(h);
     if (T.selH == h) T.selH = 0;
 }
@@ -1495,8 +1578,8 @@ QString tvOp(Dlg *d, int id, std::shared_ptr<Tv> T, const QString &name, const Q
         }
         return "";
     }
-    if (name == "del") { if (!has(h)) return "0"; auto &l = sibs(T->nodes[h]); l.erase(std::find(l.begin(), l.end(), h)); tvDrop(*T, h); tvLater(T); return "1"; }
-    if (name == "clear") { T->nodes.clear(); T->roots.clear(); T->selH = 0; tvLater(T); return "1"; }
+    if (name == "del") { if (!has(h)) return "0"; auto &l = sibs(T->nodes[h]); l.erase(std::find(l.begin(), l.end(), h)); tvDrop(*T, h, [d, id](int k) { note(d, id, "DELETE", QString::number(k)); }); tvLater(T); return "1"; }
+    if (name == "clear") { for (int r : std::vector<int>(T->roots)) tvDrop(*T, r, [d, id](int k) { note(d, id, "DELETE", QString::number(k)); }); T->nodes.clear(); T->roots.clear(); T->selH = 0; tvLater(T); return "1"; }
     if (name == "expand") return tvOpen(d, id, T, h, b) ? "1" : "0";
     if (name == "find") {
         const QString t = a.toLower();
@@ -2036,6 +2119,10 @@ struct Mc {
     int firstDay = 0;                               // 0 Sunday ... 6 Saturday, as the page counts
     bool noToday = false, dayState = false, quiet = false;
     QDate shownMonth;                               // the first of the month shown
+    int delta = 0;                                  // v0.28.0: MCM_SETMONTHDELTA, months a scroll moves; 0 is the default, the months shown (one)
+    QString mode = "month";                         // v0.29.0: the view, as Windows' calendar from Vista: month, year, decade, century
+    QDate view;                                     // the year (and month) the year, decade and century views show
+    QWidget *views = nullptr; QToolButton *vTitle = nullptr; QGridLayout *vGrid = nullptr;
 };
 const char *MONTHS[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
 QString mcIso(const QDate &d) { return d.toString("yyyy-MM-dd") + "T00:00:00"; }
@@ -2058,6 +2145,93 @@ void mcPaint(Mc &m) {
         m.cal->setDateTextFormat(d, b);
     }
     if (m.foot) { m.foot->setText("Today: " + QString("%1/%2/%3").arg(m.today.month()).arg(m.today.day()).arg(m.today.year())); m.foot->setVisible(!m.noToday); }
+}
+/* v0.29.0: the year, decade and century views (oodialog-wasm v0.42.0): the year's months; the decade's years,
+   with one either side; the century's decades, with one either side.  The title goes up a view, a cell down
+   one; MCN_VIEWCHANGE goes to the program at each change ("new FS old").  In the month view the title is
+   QCalendarWidget's month and year buttons. */
+void mcShow(Dlg *d, int id, Mc &m, const QDate &day, bool ask);
+void mcRenderViews(Dlg *d, int id, Mc &m);
+const QStringList MC_VIEWS = {"month", "year", "decade", "century"};
+void mcSetView(Dlg *d, int id, Mc &m, const QString &view) {
+    const QString old = m.mode;
+    if (view == old || !MC_VIEWS.contains(view)) return;
+    if (old == "month") m.view = m.shownMonth.isValid() ? m.shownMonth : QDate(m.sel.year(), m.sel.month(), 1);
+    m.mode = view;
+    if (view == "month") { m.views->hide(); m.cal->show(); mcShow(d, id, m, m.view, true); }
+    else { m.cal->hide(); m.views->show(); mcRenderViews(d, id, m); }
+    note(d, id, "VIEWCHANGE", view + FS + old);
+}
+void mcRenderViews(Dlg *d, int id, Mc &m) {
+    while (QLayoutItem *it = m.vGrid->takeAt(0)) { if (it->widget()) it->widget()->deleteLater(); delete it; }
+    const int y = m.view.year();
+    auto cell = [&](int k, const QString &text, bool other, bool sel, std::function<void()> down) {
+        auto *b = new QToolButton(m.views);
+        b->setObjectName("ood-mc-cell"); b->setText(text); b->setAutoRaise(true); b->setFocusPolicy(Qt::NoFocus);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        b->setStyleSheet(QString("QToolButton{border:1px solid %1;%2%3}").arg(sel ? "#3399ff" : "transparent").arg(other ? "color:#999;" : "").arg(sel ? "background:#cce4f7;" : ""));
+        QObject::connect(b, &QToolButton::clicked, b, [down] { down(); });
+        m.vGrid->addWidget(b, k / 4, k % 4);
+    };
+    Mc *mp = &m;
+    if (m.mode == "year") {
+        m.vTitle->setText(QString::number(y));
+        for (int k = 0; k < 12; ++k)
+            cell(k, QLocale(QLocale::English).monthName(k + 1, QLocale::ShortFormat), false, k + 1 == m.sel.month() && y == m.sel.year(),
+                 [d, id, mp, y, k] { mp->view = QDate(y, k + 1, 1); mcSetView(d, id, *mp, "month"); });
+    } else if (m.mode == "decade") {
+        const int d0 = y / 10 * 10;
+        m.vTitle->setText(QString("%1-%2").arg(d0).arg(d0 + 9));
+        for (int k = -1; k < 11; ++k) {
+            const int yy = d0 + k;
+            cell(k + 1, QString::number(yy), k < 0 || k > 9, yy == m.sel.year(), [d, id, mp, yy] { mp->view = QDate(yy, mp->view.month(), 1); mcSetView(d, id, *mp, "year"); });
+        }
+    } else {
+        const int c0 = y / 100 * 100;
+        m.vTitle->setText(QString("%1-%2").arg(c0).arg(c0 + 99));
+        for (int k = -1; k < 11; ++k) {
+            const int dd = c0 + k * 10;
+            cell(k + 1, QString("%1-%2").arg(dd).arg(dd + 9), k < 0 || k > 9, false, [d, id, mp, dd, y] { mp->view = QDate(dd + y % 10, mp->view.month(), 1); mcSetView(d, id, *mp, "decade"); });
+        }
+    }
+}
+void mcViewsMake(Dlg *d, int id, Mc &m, QWidget *box, QVBoxLayout *lay) {
+    m.views = new QWidget(box);
+    m.views->setObjectName("ood-mc-views");
+    auto *v = new QVBoxLayout(m.views); v->setContentsMargins(2, 2, 2, 2); v->setSpacing(2);
+    auto *head = new QHBoxLayout; head->setSpacing(2);
+    auto *prev = new QToolButton(m.views); prev->setObjectName("ood-mc-vprev"); prev->setText(QString::fromUtf8("\u2039")); prev->setAutoRaise(true); prev->setFocusPolicy(Qt::NoFocus);
+    auto *next = new QToolButton(m.views); next->setObjectName("ood-mc-vnext"); next->setText(QString::fromUtf8("\u203a")); next->setAutoRaise(true); next->setFocusPolicy(Qt::NoFocus);
+    m.vTitle = new QToolButton(m.views); m.vTitle->setObjectName("ood-mc-title"); m.vTitle->setAutoRaise(true); m.vTitle->setFocusPolicy(Qt::NoFocus);
+    m.vTitle->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    head->addWidget(prev); head->addWidget(m.vTitle, 1); head->addWidget(next);
+    v->addLayout(head);
+    m.vGrid = new QGridLayout; m.vGrid->setSpacing(2);
+    v->addLayout(m.vGrid, 1);
+    Mc *mp = &m;
+    auto step = [d, id, mp](int by) {
+        const int months = mp->mode == "year" ? 12 : mp->mode == "decade" ? 120 : 1200;
+        mp->view = mp->view.addMonths(by * months); mcRenderViews(d, id, *mp);
+    };
+    QObject::connect(prev, &QToolButton::clicked, prev, [step] { step(-1); });
+    QObject::connect(next, &QToolButton::clicked, next, [step] { step(1); });
+    QObject::connect(m.vTitle, &QToolButton::clicked, m.vTitle, [d, id, mp] {
+        const int i = MC_VIEWS.indexOf(mp->mode);
+        if (i >= 0 && i + 1 < MC_VIEWS.size()) mcSetView(d, id, *mp, MC_VIEWS[i + 1]);
+    });
+    lay->insertWidget(1, m.views, 1);
+    m.views->hide();
+    // the month view's title, QCalendarWidget's month and year buttons, goes up to the year view, as Windows' title does
+    struct Up : QObject {
+        Dlg *d; int id; Mc *m;
+        Up(Dlg *d, int id, Mc *m, QObject *p) : QObject(p), d(d), id(id), m(m) {}
+        bool eventFilter(QObject *, QEvent *e) override {
+            if (e->type() == QEvent::MouseButtonPress && static_cast<QMouseEvent *>(e)->button() == Qt::LeftButton) { mcSetView(d, id, *m, "year"); return true; }
+            return false;
+        }
+    };
+    auto *up = new Up(d, id, mp, m.cal);
+    for (const char *n : {"qt_calendar_monthbutton", "qt_calendar_yearbutton"}) if (QWidget *w = m.cal->findChild<QWidget *>(n)) w->installEventFilter(up);
 }
 void mcShow(Dlg *d, int id, Mc &m, const QDate &day, bool ask) {    // bring the month of day into view; the program is asked for its bold days
     const QDate month(day.year(), day.month(), 1);
@@ -2089,6 +2263,11 @@ void mcBold(Mc &m, const QDate &from, const QString &masks) {
 }
 QString mcOp(Dlg *d, int id, Mc &m, const QString &name, const QString &a, const QString &b) {
     if (name == "get") return mcIso(m.sel);
+    if (name == "view") {                                 // v0.29.0: MCM_SETCURRENTVIEW with a, MCM_GETCURRENTVIEW without
+        if (a.isEmpty()) return m.mode;
+        if (!MC_VIEWS.contains(a)) return "0";
+        mcSetView(d, id, m, a); return "1";
+    }
     if (name == "set") { const QDate v = mcDate(a); if (!v.isValid()) return "0"; m.sel = v; { QSignalBlocker hush(m.cal); m.cal->setSelectedDate(v); } mcShow(d, id, m, v, false); return "1"; }
     if (name == "today") { if (!a.isEmpty()) { m.today = mcDate(a); mcPaint(m); } return mcIso(m.today); }
     if (name == "range") {
@@ -2283,7 +2462,50 @@ QString stbOp(Stb &s, const QString &name, const QString &a, const QString &b) {
  * CHECK button turns CHECKED on and off; a CHECKGROUP button is checked and the others of its run are not.
  * Indexes are from 0.  Images are kept, not drawn: a button shows its text. */
 struct TbBtn { int cmd = 0; QString text; QStringList style, state; int image = -1; };
-struct Tb { QWidget *bar = nullptr; std::vector<TbBtn> btns; std::vector<QWidget *> items; std::shared_ptr<IconLists> il = std::make_shared<IconLists>(); };   // items: the buttons and separators shown, in order
+struct Tb { QWidget *bar = nullptr; std::vector<TbBtn> btns; std::vector<QWidget *> items; std::shared_ptr<IconLists> il = std::make_shared<IconLists>();
+            Dlg *d = nullptr; int key = 0; int id = 0; bool adjustable = false; QString dock = "top"; };   // v0.29.0: d, id, CCS_ADJUSTABLE for its mouse notices
+/* v0.29.0: a tool bar's mouse notices (oodialog-wasm v0.42.0), in the order Wine's comctl32 sends them: on the
+   left button's release over a pressed button, NM_RELEASEDCAPTURE, then the button's command, then NM_CLICK;
+   NM_CLICK also off the buttons.  The right button: NM_RDBLCLK on its second press, NM_RCLICK on each release.
+   No NM_DBLCLK: the second click of a double click is a click.  The item is the button's command id (-1 off
+   the buttons), the point on the screen.  A double click off the buttons of a CCS_ADJUSTABLE tool bar asks for
+   the Customize Toolbar dialog (TBCUSTOMIZE, which the ooDialog layer opens). */
+class TbMouse : public QObject {
+public:
+    TbMouse(std::shared_ptr<Tb> tb, QObject *p) : QObject(p), wt(tb) {}
+    bool eventFilter(QObject *o, QEvent *e) override {
+        const QEvent::Type ty = e->type();
+        if (ty != QEvent::MouseButtonPress && ty != QEvent::MouseButtonRelease && ty != QEvent::MouseButtonDblClick) return false;
+        std::shared_ptr<Tb> keep = wt.lock();
+        if (!keep || !keep->d || !dlgAlive(keep->key, keep->d)) return false;
+        Tb *t = keep.get();
+        auto *me = static_cast<QMouseEvent *>(e);
+        auto *btn = qobject_cast<QToolButton *>(o);
+        const QPoint g = me->globalPosition().toPoint();
+        if (!btn && qobject_cast<QToolButton *>(t->bar->childAt(t->bar->mapFromGlobal(g)))) return false;   // a button's event Qt passes on to the bar: seen there already
+        const QString item = btn ? QString::number(btn->property("oodCmd").toInt()) : QString("-1");
+        const QString at = item + FS + QString::number(g.x()) + " " + QString::number(g.y());
+        Dlg *d = t->d; const int id = t->id;
+        if (!d) return false;
+        if (me->button() == Qt::RightButton) {
+            if (ty == QEvent::MouseButtonDblClick) note(d, id, "TBRDBLCLK", at);
+            if (ty == QEvent::MouseButtonRelease) note(d, id, "TBRCLICK", at);
+            return false;
+        }
+        if (me->button() != Qt::LeftButton) return false;
+        if (ty == QEvent::MouseButtonDblClick && !btn && t->adjustable) customize = true;   // asked for after this click's release, as the browser's dblclick
+        if (ty == QEvent::MouseButtonRelease) {
+            if (btn) {
+                if (btn->isDown()) note(d, id, "RELEASED", "");   // before the command (the button's clicked comes after this filter)
+                QPointer<QWidget> bar = t->bar;
+                QTimer::singleShot(0, bar, [d, id, at] { note(d, id, "TBCLICK", at); });   // and NM_CLICK after it
+            } else note(d, id, "TBCLICK", at);            // off the buttons: no command to wait for
+            if (customize) { customize = false; fire(d->key, "NOTIFY", QString::number(id), "TBCUSTOMIZE", ""); }
+        }
+        return false;
+    }
+    std::weak_ptr<Tb> wt; bool customize = false;
+};   // items: the buttons and separators shown, in order
 int tbFlow(Tb &T, int width) {                            // the page's flex-wrap: left to right, a new line when one is full; the height
     const int padX = 3, padY = 2, gap = 2;
     int x = padX, y = padY, lineH = 0;
@@ -2401,6 +2623,7 @@ void tbRender(Dlg *d, std::shared_ptr<Tb> T) {
         }
         auto *e = new QToolButton(T->bar);
         e->setObjectName("ood-tbbtn"); e->setText(b.text); e->setAutoRaise(true); e->setFocusPolicy(Qt::NoFocus);
+        e->installEventFilter(new TbMouse(T, e));            // v0.29.0
         { QFont f = e->font(); f.setPixelSize(12); e->setFont(f); }          // the page's .ood-tbbtn: 12px, padding 2px 8px
         e->setProperty("oodCmd", b.cmd);
         e->setEnabled(b.state.contains("ENABLED"));
@@ -2444,13 +2667,19 @@ void tbRender(Dlg *d, std::shared_ptr<Tb> T) {
     }
     QWidget *cl = T->bar->parentWidget();
     if (cl && cl->objectName() == "ood-rbband") tbFlow(*T, T->bar->width());   // in a re-bar's band: the band places the bar
-    else if (cl) T->bar->setGeometry(0, 0, cl->width(), tbFlow(*T, cl->width()));
+    else if (cl && T->dock == "none") tbFlow(*T, T->bar->width());   // v0.29.0: its own rectangle
+    else if (cl) { const int h = tbFlow(*T, cl->width()); T->bar->setGeometry(0, T->dock == "bottom" ? cl->height() - h : 0, cl->width(), h); }
 }
 class TbDock : public QObject {                           // keeps the bar along the top as the client area changes size
 public:
     Tb *t;
     TbDock(Tb *tb, QObject *parent) : QObject(parent), t(tb) {}
-    void dock() { QWidget *cl = t->bar->parentWidget(); if (cl->objectName() == "ood-rbband") return; t->bar->setGeometry(0, 0, cl->width(), tbFlow(*t, cl->width())); t->bar->raise(); }
+    void dock() {
+        QWidget *cl = t->bar->parentWidget(); if (cl->objectName() == "ood-rbband") return;
+        if (t->dock == "none") { const QRect g = t->bar->geometry(); tbFlow(*t, g.width()); t->bar->raise(); return; }   // v0.29.0: CCS_NOPARENTALIGN, CCS_NORESIZE: its own rectangle
+        const int h = tbFlow(*t, cl->width());
+        t->bar->setGeometry(0, t->dock == "bottom" ? cl->height() - h : 0, cl->width(), h); t->bar->raise();   // CCS_BOTTOM: along the bottom
+    }
     bool eventFilter(QObject *, QEvent *e) override { if (e->type() == QEvent::Resize || e->type() == QEvent::Show) dock(); return false; }
 };
 QString tbOp(Dlg *d, int, std::shared_ptr<Tb> T, const QString &name, const QString &a, const QString &b, const QString &c2) {
@@ -2466,6 +2695,7 @@ QString tbOp(Dlg *d, int, std::shared_ptr<Tb> T, const QString &name, const QStr
         tbRender(d, T); return "1";
     }
     if (name == "count") return QString::number(T->btns.size());
+    if (name == "delete") { const int i = a.toInt(); if (i < 0 || i >= (int)T->btns.size()) return "0"; T->btns.erase(T->btns.begin() + i); tbRender(d, T); return "1"; }   // TB_DELETEBUTTON (v0.29.0)
     if (name == "indexOf") { for (size_t i = 0; i < T->btns.size(); ++i) if (T->btns[i].cmd == a.toInt() && !T->btns[i].style.contains("SEP")) return QString::number(i); return "-1"; }
     if (name == "get") { const int i = a.toInt(); return i >= 0 && i < (int)T->btns.size() ? show(T->btns[i]) : ""; }
     if (name == "byCmd") { TbBtn *x = byCmd(a); return x ? show(*x) : ""; }
@@ -2493,7 +2723,8 @@ public:
     }
 };
 struct RbBand { int id = 0; QString text; QStringList style; int child = 0; int cx = 0; QString fg, bg; };
-struct Rb { QWidget *bar = nullptr; std::vector<RbBand> bands; std::vector<QWidget *> shown; QString bk, fg; };   // shown: a widget per band, nullptr when hidden
+struct Rb { QWidget *bar = nullptr; std::vector<RbBand> bands; std::vector<QWidget *> shown; QString bk, fg;
+            int id = 0; QString dock = "top"; QObject *mouse = nullptr; };   // v0.29.0: dock top, bottom (CCS_BOTTOM) or none (CCS_NOPARENTALIGN, CCS_NORESIZE); mouse: its notices   // shown: a widget per band, nullptr when hidden
 QString rbStyle(const Rb &R) {
     return QString("#ood-rb{background:%1;border-bottom:1px solid #d0d0d0} #ood-rbband{border-right:1px solid #d0d0d0} QLabel#ood-rbtext{color:%2;font-size:12px}"
                    "")
@@ -2547,7 +2778,36 @@ int rbFlow(Dlg *d, Rb &R, int width) {                     // places the bands, 
     }
     return std::max(1, y + 1);
 }
-void rbDock(Dlg *d, Rb &R) { QWidget *cl = R.bar->parentWidget(); R.bar->setGeometry(0, 0, cl->width(), rbFlow(d, R, cl->width())); R.bar->raise(); }
+void rbDock(Dlg *d, Rb &R) {
+    QWidget *cl = R.bar->parentWidget();
+    if (R.dock == "none") { const QRect g = R.bar->geometry(); R.bar->setGeometry(g.x(), g.y(), g.width(), rbFlow(d, R, g.width())); R.bar->raise(); return; }   // v0.29.0: its own rectangle
+    const int h = rbFlow(d, R, cl->width());
+    R.bar->setGeometry(0, R.dock == "bottom" ? cl->height() - h : 0, cl->width(), h); R.bar->raise();
+}
+/* v0.29.0: a re-bar's notices (oodialog-wasm v0.42.0): NM_NCHITTEST at most every 50 ms while the pointer moves over it,
+   the band's index + 1 (0 off the bands) and the point in the re-bar; NM_RELEASEDCAPTURE when a pressed gripper is let go. */
+class RbMouse : public QObject {
+public:
+    RbMouse(Dlg *d, std::shared_ptr<Rb> rb, QObject *p) : QObject(p), d(d), key(d->key), wr(rb) {}
+    bool eventFilter(QObject *o, QEvent *e) override {
+        const QEvent::Type t = e->type();
+        if (t != QEvent::MouseMove && t != QEvent::MouseButtonPress && t != QEvent::MouseButtonRelease) return false;
+        std::shared_ptr<Rb> keep = wr.lock();
+        if (!keep || !dlgAlive(key, d)) return false;
+        Rb *r = keep.get();
+        if (t == QEvent::MouseMove) {
+            if (since.isValid() && since.elapsed() < 50) return false;
+            since.start();
+            int band = 0;
+            for (QObject *w = o; w && w != r->bar; w = w->parent()) if (w->objectName() == "ood-rbband") { band = w->property("oodBand").toInt() + 1; break; }
+            const QPoint at = r->bar->mapFromGlobal(static_cast<QMouseEvent *>(e)->globalPosition().toPoint());
+            note(d, r->id, "NCHITTEST", QString::number(band) + FS + QString::number(at.x()) + " " + QString::number(at.y()));
+        } else if (t == QEvent::MouseButtonPress && o->objectName() == "ood-rbgrip" && static_cast<QMouseEvent *>(e)->button() == Qt::LeftButton) gripped = true;
+        else if (t == QEvent::MouseButtonRelease && gripped) { gripped = false; note(d, r->id, "RELEASED", ""); }
+        return false;
+    }
+    Dlg *d; int key; std::weak_ptr<Rb> wr; QElapsedTimer since; bool gripped = false;
+};
 void rbRelease(Dlg *d, const RbBand &b) {                  // a child whose band is gone: back to the dialog, hidden
     auto c = d->ctrls.find(b.child);
     if (c == d->ctrls.end()) return;
@@ -2582,6 +2842,7 @@ void rbRender(Dlg *d, Rb &R) {
         }
         band->show();
         R.shown[i] = band;
+        if (R.mouse) for (QWidget *w : QList<QWidget *>{band} + band->findChildren<QWidget *>()) { w->setMouseTracking(true); w->installEventFilter(R.mouse); }   // v0.29.0
     }
     rbDock(d, R);
 }
@@ -2948,6 +3209,98 @@ QString tipOp(Dlg *d, int ttId, const QString &name, const QString &a, const QSt
     return "";
 }
 
+/* v0.29.0: the notices oodialog-wasm v0.41.0 sends that no Qt signal gives (its t51_events):
+   a button's HOTITEM as the pointer comes and goes; a tab strip's KEYDOWN; a KEYINPUT list box's VKEYTOITEM (the key and the
+   caret's index before it moves); a track bar's keys, moved as Windows' (left and up go down by the line size, Page Up down by
+   the page size, Home to the low end), each with its TRACK code and ENDTRACK when the key is let go; a status bar's SBCLICK,
+   SBDBLCLK, SBRCLICK and SBRDBLCLK (the part from 1, 0 off the parts, and the point); a month calendar's RELEASED. */
+int tbPage(QSlider *s) {                                  // a track bar's page: a fifth of the range until TBM_SETPAGESIZE, as Windows
+    return s->property("oodPageSet").toBool() ? s->pageStep() : std::max(1, (int)std::lround((s->maximum() - s->minimum()) / 5.0));
+}
+class NoteEvents : public QObject {
+public:
+    NoteEvents(Dlg *d, int id, QObject *parent) : QObject(parent), d(d), key(d->key), id(id) {}
+    bool eventFilter(QObject *o, QEvent *e) override {
+        const QEvent::Type t = e->type();
+        switch (t) {                                      // only these: a widget being destroyed is sent others, and the control's pointers may be gone
+        case QEvent::ChildAdded: case QEvent::Enter: case QEvent::Leave: case QEvent::KeyPress: case QEvent::KeyRelease:
+        case QEvent::MouseButtonPress: case QEvent::MouseButtonDblClick: case QEvent::MouseButtonRelease: break;
+        default: return false;
+        }
+        if (!dlgAlive(key, d)) return false;              // the dialog has gone; its widgets not yet
+        auto it = d->ctrls.find(id);
+        if (it == d->ctrls.end()) return false;
+        Ctl &c = it->second;
+        if (t == QEvent::ChildAdded) {                    // a status bar's parts and a calendar's insides are made again: they report too
+            if (auto *w = qobject_cast<QWidget *>(static_cast<QChildEvent *>(e)->child())) w->installEventFilter(this);
+            return false;
+        }
+        if (qobject_cast<QAbstractButton *>(c.main) && o == c.main && (t == QEvent::Enter || t == QEvent::Leave)) {
+            note(d, id, "HOTITEM", t == QEvent::Enter ? "1" : "0");          // BCN_HOTITEMCHANGE
+            return false;
+        }
+        if (t == QEvent::KeyPress) {
+            auto *ke = static_cast<QKeyEvent *>(e);
+            if (c.tab && o == c.tab->bar) note(d, id, "KEYDOWN", QString::number(virtualKey(ke->key(), ke->modifiers())));   // TCN_KEYDOWN
+            if (auto *lw = qobject_cast<QListWidget *>(c.main); lw && o == lw && has(c.opts, "KEYINPUT"))
+                note(d, id, "VKEYTOITEM", QString::number(virtualKey(ke->key(), ke->modifiers())) + FS + QString::number(std::max(0, lw->currentRow())));
+            if (auto *sl = qobject_cast<QSlider *>(c.main); sl && o == sl) {
+                const int lo = sl->minimum(), hi = sl->maximum(), v = sl->value(), line = sl->singleStep(), page = tbPage(sl);
+                QString code; int to = v;
+                switch (ke->key()) {
+                case Qt::Key_Left: case Qt::Key_Up: code = "UP"; to = v - line; break;
+                case Qt::Key_Right: case Qt::Key_Down: code = "DOWN"; to = v + line; break;
+                case Qt::Key_PageUp: code = "PAGEUP"; to = v - page; break;
+                case Qt::Key_PageDown: code = "PAGEDOWN"; to = v + page; break;
+                case Qt::Key_Home: code = "TOP"; to = lo; break;
+                case Qt::Key_End: code = "BOTTOM"; to = hi; break;
+                default: return false;
+                }
+                { QSignalBlocker hush(sl); sl->setValue(std::clamp(to, lo, hi)); }
+                sl->setProperty("oodKbdMoved", true);
+                note(d, id, "TRACK", QString::number(sl->value()) + FS + code);
+                return true;                              // not Qt's move as well
+            }
+        }
+        if (t == QEvent::KeyRelease) {
+            if (auto *sl = qobject_cast<QSlider *>(c.main); sl && o == sl && sl->property("oodKbdMoved").toBool() && !static_cast<QKeyEvent *>(e)->isAutoRepeat()) {
+                sl->setProperty("oodKbdMoved", false);
+                note(d, id, "TRACK", QString::number(sl->value()) + FS + "ENDTRACK");
+            }
+        }
+        if (c.stb && (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick)) {
+            auto *me = static_cast<QMouseEvent *>(e);
+            const QPoint at = c.stb->bar->mapFromGlobal(me->globalPosition().toPoint());
+            int part = 1;
+            if (!c.stb->simple) {
+                part = 0; int k = 0;
+                for (QObject *ch : c.stb->bar->children()) if (auto *w = qobject_cast<QWidget *>(ch)) {
+                    ++k;
+                    if (at.x() >= w->x() && at.x() < w->x() + w->width()) { part = k; break; }
+                }
+            }
+            const bool dbl = t == QEvent::MouseButtonDblClick;
+            QString ev;
+            if (me->button() == Qt::LeftButton) ev = dbl ? "SBDBLCLK" : "SBCLICK";
+            else if (me->button() == Qt::RightButton) ev = dbl ? "SBRDBLCLK" : "SBRCLICK";
+            if (!ev.isEmpty()) note(d, id, ev, QString::number(part) + FS + QString::number(at.x()) + " " + QString::number(at.y()));
+            return true;                                  // taken where it lands: a part ignores it, and Qt would give the same press to the bar again
+        }
+        if (c.mc && t == QEvent::MouseButtonRelease) note(d, id, "RELEASED", "");   // NM_RELEASEDCAPTURE
+        return false;
+    }
+    Dlg *d; int key; int id;
+};
+void noteWire(Dlg *d, Ctl &c) {
+    const bool wanted = qobject_cast<QAbstractButton *>(c.main) || c.tab || qobject_cast<QListWidget *>(c.main) || qobject_cast<QSlider *>(c.main) || c.stb || c.mc;
+    if (!wanted || !c.el) return;
+    auto *n = new NoteEvents(d, c.id, c.el);
+    c.el->installEventFilter(n);
+    if (c.main && c.main != c.el) c.main->installEventFilter(n);
+    if (c.tab && c.tab->bar) c.tab->bar->installEventFilter(n);
+    if (c.stb || c.mc) for (QWidget *w : c.el->findChildren<QWidget *>()) w->installEventFilter(n);
+}
+
 void addControl(Dlg *d, const std::map<QString, QString> &s) {
     auto get = [&](const char *k) { auto it = s.find(k); return it == s.end() ? QString() : it->second; };
     Ctl c;
@@ -3008,6 +3361,9 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         if (has(c.opts, "MULTILINE")) {
             auto *t = new QPlainTextEdit(text, parent);
             editReadOnly(t, has(c.opts, "READONLY"));
+            if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
+            if (has(c.opts, "HSCROLL") || has(c.opts, "AUTOSCROLLH")) { t->setLineWrapMode(QPlainTextEdit::NoWrap); if (!has(c.opts, "HSCROLL")) t->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); }   // (a bar only with HSCROLL) v0.38.0: no wrapping, as Windows (WS_HSCROLL, ES_AUTOHSCROLL) and the page; the designer chat, REQ-00016905
+            if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
         } else {
@@ -3104,6 +3460,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         t->bar = new QTabBar(t->box);
         t->bar->setObjectName("ood-tabstrip");
         t->bar->setExpanding(false);
+        if (!has(c.opts, "FOCUSNEVER")) t->bar->setFocusPolicy(Qt::StrongFocus);   // v0.29.0: a click gives the tab control the focus, as Windows and the page (TCS_FOCUSNEVER: never)
         auto *frame = new QFrame(t->box);
         frame->setFrameStyle(QFrame::StyledPanel | QFrame::Raised);
         tb->bar = t->bar; tb->frame = frame;
@@ -3122,7 +3479,8 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         if (has(c.opts, "SUNKEN") || has(c.opts, "BORDER")) l->setFrameStyle(QFrame::Box | QFrame::Plain);
         c.el = c.main = l;
     } else if (c.kind == "TRACKBAR") {
-        auto *s = new QSlider(has(c.opts, "VERTICAL") ? Qt::Vertical : Qt::Horizontal, parent);
+        auto *s = new SelSlider(has(c.opts, "VERTICAL") ? Qt::Vertical : Qt::Horizontal, parent);
+        if (has(c.opts, "ENABLESELRANGE")) s->setProperty("oodSelRange", true);   // v0.37.0: the selection range is drawn
         s->setRange(0, 100); s->setPageStep(20); s->setSingleStep(1);
         if (has(c.opts, "AUTOTICKS")) s->setTickPosition(has(c.opts, "VERTICAL") ? QSlider::TicksRight : QSlider::TicksBelow);
         if (has(c.opts, "VERTICAL")) s->setInvertedAppearance(true);
@@ -3189,6 +3547,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         m->foot->setFocusPolicy(Qt::NoFocus);
         lay->addWidget(m->cal, 1);
         lay->addWidget(m->foot, 0, Qt::AlignLeft);
+        mcViewsMake(d, id, *m, box, lay);                 // v0.29.0
         m->noToday = has(c.opts, "NOTODAY");
         m->dayState = has(c.opts, "DAYSTATE");
         m->today = m->sel = QDate::currentDate();
@@ -3200,7 +3559,15 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         QObject::connect(m->cal, &QCalendarWidget::activated, [d, id, mp](QDate day) { if (day != mp->sel) mcPick(d, id, *mp, day, true); });
         QObject::connect(m->cal, &QCalendarWidget::currentPageChanged, [d, id, mp](int y, int mo) {   // the user moved a month
             if (mp->quiet) return;
-            mcShow(d, id, *mp, QDate(y, mo, 1), true);
+            QDate to(y, mo, 1);
+            if (mp->delta > 1 && mp->shownMonth.isValid()) {   // v0.28.0: the arrows move by the delta (Qt's move one month)
+                const int moved = (to.year() - mp->shownMonth.year()) * 12 + to.month() - mp->shownMonth.month();
+                if (moved == 1 || moved == -1) {
+                    to = mp->shownMonth.addMonths(moved * mp->delta);
+                    mp->quiet = true; mp->cal->setCurrentPage(to.year(), to.month()); mp->quiet = false;
+                }
+            }
+            mcShow(d, id, *mp, to, true);
         });
         QObject::connect(m->foot, &QToolButton::clicked, [d, id, mp] { mcPick(d, id, *mp, mp->today, true); });
         c.mc = m;
@@ -3243,6 +3610,10 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         r->bar->setAttribute(Qt::WA_StyledBackground, true);
         r->bar->setStyleSheet(rbStyle(*r));
         r->bar->setFocusPolicy(Qt::NoFocus);
+        r->id = id;
+        r->dock = has(c.opts, "CCS_NOPARENTALIGN") || has(c.opts, "CCS_NORESIZE") ? "none" : has(c.opts, "CCS_BOTTOM") ? "bottom" : "top";   // v0.29.0, as Windows
+        r->mouse = new RbMouse(d, r, r->bar);
+        r->bar->setMouseTracking(true); r->bar->installEventFilter(r->mouse);
         c.rb = r;
         c.el = c.main = r->bar;
     } else if (c.kind == "TOOLBAR") {                     // v0.22.0: a row of buttons along the top of the dialog
@@ -3252,6 +3623,9 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         t->bar->setAttribute(Qt::WA_StyledBackground, true);
         t->bar->setStyleSheet("#ood-tb{background:#f0f0f0;border-bottom:1px solid #d0d0d0}");
         t->bar->setFocusPolicy(Qt::NoFocus);
+        t->d = d; t->key = d->key; t->id = id; t->adjustable = has(c.opts, "CCS_ADJUSTABLE");
+        t->dock = has(c.opts, "CCS_NOPARENTALIGN") || has(c.opts, "CCS_NORESIZE") ? "none" : has(c.opts, "CCS_BOTTOM") ? "bottom" : "top";
+        t->bar->installEventFilter(new TbMouse(t, t->bar));         // v0.29.0: off the buttons
         c.tb = t;
         c.el = c.main = t->bar;
     } else if (c.kind == "STATUSBAR") {                   // v0.21.0: a bar along the bottom of the dialog, in parts
@@ -3273,6 +3647,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
     }
     place(d, c.el, get("x").toDouble(), get("y").toDouble(), get("cx").toDouble(), get("cy").toDouble());
     if (c.kind == "COMBO") c.el->resize(c.el->width(), qRound(12 * d->fy));   // cy is the dropped height; the box itself is one line, as the page draws it
+    noteWire(d, c);
     if (c.stb) {                                          // Windows docks a status bar at the bottom, whatever rectangle is given
         if (c.el->height() > 0 && get("cy").toDouble() > 0) c.stb->height = std::max(18, c.el->height());
         auto *dock = new StbDock(c.el, c.stb.get(), c.el);
@@ -3598,6 +3973,7 @@ public:
     std::map<QWidget *, QTimer *> moveTimer;
     std::map<QWidget *, QTimer *> hover;
     quint64 lastStamp = 0; int lastType = 0; QPointF lastGlobal;
+    QPointF lastPointerAt; bool havePointer = false;   // v0.27.0: where the last mouse event that went through was
     QElapsedTimer lastPress; QPointF lastPressAt; Qt::MouseButton lastPressButton = Qt::NoButton; bool swallowDbl = false;   // v0.25.0: Windows' double click
     static QString button(Qt::MouseButton b) { return b == Qt::RightButton ? "R" : b == Qt::MiddleButton ? "M" : "L"; }
     bool deliver(QWidget *host, const QString &name, const QString &state, QPointF global, int delta) {
@@ -3666,6 +4042,12 @@ public:
         // Qt passes an event a child ignores on to its parent: the same event, seen once
         if (stamp == lastStamp && t == lastType && global == lastGlobal) return false;
         lastStamp = stamp; lastType = t; lastGlobal = global;
+        /* v0.27.0: a move that does not move is not sent.  Qt sends a synthetic MouseMove (no buttons) to the widget under a
+           still pointer when widgets under it are shown or hidden; neither the page nor X gives one.  The native designer's
+           canvas (ns01_shell), mid-click, took it as a drag of no distance and snapped the control it had just selected:
+           "move btnOk" in place of "selected btnOk". */
+        if (t == QEvent::MouseMove && havePointer && global == lastPointerAt) return false;
+        havePointer = true; lastPointerAt = global;
         /* v0.25.0: as Windows, the second press of a double click is xBUTTONDBLCLK in place of xBUTTONDOWN (DOWN UP DBLCLK UP).
            Qt sends the press and then its own double-click event, so DOWN UP DOWN DBLCLK UP went to the program, and a program
            that changes what is under the pointer on DBLCLK took the second press and release as a new click there (OodFlowChart's
@@ -4270,6 +4652,43 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "dropFree") { drops.erase(arg(0).toInt()); return "1"; }
     if (name == "gdiShow") { gdiBuffered = true; return QString::number(gdiShowAll()); }   // v0.24.0: what was drawn appears, every layer in one step
+    if (name == "imagePPM") {                             // v0.38.0: a picture file Qt can read, as a binary PPM (the ooPaint chat, REQ-00016923).
+        /* (in, out, maxWidth, maxHeight): reads the file IN and writes OUT as "P6 w h 255", a newline, then w*h*3 bytes
+         * of R G B, rows from the top: on white (a transparent PNG is not black), turned as its EXIF orientation says,
+         * in sRGB when the picture names a colour space, and made smaller (never larger) to fit maxWidth x maxHeight;
+         * 0 for either: no limit.  '' when done, else a line "error: ..." with Qt's reason.  js.cls's imagePPM takes and
+         * gives the bytes; files carry them here, because a call's strings are text. */
+        QImageReader rd(arg(0));
+        rd.setAutoTransform(true);
+        rd.setDecideFormatFromContent(true);
+        QImage img = rd.read();
+        if (img.isNull()) return "error: not a picture Qt can read (" + rd.errorString() + ")";
+        if (img.colorSpace().isValid() && img.colorSpace() != QColorSpace(QColorSpace::SRgb)) img.convertToColorSpace(QColorSpace(QColorSpace::SRgb));
+        const int mw = arg(2).toInt(), mh = arg(3).toInt();
+        QSize to = img.size();
+        if ((mw > 0 && to.width() > mw) || (mh > 0 && to.height() > mh)) to.scale(mw > 0 ? mw : to.width(), mh > 0 ? mh : to.height(), Qt::KeepAspectRatio);
+        if (to.width() < 1) to.setWidth(1);
+        if (to.height() < 1) to.setHeight(1);
+        if (to != img.size()) img = img.scaled(to, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        QImage flat(img.size(), QImage::Format_RGB888);
+        flat.fill(Qt::white);
+        { QPainter p(&flat); p.drawImage(0, 0, img); }
+        QFile out(arg(1));
+        if (!out.open(QIODevice::WriteOnly)) return "error: cannot write " + arg(1);
+        out.write(QByteArray("P6 ") + QByteArray::number(flat.width()) + " " + QByteArray::number(flat.height()) + " 255\n");
+        for (int y = 0; y < flat.height(); ++y) out.write((const char *)flat.constScanLine(y), flat.width() * 3);
+        out.close();
+        return "";
+    }
+    if (name == "clipboard") {                            // v0.30.0: the system clipboard's text, for winsystm.cls's WindowsClipboard
+        QClipboard *cb = QGuiApplication::clipboard();      // get: the text, '' for none; set TEXT and empty: 0 done, as rxwinsys; has: 1 or 0
+        const QString op = arg(0);
+        if (op == "get") return cb->text();
+        if (op == "set") { cb->setText(arg(1)); return "0"; }
+        if (op == "empty") { cb->clear(); return "0"; }
+        if (op == "has") { const QMimeData *m = cb->mimeData(); return m && m->hasText() && !m->text().isEmpty() ? "1" : "0"; }
+        return "";
+    }
     if (name == "keyDown") return keysDown.count(arg(0).toInt()) ? "1" : "0";   // v0.24.0: is this virtual key held down now
     if (name == "topDialog") {                            // v0.24.0: the key of the top-level dialog in front, '' for none
         if (QWidget *a = QApplication::activeWindow()) for (auto &e : dialogs) if (e.second->win == a && a->isWindow()) return QString::number(e.first);
@@ -4390,10 +4809,28 @@ QString call(const QString &name, const QString &payload) {
         auto it = d->ctrls.find(arg(1).toInt()); if (it == d->ctrls.end()) return "0";
         Ctl &c = it->second;
         const int msg = arg(2).toInt(), w = arg(3).toInt(), l = arg(4).toInt();
+        /* v0.29.0: the messages oodialog-wasm v0.40.1 answers (its tools/oodmsgcover.rex, test t50_messages). */
+        if (QObject *o = c.main ? (QObject *)c.main : (QObject *)c.el) switch (msg) {   // the common controls' own messages, any control
+        case 0x2005: { const bool ansi = o->property("oodAnsi").toBool(); o->setProperty("oodAnsi", w == 0); return ansi ? "0" : "1"; }   // CCM_SETUNICODEFORMAT: the format before
+        case 0x2006: return o->property("oodAnsi").toBool() ? "0" : "1";                         // CCM_GETUNICODEFORMAT
+        case 0x2007: { const QVariant v = o->property("oodCcVersion"); o->setProperty("oodCcVersion", w); return QString::number(v.isValid() ? v.toInt() : 6); }   // CCM_SETVERSION: the one before
+        case 0x2008: { const QVariant v = o->property("oodCcVersion"); return QString::number(v.isValid() ? v.toInt() : 6); }               // CCM_GETVERSION: 6, comctl32 6
+        }
+        if (c.kind == "DATETIMEPICKER") switch (msg) {
+        case 0x1009: c.main->setProperty("oodMcFont", arg(3)); return "0";                     // DTM_SETMCFONT: kept for DTM_GETMCFONT (the handle as it came)
+        case 0x100A: { const QString f = c.main->property("oodMcFont").toString(); return f.isEmpty() ? "0" : f; }   // DTM_GETMCFONT
+        }
         if (c.mc) {
             switch (msg) {
+            case 0x1004: return w == 1 ? "1" : "0";                                                // MCM_SETMAXSELCOUNT: one day is the only count shown (v0.29.0)
             case 0x1015: return mcOp(d, c.id, *c.mc, "todayWidth", "", "");                       // MCM_GETMAXTODAYWIDTH
-            case 0x1003: case 0x1013: return "1";                                                  // MCM_GETMAXSELCOUNT, MCM_GETMONTHDELTA
+            case 0x1003: return "1";                                                               // MCM_GETMAXSELCOUNT
+            case 0x1013: return QString::number(c.mc->delta > 0 ? c.mc->delta : 1);              // MCM_GETMONTHDELTA (v0.28.0: the delta set, or the months shown)
+            case 0x1014: {                                                                         // MCM_SETMONTHDELTA (v0.28.0): the old delta back; 0 is the default
+                const int old = c.mc->delta > 0 ? c.mc->delta : 1;                                 // (upstream sent MCM_SETMAXTODAYWIDTH, undefined, until trunk r14160, bug #2258)
+                c.mc->delta = std::max(0, w);
+                return QString::number(old);
+            }
             }
             return "0";
         }
@@ -4421,10 +4858,44 @@ QString call(const QString &name, const QString &payload) {
                 if (ItemEvents *ie = itemEventsOf(L.w)) { if (w == -1 || (quint32)w == 0xFFFFFFFFu) { ie->end(true); return "0"; } return ie->edit(w) ? "1" : "0"; }
                 return "0";
             case 0x102F: case 0x1027: case 0x102A: case 0x1015: return "0";
+            case 0x1047: { const QVariant v = L.w->property("oodHover"); L.w->setProperty("oodHover", l); return QString::number(v.isValid() ? v.toInt() : -1); }   // LVM_SETHOVERTIME (v0.29.0): kept; -1 is the system's
+            case 0x1048: { const QVariant v = L.w->property("oodHover"); return QString::number(v.isValid() ? v.toInt() : -1); }            // LVM_GETHOVERTIME
+            case 0x1014: {                                                                                // LVM_SCROLL: w across, l down, in pixels
+                QAbstractItemView *v = L.iv && L.iv->isVisible() ? (QAbstractItemView *)L.iv : (QAbstractItemView *)L.w;
+                v->horizontalScrollBar()->setValue(v->horizontalScrollBar()->value() + w);
+                v->verticalScrollBar()->setValue(v->verticalScrollBar()->value() + l);
+                return "1";
+            }
+            case 0x1028: {                                                                                // LVM_GETCOUNTPERPAGE: rows that fit
+                if (L.w->topLevelItemCount() == 0) return QString::number(L.rows.size());
+                const int rh = L.w->visualItemRect(L.w->topLevelItem(0)).height();
+                if (rh <= 0) return QString::number(L.rows.size());
+                return QString::number(std::max(1, L.w->viewport()->height() / rh));
+            }
+            case 0x1033: { const bool big = w == 0; const int cx = big ? 75 : 80, cy = big ? 70 : 20; return QString::number(cy * 65536 + cx); }   // LVM_GETITEMSPACING, as the page
             }
         }
         if (c.tv) {
             switch (msg) {
+            case 0x1106: return QString::number(c.tv->w->property("oodIndent").isValid() ? c.tv->w->property("oodIndent").toInt() : 19);   // TVM_GETINDENT (v0.29.0): 19 a level, as Windows
+            case 0x1107: c.tv->w->setProperty("oodIndent", std::max(0, w)); c.tv->w->setIndentation(std::max(0, w)); return "0";          // TVM_SETINDENT
+            case 0x1110: {                                                                                // TVM_GETVISIBLECOUNT: the rows that fit
+                QTreeWidget *t = c.tv->w;
+                const int rh = t->topLevelItemCount() ? t->visualItemRect(t->topLevelItem(0)).height() : 0;
+                return QString::number(rh > 0 ? t->viewport()->height() / rh : 0);
+            }
+            case 0x1113: {                                                                                // TVM_SORTCHILDREN: l the item (TVI_ROOT or none: the top level), w the levels below too
+                Tv &T = *c.tv;
+                auto by = [&T](int x, int y) { return QString::localeAwareCompare(T.nodes[x].text, T.nodes[y].text) < 0; };
+                std::function<void(std::vector<int> &)> sortList = [&](std::vector<int> &list) {
+                    std::stable_sort(list.begin(), list.end(), by);
+                    if (w) for (int k : list) sortList(T.nodes[k].kids);
+                };
+                auto nd = T.nodes.find((int)arg(4).toLongLong());
+                sortList(nd != T.nodes.end() ? nd->second.kids : T.roots);
+                tvRender(T);
+                return "1";
+            }
             case 0x1105: return QString::number(c.tv->nodes.size());                                     // TVM_GETCOUNT
             case 0x1114: return "1";                                                                     // TVM_ENSUREVISIBLE
             case 0x110E: case 0x1141: { ItemEvents *ie = itemEventsOf(c.tv->w); return ie && ie->edit(l) ? "1" : "0"; }   // TVM_EDITLABEL: item l (v0.33.0)
@@ -4455,19 +4926,30 @@ QString call(const QString &name, const QString &payload) {
             case 0x406: s->setRange(l & 0xFFFF, (unsigned)l >> 16); return "0";          // TBM_SETRANGE
             case 0x407: s->setMinimum(l); return "0";                                    // TBM_SETRANGEMIN
             case 0x408: s->setMaximum(l); return "0";                                    // TBM_SETRANGEMAX
-            case 0x415: { const int old = s->pageStep(); s->setPageStep(l); return QString::number(old); }   // TBM_SETPAGESIZE
-            case 0x416: return QString::number(s->pageStep());
+            case 0x415: { const int old = tbPage(s); s->setPageStep(l); s->setProperty("oodPageSet", true); return QString::number(old); }   // TBM_SETPAGESIZE (v0.29.0: a fifth of the range until set, as Windows)
+            case 0x416: return QString::number(tbPage(s));
             case 0x417: { const int old = s->singleStep(); s->setSingleStep(l); return QString::number(old); } // TBM_SETLINESIZE
             case 0x418: return QString::number(s->singleStep());
             case 0x414: s->setTickInterval(w); return "0";                               // TBM_SETTICFREQ
-            case 0x40A: s->setProperty("oodSelStart", (int)(l & 0xFFFF)); s->setProperty("oodSelEnd", (int)((unsigned)l >> 16)); return "0";   // TBM_SETSEL (v0.24.0: kept, not drawn)
-            case 0x40B: s->setProperty("oodSelStart", (int)l); return "0";                 // TBM_SETSELSTART
-            case 0x40C: s->setProperty("oodSelEnd", (int)l); return "0";                   // TBM_SETSELEND
+            case 0x40A: s->setProperty("oodSelStart", (int)(l & 0xFFFF)); s->setProperty("oodSelEnd", (int)((unsigned)l >> 16)); s->update(); return "0";   // TBM_SETSEL (v0.37.0: drawn with ENABLESELRANGE)
+            case 0x40B: s->setProperty("oodSelStart", (int)l); s->update(); return "0";                 // TBM_SETSELSTART
+            case 0x40C: s->setProperty("oodSelEnd", (int)l); s->update(); return "0";                   // TBM_SETSELEND
             case 0x411: return QString::number(s->property("oodSelStart").toInt());         // TBM_GETSELSTART
             case 0x412: return QString::number(s->property("oodSelEnd").toInt());           // TBM_GETSELEND
-            case 0x413: s->setProperty("oodSelStart", 0); s->setProperty("oodSelEnd", 0); return "0";   // TBM_CLEARSEL
-            case 0x404: case 0x409: return "0";
-            case 0x410: return "2";
+            case 0x413: s->setProperty("oodSelStart", 0); s->setProperty("oodSelEnd", 0); s->update(); return "0";   // TBM_CLEARSEL
+            case 0x403: {                                                                // TBM_GETTIC (v0.29.0): the tic w set by TBM_SETTIC, in order
+                QList<int> t; for (const QVariant &v : s->property("oodTics").toList()) t << v.toInt();
+                std::sort(t.begin(), t.end());
+                return QString::number(w >= 0 && w < t.size() ? t[w] : -1);
+            }
+            case 0x404: {                                                                // TBM_SETTIC: inside the range only
+                if (l < s->minimum() || l > s->maximum()) return "0";
+                QVariantList t = s->property("oodTics").toList(); t << l; s->setProperty("oodTics", t);
+                if (s->tickPosition() == QSlider::NoTicks) s->setTickPosition(QSlider::TicksBelow);
+                return "1";
+            }
+            case 0x409: s->setProperty("oodTics", QVariantList()); return "0";            // TBM_CLEARTICS
+            case 0x410: return QString::number(s->tickInterval() > 0 ? (s->maximum() - s->minimum()) / s->tickInterval() + 1 : 2 + s->property("oodTics").toList().size());   // TBM_GETNUMTICS
             }
         }
         if (c.kind == "UPDOWN") {
@@ -4489,6 +4971,36 @@ QString call(const QString &name, const QString &payload) {
             case 0xD2: return e->echoMode() == QLineEdit::Password ? "42" : "0";
             case 0xCF: editReadOnly(e, w != 0); return "1";
             case 0x303: e->del(); return "0";
+            case 0x301: e->copy(); return "0";                                                    // WM_COPY (v0.29.0)
+            case 0x300: e->cut(); c.modified = true; return "0";                                  // WM_CUT
+            case 0x302: e->paste(); c.modified = true; return "0";                                // WM_PASTE
+            case 0xCE: return "0";                                                                // EM_GETFIRSTVISIBLELINE: a single line's first character
+            case 0xD3: {                                                                          // EM_SETMARGINS: w EC_LEFTMARGIN 1, EC_RIGHTMARGIN 2, EC_USEFONTINFO 0xFFFF; l left (low), right (high)
+                QMargins m = e->textMargins();
+                if (w == 0xFFFF) m = QMargins();
+                if (w & 1 && w != 0xFFFF) m.setLeft(l & 0xFFFF);
+                if (w & 2 && w != 0xFFFF) m.setRight((unsigned)l >> 16);
+                e->setTextMargins(m); return "0";
+            }
+            case 0xD4: { const QMargins m = e->textMargins(); return QString::number(m.right() * 65536 + m.left()); }   // EM_GETMARGINS
+            /* v0.28.0: undo, as a Windows edit keeps it.  upstream's Edit~canUndo and ~undo tested "!= 0", always false, until
+               trunk r14160 (bug #2258, found by the ooDialog/WASM port's message tool); with the fix they ask the control.
+               WM_SETTEXT empties the undo, here as on Windows (QLineEdit::setText). */
+            /* A Windows edit's undo is one level, and is undone by itself: EM_UNDO after EM_UNDO puts the text back, and
+               EM_CANUNDO stays TRUE.  Qt's is a stack with a redo; the last undo done is taken back by a redo. */
+            case 0xC6: return e->isUndoAvailable() || e->isRedoAvailable() ? "1" : "0";            // EM_CANUNDO
+            case 0xC7: case 0x304:                                                                 // EM_UNDO, WM_UNDO: TRUE for a single-line edit
+                if (e->isUndoAvailable()) e->undo(); else if (e->isRedoAvailable()) e->redo();
+                return "1";
+            case 0xCD: {                                                                           // EM_EMPTYUNDOBUFFER: QLineEdit empties it only with setText
+                QSignalBlocker hush(e);
+                const int at = e->cursorPosition(), from = e->selectionStart(), n = e->selectedText().size();
+                const bool mod = e->isModified();
+                e->setText(e->text());
+                if (from >= 0) e->setSelection(from, n); else e->setCursorPosition(at);
+                e->setModified(mod);
+                return "0";
+            }
             }
         }
         if (auto *t = qobject_cast<QPlainTextEdit *>(c.main)) {
@@ -4504,6 +5016,32 @@ QString call(const QString &name, const QString &payload) {
                 return QString::number(65536 + sb->value() - before);
             }
             case 0xCF: editReadOnly(t, w != 0); return "1";
+            case 0xC6: return t->document()->isUndoAvailable() || t->document()->isRedoAvailable() ? "1" : "0";   // EM_CANUNDO (v0.28.0; one level, undone by itself, as above)
+            case 0xC7: case 0x304: {                                                               // EM_UNDO, WM_UNDO: TRUE if something was undone
+                QTextDocument *doc = t->document();
+                if (doc->isUndoAvailable()) { t->undo(); return "1"; }
+                if (doc->isRedoAvailable()) { t->redo(); return "1"; }
+                return "0";
+            }
+            case 0xCD: t->document()->clearUndoRedoStacks(); return "0";                          // EM_EMPTYUNDOBUFFER
+            case 0x301: t->copy(); return "0";                                                    // WM_COPY (v0.29.0)
+            case 0x300: t->cut(); c.modified = true; return "0";                                  // WM_CUT
+            case 0x302: t->paste(); c.modified = true; return "0";                                // WM_PASTE
+            case 0xCE: return QString::number(t->verticalScrollBar()->value());                   // EM_GETFIRSTVISIBLELINE: QPlainTextEdit scrolls by lines
+            case 0xB6: {                                                                          // EM_LINESCROLL: w characters across, l lines down
+                t->horizontalScrollBar()->setValue(t->horizontalScrollBar()->value() + w * t->fontMetrics().averageCharWidth());
+                t->verticalScrollBar()->setValue(t->verticalScrollBar()->value() + l);
+                return "1";
+            }
+            case 0xD3: {                                                                          // EM_SETMARGINS, as for one line; the viewport's margins here
+                struct Vm : QPlainTextEdit { using QPlainTextEdit::setViewportMargins; using QPlainTextEdit::viewportMargins; };
+                QMargins m = static_cast<Vm *>(t)->viewportMargins();
+                if (w == 0xFFFF) m = QMargins();
+                if (w & 1 && w != 0xFFFF) m.setLeft(l & 0xFFFF);
+                if (w & 2 && w != 0xFFFF) m.setRight((unsigned)l >> 16);
+                static_cast<Vm *>(t)->setViewportMargins(m); return "0";
+            }
+            case 0xD4: { struct Vm : QPlainTextEdit { using QPlainTextEdit::viewportMargins; }; const QMargins m = static_cast<Vm *>(t)->viewportMargins(); return QString::number(m.right() * 65536 + m.left()); }   // EM_GETMARGINS
             case 0xB1: {                                   // EM_SETSEL (v0.23.0): Windows' positions count each line break as two (CR LF),
                 const QString text = t->toPlainText();     // Qt's as one; -1 for the end ends at the last character, a start of -1 takes the selection away
                 auto toQt = [&text](int win) {
@@ -4537,6 +5075,15 @@ QString call(const QString &name, const QString &payload) {
             case 0x18B: return QString::number(lw->count());
             case 0x190: return QString::number(lw->selectedItems().size());
             case 0x18E: return "0";
+            case 0x19B: case 0x183: {                     // LB_SELITEMRANGE (w select or not, l first low word to last high) and LB_SELITEMRANGEEX (w first, l last; first > last deselects) (v0.29.0)
+                if (lw->selectionMode() != QAbstractItemView::MultiSelection && lw->selectionMode() != QAbstractItemView::ExtendedSelection) return "-1";
+                int a = msg == 0x19B ? (l & 0xFFFF) : w, b = msg == 0x19B ? (int)((unsigned)l >> 16) : l;
+                const bool on = msg == 0x19B ? w != 0 : a <= b;
+                if (a > b) std::swap(a, b);
+                for (int i = std::max(0, a); i <= b && i < lw->count(); ++i) lw->item(i)->setSelected(on);
+                return "0";
+            }
+            case 0x195: lw->setProperty("oodColW", w); return "0";       // LB_SETCOLUMNWIDTH: kept; the list shows one column
             case 0x1A0: {                                 // LB_SETITEMHEIGHT (v0.20.0, as oodialog-wasm v0.35.1)
                 const int h = std::max(1, (int)l);
                 lw->setProperty("oodItemH", h); lw->setStyleSheet(QString("QListWidget::item { height: %1px; }").arg(h)); return "0";
@@ -4557,6 +5104,9 @@ QString call(const QString &name, const QString &payload) {
             case 0x14E: cb->setCurrentIndex(w); return QString::number(cb->currentIndex());
             case 0x14F: if (w) cb->showPopup(); return "1";
             case 0x157: return "0";
+            case 0x15B: { const int r = cb->view()->isVisible() ? cb->view()->indexAt(QPoint(1, 1)).row() : 0; return QString::number(std::max(0, r)); }   // CB_GETTOPINDEX (v0.29.0)
+            case 0x15D: return QString::number(cb->property("oodHext").toInt());                                     // CB_GETHORIZONTALEXTENT
+            case 0x15E: cb->setProperty("oodHext", w); cb->view()->setMinimumWidth(w); return "0";                   // CB_SETHORIZONTALEXTENT: the list as wide
             }
         }
         if (auto *p = qobject_cast<QProgressBar *>(c.main)) {
@@ -4617,6 +5167,12 @@ QString call(const QString &name, const QString &payload) {
         if (c && c->tv && op.startsWith("tv.")) return tvOp(d, id, c->tv, op.mid(3), oa, ob, oc);
         if (c && c->tab && op.startsWith("tab.")) return tabOp(d, c->tab, op.mid(4), oa, ob);
         if (c && c->mc && op.startsWith("mc.")) return mcOp(d, id, *c->mc, op.mid(3), oa, ob);
+        if (c && c->stb && op == "sb.simple") {             // v0.29.0: SBN_SIMPLEMODECHANGE when the mode changes
+            const bool was = c->stb->simple;
+            const QString r = stbOp(*c->stb, "simple", oa, ob);
+            if (was != c->stb->simple) note(d, id, "SIMPLEMODECHANGE", "");
+            return r;
+        }
         if (c && c->stb && op.startsWith("sb.")) return stbOp(*c->stb, op.mid(3), oa, ob);
         if (c && c->tb && op.startsWith("tb.")) return tbOp(d, id, c->tb, op.mid(3), oa, ob, oc);
         if (c && c->rb && op.startsWith("rb.")) return rbOp(d, *c->rb, op.mid(3), oa, ob);
@@ -4742,6 +5298,18 @@ QString call(const QString &name, const QString &payload) {
         }
         if (op == "show") { el->show(); return "1"; }
         if (op == "hide") { el->hide(); return "1"; }
+        if (op == "reposition") {                         // v0.29.0: DM_REPOSITION, a dialog partly off the screen comes back on it (the page: off the page)
+            if (c || !d->win->isWindow()) return "0";
+            QScreen *sc = d->win->screen() ? d->win->screen() : QGuiApplication::primaryScreen();
+            if (!sc) return "0";
+            const QRect av = sc->availableGeometry(), fr = d->win->frameGeometry();
+            QPoint at = fr.topLeft();
+            if (fr.right() > av.right()) at.rx() -= fr.right() - av.right();
+            if (fr.bottom() > av.bottom()) at.ry() -= fr.bottom() - av.bottom();
+            at.setX(std::max(at.x(), av.left())); at.setY(std::max(at.y(), av.top()));
+            if (at != fr.topLeft()) d->win->move(at);
+            return "0";
+        }
         if (op == "isVisible") return el->isVisibleTo(el->parentWidget() ? el->parentWidget() : el) && !el->isHidden() ? "1" : "0";
         if (op == "enable") { m->setEnabled(oa != "0"); return "1"; }
         if (op == "isEnabled") return m->isEnabled() ? "1" : "0";
@@ -4993,6 +5561,10 @@ struct Steps {
     qint64 sleepUntil = -1;
     QString shots;
     QTimer timer;
+    QTimer glide;                                         // v0.36.0: mouse glide, one move every 40 ms (oodialog-wasm v0.43.1's oodtest.py)
+    QPointer<QWidget> glideTarget;
+    QPoint glideFrom, glideTo;
+    int glideN = 0, glideK = 0;
 } *steps = nullptr;
 
 QWidget *topDialog() {
@@ -5044,6 +5616,11 @@ QObject *find(const QString &selector, QString *why) {
     pendingItem = nullptr; pendingTab = -1; pendingCol = -1;   // set again by the selector that finds a row, node, tab or header
     pendingDtp = {};
     QString sel = selector.trimmed();
+    if (sel == ".ood-top") {                              // v0.30.0: any window the program shows, a message box or a dialog (the sweep's word)
+        for (QWidget *w : QApplication::topLevelWidgets()) if (w->isVisible() && w->objectName() == "ood-msgbox") return w;
+        for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) if (it->second->win->isVisible() && it->second->win->isWindow()) return it->second->win;
+        *why = "no shown dialog or message box"; return nullptr;
+    }
     if (sel.startsWith(".ood-dtp")) {                     // v0.19.0: the date-time picker and its parts, as the page's selectors
         QWidget *top = topDialog();
         if (sel == ".ood-dtp-parse") { for (auto *p : dtpsIn(top)) if (p->edit) return p->edit.data(); *why = "no picker's text is being edited"; return nullptr; }
@@ -5251,6 +5828,18 @@ QObject *find(const QString &selector, QString *why) {
         for (auto *box : root->findChildren<QWidget *>("ood-mc")) {
             if (!box->isVisible()) continue;
             if (rest == ".ood-mc") return box;
+            if (rest == ".ood-mc-title") {                // v0.29.0: the title: in the month view QCalendarWidget's month button
+                QWidget *views = box->findChild<QWidget *>("ood-mc-views");
+                if (views && views->isVisible()) return views->findChild<QWidget *>("ood-mc-title");
+                if (QWidget *w = box->findChild<QWidget *>("qt_calendar_monthbutton")) return w;
+            }
+            if (QRegularExpressionMatch cm = QRegularExpression(R"(^\.ood-mc-cell(?: >> nth=(\d+))?$)").match(rest); cm.hasMatch()) {   // a cell of the year, decade or century view
+                QList<QWidget *> cells;
+                for (auto *b : box->findChildren<QToolButton *>("ood-mc-cell")) if (b->isVisible()) cells << b;
+                std::sort(cells.begin(), cells.end(), [](QWidget *a, QWidget *b) { return a->y() != b->y() ? a->y() < b->y() : a->x() < b->x(); });
+                const int n = cm.captured(1).toInt();
+                if (n < cells.size()) return cells[n];
+            }
             const char *name = rest == ".ood-mc-next" ? "qt_calendar_nextmonth" : rest == ".ood-mc-prev" ? "qt_calendar_prevmonth" : rest == ".ood-mc-foot" ? "ood-mc-foot" : "";
             if (QWidget *w = box->findChild<QWidget *>(name)) return w;
         }
@@ -5380,6 +5969,8 @@ QObject *find(const QString &selector, QString *why) {
     }
     else if (rest.contains(".ood-check")) for (auto *b : root->findChildren<QAbstractButton *>()) { if (qobject_cast<QCheckBox *>(b) || qobject_cast<QRadioButton *>(b)) cands << b; }
     else if (rest.startsWith(".ood-track")) for (auto *s : root->findChildren<QSlider *>()) cands << s;   // a track bar
+    else if (rest.startsWith(".ood-stb")) for (auto *w : root->findChildren<QWidget *>("ood-stb")) cands << w;   // a status bar (v0.29.0)
+    else if (rest.startsWith(".ood-rbband")) for (auto *w : root->findChildren<QWidget *>("ood-rbband")) cands << w;   // a re-bar's band (v0.29.0)
     else if (rest.startsWith("textarea")) for (auto *t : root->findChildren<QPlainTextEdit *>()) cands << t;
     else if (rest.startsWith("select[size]")) { for (auto *l : root->findChildren<QListWidget *>()) cands << l; }   // a list box
     else if (rest.startsWith("select")) { for (auto *c : root->findChildren<QComboBox *>()) cands << c; for (auto *l : root->findChildren<QListWidget *>()) cands << l; }
@@ -5788,7 +6379,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "tipShown", "tipText", "tipTitle", "tipLines", "tipWidthSet", "tipBesideItem", "tipAtClient",
                                       "pages", "pagesSame", "pageDelta", "pageInTab", "pageCtlDelta",
                                       "inTab", "width", "lvColumn", "lvHeaders", "tabsWide", "tabCurrent", "disabled", "hasFocus",
-                                      "delivered", "deliveredItem", "deliverActions", "deliverPanels",
+                                      "delivered", "deliveredItem", "deliveredLine", "dialogs", "trackSel", "editWraps", "deliverActions", "deliverPanels",
                                       "lvRows", "lvFirsts", "stbDocked", "stbText", "stbPartWidths", "stbPartText", "stbPartTip",
                                       "clientBg", "buttonTexts", "counts", "lvColors",
                                       "tbDocked", "tbButtons", "tbPushed", "tbDisabled", "lvCd", "tvCd", "tvKids", "lvCount",
@@ -5798,7 +6389,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
                                       "lvIcons", "tvIcons", "tabIcons", "tbIcons", "stbIcon", "lvIconImage", "dlgImages", "bmpPixels",
                                       "childVisible", "childKinds", "childLvRows", "childLvIcons", "childTvIcons", "childGeom",
                                       "lvMask", "lvLayout", "lvChecks", "tvStates", "labelEditing", "tvDrop", "tvRows",
-                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels"};
+                                      "dtpTexts", "dtpText", "dtpCbWidth", "dtpPopHead", "dtpPops", "dtpOff", "dtpCbs", "dtpCb", "dtpCbKeep", "dtpCbFlip", "editValues", "editFrames", "dlgHas", "tbLists", "frameSize", "menuBar", "btnPics", "greenPixels", "listItems", "gdiPixels", "gdiSame", "checks", "comboSel", "listSel", "title", "canvasCount", "oopaintView", "oopaintStatus", "lvColWidths", "lvGrid", "modality", "seenColors", "layerPixels", "fontFamily"};
     if (!words.contains(what)) return false;
     if (what == "gdiPixels") {                            // v0.21.0: GDIPIXELS X,Y ...: "r,g,b" of each point of the drawing layer of the top dialog's first control that has one
         Dlg *d = dialogOf(topDialog()); GdiLayer *g = nullptr;
@@ -5812,6 +6403,11 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             v << QString("%1,%2,%3").arg(c.red()).arg(c.green()).arg(c.blue());
         }
         *got = v.join(' '); *ok = *got == want; return true;
+    }
+    if (what == "fontFamily") {                           // v0.29.0: FONTFAMILY SELECTOR: the family of the font the control shows (the page reads getComputedStyle's)
+        QString w2; QObject *o = find(arg, &w2);
+        if (!o || !o->isWidgetType()) { *got = w2; *ok = false; return true; }
+        *got = static_cast<QWidget *>(o)->font().family(); *ok = *got == want; return true;
     }
     if (what == "layerPixels") {                          // v0.25.0: LAYERPIXELS SELECTOR @ X,Y ...: "r,g,b" of each point of the drawing layer laid over the control
         QString w2; QObject *o = find(arg.section(" @ ", 0, 0), &w2);   // the selector finds, as it is shown (the page reads its canvas there: OodFlowChart's tests)
@@ -5860,7 +6456,7 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         QWidget *top = topDialog(); *got = top ? top->windowTitle() : QString("no dialog"); *ok = *got == want; return true;
     }
     if (what == "canvasCount") {                          // CANVASCOUNT KIND X0,Y0 X1,Y1: on the top dialog's tallest drawing layer 300 pixels high or more (ooPaint's
-        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);   // canvas), the pixels of the box that are KIND: green (t43), blue (t45) or sketch (t46),
+        const QStringList p = arg.split(' ', Qt::SkipEmptyParts);   // canvas), the pixels of the box that are KIND: green or darkgreen (t43), blue (t45) or sketch (t46),
         QWidget *top = topDialog(); GdiLayer *g = nullptr;          // as the page's tests count them; X may be R+N: N from the view's right, 1200 - its width (t45)
         if (top) for (QWidget *w : top->findChildren<QWidget *>("ood-gdi")) if (w->height() >= 300 && (!g || w->height() > g->height())) g = static_cast<GdiLayer *>(w);
         if (!g || p.size() < 3) { *got = "no drawing layer"; *ok = false; return true; }
@@ -5871,7 +6467,9 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             if (!g->img.rect().contains(x, y)) continue;
             const QColor c = g->img.pixelColor(x, y);
             const int r = c.red(), gr = c.green(), b = c.blue();
-            if (p[0] == "green" ? gr > r + 8 && gr > b + 8 : p[0] == "blue" ? b > r + 60 && b > gr + 40 : r > b + 10 && r > 70 && r < 200) ++n;
+            if (p[0] == "darkgreen" ? gr * 10 > r * 11 && gr * 10 > b * 11 && r + gr + b < 600 :   // v0.36.0: t43 on port v0.43.1 (ooPaint v0.8.0): 10% above red and blue, darker than the paper
+                p[0] == "blue40" ? b > r + 40 && b > gr + 40 :   // v0.36.0: t56's oopaintBlue
+                p[0] == "green" ? gr > r + 8 && gr > b + 8 : p[0] == "blue" ? b > r + 60 && b > gr + 40 : r > b + 10 && r > 70 && r < 200) ++n;
         }
         *got = QString::number(n);
         *ok = want.startsWith('>') ? n > want.mid(1).toInt() : want.startsWith('<') ? n < want.mid(1).toInt() : *got == want;
@@ -5945,6 +6543,28 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
         const QRect f = top->frameGeometry();
         *got = QString::number(f.width()) + " " + QString::number(f.height());
         *ok = want.section(' ', 1) == "*" ? got->section(' ', 0, 0) == want.section(' ', 0, 0) : *got == want; return true;
+    }
+    if (what == "editWraps") {                            // v0.38.0: the top dialog's multi-line edits in control order: "wrap", or "nowrap" and the number of
+        Dlg *d = dialogOf(topDialog());                   // lines laid out (one a paragraph when nothing wraps)
+        if (!d) { *got = "no dialog"; *ok = false; return true; }
+        QStringList v;
+        for (int id : d->order) if (auto *t = qobject_cast<QPlainTextEdit *>(d->ctrls[id].main)) {
+            int lines = 0;
+            for (QTextBlock b = t->document()->begin(); b.isValid(); b = b.next()) lines += b.layout() ? std::max(1, b.layout()->lineCount()) : 1;
+            v << QString("%1 %2").arg(t->lineWrapMode() == QPlainTextEdit::NoWrap ? "nowrap" : "wrap").arg(lines);
+        }
+        *got = v.join("|"); *ok = *got == want; return true;
+    }
+    if (what == "editFrames") {                           // v0.33.0: the top dialog's edits in control order, each "frame" or "none"
+        Dlg *d = dialogOf(topDialog());
+        if (!d) { *got = "no dialog"; *ok = false; return true; }
+        QStringList v;
+        for (int id : d->order) {
+            QWidget *w = d->ctrls[id].main;
+            if (auto *e = qobject_cast<QLineEdit *>(w)) v << (e->hasFrame() ? "frame" : "none");
+            else if (auto *t = qobject_cast<QPlainTextEdit *>(w)) v << (t->frameShape() == QFrame::NoFrame ? "none" : "frame");
+        }
+        *got = v.join(" "); *ok = *got == want; return true;
     }
     if (what == "editValues" || what == "dlgHas") {       // v0.19.0: the top dialog's edits' texts, in control order; does any of its texts hold this
         QWidget *top = topDialog(); Dlg *d = dialogOf(top);
@@ -6060,10 +6680,32 @@ bool qtExpect(const QString &rest, bool *ok, QString *got, QString *why) {
             if (deliverPanel) for (auto *b : deliverPanel->findChildren<QPushButton *>("ood-deliveract")) v << b->text();
             *got = v.join(' '); *ok = *got == want; return true;
         }
-        const size_t k = arg.toUInt();                    // deliveredItem K ==> name|mime|title|magic
+        const size_t k = arg.section(' ', 0, 0).toUInt();   // deliveredItem K ==> name|mime|title|magic
         if (k >= delivered.size()) { *got = "nothing delivered as " + arg; *ok = false; return true; }
         const Delivered &f = delivered[k];
+        if (what == "deliveredLine") {                    // v0.36.0: deliveredLine K PREFIX: the first line of the Kth file delivered that starts with PREFIX (t56: SIZE)
+            QFile in(f.path); const QString prefix = arg.section(' ', 1);
+            *got = "no line " + prefix;
+            if (in.open(QIODevice::ReadOnly)) for (const QString &l : QString::fromUtf8(in.readAll()).split('\n')) if (l.startsWith(prefix)) { *got = QString(l).remove('\r'); break; }
+            *ok = *got == want; return true;
+        }
         *got = f.name + "|" + f.mime + "|" + f.title + "|" + f.magic; *ok = *got == want; return true;
+    }
+    if (what == "trackSel") {                             // v0.37.0: each track bar of the top dialog: START-END and drawn (the middle of the range's
+        QStringList v;                                    // part of the channel is the highlight colour) or none (nothing is drawn)
+        QWidget *top = topDialog();
+        for (QSlider *q : top ? top->findChildren<QSlider *>() : QList<QSlider *>()) {
+            auto *t = static_cast<SelSlider *>(q);
+            const QRect r = t->selRect();
+            QString state = "none";
+            if (!r.isEmpty()) state = t->grab().toImage().pixelColor(r.center()).rgb() == t->palette().color(QPalette::Active, QPalette::Highlight).rgb() ? "drawn" : "hidden";
+            v << QString("%1-%2 %3").arg(t->property("oodSelStart").toInt()).arg(t->property("oodSelEnd").toInt()).arg(state);
+        }
+        *got = v.join("|"); *ok = *got == want; return true;
+    }
+    if (what == "dialogs") {                              // v0.36.0: the dialogs shown, as the page's count of .ood-dlg (t56)
+        int n = 0; for (auto &kv : dialogs) if (kv.second->win->isVisible() && kv.second->win->isWindow()) ++n;
+        *got = QString::number(n); *ok = *got == want; return true;
     }
     if (what == "dlgReach") {                             // v0.23.0: "in" (all of the dialog in the free area), "top-left" (larger than it: its top left in it), "out"
         QWidget *top = topDialog();
@@ -6670,6 +7312,7 @@ void stepFailed(const QString &line, const QString &why) {
 
 void stepTick() {
     if (!steps || steps->at >= steps->lines.size()) { if (steps) steps->timer.stop(); return; }
+    if (steps->glide.isActive()) return;                  // v0.36.0: a glide in progress; its own timer ends the step
     if (steps->sleepUntil >= 0) {
         if (steps->since.elapsed() < steps->sleepUntil) return;
         steps->sleepUntil = -1; steps->at++; steps->since.restart(); return;
@@ -6705,6 +7348,10 @@ void stepTick() {
     if (verb == "expect") {
         bool ok = false; QString got;
         if (qtExpect(rest, &ok, &got, &why) || translatedExpect(rest, &ok, &got, &why)) {
+            const QString want = rest.section(" ==> ", 1);    // v0.34.0: ==> /RE/ matches the answer as a regular expression, as text=/RE/
+            if (!ok && want.size() > 2 && want.startsWith('/') && want.endsWith('/'))
+                ok = QRegularExpression(want.mid(1, want.size() - 2)).match(got).hasMatch();
+            if (ok && got != want) fprintf(stderr, "oodqt: step %d got %s\n", steps->at + 1, qPrintable(got.left(200)));   // v0.36.0: a measure (>N, <N, /RE/) is logged, as the page's eval logs
             if (ok) { done(); return; }
             if (steps->since.elapsed() > 5000) stepFailed(line, "got " + got);
             return;
@@ -6785,7 +7432,7 @@ void stepTick() {
                 }
                 else { syntheticMouse = true; tw->setCurrentItem(pendingItem); tw->setFocus(); emit tw->itemClicked(pendingItem, 0); syntheticMouse = false; }   // (v0.33.0: a click, so a second one edits)
             }
-            else if (auto *bar = qobject_cast<QTabBar *>(o); bar && pendingTab >= 0) bar->setCurrentIndex(pendingTab);
+            else if (auto *bar = qobject_cast<QTabBar *>(o); bar && pendingTab >= 0) { bar->setCurrentIndex(pendingTab); if (bar->focusPolicy() & Qt::ClickFocus) bar->setFocus(Qt::MouseFocusReason); }   // v0.29.0: and the focus, as a click gives it
             else if (auto *b = qobject_cast<QAbstractButton *>(o)) b->click();
             else if (auto *w = qobject_cast<QWidget *>(o)) { w->setFocus(); QMouseEvent p(QEvent::MouseButtonRelease, QPointF(2, 2), QPointF(2, 2), Qt::LeftButton, Qt::NoButton, Qt::NoModifier); QApplication::sendEvent(w, &p); }
         }
@@ -6806,7 +7453,13 @@ void stepTick() {
                 const int i = value.startsWith('#') ? value.mid(1).toInt() : c->findText(value);
                 c->setCurrentIndex(i); emit c->activated(i);
             }
-            if (auto *l = qobject_cast<QListWidget *>(o)) { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            if (auto *l = qobject_cast<QListWidget *>(o)) {
+                const QStringList names = value.split(" | ");  // A | B: several, in a list box that takes several, as control clicks (v0.32.0)
+                if (names.size() > 1 && l->selectionMode() != QAbstractItemView::SingleSelection) {
+                    l->clearSelection();
+                    for (const QString &n : names) { auto f = l->findItems(n, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0], QItemSelectionModel::Select); }
+                } else { auto f = l->findItems(value, Qt::MatchExactly); if (!f.isEmpty()) l->setCurrentItem(f[0]); }
+            }
         }
         done(); return;
     }
@@ -6926,6 +7579,35 @@ void stepTick() {
             ev.setTimestamp(++stamp);
             QApplication::sendEvent(under, &ev);
         };
+        if (what == "glide") {                            // v0.36.0: to the place at a set pace, as oodtest.py's glide: 4 pixels every 40 ms.  Each move is
+            const QPoint from = at.isNull() ? to : at;     // sent by the glide timer; stepTick waits until the last one is sent, then the step is done
+            const QPoint d = to - from;
+            steps->glideTarget = target; steps->glideFrom = from; steps->glideTo = to;
+            steps->glideN = std::max(1, std::max(std::abs(d.x()), std::abs(d.y())) / 4); steps->glideK = 0;
+            const int stepNo = steps->at + 1; const QString text = line;
+            steps->glide.disconnect();
+            QObject::connect(&steps->glide, &QTimer::timeout, [stepNo, text] {
+                if (!steps) return;
+                const int k = ++steps->glideK;
+                const QPoint g = steps->glideFrom + (steps->glideTo - steps->glideFrom) * k / steps->glideN;
+                if (QWidget *t = steps->glideTarget) {
+                    QWidget *under = QApplication::widgetAt(g);
+                    if (!under || under->window() != t->window()) under = t->childAt(t->mapFromGlobal(g));
+                    if (!under) under = t;
+                    QCursor::setPos(g);
+                    QMouseEvent ev(QEvent::MouseMove, QPointF(under->mapFromGlobal(g)), QPointF(g), Qt::NoButton, playerButtons, Qt::NoModifier);
+                    ev.setTimestamp(QDateTime::currentMSecsSinceEpoch() & 0x7fffffff);
+                    QApplication::sendEvent(under, &ev);
+                }
+                if (k >= steps->glideN) {
+                    steps->glide.stop();
+                    fprintf(stderr, "oodqt: step %d ok: %s\n", stepNo, qPrintable(text)); steps->at++; steps->since.restart();
+                }
+            });
+            steps->glide.start(40);
+            at = to;
+            return;
+        }
         if (what == "move" || what == "up" || what == "rup") {   // six steps from where the pointer was, as steps=6
             const QPoint from = at.isNull() ? to : at;
             for (int k = 1; k <= 6; ++k) send(QEvent::MouseMove, from + (to - from) * k / 6, Qt::NoButton);
@@ -6963,7 +7645,7 @@ void stepTick() {
             }
             lastDown.invalidate();
         }
-        if (!QStringList{"move", "down", "up", "wheel", "rdown", "rup", "rclick", "click", "dblclick"}.contains(what))
+        if (!QStringList{"move", "glide", "down", "up", "wheel", "rdown", "rup", "rclick", "click", "dblclick"}.contains(what))
             stepFailed(line, "the player has no mouse " + what);   // v0.25.0: was taken as a move
         if (what == "wheel") {                            // Playwright's deltaY: down is positive; Qt's angle: up is positive
             QWidget *under = target->childAt(target->mapFromGlobal(to));
@@ -7067,7 +7749,9 @@ void stepTick() {
     }
     if (verb == "press") {                                // press KEY, Shift+F2, Control+k
         QStringList parts = rest.trimmed().split('+');
-        const QString k = parts.takeLast();
+        QString k = parts.takeLast();
+        if (k.size() == 4 && k.startsWith("Key") && k[3].isLetter()) k = k.mid(3).toLower();   // v0.29.0: Playwright's codes, KeyQ, Digit5
+        else if (k.size() == 6 && k.startsWith("Digit") && k[5].isDigit()) k = k.mid(5);
         Qt::KeyboardModifiers mods;
         for (const QString &m : parts) {
             if (m == "Shift") mods |= Qt::ShiftModifier;
@@ -7102,6 +7786,18 @@ void stepTick() {
         QWidget *target = QApplication::focusWidget() ? QApplication::focusWidget() : topDialog();
         for (QWidget *w : QApplication::topLevelWidgets()) if (qobject_cast<QMenu *>(w) && w->isVisible()) target = w;   // an open menu takes the key
         if (!target || !key) stepFailed(line, "no focus or unknown key");
+        /* v0.29.0: the modifiers' own keys go down first, as Playwright's press and a keyboard send them
+           (Shift+X: Shift, then X with Shift held); a program's KEYDOWN and KEYDOWNEX see both. */
+        {
+            Qt::KeyboardModifiers held;
+            for (const QString &m : parts) {
+                const int mk = m == "Shift" ? Qt::Key_Shift : m == "Control" ? Qt::Key_Control : m == "Alt" ? Qt::Key_Alt : 0;
+                if (!mk) continue;
+                QKeyEvent md(QEvent::KeyPress, mk, held);   // the state before, as X gives it: Qt's modifiers() adds the key's own (it flips it for a modifier key)
+                QApplication::sendEvent(target, &md);
+                held |= m == "Shift" ? Qt::ShiftModifier : m == "Control" ? Qt::ControlModifier : Qt::AltModifier;
+            }
+        }
         QKeyEvent dn(QEvent::KeyPress, key, mods, text);
         QApplication::sendEvent(target, &dn);
         done(); return;
@@ -7238,7 +7934,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.26.0",
+    "0.39.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

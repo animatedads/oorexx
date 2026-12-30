@@ -1,0 +1,59 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t55_oopaint_drop.steps (ooPaint v0.8.0, main 66b5ce6): files dropped on ooPaint's
+# window.  The page makes its pictures in JavaScript; here they are files in t55_oopaint_drop.qt.files, drawn the
+# same way (a 300 x 200 house in 3-pixel black lines; the PNG on a transparent ground, the JPEG at quality 90), and
+# the player's dropfiles sends Qt's drag-enter, drag-move and drop.  The saved picture is the file Save as wrote in
+# the program's folder, not the delivery panel's copy.  The page's oopaintRows is the word listItems.
+# One difference, ooPaint's own: JPEG and PNG are decoded by the browser (HostImageReader through JsKernels).  With
+# the ooRexx kernels, as on Windows, ooPaint says it has no decoder for them and changes nothing; that is checked here.
+# Qt (24 Dec 2026, v0.36.0), Claude (Opus 5.5).
+# page steps: sha256 978836f3166a228a8031483c121992f2ba4f6ddc18b80861412f98e29225cf38 (main 66b5ce6)
+wait .ood-dlg >> text=Paint the demo
+sleep 1500
+expect listItems ==> [x] Paint - 100%|[x] Ground - 100%
+# a picture dropped on the canvas is traced onto a new sketch layer (the tracing is ooRexx work: see t54's dialect)
+dropfiles .ood-dlg .ood-c >> nth=0 @ 120 120 house.bmp
+sleep 8000
+wait .ood-dlg >> text=/Sketch traced from house.bmp \(\d+ lines/
+expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+shot t55_dropped_picture
+# save it; the file Save as wrote is dropped later
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save as
+wait .ood-dlg >> text=Save the picture
+fill .ood-dlg >> nth=1 >> input:not([readonly]) => dropped
+click .ood-dlg >> nth=1 >> button.ood-def
+wait .ood-deliver
+click .ood-deliver >> text=Close
+wait .ood-dlg >> text=/Saved the record of \d+ commands to .*dropped.oop/
+click .ood-menubar >> text=File
+click .ood-menu >> text=New...
+wait .ood-dlg >> text=Make it
+click .ood-dlg button >> text=Make it
+wait .ood-dlg >> text=A new picture, 1200 x 800 pixels.
+expect listItems ==> [x] Paint - 100%|[x] Ground - 100%
+# the saved picture dropped on the window is opened, its sketch with it
+dropfiles .ood-dlg .ood-c >> nth=0 @ 200 150 dropped.oop
+sleep 3000
+wait .ood-dlg >> text=/Opened dropped.oop, dropped on the window/
+expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+expect title ==> ooPaint - dropped.oop
+shot t55_dropped_record
+# a PNG and a JPEG: no decoder with the ooRexx kernels, so ooPaint says so and the layers stay as they were
+dropfiles .ood-dlg .ood-c >> nth=0 @ 120 120 house.png
+wait .ood-dlg >> text=/PNG picture: ooPaint has PNG decoded by the browser, and the ooRexx kernels here have no decoder/
+expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+dropfiles .ood-dlg .ood-c >> nth=0 @ 120 120 house.jpg
+wait .ood-dlg >> text=/JPEG picture: ooPaint has JPEG decoded by the browser, and the ooRexx kernels here have no decoder/
+expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+shot t55_dropped_png_jpeg
+# a file of another kind is named, and nothing changes
+dropfiles .ood-dlg .ood-c >> nth=0 @ 200 150 notes.txt
+wait .ood-dlg >> text=/notes.txt is not a picture ooPaint can read/
+expect listItems ==> [x] house.bmp (sketch) - 70%|[x] Paint - 100%|[x] Ground - 100%
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-msgbox >> text=No
+click .ood-msgbox button >> text="No"

@@ -1,0 +1,7 @@
+-- Instruction keywords in capitals.
+-- Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+name = Capitals
+description = Keywords in capitals (DO, IF, THEN, SAY), three spaces a level, END under its DO.
+indent.width = 3
+keywords.case = upper
+space.after.comma = one

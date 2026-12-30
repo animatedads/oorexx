@@ -1,0 +1,14 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t50_messages.steps (v0.40.1, the messages upstream's classes send):
+# the page reads the edit's font with getComputedStyle; here fontFamily reads the widget's.
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+# v0.36.0: the page's steps of v0.43.0 (1b30108) read the font without its quotes; the Qt check is the same.
+# page steps: sha256 cc97ff0c9a4bfbccc554c6f6bf06e70ede3ce7f5e452fb48cb508bcbc96e6102 (v0.43.0 1b30108 to main 66b5ce6)
+wait .ood-dlg >> text="Ok"
+expect fontFamily .ood-dlg input >> nth=0 ==> Courier New
+click .ood-dlg input >> nth=0
+press End
+type abc
+click .ood-dlg >> text="Ok"

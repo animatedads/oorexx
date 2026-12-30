@@ -4981,15 +4981,20 @@ expose dlgObjList
    r = self~getRange
    return r~min r~max
 
+-- (v0.43.2) Upstream: "sr = self~getSelRange; return sr~start sr~end".  getSelRange answers a
+-- Directory, and START is Object's own method, so the call raises 88.901 on Windows too.
+-- Found by Claude (Opus 5.5 / Fable 5.2) in the Qt6 chat; at trunk r14451, DialogControls.cls
+-- line 1030.  Reported to Tom for upstream.
 ::method selRange
    sr = self~getSelRange
-   return sr~start sr~end
+   return sr~at("START") sr~at("END")
 
+-- (v0.43.2) Upstream sends TBM_SETSELEND with "min", a variable that is not set (its argument
+-- is "max"), so the end of the selection was not set.  Same finder; trunk r14451, line 1034.
 ::method setSelEnd unguarded
    use strict arg max, redraw = .true
-   self~sendWinIntMsg(self~TBM_SETSELEND, redraw, min)
+   self~sendWinIntMsg(self~TBM_SETSELEND, redraw, max)
    return 0
-
 ::method setLineStep unguarded
    use strict arg step
    return self~sendWinIntMsg(self~TBM_SETLINESIZE, 0, step)
@@ -7152,6 +7157,7 @@ syntax:
 -- RcDialog with "GETCCSTYLE is not a method".  Reported upstream; this is that method's name.
 ::method getCcStyle private
   forward message "getCcCtrlStyle"
+
 
 ::constant STATIC_ID  -1
 
@@ -12345,8 +12351,9 @@ syntax:
   if entry~left(1) == "[" then return
   if multi then do
     names = ""
-    do index over list~selectedIndexes
-      name = list~getText(index)
+    indexes = list~selectedIndexes       -- (v0.43.0) a string of indexes, "2 3": DO OVER took it as one item,
+    do i = 1 to indexes~words            -- so two selected files raised "nonnumeric value" (found by the ncurses chat)
+      name = list~getText(indexes~word(i))
       if name~left(1) \== "[" then names = names '"'name'"'
     end
     self~newEdit(21)~setText(names~strip)

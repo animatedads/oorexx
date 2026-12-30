@@ -1,0 +1,56 @@
+/*----------------------------------------------------------------------------*/
+/*                                                                            */
+/* Copyright (c) 2026 Tom Dyer. All rights reserved.                          */
+/*                                                                            */
+/* This program and the accompanying materials are made available under       */
+/* the terms of the Common Public License v1.0 which accompanies this         */
+/* distribution. A copy is also available at the following address:           */
+/* https://www.oorexx.org/license.html                                        */
+/*                                                                            */
+/* Redistribution and use in source and binary forms, with or                 */
+/* without modification, are permitted provided that the following            */
+/* conditions are met:                                                        */
+/*                                                                            */
+/* Redistributions of source code must retain the above copyright             */
+/* notice, this list of conditions and the following disclaimer.              */
+/* Redistributions in binary form must reproduce the above copyright          */
+/* notice, this list of conditions and the following disclaimer in            */
+/* the documentation and/or other materials provided with the distribution.   */
+/*                                                                            */
+/* Neither the name of Tom Dyer nor the names of the contributors             */
+/* may be used to endorse or promote products derived from this               */
+/* software without specific prior written permission.                        */
+/*                                                                            */
+/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
+/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
+/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
+/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
+/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
+/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
+/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
+/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
+/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
+/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
+/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
+/*                                                                            */
+/*----------------------------------------------------------------------------*/
+
+/* components.css -- the page's components: palette heading, builder, data map (v0.59).
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5). */
+#kinds .compHead{font-size:12px;margin:10px 0 4px;color:#56606b;font-weight:600}
+#kinds div[data-component]{border-style:dashed}
+#compPanel{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:8600;display:flex;align-items:center;justify-content:center}
+#compPanel .cp-box{background:#fff;border-radius:4px;width:min(620px,94vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px}
+#compPanel .cp-box.wide{width:min(980px,96vw)}
+#compPanel .cp-head{padding:8px 10px;border-bottom:1px solid #ddd}
+#compPanel .cp-body{padding:8px 12px;overflow:auto}
+#compPanel .cp-row{display:flex;gap:8px;align-items:center;margin:5px 0}
+#compPanel .cp-row > span:first-child{width:220px;color:#333}
+#compPanel .cp-users{margin-left:228px}
+#compPanel .cp-users > span:first-child{width:auto}
+#compPanel .cp-note{margin-top:8px;color:#3d4650}
+#compPanel .cp-note.bad{color:#b3261e}
+#compPanel .cp-foot{display:flex;gap:8px;justify-content:flex-end;padding:8px 10px;border-top:1px solid #ddd}
+#compPanel table.cp-map{border-collapse:collapse;margin-top:6px;width:100%}
+#compPanel table.cp-map td{border-bottom:1px solid #eef1f4;padding:4px 6px;vertical-align:top}
+#compPanel table.cp-map tr.bad td{color:#b3261e}

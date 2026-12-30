@@ -1,0 +1,49 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t51_events.steps (v0.41.0, the event keywords upstream accepts):
+# the same actions with the player's selectors (a list-view row by its text, a list box item chosen by
+# select, the track bar focused by the player in place of the page's JavaScript).
+# Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+# v0.36.0: the page's steps of v0.43.0 (1b30108) choose the list box's third item by name, as this dialect always did.
+# page steps: sha256 f3f6e107fdc70e28ffa87f59500f037abc42a2dc3ec6ef56bd2a961aa4ce9e0d (v0.43.0 1b30108 to main 66b5ce6)
+wait .ood-dlg >> text="Hover"
+sleep 400
+click .ood-lv >> text="one"
+sleep 300
+press Shift+X
+sleep 300
+click .ood-tv >> text="beta"
+sleep 400
+click .ood-tv >> text="locked"
+sleep 400
+press KeyQ
+sleep 300
+click .ood-tabbtn >> text="First"
+press ArrowRight
+sleep 300
+mouse move .ood-dlg button >> text="Hover" @ 10 5
+sleep 300
+mouse move .ood-dlg button >> text="Clear" @ 10 5
+sleep 300
+select .ood-dlg select >> nth=0 => cherry
+focus .ood-dlg select >> nth=0
+sleep 200
+press b
+sleep 300
+focus .ood-track >> nth=0
+press End
+sleep 200
+press Home
+sleep 200
+press ArrowRight
+sleep 200
+press PageUp
+sleep 300
+mouse click .ood-stb @ 20 5
+sleep 300
+mouse click .ood-mc @ 60 60
+sleep 300
+click .ood-dlg >> text="Clear"
+sleep 500
+click .ood-dlg >> text="Ok"
