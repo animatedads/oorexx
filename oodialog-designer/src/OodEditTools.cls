@@ -333,6 +333,14 @@
 ::method foldMatches                      -- only the lines with what the find bar looks for
   use arg ed
   ed~showMatches
+-- what the host does (it is told editorNote(editor, what)): the studio finds, and goes there
+::method findInFiles;     use arg ed; ed~tellHost("FINDINFILES")
+::method nextResult;      use arg ed; ed~tellHost("NEXTRESULT")
+::method previousResult;  use arg ed; ed~tellHost("PREVIOUSRESULT")
+::method definition;      use arg ed; ed~tellHost("DEFINITION")
+::method uses;            use arg ed; ed~tellHost("USES")
+::method names;           use arg ed; ed~tellHost("NAMES")
+::method goBack;          use arg ed; ed~tellHost("BACK")
 -- bookmarks
 ::method toggleBookmark
   use arg ed

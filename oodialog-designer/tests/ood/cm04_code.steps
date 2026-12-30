@@ -1,0 +1,29 @@
+# Line by line nearly everything differs; as code it is one sign.
+wait .ood-dlg >> text=lines changed
+sleep 600
+shot cm04_lines
+click .ood-dlg >> text=As code
+wait .ood-dlg >> text=Difference 1 of 1: 1 lines changed
+wait .ood-dlg >> text=Read as rexx.
+sleep 500
+shot cm04_code
+click .ood-dlg >> text=Options...
+wait .ood-dlg >> text=how it is laid out does not count
+sleep 300
+shot cm04_options
+click .ood-dlg >> button:text-is("OK")
+sleep 400
+wait .ood-dlg >> text=Difference 1 of 1: 1 lines changed
+click .ood-dlg >> button:text-is("Close")
+# the next window opens as the last one was left
+wait .ood-dlg >> text=Read as rexx.
+click .ood-dlg >> button:text-is("Close")
+wait .ood-dlg >> text=3 different
+click .ood-dlg >> text=As code
+wait .ood-dlg >> text=2 the same code in another layout.
+sleep 300
+click .ood-dlg >> text=All files
+wait .ood-dlg >> text=same code, other layout
+sleep 300
+shot cm04_folders
+click .ood-dlg >> button:text-is("Close")

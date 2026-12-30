@@ -1,0 +1,61 @@
+# From a call to its definition in the other form, back, every use, a replace.
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-dlg >> .ood-tv >> text=Click (3 lines)
+wait .ood-dlg >> text=::method
+mouse down .ood-dlg >> button:text-is("code") @ 100 22
+mouse up .ood-dlg >> button:text-is("code") @ 100 22
+sleep 500
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Go to the definition
+wait .ood-dlg >> text=::method addUp
+sleep 600
+shot st30_definition
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Back
+wait .ood-dlg >> text=Click (3 lines)
+sleep 600
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Where is it used...
+wait .ood-dlg >> text=in a string
+sleep 400
+shot st30_uses
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Find and replace in files...
+wait .ood-dlg >> text=Whole words
+sleep 400
+type addUp
+press Tab
+type sumUp
+click .ood-dlg >> nth=1 >> button:text-is("Find")
+wait .ood-dlg >> text=Found: 4. Texts: 2.
+sleep 300
+shot st30_find
+click .ood-dlg >> nth=1 >> text=Replace this one
+wait .ood-dlg >> text=Replaced: 1. Texts: 1.
+click .ood-dlg >> nth=1 >> text=Undo replace
+wait .ood-dlg >> text=Taken back. Texts: 1.
+click .ood-dlg >> nth=1 >> text=Replace this one
+wait .ood-dlg >> text=Replaced: 1. Texts: 1.
+click .ood-dlg >> nth=1 >> text=Go there
+sleep 800
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Next result
+wait .ood-dlg >> text=2 of 3:
+sleep 400
+shot st30_next
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Edit a file...
+wait .ood-dlg >> text=st30_text.txt
+sleep 600
+type gamma
+sleep 500
+shot st30_file
+click .ood-dlg >> nth=1 >> text=Save
+wait .ood-dlg >> text=Saved: st30_text.txt
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

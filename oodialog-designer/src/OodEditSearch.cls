@@ -51,18 +51,24 @@
 ::attribute matchCase
 ::attribute wholeWord
 ::attribute wrap                       -- past the end, go on from the start
+::attribute asCode                     -- the pattern is code: its layout does not matter, $1 to $9 stand for any piece
+::attribute codeKind                   -- as code: which reader (OodSource.cls); "": text
 ::method init
-  expose pattern replacement regex matchCase wholeWord wrap
+  expose pattern replacement regex matchCase wholeWord wrap asCode codeKind
+  asCode = .false; codeKind = "rexx"
   use strict arg pattern = "", replacement = "", regex = .false, matchCase = .false, wholeWord = .false, wrap = .true
 ::method copy
-  expose pattern replacement regex matchCase wholeWord wrap
-  return .OodSearchOptions~new(pattern, replacement, regex, matchCase, wholeWord, wrap)
+  expose pattern replacement regex matchCase wholeWord wrap asCode codeKind
+  o = .OodSearchOptions~new(pattern, replacement, regex, matchCase, wholeWord, wrap)
+  o~asCode = asCode; o~codeKind = codeKind
+  return o
 ::method flags                         -- "Rx Aa W" style: what is on, for the find bar
-  expose regex matchCase wholeWord
+  expose regex matchCase wholeWord asCode
   out = ""
   if regex then out = out "regex"
   if matchCase then out = out "case"
   if wholeWord then out = out "word"
+  if asCode then out = out "code"
   return out~strip
 
 /* OodSearchMatch: where a match is, and its text. */
@@ -70,8 +76,10 @@
 ::attribute start
 ::attribute length
 ::attribute text
+::attribute pieces                     -- as code: what $1 to $9 stood for, by number
 ::method init
-  expose start length text
+  expose start length text pieces
+  pieces = .nil
   use strict arg start, length, text
 ::method end
   expose start length
@@ -125,12 +133,38 @@
 ::method check
   use strict arg options
   if options~pattern == "" then return "nothing to find"
+  if options~asCode then return oodCodePatternWhy(options)
   if \options~regex then return ""
   signal on syntax name bad
   self~regexFor(options)
   return ""
 bad:
   return "not a regular expression ooRexx understands:" options~pattern
+::method replacementFor                 -- as code: $1 to $9 are what they stood for in the match
+  use strict arg match, options
+  r = options~replacement
+  if \options~asCode | match~pieces == .nil then return r
+  out = ""
+  do forever
+    p = r~pos("$")
+    if p = 0 then return out || r
+    d = r~substr(p + 1, 1)
+    out ||= r~left(p - 1)
+    if d~matchChar(1, "123456789") then if match~pieces~hasIndex(d) then do; out ||= match~pieces[d]; r = r~substr(p + 2); iterate; end
+    out ||= "$"; r = r~substr(p + 1)
+  end
+::method findAll
+  use strict arg text, options
+  if options~asCode then return self~codeMatches(text, options)
+  forward class (super)
+::method codeMatches private             -- (kept: the editor asks for the same several times)
+  expose codeText codeKey codeFound
+  use strict arg text, options
+  k = options~pattern || "00"x || options~matchCase || options~codeKind
+  if var("CODETEXT") then if codeKey == k then if codeText == text then return codeFound
+  codeFound = oodFindCode(text, options)
+  codeText = text; codeKey = k
+  return codeFound
 ::method regexFor private               -- one compiled expression per pattern and case
   expose cache cacheKey
   use strict arg options
@@ -144,6 +178,14 @@ bad:
 ::method find
   use strict arg text, options, from = 1, backwards = .false
   if self~check(options) \== "" then return .nil
+  if options~asCode then do
+    last = .nil
+    do m over self~codeMatches(text, options)
+      if \backwards & m~start >= from then return m
+      if backwards then do; if m~end > from then leave; last = m; end
+    end
+    return last
+  end
   if backwards then do                   -- the last match that ends at or before from
     last = .nil
     at = 1
@@ -192,4 +234,132 @@ bad:
   after = hay~substr(m[1] + m[2], 1)
   return (before == "" | wordChars~pos(before) = 0) & (after == "" | wordChars~pos(after) = 0)
 
+/* ---- as code ----
+   The pattern is read by the language's reader, as the text is, and token is
+   held against token.  "x=x+1" finds "x = x + 1", also over two lines.
+   $1 to $9: any piece of a statement whose brackets are closed, the shortest
+   that lets the rest fit; the same number twice is the same piece twice. */
+::routine oodCodePattern                  -- .array~of(keys, which are pieces)
+  use strict arg options
+  p = options~pattern
+  do d = 1 to 9; p = p~changeStr("$"d, "OODPIECE"d); end
+  s = oodSourceOf(options~codeKind, p)
+  keys = .array~new; pieces = .array~new
+  n = s~key~items
+  if n > 1 then if s~key[n] == ";" & s~len[n] = 0 then n -= 1   -- (the pattern's own end is no statement's end)
+  if n > 1 then if s~key[n] == "para" then n -= 1
+  do i = 1 to n
+    k = s~key[i]
+    keys~append(k)
+    q = k~pos("OODPIECE")
+    if q > 0 & q <= 3 & k~length = q + 8 then pieces[i] = k~right(1)
+  end
+  return .array~of(keys, pieces)
+::routine oodCodePatternWhy public
+  use strict arg options
+  p = oodCodePattern(options)
+  if p[1]~items = 0 then return "no code in it to find"
+  if p[2]~items = p[1]~items then return "it needs something besides $1"
+  if p[2]~hasIndex(1) then return "it cannot begin with $1"
+  return ""
+::routine oodFindCode public              -- every match, in order, none overlapping
+  use strict arg text, options
+  out = .array~new
+  p = oodCodePattern(options)
+  want = p[1]; pieces = p[2]
+  s = oodSourceOf(options~codeKind, text)
+  key = s~key
+  if \options~matchCase then do
+    do i = 1 to want~items; want[i] = want[i]~upper; end
+    up = .array~new(key~items)
+    do i = 1 to key~items; up[i] = key[i]~upper; end
+    key = up
+  end
+  first = want[1]
+  if first~left(1) == "+" & first \== "+" then first = first~substr(2)
+  starts = lineStarts(text)
+  n = key~items
+  i = 1
+  do while i <= n
+    if key[i] \== first then if key[i] \== "+"first | options~codeKind \== "rexx" then do; i += 1; iterate; end
+    taken = .directory~new
+    e = fits(key, i + 1, n, want, 2, pieces, taken)
+    if e = 0 then do; i += 1; iterate; end
+    e -= 1                                -- the match's last token
+    a = starts[s~line[i]] + s~col[i] - 1
+    b = starts[s~line[e]] + s~col[e] - 1 + s~len[e]
+    m = .OodSearchMatch~new(a, b - a, text~substr(a, b - a))
+    if pieces~items > 0 then do
+      m~pieces = .directory~new
+      do d over taken
+        t = taken[d]
+        x = starts[s~line[t[1]]] + s~col[t[1]] - 1
+        y = starts[s~line[t[2]]] + s~col[t[2]] - 1 + s~len[t[2]]
+        m~pieces[d] = text~substr(x, y - x)
+      end
+    end
+    out~append(m)
+    i = max(e + 1, i + 1)
+  end
+  return out
+::routine fits                            -- the pattern from its item w on, at token i: the token after it, or 0
+  use strict arg key, i, n, want, w, pieces, taken
+  do while w <= want~items
+    if pieces~hasIndex(w) then leave
+    if i > n then return 0
+    if key[i] \== want[w] then return 0
+    i += 1; w += 1
+  end
+  if w > want~items then return i
+  d = pieces[w]
+  if taken~hasIndex(d) then do            -- again: the same piece
+    t = taken[d]
+    do k = t[1] to t[2]
+      if i > n then return 0
+      if bare(key[i]) \== bare(key[k]) then return 0
+      i += 1
+    end
+    return fits(key, i, n, want, w + 1, pieces, taken)
+  end
+  depth = 0
+  last = 0                                -- (a piece at the pattern's end is as long as the statement lets it be)
+  do e = i to n
+    k = bare(key[e])
+    if k == ";" | k == "para" then leave
+    c = k~right(1)
+    if k~length <= 2 & k~left(1) \== "W" then select
+      when "([{"~pos(c) > 0 then depth += 1
+      when ")]}"~pos(c) > 0 then do; depth -= 1; if depth < 0 then leave e; end
+      otherwise nop
+    end
+    if depth > 0 then iterate
+    if w = want~items then do; last = e; iterate; end
+    taken[d] = .array~of(i, e)
+    r = fits(key, e + 1, n, want, w + 1, pieces, taken)
+    if r > 0 then return r
+    taken~remove(d)
+  end
+  if last = 0 then return 0
+  taken[d] = .array~of(i, last)
+  return last + 1
+::routine bare
+  use strict arg k
+  if k~length > 1 & k~left(1) == "+" then return k~substr(2)
+  return k
+::routine lineStarts                      -- where each line of a text starts, whatever its line ends
+  use strict arg text
+  out = .array~of(1)
+  at = 1; cr = text~pos("0d"x) > 0
+  do forever
+    p = text~pos("0a"x, at)
+    if cr then do
+      q = text~pos("0d"x, at)
+      if q > 0 & (p = 0 | q < p) then do; p = q; if text~substr(q + 1, 1) == "0a"x then p += 1; end
+    end
+    if p = 0 then return out
+    at = p + 1
+    out~append(at)
+  end
+
+::requires "OodSource.cls"
 ::requires "rxregexp.cls"

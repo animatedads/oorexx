@@ -87,6 +87,7 @@
 ::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
+::requires "OodFindDlg.cls"               -- finding (v0.91)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
@@ -1554,7 +1555,9 @@ notDesign:
 
 /* ---- the programmer's tools and the comparison (v0.90) ---- */
 ::method editorCommands                   -- the Editor menu: a text's key and the editor's command; "-": a line
-  return .array~of(.array~of("ed.goto", "gotoLine"), .array~of("ed.bracket", "gotoBracket"), .array~of("-"), -
+  return .array~of(.array~of("ed.findFiles", "findInFiles"), .array~of("ed.nextResult", "nextResult"), .array~of("ed.definition", "definition"), -
+    .array~of("ed.uses", "uses"), .array~of("ed.names", "names"), .array~of("ed.back", "goBack"), .array~of("ed.file", "FILE"), .array~of("-"), -
+    .array~of("ed.goto", "gotoLine"), .array~of("ed.bracket", "gotoBracket"), .array~of("-"), -
     .array~of("ed.duplicate", "duplicateLines"), .array~of("ed.deleteLines", "deleteLines"), .array~of("ed.up", "moveLinesUp"), -
     .array~of("ed.down", "moveLinesDown"), .array~of("ed.join", "joinLines"), .array~of("ed.comment", "toggleComment"), -
     .array~of("ed.sort", "sortLines"), .array~of("ed.unique", "uniqueLines"), .array~of("ed.trim", "trimLines"), .array~of("-"), -
@@ -1565,6 +1568,7 @@ notDesign:
 ::method onEditorCommand unguarded        -- on the editor the person was in last
   use arg id
   c = self~editorCommands[id - 429]
+  if c[2] == "FILE" then return self~editFile
   ed = self~editor
   if self~lastEditor == "DOC" then ed = self~docEditor
   ed~proxy~focus
@@ -1581,8 +1585,156 @@ notDesign:
       if ed~recording then self~status(.OodUi~text("ed.recording"))
       else if ed~macro \== .nil then self~status(.OodUi~text("ed.recorded", ed~macro~steps~items))
     end
+    when what == "FINDINFILES" then self~findInFiles(ed)
+    when what == "NEXTRESULT" then self~nextResult(1)
+    when what == "PREVIOUSRESULT" then self~nextResult(-1)
+    when what == "DEFINITION" then self~goDefinition(ed)
+    when what == "USES" then self~showUses(ed)
+    when what == "NAMES" then self~showNames
+    when what == "BACK" then self~goBack
     otherwise nop
   end
+/* finding (v0.91): in the project or a folder, a name's definition and uses */
+::method finding unguarded                -- what was asked and found last
+  expose findState
+  if \var("FINDSTATE") then do
+    f = "."
+    if self~path \== "" then f = filespec("location", self~path)
+    if f == "" then f = "."
+    findState = .OodFindState~new(f)
+  end
+  return findState
+::method findInFiles unguarded
+  use strict arg ed
+  self~commitCode
+  st = self~finding
+  t = ed~selectedText
+  if t \== "" & t~pos("0a"x) = 0 then st~options~pattern = t
+  st~changed = .false
+  d = .OodFindDlg~new(st, self~project)
+  done = d~execute("SHOWTOP")
+  if st~changed then self~codeReplaced
+  if done = 1 & d~goto \== .nil then self~goHit(d~goto)
+::method codeReplaced unguarded private   -- code changed behind the editor: shown again as it is
+  t = self~codeTarget
+  self~codeTarget = .nil
+  self~dirty = .true
+  self~design~noteChange
+  self~fillTree
+  self~showTitle
+  if t \== .nil then self~openCode(t)
+  self~drawTabs
+::method nextResult unguarded
+  use strict arg by
+  h = self~finding~step(by)
+  if h == .nil then do; self~status(.OodUi~text("studio.noResults")); return; end
+  self~goHit(h)
+  self~status(.OodUi~text("studio.result", self~finding~at, self~finding~finder~hits~items, h~string))
+::method herePlace unguarded private      -- where the person is: .array~of(kind, entry or document, code target, offset)
+  if self~lastEditor == "DOC" & self~docView \== .nil then return .array~of("DOC", self~docView~doc, .nil, self~docEditor~sel~caret)
+  if self~codeTarget == .nil then return .nil
+  return .array~of("CODE", self~project~formOf(self~design), self~codeTarget, self~editor~sel~caret)
+::method goHit unguarded                  -- to a hit, wherever it is; the place left is remembered
+  expose backs
+  use strict arg h
+  here = self~herePlace
+  if here \== .nil then do
+    if \var("BACKS") then backs = .array~new
+    backs~append(here)
+    if backs~items > 50 then backs~delete(1)
+  end
+  p = h~place
+  select case p~kind
+    when "CODE" then do
+      self~openTab("FORM", p~form)
+      self~openCode(p~target)
+      self~showSpot(self~editor, h)
+    end
+    when "DOC" then do
+      self~openTab("DOC", p~doc)
+      self~showSpot(self~docEditor, h)
+    end
+    otherwise do
+      signal on syntax name unread
+      .OodFileEditDlg~new(p~path, h~line, h~column, h~length)~execute("SHOWTOP")
+    end
+  end
+  return
+unread:
+  self~status(.OodUi~text("cmp.notThere", p~label))
+  return
+::method showSpot unguarded private
+  use strict arg ed, h
+  b = ed~buffer
+  a = b~offsetOf(min(h~line, b~lineCount), h~column)
+  ed~select(a, min(b~length + 1, a + h~length))
+  ed~proxy~focus
+  ed~after
+::method goBack unguarded
+  expose backs
+  if \var("BACKS") then backs = .array~new
+  if backs~items = 0 then do; self~status(.OodUi~text("studio.noBack")); return; end
+  b = backs[backs~items]; backs~delete(backs~items)
+  if b[1] == "DOC" then do; self~openTab("DOC", b[2]); ed = self~docEditor; end
+  else do
+    if b[2] \== .nil then self~openTab("FORM", b[2])
+    self~openCode(b[3])
+    ed = self~editor
+  end
+  ed~moveTo(min(b[4], ed~buffer~length + 1))
+  ed~proxy~focus
+  ed~after
+::method nameHere unguarded private       -- .array~of(name, kind) at the caret; .nil, and said, when there is none
+  use strict arg ed
+  p = ed~buffer~posOf(ed~sel~caret)
+  a = .OodSymbolIndex~at(ed~buffer~line(p[1]), p[2])
+  if a == .nil then self~status(.OodUi~text("studio.noWord"))
+  return a
+::method goDefinition unguarded
+  use strict arg ed
+  a = self~nameHere(ed)
+  if a == .nil then return
+  self~commitCode
+  s = .OodSymbolIndex~new(oodProjectPlaces(self~project))~definitions(a[1], a[2])
+  if s~items = 0 then do                   -- not in the project: in what its programs require
+    folder = "."; if self~path \== "" then folder = filespec("location", self~path)
+    texts = .array~new
+    do f over self~project~forms; texts~append(f~design~generate); end
+    s = .OodSymbolIndex~new(oodLibraryPlaces(texts, folder))~definitions(a[1], a[2])
+  end
+  select
+    when s~items = 0 then self~status(.OodUi~text("studio.noDefinition", a[1]))
+    when s~items = 1 then self~goHit(s[1]~hit)
+    otherwise do
+      hits = .array~new; heads = .array~new
+      do x over s; hits~append(x~hit); heads~append(x~string); end
+      d = .OodHitsDlg~new(.OodUi~text("studio.definitions", a[1]), hits, heads)
+      if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+    end
+  end
+::method showUses unguarded
+  use strict arg ed
+  a = self~nameHere(ed)
+  if a == .nil then return
+  self~commitCode
+  h = .OodSymbolIndex~new(oodProjectPlaces(self~project))~references(a[1])
+  d = .OodHitsDlg~new(.OodUi~text("studio.uses", a[1]), h)
+  if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method showNames unguarded
+  self~commitCode
+  hits = .array~new; heads = .array~new
+  do x over .OodSymbolIndex~new(oodProjectPlaces(self~project))~symbols; hits~append(x~hit); heads~append(x~string); end
+  d = .OodHitsDlg~new(.OodUi~text("studio.names"), hits, heads)
+  if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method editFile unguarded
+  f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD", .OodUi~text("studio.whichFile"))
+  if f == "" | f == 0 then return 0
+  signal on syntax name unread
+  .OodFileEditDlg~new(f)~execute("SHOWTOP")
+  return 0
+unread:
+  self~status(.OodUi~text("cmp.notThere", f))
+  return 0
 ::method onCompare unguarded
   self~commitCode
   d = .OodCompareWhatDlg~new(self~path)

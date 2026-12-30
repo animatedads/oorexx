@@ -153,6 +153,7 @@
   use strict arg design, names, first = 1
   chosen = ""
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   self~create(30, 30, 300, 170, .OodUi~text("insert.head"), "CENTER")
 ::method defineDialog
   self~createListBox(100, 6, 6, 100, 140, "VSCROLL NOTIFY")
@@ -198,6 +199,7 @@
   use strict arg title, labels
   chosen = 0
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   self~create(30, 30, 260, 130, title, "CENTER")
 ::method defineDialog
   self~createListBox(100, 6, 6, 248, 100, "VSCROLL NOTIFY")
@@ -235,6 +237,7 @@
 ::method init
   use strict arg host, preselect = ""
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   self~host = host; self~preselect = preselect
   self~create(30, 20, 300, 220, .OodUi~text("plugins.title"), "CENTER")
 ::method defineDialog
@@ -366,6 +369,7 @@ refused:
   expose host code context ids preferred
   use strict arg host, code, context = "", preferred = ""
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   ids = host~enabledFor("assist")~space~makeArray(" ")
   self~applied = .nil
   self~create(20, 16, 420, 260, .OodUi~text("ask.title"), "CENTER THICKFRAME")
@@ -459,6 +463,7 @@ failed:
   expose studio host ids files hist
   use strict arg studio, host
   forward class (super) arguments (.array~new) continue
+  self~noAutoDetection                     -- (else execute's setData, after initDialog, empties what it filled: t50_dialogs)
   ids = host~enabledFor("scm")~space~makeArray(" ")
   files = .array~new; hist = .array~new
   self~create(20, 14, 420, 296, .OodUi~text("scm.title"), "CENTER")

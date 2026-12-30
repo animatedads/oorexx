@@ -237,7 +237,7 @@ call check "  Ctrl+Y redoes it", ed~buffer~line(2) == "  say i"
 ed~keyMap~bind("114", "upperWord")
 ed~commands = .ShoutingCommands~new
 call check "  a bound key runs an overriding command", ed~key(114) & ed~buffer~line(2) == "  SAY I"
-call check "  an unbound key is not handled", \ed~key(115)
+call check "  an unbound key is not handled", \ed~key(118)
 -- the mouse: a click sets the caret, a drag selects, a double click a word
 ed~setText("alpha beta gamma")
 gw = ed~view~textX

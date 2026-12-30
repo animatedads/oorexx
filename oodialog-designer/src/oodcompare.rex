@@ -46,6 +46,11 @@
    What counts:  -i the letters' case does not, -b how many blanks does not,
      -w blanks do not at all, -B empty lines do not, -columns 7-72,
      -starting S, -containing S, -ending S leave out such lines (each may be repeated)
+     -code            compared as code: line breaks, indenting, blanks and, in
+                      Rexx, case and quotes do not count
+     -code=KIND       the same, read as rexx c java javascript css sql cobol jcl
+                      python json xml or text (else: by the file's name)
+     -nocomments      with -code: the comments do not count either
    The end's code: 0 the same (or merged), 1 different (or conflicts left), 2 an error.
    With git:
      git config difftool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE"'
@@ -67,6 +72,8 @@ do while i <= args~items
     when "-b" then o~ignoreBlanks = "CHANGE"
     when "-w" then o~ignoreBlanks = "ALL"
     when "-B" then o~ignoreBlankLines = .true
+    when "-code" then o~asCode = .true
+    when "-nocomments" then do; o~asCode = .true; o~ignoreComments = .true; end
     when "-columns" then do; i += 1; o~columns = args[i]; end
     when "-starting" then do; i += 1; o~ignoreStarting~append(args[i]); end
     when "-containing" then do; i += 1; o~ignoreContaining~append(args[i]); end
@@ -76,6 +83,7 @@ do while i <= args~items
       exit 0
     end
     otherwise do
+      if a~left(6) == "-code=" then do; o~asCode = .true; o~codeKind = a~substr(7); i += 1; iterate; end
       if a~left(1) == "-" & a \== "-" then exit wrong("no such option:" a "(-h says which there are)")
       names~append(a)
     end
@@ -93,11 +101,11 @@ select case do_
     if \folders then exit wrong("-list is for folders")
     f = .OodFolderCompare~new(names[1], names[2], o)
     do e over f~entries; if e[2] \== "SAME" then say e[2]~left(9) e[1]; end
-    exit f~count("SAME") \= f~entries~items
+    exit f~count("SAME") + f~count("LAYOUT") \= f~entries~items
   end
   when "MERGE" then do
     if names~items < 3 then exit wrong("a merge needs mine, theirs and base")
-    m = .OodMerge3~new(oodReadFile(names[3]), oodReadFile(names[1]), oodReadFile(names[2]))
+    m = .OodMerge3~new(oodReadFile(names[3]), oodReadFile(names[1]), oodReadFile(names[2]), o~forFile(names[1]))
     t = m~text(names[1], names[2])
     if names~items > 3 then do; if \put(names[4], t) then exit wrong("not written:" names[4]); end
     else call charout , t
@@ -110,7 +118,7 @@ select case do_
       if do_ == "PATCH" then do; say "the files" names[1] "and" names[2] "differ (no text)"; exit 1; end
       a = oodHexLines(a); b = oodHexLines(b); o~columns = "11-58"
     end
-    c = .OodCompare~new(a, b, o)
+    c = .OodCompare~new(a, b, o~forFile(names[1], a))
     if do_ == "PATCH" then do
       if c~same then exit 0                -- (what the options leave out is no difference)
       call charout , c~patch(names[1], names[2])
