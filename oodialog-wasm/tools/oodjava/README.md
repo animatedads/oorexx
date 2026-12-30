@@ -21,24 +21,33 @@ program end without an error when its windows are closed. A probe is not a pass 
 Most steps files are written for the browser page (`eval`, `expect`); playing them needs Java
 dialects, as the Qt6 renderer has.
 
-## Result (dev21 with layer v0.43.2): `results-20261230.tsv`
+## Results
 
-- The renderer's own gate: 1,871 assertions in 24 programs pass, with main's layer v0.43.2 merged in.
-- Its two Rexx witnesses, `tests/bridge.rex` and `tests/ooDialogWitness.rex`, pass.
-- 52 tests probed: 49 show their dialog and end cleanly, ooPaint's six among them.
-- 10 tests played or run without steps: 3 give the expected output (`t54_sysini`,
-  `t59_trackbarsel`, `t02_timed`, which has no expected output and ends cleanly).
+| Run (30 Dec 2026, layer v0.43.2, Xvfb) | Probed: shows and ends | Played: expected output |
+| --- | --- | --- |
+| dev21, native ooRexx 5.3 + BSF4ooRexx (`results-20261230.tsv`) | 49 of 52 | 2 of 10 |
+| dev22, native ooRexx 5.3 + BSF4ooRexx (`results-dev22-native-20261230.tsv`) | 52 of 52 | 2 of 10 |
+| dev22, ooRexxjava `rexxj`, ooRexx 5.3.0 r14284 on the JVM (`results-dev22-rexxj-20261230.tsv`) | 51 of 52 | 2 of 10 |
 
-Faults of the renderer found:
+- The renderer's own gate at dev22: 25 programs, 1,885 assertions. Its two Rexx witnesses pass on both interpreters.
+- The one probe that differs on `rexxj` is `t44_gdibatch`, and it is the probe's fault: the program draws 4,000
+  calls in its initDialog (1,236 ms on `rexxj`, 522 ms natively) and the probe closed the window after 1.2 s,
+  while it was still drawing. Played with a wait for its text, it gives its output and ends.
+- The two that give the expected output are `t54_sysini` and `t59_trackbarsel`. `t02_timed` has no expected
+  output; its dialog closes itself before the player's first wait.
 
-1. `t26_scrollbar`: `DateTimePicker~setRange` raises `DateTimeParseException: Text '2026-11-01'
-   could not be parsed at index 10`. `CommonControls.java` line 330 parses a date with
-   `LocalDateTime.parse`.
-2. `t40_ilmore`: `createToolBar(10, "FLAT")` raises `NumberFormatException: For input string: "FLAT"`
-   in `create`.
-3. `t10_propsheet` (suspected): the property sheet shows, and its OK button, pressed with
-   `doClick`, does not end the program. Other dialogs end by the same way of pressing. Not proven
-   with a real mouse.
+Faults of the renderer found at dev21, fixed in dev22 by Claude (Fable 5.2), with `tests/Dev22Test.java`
+(14 assertions; it fails on dev21):
+
+1. `t26_scrollbar`: `DateTimePicker~setRange` raised `DateTimeParseException: Text '2026-11-01' could not
+   be parsed at index 10`. The layer sends a range's limits as dates without a time. They are now taken
+   as the low day's start and the high day's end.
+2. `t40_ilmore`: `createToolBar(10, "FLAT")` raised `NumberFormatException: For input string: "FLAT"`.
+   A bar created with its style where the rectangle would be now takes the words as its style.
+
+Withdrawn: `t10_propsheet` was reported as a suspected fault. It is not one. The test's page refuses OK
+while its name is empty, as the test means it to, and the probe kept pressing OK. The probe now cancels
+a dialog that refuses its first way out.
 
 Not faults of the renderer:
 
@@ -49,7 +58,17 @@ Not faults of the renderer:
 - `t49_testhooks`: the output differs only in the program's folder name.
 - `t08_keys`, `t21_natives`, `t34_gridinfo`: a step the player does not know.
 
-Not tested: Josep Maria Blasco's ooRexxjava (`rexxj`), a physical display, a real mouse, Windows, macOS.
+Not tested: a physical display, a real mouse, Windows, macOS.
+
+## ooRexxjava (`rexxj`)
+
+Built here from JosepMariaBlasco/ooRexxjava at 4486d8d with its own `build.sh` (wasi-sdk 34, ooRexx trunk
+r14284, BSF4ooRexx r1131, Endive). Two things were needed that are not in the repository: an `svn`
+on the PATH (a stand-in that exports over HTTPS with `svnget.py` served here), and an empty
+`patches/SHA256SUMS`, which `build.sh` reads and the repository no longer has.
+
+    export CLASSPATH=$P:$J/build/classes REXX_PATH=$J/build/kit
+    OODJ_REXX=/path/to/dist/rexxj OODJ_TIMEOUT=120 sh oodjsuite.sh out.tsv
 
 ## To run it again
 

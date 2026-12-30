@@ -1,6 +1,7 @@
 #!/bin/sh
 # oodjsuite.sh -- run the port's own tests on the Java/Swing renderer under real ooRexx with BSF4ooRexx.
 #   usage: sh oodjsuite.sh OUT.tsv [test.rex ...]        (default: every tests/t*.rex)
+#   OODJ_REXX names the interpreter (default rexx; ooRexxjava: its dist/rexxj).  OODJ_TIMEOUT: seconds a test (75).
 #   needs: rexx with BSF.CLS and the staged kit on REXX_PATH, the renderer's and the player's classes on
 #          CLASSPATH, and a display (DISPLAY; Xvfb will do).
 # A test whose steps name only verbs the player knows is PLAYED and its output compared with .expect.
@@ -16,7 +17,7 @@ for prog in "$@"; do
   if [ ! -f $steps ]; then mode=NOSTEPS
   elif ! grep -v "^#" $steps | grep -qE "^(eval|expect|mouse|fill|select|type|viewport|drag|upload)"; then mode=PLAY; fi
   arg=PROBE; [ $mode = PLAY ] && arg=$steps
-  ( cd $W && timeout 75 rexx $HERE/oodjrun.rex $arg $W/$name.plog $W/$name.rex > $W/$name.out 2> $W/$name.err ); rc=$?
+  ( cd $W && timeout ${OODJ_TIMEOUT:-75} ${OODJ_REXX:-rexx} $HERE/oodjrun.rex $arg $W/$name.plog $W/$name.rex > $W/$name.out 2> $W/$name.err ); rc=$?
   res=$(grep "^RESULT" $W/$name.plog 2>/dev/null | head -1 | cut -c8-160); shown=$(grep "^SHOWN" $W/$name.plog 2>/dev/null | cut -c7-120)
   same=-; if [ -f $W/$name.expect ]; then if tr -d '\007' < $W/$name.out | cmp -s - $W/$name.expect; then same=same; else same=differs; fi; fi
   err=$(grep -m1 -E "Error [0-9]+|rror [0-9]+ running|Exception|native function" $W/$name.out $W/$name.err 2>/dev/null | cut -c1-150 | tr '\t' ' ')

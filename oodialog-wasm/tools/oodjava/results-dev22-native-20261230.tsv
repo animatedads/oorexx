@@ -1,0 +1,63 @@
+test	mode	rc	output	player	window	error
+t01_simple	PROBE	0	differs	closed	window "Simple Dialog" 350x158 components 11; 	
+t02_timed	PLAY	0	-	STEPFAILED line 1: wait .ood-msgbox >> text=Proceed? | showing: window "Information" 262x90 components 14; 		
+t03_views	PROBE	0	differs	closed	window "Views" 525x333 components 34; 	
+t04_menu	PROBE	0	differs	closed	window "Menus" 385x179 components 17; 	
+t05_misc	PROBE	0	differs	closed	window "More controls" 350x193 components 19; 	
+t06_resdialog	PROBE	0	differs	closed	window "From app.dll" 315x161 components 13; 	
+t07_bitmaps	PROBE	0	differs	closed	window "Bitmaps" 350x175 components 8; 	
+t08_keys	PLAY	0	differs	UNSUPPORTED line 1: wait .ood-dlg input		
+t09_filedialog	PROBE	0	differs	closed	window "Pick a text file" 455x308 components 25; 	
+t10_propsheet	PROBE	0	differs	closed	window "Settings" 322x207 components 16; 	
+t11_controldialog	PROBE	0	differs	closed	window "Control dialogs" 385x228 components 21; 	
+t12_tips	PROBE	0	differs	closed	window "Tips and image lists" 315x158 components 19; 	
+t13_resize	PROBE	0	differs	closed	window "Resize me" 280x140 components 16; 	
+t14_owned	PROBE	0	same	closed	window "Owner" 245x105 components 6; window "Palette" 140x70 components 6; 	
+t15_shell	PROBE	0	differs	closed	window "Shell open" 455x308 components 25; 	
+t16_winnames	PLAY	1	differs	played		t16_winnames.out:Error 43.901 Could not find file "parts\helper.cls" for ::REQUIRES.
+t17_srcdir	PLAY	1	differs	played		t17_srcdir.out:Error 43.901 Could not find file "lib/Asker.cls" for ::REQUIRES.
+t18_pagedtab	PROBE	0	same	closed	window "Paged tab" 385x228 components 28; 	
+t20_lvrows	PROBE	0	differs	closed	window "Rows" 455x263 components 21; 	
+t21_natives	PLAY	0	differs	UNSUPPORTED line 2: click .ood-dlg input[placeholder="type here"]		
+t22_statusbar	PROBE	0	differs	closed	window "Status bar" 420x263 components 37; 	
+t23_toolbar	PROBE	0	differs	closed	window "Tool bar" 420x210 components 18; 	
+t24_fit	PROBE	0	same	closed	window "Far away" 350x210 components 7; 	
+t25_rebar	PROBE	0	differs	closed	window "Re-bar" 455x228 components 27; 	
+t26_scrollbar	PROBE	0	differs	closed	window "Scroll bar" 420x193 components 20; 	
+t27_sheetpages	PROBE	0	differs	closed	window "Pages" 357x224 components 21; 	
+t28_scattered	PROBE	0	differs	closed	window "Scattered natives" 455x333 components 50; 	
+t29_sheetpopup	PROBE	0	differs	closed	window "Owner" 315x123 components 9; 	
+t30_usermsg	PROBE	0	differs	closed	window "User messages" 420x263 components 30; 	
+t31_kdeimages	PROBE	0	same	closed	window "KDE images" 350x175 components 10; 	
+t32_tabowner	PROBE	0	differs	closed	window "Tab owner" 525x228 components 29; 	
+t33_customize	PROBE	0	differs	closed	window "Custom open" 455x595 components 39; 	
+t34_gridinfo	PLAY	0	differs	UNSUPPORTED line 2: click .ood-dlg >> button:text-is("Run")		
+t35_imagelists	PROBE	0	differs	closed	window "Image lists" 525x333 components 45; 	
+t37_lvtvevents	PROBE	0	differs	closed	window "List and tree events" 578x350 components 54; 	
+t38_dtpevents	PROBE	0	differs	closed	window "Date and time pickers" 525x298 components 44; 	
+t39_dlgevents	PROBE	0	differs	closed	window "Main" 350x193 components 9; 	
+t40_ilmore	PROBE	0	differs	closed	window "More image lists" 385x228 components 25; 	
+t41_udaccel	PROBE	0	differs	closed	window "Acceleration" 280x140 components 12; 	
+t42_oopaint	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t43_oopaint_tools	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t44_gdibatch	PROBE	0	-	closed	window "Batched drawing" 420x245 components 8; 	
+t45_dropfiles	PROBE	0	differs	closed	window "Drop files here" 385x210 components 17; 	
+t46_scaledrect	PROBE	0	same	closed	window "Wider than the window" 1225x350 components 8; 	
+t47_onepaint	PROBE	0	same	closed	window "One paint, one step" 385x210 components 10; 	
+t48_catdlg	PROBE	0	differs	closed	window "Category test" 455x263 components 32; 	
+t49_testhooks	PLAY	0	differs	played		
+t50_messages	PROBE	0	differs	closed	window "Messages" 525x350 components 116; 	
+t51_events	PROBE	0	differs	closed	window "Events" 560x368 components 103; 	
+t52_barevents	PROBE	0	differs	closed	window "Bar events" 560x333 components 71; 	
+t53_clipboard	PLAY	0	differs	STEPFAILED line 7: wait .ood-dlg >> text=checked | showing: window "Clipboard" 385x140 components 9; 		
+t53_multifile	PROBE	0	differs	closed	window "Pick two files" 455x308 components 25; 	
+t53_oopaint_view	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t54_oopaint_sketch	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t54_sysini	NOSTEPS	0	same			
+t55_fastdrag	PROBE	0	differs	closed	window "t55 fast drag" 315x158 components 8; 	
+t55_oopaint_drop	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t56_lastmove	PROBE	0	differs	closed	window "t56 last move" 315x158 components 8; 	
+t56_oopaint_new	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t57_sbarend	PROBE	0	differs	closed	window "Scroll bar ends" 420x105 components 10; 	
+t58_sizingmin	PROBE	0	same	closed	window "t58: a title long enough to keep the dialog wide" 455x210 components 7; 	
+t59_trackbarsel	PLAY	0	same	played		
