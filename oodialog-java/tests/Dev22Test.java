@@ -16,7 +16,7 @@ public final class Dev22Test {
             SwingUtilities.invokeAndWait(()->{
                 act(r,"create",spec("1"),ctl("DATETIMEPICKER","21","",""),
                     rec("kind","TOOLBAR","id","10","x","FLAT","y","","cx","","cy","","text","","opts",""),
-                    ctl("EDIT","30","one two",""),ctl("SCROLLBAR","40","",""),
+                    ctl("EDIT","30","one two",""),ctl("STATIC","50","Click me","NOTIFY"),ctl("SCROLLBAR","40","",""),
                     rec("kind","STATUSBAR","id","11","x","","y","","cx","","cy","","text","","opts",""));
                 // 1. a range of two dates, as oodWeb.cls's dtp_setRange sends it
                 same(op(r,"1","21","dtp.set","2026-11-15T10:00:00"),"1");
@@ -56,7 +56,12 @@ public final class Dev22Test {
                 same(r.pollEvent("200"),"1\u001fSB\u001f40\u001f"+codes[i]+"\u001f0");same(r.pollEvent("200"),"1\u001fSB\u001f40\u001f8\u001f0");
             }
             same(r.pollEvent("0"),"");
+            // dev25: childAt outside the dialog answers nothing; a static text with NOTIFY sends its click
+            same(op(r,"1","0","childAt","-50","-50"),"");same(op(r,"1","0","childAt","6","7").isEmpty(),false);
+            SwingUtilities.invokeAndWait(()->{java.awt.Component st=r.componentForTest("1","50");
+                st.dispatchEvent(new java.awt.event.MouseEvent(st,java.awt.event.MouseEvent.MOUSE_CLICKED,System.currentTimeMillis(),0,2,2,1,false,java.awt.event.MouseEvent.BUTTON1));});
+            same(r.pollEvent("200"),"1\u001fCMD\u001f50\u001f0\u001f");
         }
-        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call, scroll bar keys");
+        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call, scroll bar keys, childAt outside, a static text click");
     }
 }

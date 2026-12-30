@@ -5,6 +5,22 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev25 (30 December 2026, Claude (Fable 5.2))
+
+Four faults, each found by playing one of the port's own tests on this renderer:
+
+1. connectNotifyEvent produced nothing. Every control now sends NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_SETFOCUS,
+   NM_KILLFOCUS and NM_RETURN when connected, as the page does (t30_usermsg).
+2. A static text with NOTIFY sends its click and double click (STN_CLICKED, STN_DBLCLK).
+3. childWindowFromPoint for a point outside the dialog answered the dialog's handle; it answers 0 (t28_scattered).
+4. A message box owned by a dialog that was ending was closed with it and answered as if chosen (Yes for a
+   Yes/No box): about 1 run in 10 of t02_timed. A box closed by its owner's disposal is shown again without an
+   owner. The cause is read from the code and from the fix's effect (30 of 30 afterwards); the owner was not
+   observed directly.
+
+Also: a status bar part is named `ood-stbpart` and an up-down control `ood-ud`, for tests.
+Gate: 25 programs pass.
+
 ## dev24 (30 December 2026, Claude (Fable 5.2))
 
 A child dialog's root is named `ood-child`, as the page names it, so a test can find it in Swing's tree.

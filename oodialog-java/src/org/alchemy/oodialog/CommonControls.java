@@ -142,7 +142,7 @@ final class CommonControls {
         }
     }
     static final class Status extends Control {
-        static final class Part extends JLabel {int edge;Part(int e){super("");edge=e;setBorder(BorderFactory.createEmptyBorder(2,5,2,5));}}
+        static final class Part extends JLabel {int edge;Part(int e){super("");edge=e;setName("ood-stbpart");setBorder(BorderFactory.createEmptyBorder(2,5,2,5));}}
         final List<Part> parts=new ArrayList<>();final Part simplePart=new Part(-1);
         final Function<String,BufferedImage> images;final Views.Notice note;boolean simple;int minHeight=22;String bk="";
         Status(Function<String,BufferedImage> images,Views.Notice note){super(null);this.images=images;this.note=note;parts.add(new Part(-1));wire(this);render();}
@@ -186,6 +186,7 @@ final class CommonControls {
         final List<javax.swing.Timer> timers=new ArrayList<>();
         UpDown(String opts,int buddy,Views.Notice note,BiConsumer<Integer,Integer> update){
             super(new GridLayout(2,1));this.buddy=buddy;wrap=has(opts,"WRAP");setInt=has(opts,"BUDDYINT")||has(opts,"SETBUDDYINT");this.note=note;this.update=update;
+            setName("ood-ud");                            // dev25: named as the page names it, for tests
             addButton("▴",1);addButton("▾",-1);
         }
         int increment(long ms){int v=1;for(int[] e:accel)if(ms>=e[0]*1000L)v=e[1];return v;}
