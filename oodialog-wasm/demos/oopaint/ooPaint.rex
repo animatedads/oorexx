@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.8.0"
-::constant module_lastChanged "2026-12-24"
+::constant module_version "0.9.0"
+::constant module_lastChanged "2026-12-29"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -666,6 +666,7 @@ return 0
   end
   region = .nil
   dirty = .set~new
+  low = .nil                                       -- the lowest layer whose paint changed, when no layer is dirty
   do pair over step
     cmd = pair[2]
     if cmd~kind == "CLEAR" then do                 -- the layer's earlier paint comes back: everything it drew
@@ -674,11 +675,16 @@ return 0
       region = paintUnion(region, doc~layerBox(k))
     end
     else if cmd~kind == "STROKE" then do
-      dirty~put(doc~indexOf(pair[1]))
+      k = doc~indexOf(pair[1])
+      if doc~undoInPlace(pair[1], cmd) then do         -- its cells put back: the layer needs no new working, only drawing
+        if low == .nil then low = k
+        else low = min(low, k)
+      end
+      else dirty~put(k)
       region = paintUnion(region, cmd~bbox)
     end
   end
-  self~repaintRegion(region, dirty, "Undone")
+  self~repaintRegion(region, dirty, "Undone", low)
 
 ::method onDry unguarded
   doc = self~canvas~document
@@ -908,7 +914,7 @@ return 0
    4000 pixels each way: smaller is no room to paint; larger takes a grid of
    1.8 million cells a layer and slow repaints. */
 ::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-24"
+::constant module_lastChanged "2026-12-29"
 ::constant MIN 200
 ::constant MAX 4000
 ::attribute size get
