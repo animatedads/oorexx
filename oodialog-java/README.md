@@ -5,6 +5,11 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev24 (30 December 2026, Claude (Fable 5.2))
+
+A child dialog's root is named `ood-child`, as the page names it, so a test can find it in Swing's tree.
+Nothing else in the renderer changed. The port's own tests: 16 pass (`oodialog-wasm/tools/oodjava/README.md`).
+
 ## dev23 (30 December 2026, Claude (Fable 5.2))
 
 Architecture: Tom Dyer. Coding: Claude (Fable 5.2). The lane passed to this chat on 30 December.

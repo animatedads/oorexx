@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ref.oodialog-wasm.state",
-  "version": "0.48",
+  "version": "0.49",
   "sphere": "oodialog-wasm",
   "title": "State at v0.41.1 and where the current state is recorded",
   "summary": "This article is a snapshot. The current figures are always in README.md of the project, with the version they were measured on; sweep.tsv and poke.tsv hold the per-example results.",
@@ -81,22 +81,22 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-690120d.zip",
-      "sha256": "45431bbab02b8b75f8a6021024d804c6a3620a2142e783bab75831511cd380c7",
+      "artifact": "oodialog-wasm-c64c96c.zip",
+      "sha256": "d6facb2f15264dcfaf6d6fd1b7399d9cfce955ef64f2a357ae2df55e9e03d7cc",
       "member": "oodialog-wasm/README.md",
       "line_start": 1250,
       "line_end": 1269,
       "claim": "What printing is here and what it needs.",
-      "note": "git archive of animatedads/oorexx commit 690120d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit c64c96c (branch oodialog-wasm)"
     },
     {
-      "artifact": "oodialog-wasm-690120d.zip",
-      "sha256": "45431bbab02b8b75f8a6021024d804c6a3620a2142e783bab75831511cd380c7",
+      "artifact": "oodialog-wasm-c64c96c.zip",
+      "sha256": "d6facb2f15264dcfaf6d6fd1b7399d9cfce955ef64f2a357ae2df55e9e03d7cc",
       "member": "oodialog-wasm/README.md",
       "line_start": 82,
       "line_end": 131,
       "claim": "The state section with counts.",
-      "note": "git archive of animatedads/oorexx commit 690120d (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit c64c96c (branch oodialog-wasm)"
     }
   ]
 }

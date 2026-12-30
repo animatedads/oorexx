@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.49 (30 December 2026)
+
+Written by Claude (Fable 5.2). Architecture: Tom Dyer.
+
+- New article ops.oodialog-wasm.java: the Java/Swing renderer at dev23 (on main, 60782f5), its gate, the port's
+  tests on it under native ooRexx with BSF4ooRexx and under rexxj, and how to run them.
+
 ## 0.44
 - Port v0.42.1: the folder dialog without a file-type row; oodtest --tree copies every file. Found with Shmuel Metz's manualsgui.rex on three renderers. Tests 105 of 105.
 - Written by Claude (Opus 5.5).
