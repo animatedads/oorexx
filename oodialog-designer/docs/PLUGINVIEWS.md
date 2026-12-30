@@ -107,9 +107,32 @@ is to agree with the game and PCB work.
   is not followed.
 - **Package:** `oorexx_inspector_clouseau` (authority v1.4.2).
 
+### Transactions (`plugins/cics`, v0.89)
+
+- **A script** is a project document that ends in `.kicks` or `.cics`, in the
+  form of the screen designer's `Kicks.rex`: `job`, `map`, `program`, `file`,
+  `transaction`, then `screen`, `enter`, `send`, `shows`, `shows not`,
+  `refused`. The files it names are project documents.
+- **Two systems, one interface** (`CicsSystem` in `CicsScript.cls`): `setUp`,
+  `start`, `fields`, `enter`, `send`, `rows`, `close`. The runner does not know
+  which it has.
+  - `CicsOs4.cls`: AlchemyOS4, from the same folder of classes as Steel Cage
+    (`plugins/cage/CageClasses.cls`). A new system for each Run or Start.
+  - `CicsMvs.cls` and `CicsDesk.rex`: a process beside the studio that keeps
+    MVS and the terminal, and is asked through files in a temporary folder. It
+    ends with the view. It needs `AOS_HOME`, `AOS_VOLUMES` and `AOS_WORK`, or
+    the same three in the settings of the programs plugin; `AOS_WORK` with the
+    overlay `40-kicks` and an `aos.state`. TK5's volumes are not written.
+- **Time**, measured on two processors: the example's script takes about half
+  a minute on AlchemyOS4 and about a minute on MVS.
+- **One change at run time** (`cicsQuickly`): the platform keeps the storage of
+  every program after a run, 5 MB for each EXEC CICS as well, which was 5 of
+  the 7 seconds of a turn. The view tells it that those keep nothing.
+  Reported to its lane.
+
 ### Screens and programs in RPG, COBOL and CL (`plugins/screens`, `plugins/rpg`, v0.85; COBOL v0.88)
 
-- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev15. Its
+- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev19. Its
   README and sphere describe the buttons.
 - **Packages:** `oorexx_terminal_machine_v0.22-candidate27`,
   `oorexx_asm_machine_v0.1-dev52` (with its `isa/ibm-*.isa`), Alchemy Objects

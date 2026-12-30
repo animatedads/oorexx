@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.88.0
+# ooDialog Designer — v0.89.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -510,6 +510,34 @@ estate files they use (`tools/plugins.rex`) for t06–t09; without it, it uses
 a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
+
+## State (2026-12-29, v0.89.0)
+
+v0.89: **Transactions, on AlchemyOS4 and on MVS alike.** At Tom Dyer's word:
+what works on MVS should work on OS4 too. The view: Claude (Opus 5.6).
+
+- **A new plugin, Transactions (CICS)** (`plugins/cics`): maps (BMS), COBOL
+  with `EXEC CICS`, keyed files and a person at a terminal, from the project's
+  documents. **Run** plays a script and says which line is not so; **Start**
+  gives the terminal to the person; **System** changes between the two:
+  - **AlchemyOS4**, its CICS/400, in the designer's own process: also on the
+    page, with nothing to install;
+  - **MVS**: KICKS for TSO on AlchemyOS3xx, on the person's own computer.
+- **One script, one source.** The example (a customer file, its map, its
+  program) runs unchanged on both. For AlchemyOS4 the program is adapted on its
+  way in, and the report says how: a level 01 with a REDEFINES goes one level
+  down, the map's record NAMEO is written NAMEI, a VSAM cluster of an IDCAMS
+  job becomes a physical file with a key.
+- **Example** puts it into a project. In its program one line is new against
+  the screen designer's: the map is cleared before it is used (PF9 showed an
+  empty form on AlchemyOS4, and what KICKS showed was luck).
+- `oorexx_screen_designer` v0.1-dev19 (its Kicks.cls works MVS here).
+- The studio and the page say "working ..." while a button is at it. A long
+  detail gets the room that a short list does not need, few buttons leave the
+  room to the input line, and the page's detail holds a 24-line terminal.
+- Tests: t45_cics (23 checks, 26 with AlchemyOS3xx), st28_cics, `ptrans`.
+- Not here: `HANDLE CONDITION` and what else AlchemyOS4's CICS has not; a job
+  that is not IDCAMS; RPG and CL transactions, which AlchemyOS4 has and MVS not.
 
 ## State (2026-12-29, v0.88.0)
 

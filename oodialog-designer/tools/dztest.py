@@ -1866,6 +1866,31 @@ def sc_newcomer(pg):
     type_code(pg, 'say "fine"'); run(pg); press(pg, 'Button'); pg.keyboard.press('Escape'); wait_end(pg); settle(pg, 500)
     expect_in('mended: no error is said', 'ended, rc', status(pg))
 
+def sc_ptrans(pg):
+    """v0.89: transactions on the page: the example, its script on AlchemyOS4, a
+    line that is not so, and the terminal worked by hand; MVS says why not."""
+    ready(pg); pg.evaluate("localStorage.removeItem('oodDesigner.plugins')"); ready(pg)
+    pg.click('#btnPlugins'); pg.wait_for_selector('#plugPanel:not([hidden])'); settle(pg, 600)
+    pg.check('#pp-cics'); settle(pg, 3000); pg.click('#ppClose'); settle(pg, 600)
+    pg.click('#btnViews'); pg.wait_for_selector('#viewPanel:not([hidden])'); settle(pg, 2500)
+    say = lambda w, secs=240: pg.wait_for_function("(w) => document.getElementById('pvStatus').innerText.includes(w)", arg=w, timeout=secs * 1000)
+    press = lambda a, w: (pg.click('#pvActs button[data-act="%s"]' % a), say(w), settle(pg, 400))
+    def typed(line, w): pg.fill('#pvInput', line); pg.press('#pvInput', 'Enter'); say(w); settle(pg, 400)
+    press('new', 'The example is in the project'); t0 = time.time()
+    pg.click('#pvActs button[data-act="run"]'); settle(pg, 300)
+    expect('it says that it is at work', pg.inner_text('#pvStatus'), 'Run: working ...')
+    say('as said'); settle(pg, 400); log(f'  the script took {time.time() - t0:.0f} s, its classes fetched too')
+    expect('the script on AlchemyOS4, in the browser', 'all 15 as said, on AlchemyOS4' in pg.inner_text('#pvStatus'), True)
+    pg.screenshot(path=str(SHOTS / 'ptrans_run.png'))
+    was = pg.input_value('#pvDoc'); pg.fill('#pvDoc', was.replace('shows 1,250.50', 'shows 1,250.51')); settle(pg, 400)
+    press('run', 'is not so: shows 1,250.51')
+    expect('  the line is chosen in the script', pg.evaluate("(() => { const a = document.getElementById('pvDoc'); return a.value.slice(a.selectionStart, a.selectionEnd); })()"), 'shows 1,250.51')
+    pg.fill('#pvDoc', was); settle(pg, 400)
+    press('start', 'Ready on AlchemyOS4'); typed('shop', 'Sent: shop'); typed('CUSTNO=1042', 'Sent: CUSTNO=1042')
+    expect('by hand: Smith', 'Smith' in pg.inner_text('#pvDetail') and '1,250.50' in pg.inner_text('#pvDetail'), True)
+    pg.screenshot(path=str(SHOTS / 'ptrans_terminal.png'))
+    press('close', 'closed'); press('system', 'MVS runs on a computer only')
+
 def sc_treeclick(pg):
     """(v0.77) Code typed, then a slow click on another event in the tree: the
     code box is saved as it is left, and the tree must not be drawn again
@@ -1882,7 +1907,7 @@ def sc_treeclick(pg):
     pick_event(pg, name, first)
     expect('  the code typed before the click is kept', pg.input_value('#code').strip(), 'x = 1')
 
-SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick, 'newcomer': sc_newcomer}
+SCENARIOS = {'hand': sc_hand, 'calculator': sc_calculator, 'threads': sc_threads, 'refuse': sc_refuse, 'saveopen': sc_saveopen, 'views': sc_views, 'gadgets': sc_gadgets, 'libraries': sc_libraries, 'graph': sc_graph, 'trace': sc_trace, 'languages': sc_languages, 'ui_de': sc_ui_de, 'plugins': sc_plugins, 'assist': sc_assist, 'source': sc_source, 'bound': sc_bound, 'overview': sc_overview, 'labgraph': sc_labgraph, 'catch': sc_catch, 'labdrag': sc_labdrag, 'undo': sc_undo, 'studioundo': sc_studioundo, 'loading': sc_loading, 'studiolibs': sc_studiolibs, 'studioassist': sc_studioassist, 'studioproject': sc_studioproject, 'studioexamples': sc_studioexamples, 'studiowork': sc_studiowork, 'studioplugins': sc_studioplugins, 'calsize': sc_calsize, 'newkinds': sc_newkinds, 'resize': sc_resize, 'libmulti': sc_libmulti, 'msgicon': sc_msgicon, 'mover': sc_mover, 'platformer': sc_platformer, 'cratecrasher': sc_cratecrasher, 'components': sc_components, 'studio': sc_studio, 'tls': sc_tls, 'project': sc_project, 'pviews': sc_pviews, 'pterminals': sc_pterminals, 'pcage': sc_pcage, 'studiocage': sc_studiocage, 'treeclick': sc_treeclick, 'newcomer': sc_newcomer, 'ptrans': sc_ptrans}
 BROWSER = os.environ.get('DZTEST_BROWSER', 'chromium')
 def main():
     global BROWSER                               # (v0.77) --browser chromium|firefox|webkit, or DZTEST_BROWSER

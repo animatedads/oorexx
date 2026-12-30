@@ -98,7 +98,7 @@ call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
 do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
   if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
--- character screens and RPG (v0.85; v0.88 with COBOL: oorexx_screen_designer v0.1-dev15): what their views load by path
+-- character screens and RPG (v0.85; v0.88 with COBOL: oorexx_screen_designer v0.1-dev19): what their views load by path
 call layoutWhole "screens", estate, "oorexx_crypto_v0.1/src"
 call layoutWhole "screens", estate, "alchemy_objects_v0.8/src"
 call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/src"
@@ -106,8 +106,14 @@ call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/src"
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/isa", "ibm-*.isa"      -- (the instruction sets are data)
 -- Steel Cage (v0.86): its classes in one folder, and for the pages as one file, fetched when a network is first opened
 call makeDirs dst"/cage"
-do f over .array~of("CagePlugin.cls", "CageEstate.cls"); call copy src"/cage/"f, dst"/cage/"f; end
-call write dst"/cage/files.txt", "cage/CagePlugin.cls" || "0a"x || "cage/CageEstate.cls" || "0a"x
+do f over .array~of("CagePlugin.cls", "CageEstate.cls", "CageClasses.cls"); call copy src"/cage/"f, dst"/cage/"f; end
+call write dst"/cage/files.txt", "cage/CagePlugin.cls" || "0a"x || "cage/CageEstate.cls" || "0a"x || "cage/CageClasses.cls" || "0a"x
+-- transactions (v0.89): AlchemyOS4 out of the same folder; for MVS a program that is started as a process of its own, so not on a page
+call makeDirs dst"/cics"
+list = "cage/CageEstate.cls" || "0a"x || "cage/CageClasses.cls" || "0a"x
+do f over .array~of("CicsPlugin.cls", "CicsScript.cls", "CicsOs4.cls", "CicsMvs.cls"); call copy src"/cics/"f, dst"/cics/"f; list = list || "cics/"f || "0a"x; end
+if dst~right(12) \== "site/plugins" then call copy src"/cics/CicsDesk.rex", dst"/cics/CicsDesk.rex"
+call write dst"/cics/files.txt", list
 cageEstate = .context~package~loadPackage(.File~new(src"/cage/CageEstate.cls")~absolutePath)~findClass("CageEstate")
 if dst~right(12) == "site/plugins" then do
   tmp = SysTempFileName("/tmp/steelcage????")

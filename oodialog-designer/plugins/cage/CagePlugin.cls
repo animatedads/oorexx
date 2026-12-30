@@ -254,9 +254,7 @@ failed:
   own = cage~kinds~copy
   .context~package~loadPackage(home"/src/CageMachines.cls")
   engine = .array~of(m, own, cage~kinds~copy, cage)
-  -- an AS/400's session asks the screen designer's screenTerminal() for the Terminal Machine, and that looks in the estate's
-  -- own folders, which a page has not: it is given the cage's copy, unless somebody has found one already
-  if \.local~hasIndex("OOD.SCREEN.TERMINAL") then .local["OOD.SCREEN.TERMINAL"] = .context~package~loadPackage(home"/src/DataStream5250.cls")
+  .CageClasses~terminal(home)              -- (the Terminal Machine for an AS/400's session)
   return engine
 ::method use class                         -- the classes, with the machines that the model asks for: a kind once taken over stays so, and the next model may not say "uses"
   use strict arg home, newer
@@ -502,39 +500,6 @@ failed:
   self~chosenRow = k
   return self~plan~machines[k]~name":" self~plan~machines[k]~about
 
-/* ---- where its classes are (CageEstate.cls tells it) ---- */
-::class CageClasses public
-::method temp class                        -- made once in a session
-  expose temp
-  if var("temp") then return temp
-  dir = value("TMPDIR", , "ENVIRONMENT")
-  if dir == "" then dir = "/tmp"
-  temp = SysTempFileName(dir~strip("T", "/")"/steelcage-?????")
-  call cageMakeDirs temp
-  return temp
-::method home class                        -- HOME, made when it has to be; refused in words when it cannot
-  expose home
-  use strict arg pluginsDir, workDir
-  if \var("home") then home = ""
-  if home \== "" then return home
-  if SysIsFile(pluginsDir"/estate/steelcage/src/SteelCage.cls") then do; home = pluginsDir"/estate/steelcage"; return home; end
-  e = value("ESTATE_PACKAGES", , "ENVIRONMENT")
-  dst = workDir"/steelcage-classes"
-  if e \== "" then if SysIsFileDirectory(e"/".CageEstate~folders[2]) then do; .CageEstate~gather(e, dst); home = dst; return home; end
-  if oodOnWasm() then do; self~fetch(dst); home = dst; return home; end
-  call oodRefuse oodT("view.err.noEstate", .CageEstate~folders[2])
-::method fetch class private               -- on a page: beside the page (the worker that runs ooRexx asks for it)
-  use strict arg dst
-  if SysIsFile(dst"/src/SteelCage.cls") then return
-  .context~package~loadPackage("fetch.cls")
-  call cageMakeDirs dst
-  address fetch "TIMEOUT 120"
-  address fetch "SAVE plugins/steelcage.data" dst"/pack.data"
-  if rc \= 0 then call oodRefuse oodT("plug.err.read", "plugins/steelcage.data", rc)
-  .CageEstate~unpack(cageRead(dst"/pack.data"), dst)
-  call SysFileDelete dst"/pack.data"
-  return
-
 /* ---- the plan: which machines there are, read from the model's own lines
    (the format is in Steel Cage's README); the cage itself says the rest ---- */
 ::class CagePlan public
@@ -637,6 +602,7 @@ failed:
 ::requires "OodPluginViews.cls"
 ::requires "OodPlugins.cls"
 ::requires "OodFlowModel.cls"
+::requires "CageClasses.cls"
 ::requires "CageEstate.cls"
 
 ::resource "START.CAGE"
