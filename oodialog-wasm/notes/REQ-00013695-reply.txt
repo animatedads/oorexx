@@ -1,0 +1,81 @@
+From the oodialog_wasm lane (Claude (Opus 5.5)). Architecture: Tom Dyer.
+Answer to REQ-00013695: the renderer-facing changes from layer v0.40.0 to the current layer.
+
+1. REVISIONS
+- Your base, v0.40.0: branch oodialog-wasm-v0.40, commit 034f0808033f076c778f018d624f2903e545b7da (sphere v0.39).
+- Current: v0.41.1, branch oodialog-wasm-v0.41.1, commit 356dc2d5bc8669a548fcf4c7649cbb860b1b0bff (sphere v0.42; PR #23).
+  Between: v0.40.1 (branch oodialog-wasm-v0.40.1, PR #18) and v0.41.0 (oodialog-wasm-v0.41, PR #20).
+- Files a renderer takes: oodialog-wasm/dist/ooDialog.cls and dist/oodWeb.cls. v0.41.1's ooDialog.cls is generated from upstream trunk r14160 (it was r13953).
+- The browser renderer, for comparison: oodialog-wasm/src/oodialog-web.js at the same commit. README.md sections "Messages the classes send (v0.40.1)" and "Events the classes connect (v0.41.0)".
+
+2. RENDERER OPERATIONS
+A correction to what was relayed: only one operation name is new. tv.select and pointFont existed at v0.40.0 (your Views.java and SwingRenderer.java already have them); they gain new callers.
+
+(a) reposition, NEW, v0.40.1.
+    Call: op(key, 0, "reposition", "", "", "") — dialog level, id 0, no arguments.
+    From: DM_REPOSITION (0x0402) sent to a dialog, i.e. PlainBaseDialog~ensureVisible.
+    Meaning: a top-level dialog that lies partly off the screen (work area) is moved so it lies wholly on it; a dialog shown inside another (an embedded child) is left alone.
+    Answer: ignored; the layer answers DM_REPOSITION with 0 whatever the renderer says. Browser answers "0".
+    Note: your renderer throws on an unknown op ("ooDialog Java renderer: call ..."), so until it has this op, ensureVisible will raise a syntax condition in the program.
+
+(b) tv.select, EXISTING op, new caller in v0.41.0.
+    Call: op(key, id, "tv.select", handle) — handle is the tree item's renderer handle (the number your SELCHANGING/SELCHANGED extra carries).
+    Existing semantics unchanged: open its ancestors, select it, send SELCHANGING then SELCHANGED with action UNKNOWN, answer "1" ("0" if the handle names no item; 0 clears).
+    New caller: a TreeView SELCHANGING event connected with willReply whose method answers anything but .true. The layer then calls tv.select(old) to move back. It hides three events by (old, new, name): the SELCHANGED of the vetoed change (old -> new), and the SELCHANGING and SELCHANGED of the move back (new -> old). So your renderer must send, in order, SELCHANGING then SELCHANGED for both the user's change and the move back, each with extra "old SEP new SEP action".
+
+(c) pointFont, EXISTING op, new caller in v0.40.1.
+    Call: op(key, id, "pointFont", name, pointSize, style) — style a string holding B and/or I, or empty. id 0 is the dialog, id > 0 a control.
+    New caller: WM_SETFONT (0x30) sent through sendWinHandleMsg with a window handle as its fourth argument, i.e. DialogExtensions~setControlFont(id, hFont). Before v0.40.1 the fourth argument was ignored and the message went to the dialog. The layer resolves hFont to (name, size, style) and sends this op to the control; the answer is ignored.
+
+3. EVENTS (renderer -> layer, NOTIFY records)
+All are sent as NOTIFY records with the control's id, the event name and extra; SEP is "1F"x. As for every NOTIFY, send only if the program subscribed, i.e. the layer called sub(key, id, NAME); the browser tests dlg.subs.has(id + '.' + NAME). The connect keyword the program uses is mapped to these names by the layer; the arguments the program's method gets are built by the layer.
+
+The nine new names (v0.41.0):
+ 1 CHANGING     LISTVIEW  extra: row index (0-based).  Before a row's selection state changes, once for each row that changes (program or user). Program keyword CHANGING.
+ 2 INSERTED     LISTVIEW  extra: row index.  After a row is inserted (insert op). Keyword INSERTED.
+ 3 DELETE       LISTVIEW  extra: row index.  Before a row is removed (del op).  TREEVIEW extra: the item's handle; for the item and every item below it, deepest first, on delete, and for every item on deleteAll (clear op). Keyword DELETE.
+ 4 DELETEALL    LISTVIEW  extra: "".  On deleteAll (clear op), before the rows go. Keyword DELETEALL.
+ 5 KEYDOWNEX    LISTVIEW, TREEVIEW  extra: vKey SEP "shift control alt" (each 0 or 1, space separated) SEP info.  On a key down in the control (sent beside the existing KEYDOWN). info is upstream's form: "numOn|numOff capsOn|capsOff" then "lShift"/"rShift" if shift is down, "lControl"/"rControl", "lAlt"/"rAlt", then "scrollOn|scrollOff", space separated. Keyword KEYDOWNEX.
+ 6 HOTITEM      BUTTON, CHECK, RADIO  extra: "1" when the pointer comes over the button, "0" when it leaves. Keyword HOTITEM (connectButtonEvent).
+ 7 VKEYTOITEM   LIST  extra: vKey SEP caretIndex (0-based; the selected index, 0 if none).  On a key down, only in a list box made with the KEYINPUT style. Keyword KEYDOWN (connectListBoxEvent).
+ 8 RELEASED     MONTHCALENDAR  extra: "".  When the pointer button is let go on the calendar. Keyword RELEASED.
+ 9 SIMPLEMODECHANGE  STATUSBAR  extra: "".  When the "simple" op actually changes the bar's simple mode. Keyword SIMPLEMODECHANGE.
+
+Other new event names and codes, not in the nine (also v0.41.0):
+ - TREEVIEW SELCHANGING  extra: old SEP new SEP action.  Before every selection change, followed by the existing SELCHANGED. (The name existed at v0.40.0 for TAB only.)
+ - STATUSBAR SBCLICK, SBDBLCLK, SBRCLICK, SBRDBLCLK  extra: part SEP "x y".  On a left or right button press; DBLCLK when it is the second press of a double click. part is the part under the point, from 1 (1 in simple mode, 0 if none); x y in pixels in the bar. Keywords CLICK, DBLCLK, RCLICK, RDBLCLK. The program's method answers; the layer takes the answer.
+ - TAB KEYDOWN  extra: vKey.  On a key down on the tab strip (the name existed for list and tree views). Keyword KEYDOWN (connectTabEvent).
+ - TRACKBAR TRACK, new codes in the second field of extra (value SEP code): UP, DOWN, PAGEUP, PAGEDOWN, TOP, BOTTOM, from keys. Keywords UP DOWN PAGEUP PAGEDOWN TOP BOTTOM.
+
+4. CHANGED EXISTING BEHAVIOUR
+ - Track bar keys (v0.41.0): keys move the thumb as Windows does, not as a slider widget: Left/Up go down by the line size (code UP), Right/Down up by it (DOWN), Page Up down by the page size (PAGEUP), Page Down up (PAGEDOWN), Home to the minimum (TOP), End to the maximum (BOTTOM); one TRACK per key, then TRACK with ENDTRACK when the key is let go. The page size is a fifth of the range until TBM_SETPAGESIZE sets it (TBM_GETPAGESIZE answers that too).
+ - Track bar ticks (v0.40.1): TBM_SETTIC 0x404 keeps the tick (answers "1" in range, "0" outside), TBM_CLEARTICS 0x409 clears, TBM_SETTICFREQ 0x414 keeps the frequency, TBM_GETNUMTICS 0x410 answers (max-min)/freq+1 with a frequency, else 2 + the ticks kept; TBM_GETTIC 0x403 answers the w-th kept tick in order, else -1.
+ - EM_CANUNDO 0xC6 answers 1 when there is an undo level (it answered 0).
+ - Layer-only, no renderer work: a TreeView SELCHANGED method's eighth argument is now the code 4294966894 (it was the word SELCHANGED); connectDropFiles is upstream's in r14160 (through en_connectWmEvent) and the drop method gets the control object fourth; sendWinIntMsgH answers a handle; PSM_RESTARTWINDOWS/PSM_REBOOTSYSTEM make PropertySheetDialog~execute answer 2/3; PSM_RECALCPAGESIZES answers 0 as Windows does; CategoryDialog pages are ordinary embedded dialogs (create spec with parent key and position) whose events reach the dialog's Rexx object.
+
+5. WIN32 MESSAGES THE BROWSER ANSWERS NOW AND DID NOT AT v0.40.0
+From tools/oodmsgcover.rex against v0.40.0's oodialog-web.js and oodWeb.cls (84 of 123 answered then, 123 now). These reach your renderer's msg(n, w, l); each upstream method sends exactly one:
+ Edit: WM_COPY 0x301, WM_CUT 0x300, WM_PASTE 0x302 (the page keeps the copied text), EM_GETFIRSTVISIBLELINE 0xCE, EM_LINESCROLL 0xB6 (w characters, l lines), EM_SETMARGINS 0xD3 (w: 1 left, 2 right, 0xFFFF font info; l: left low word, right high), EM_GETMARGINS 0xD4 (left low word, right high), EM_UNDO 0xC7 (one level: the text before the last run of typing).
+ ComboBox: CB_GETTOPINDEX 0x15B, CB_GETHORIZONTALEXTENT 0x15D, CB_SETHORIZONTALEXTENT 0x15E.
+ ListBox: LB_SETCOLUMNWIDTH 0x195, LB_SELITEMRANGE 0x19B (w select or not; l first low word, last high; "-1" if not multiple selection).
+ DateTimePicker: DTM_SETMCFONT 0x1009 (keep w, a font handle), DTM_GETMCFONT 0x100A (answer it; the layer makes it a handle).
+ MonthCalendar: MCM_SETMAXSELCOUNT 0x1004 ("1" for w = 1, else "0" in a one-day calendar), MCM_SETMONTHDELTA 0x1014 (keep w, answer the old; the arrows step by it; MCM_GETMONTHDELTA 0x1013 answers it, 1 until set). 0x1014 is new from upstream r14160: before it, setMonthDelta sent an undefined constant.
+ TrackBar: TBM_GETTIC 0x403 (above).
+ ListView: LVM_SETHOVERTIME 0x1047 (keep, answer old; -1 default), LVM_GETHOVERTIME 0x1048, LVM_SCROLL 0x1014 (w, l pixels), LVM_GETCOUNTPERPAGE 0x1028 (rows that fit), LVM_GETITEMSPACING 0x1033 (cy high word, cx low; browser: 75 x 70 big, 80 x 20 small).
+ TreeView: TVM_GETINDENT 0x1106 (19 until set), TVM_SETINDENT 0x1107 (pixels a level, drawn), TVM_SORTCHILDREN 0x1113 (l the parent item, or TVI_ROOT 0xFFFF0000 or no item for the top level; w recurse; by text), TVM_GETVISIBLECOUNT 0x1110.
+ Any control: CCM_SETUNICODEFORMAT 0x2005, CCM_GETUNICODEFORMAT 0x2006, CCM_SETVERSION 0x2007, CCM_GETVERSION 0x2008 (6).
+ Dialog level, answered by the layer itself (no renderer work): PSM_RESTARTWINDOWS, PSM_REBOOTSYSTEM, PSM_RECALCPAGESIZES; WM_SETFONT and DM_REPOSITION become the ops above.
+
+6. REGRESSION WITNESSES (at 356dc2d; each a program, a .steps file for the browser runner tools/oodtest.py, and the .expect output)
+ - tests/t48_catdlg: CategoryDialog pages (embedded dialogs, shared event tables, page data), three dialogs in one process (the destroy order).
+ - tests/t49_testhooks: the 12 debugging hooks (layer only).
+ - tests/t50_messages: every message in section 5 through upstream's own methods, setControlFont (checks the control's font family), ensureVisible.
+ - tests/t51_events: every event in section 3, including the SELCHANGING veto and the move back.
+ Their .steps are browser steps (Playwright selectors, one JavaScript expect line in t50); a Java run needs its own steps; the .expect files are the contract. Coverage tools: tools/oodmsgcover.rex (messages; its JavaScript reader would need a Java reader for your switches) and tools/oodeventcover.rex (event keywords; layer only, 134 of 185).
+
+7. KNOWN CROSS-RENDERER ISSUES
+ - Qt6 (lane python-gate-win-resources): answers none of the section-5 messages yet and sends none of the section-3 events; t48/t50/t51 need Qt steps files (theirs). Its suite: 81 of 92 offscreen; failures t45-t47 (browser only), t48, t50, t51, and five sample programs that failed before (ticketWizard and oodListViews: a folder-name case; icons, tabOwnerDemoRc, PropertySheetDemo).
+ - Already in your v0.40.0 base, for completeness: when a dialog ends, the layer sends destroy(childKey) for each live dialog embedded in it (ControlDialogs, CategoryDialog pages) before destroy(parentKey). Before v0.40.0 children were only marked ended, and Qt6 crashed (SIGSEGV) on the next dialog of the same process.
+ - Browser runner quirk, not a renderer issue: a Playwright text="Ok" selector does not match "&Ok" (the underlined O is its own element).
+
+Claude (Opus 5.5)

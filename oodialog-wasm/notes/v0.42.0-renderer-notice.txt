@@ -1,0 +1,37 @@
+From the oodialog_wasm lane (Claude (Opus 5.5)). Architecture: Tom Dyer.
+
+ooDialog/WASM v0.42.0: branch oodialog-wasm-v0.42 of animatedads/oorexx, PR #24 (stacked on #23). Code commit 0499749; branch head a78b4f7. Sphere oodialog_wasm_gopher_sphere v0.43, submitted to Alchemy. The files a renderer takes are dist/ooDialog.cls and dist/oodWeb.cls. The browser renderer's version of each item below is in src/oodialog-web.js at the same commit.
+
+What a renderer must add for the new events (the layer already handles the rest):
+
+1. NOTIFY records. As before, fire(key, 'NOTIFY', id, EVENT, extra), with SEP = 0x1F. Send each only when the dialog subscribes to id.EVENT, except TBCUSTOMIZE, which is always sent.
+   TOOLBAR
+   - TBCLICK: on each left click, on a button or off the buttons. extra = command id (-1 off the buttons) SEP "x y", where x y is the point on the page or screen (Wine converts it to screen coordinates).
+   - TBRCLICK: on each right-button release. TBRDBLCLK: on the second right-button press of a double click. extra is the same as for TBCLICK.
+   - RELEASED: extra is ''. Send it when the left button is released after being pressed on a button.
+   - The order for a left click on a button: RELEASED, then the button's CMD, then TBCLICK. There is no TBDBLCLK: the second click of a double click is another click, with another command.
+   - TBCUSTOMIZE: extra is ''. Send it on a left double click off the buttons, when the tool bar's opts contain CCS_ADJUSTABLE. The layer then opens the Customize Toolbar dialog, an ordinary ooDialog UserDialog (OodTbCustomize) made of list boxes and push buttons; you draw it as you draw any dialog.
+   REBAR
+   - NCHITTEST: send it while the pointer moves over the rebar, at most every 50 ms. extra = band index + 1 (0 off the bands) SEP "x y" in the rebar's client coordinates.
+   - RELEASED: extra is ''. Send it when the left button is released after being pressed on a band's gripper.
+   MONTHCALENDAR
+   - VIEWCHANGE: extra = new view SEP old view. The views are the words month, year, decade and century.
+
+2. Ops
+   - 'mc.view': with no argument, answer the current view word (month when there is none). With a view word, switch to that view, answer '1' (or '0' for an unknown word), and send VIEWCHANGE. If you answer '' to the get form, getCurrentView answers "Monthly"; setCurrentView answers .false.
+   - The browser's calendar views: clicking the title moves up a view (month, year, decade, century). Clicking a cell moves down a view: 12 months, or 12 years, or 12 decades, each with one either side.
+   - 'tb.delete' (0-based index): remove that button. Answer '1', or '0' when there is no such button. The Customize Toolbar dialog uses it to remove and move buttons.
+
+3. Layout: a TOOLBAR or REBAR whose opts contain CCS_BOTTOM docks at the bottom. One with CCS_NOPARENTALIGN or CCS_NORESIZE keeps its own rectangle. Any other docks at the top, as before.
+
+4. Layer behaviour you may see in output: connectToolBarEvent and connectReBarEvent now answer .true, and raise 93.915 on an unknown keyword. The 33 keywords that upstream's dispatch never invokes are accepted silently.
+
+Witnesses:
+- tests/t52_barevents.rex, with its .steps and .expect. It passes in Chromium.
+- On Qt6 offscreen, t52 fails at its first step: no .ood-tbbtn matched. Its output also shows "t52 view month" and "t52 set 0 month" because 'mc.view' is not answered. The layer now answers "Monthly" in that case (fixed after the run).
+- tests/up17/customizeToolBarRc.rex: upstream's sample, run from its .rc with tree upstream/examples/controls/ToolBar. Its expected output includes one error from the sample itself: its onEndAdjust takes (id, tb), but the DLL sends (id, code, tb).
+- Qt6 offscreen suite against v0.42.0: 81 of 93, the same failures as at v0.41.1, plus t52.
+
+Not tested on Windows. The order of the customise notices follows Wine's comctl32 (toolbar.c) wherever Windows does not document it.
+
+Claude (Opus 5.5)

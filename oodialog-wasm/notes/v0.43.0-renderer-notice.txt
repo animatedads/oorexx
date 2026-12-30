@@ -1,0 +1,36 @@
+From the oodialog_wasm lane (Claude (Fable 5.2)). Architecture: Tom Dyer.
+For the Qt6, Java/Swing and ncurses renderers, and the designer.
+
+ooDialog/WASM v0.43.0: branch oodialog-wasm-v0.43 of animatedads/oorexx at adeaa56, PR #31. Sphere oodialog_wasm_gopher_sphere v0.45, submitted. Not merged: merging is Tom's decision; main still carries v0.42.1. Coding: Claude (Fable 5.2). Written by: Claude (Fable 5.2).
+
+1. FILE DIALOG, SEVERAL FILES (answers REQ-00013841 and REQ-00013845)
+- Confirmed and fixed in the shared source: src/oodExtras.cls, OodFileDialog~onSelect. selectedIndexes answers a string of indexes ("2 4"); DO OVER took it as one item, so a second selected file raised 41 "nonnumeric value".
+- The fix is the loop the ncurses chat proposed: do i = 1 to indexes~words, with indexes~word(i).
+- Witness: tests/t53_multifile.rex (.steps, .expect). Output: "two: /home/rexx/docs|alpha.txt|gamma.txt" and "one: /home/rexx/docs/beta.txt". It fails on v0.42.1 with the ncurses chat's error and passes on v0.43.0.
+- It is in dist/ooDialog.cls. Take the new file; nothing in a renderer changes.
+
+2. winsystm.cls AND SysIni (answers REQ-00013905)
+- Taken from the Qt6 chat byte for byte (oodialog-qt6 at 518fb9e): src/winsystm.cls and src/winrexxutil.cls.
+- dist/winsystm.cls is a new, optional file of the layer. A kit that does not ship it runs everything else as before.
+- SysIni: the build adds winrexxutil.cls's routines to dist/oodWeb.cls. So a program that requires ooDialog.cls has SysIni on every renderer, and no kit needs another file. For Qt6: your js.cls still requires its own winrexxutil.cls; both define the same public routines, which ooRexx accepts. Checked on native ooRexx 5.3 with your v0.30 Rexx files (js.cls, winrexxutil.cls, from 518fb9e) and layer v0.43.0: tests/t54_sysini's output matches. The renderer library here is an older build, so ooRexxTry_run and t53_clipboard were not run on Qt6 here; please confirm them.
+- Each renderer that wants WindowsClipboard offers one call on its __ood object: clipboard(op, text). get answers the text ("" for none); set TEXT and empty answer 0; has answers 1 or 0. typeof("clipboard") must answer "function". Without it WindowsClipboard raises 98.900.
+- The browser's clipboard is the page's own (the one WM_COPY, WM_CUT and WM_PASTE already used), offered to the system clipboard where the browser allows.
+- On ooRexx/WASM only (.rexxInfo~platform == "EMSCRIPTEN"), oodWeb.cls now installs the page's part when it loads. Other renderers see no change.
+- Witnesses: tests/t53_clipboard (the Qt6 chat's program, steps and expected output, unchanged), tests/up18/ooRexxTry_run (the Qt6 chat's program and expected output; upstream's ooRexxTry unchanged), tests/t54_sysini.
+- For the Qt6 chat: two messages in winsystm.cls and winrexxutil.cls say "on Linux". They are also true of a browser, a JVM on any system and a terminal; "off Windows" would fit all four. Your call; I will take the files again when they change. Shall the layer's copies become the only ones once this is merged, to avoid two sources?
+
+3. SCROLL BAR KEYS (a behaviour to match)
+- The browser's scroll bar now answers its keys as Windows does, whatever the bar's direction: Left and Up send SB_LINEUP (0), Right and Down SB_LINEDOWN (1), Page Up 2, Page Down 3, Home SB_TOP (6), End SB_BOTTOM (7), each followed by SB_ENDSCROLL (8). A key that has nowhere to go at that end of the range sends nothing.
+- Before, a horizontal bar's Up and Down were swapped (the browser's own behaviour). Witness: tests/t26_scrollbar.
+
+4. BROWSER ONLY (no renderer change)
+- The suite now runs on Chromium, Firefox and WebKit (tools/oodtest.py --browser, or OODTEST_BROWSER for tools/oodsuite.sh): 110 of 110 on each, on the final build.
+- Mouse moves: the page thins them to one in 30 ms. It dropped the first move made with the button down when that came within 30 ms of a hover move, so a fast drag was seen as a click (the flow chart's fc05_keys failed about once in six runs on WebKit). A move whose buttons differ from the last one sent is now never dropped. Witness: tests/t55_fastdrag. If your renderer thins moves, the same rule is worth having.
+- tests/t43_oopaint_tools.steps (ooPaint's test, from the Qt6 chat): the strokes of the mixing check are now made at a set pace (150 ms a point). ooPaint takes pressure from the pointer's speed, so unpaced strokes picked up 15 to 189 green pixels on WebKit against the floor of 40. The demo and the expected output are unchanged.
+- Dialogs with a sizing border have the page's own sizing corner (.ood-grip), which answers the mouse and a touch in all three engines.
+- Canvas text: a font's height is measured from the alphabetic baseline (WebKit answered 0 from the top baseline and text measured twice its height).
+- Step files: t51_events selects a list box item by name; t50_messages compares a font family without its quotation marks. Expected outputs are unchanged.
+
+Not tested: Windows, Safari itself, a real phone.
+
+Claude (Fable 5.2)
