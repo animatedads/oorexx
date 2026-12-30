@@ -105,6 +105,8 @@ public class OodJavaPlayer extends Thread {
         if (code == null && key.length() == 1) code = KeyEvent.getExtendedKeyCodeForChar(key.charAt(0));
         if (code == null) return false;
         final int vk = code, m = mods; final char ch = key.length() == 1 ? key.charAt(0) : key.equals("Enter") ? '\n' : key.equals("Space") ? ' ' : KeyEvent.CHAR_UNDEFINED;
+        /* Escape with a menu open closes the menu, as Swing does with a real key (the menu takes the key before the window) */
+        if (vk == KeyEvent.VK_ESCAPE && edt(() -> { MenuSelectionManager msm = MenuSelectionManager.defaultManager(); if (msm.getSelectedPath().length == 0) return false; msm.clearSelectedPath(); return true; })) return true;
         edt(() -> {
             Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
             if (f == null) { List<Window> ws = windows(); if (ws.isEmpty()) return null; f = ws.get(ws.size() - 1); }
@@ -115,6 +117,45 @@ public class OodJavaPlayer extends Thread {
             return null;
         });
         return true;
+    }
+    /** the kind a selector names: edit, check, static, sbar; null when the player does not know it */
+    private static String kindOf(String sel) {
+        String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
+        if (s.matches("\\.ood-dlg (input|input\\.ood-edit|\\.ood-edit|textarea)")) return "edit";
+        if (s.matches("(\\.ood-dlg )?\\.ood-check( input)?")) return "check";
+        if (s.matches("(\\.ood-dlg )?\\.ood-static")) return "static";
+        if (s.matches("(\\.ood-dlg )?\\.ood-sbar")) return "sbar";
+        return null;
+    }
+    /** the selector's control in the front window that has one: >> nth=N picks, :not(:empty) wants a text */
+    private Component control(String sel) throws Exception {
+        final String kind = kindOf(sel); if (kind == null) return null;
+        Matcher m = Pattern.compile(">>\\s*nth=(\\d+)").matcher(sel); final int nth = m.find() ? Integer.parseInt(m.group(1)) : 0;
+        final boolean filled = sel.contains(":not(:empty)");
+        return edt(() -> {
+            List<Window> ws = windows(); Collections.reverse(ws);
+            for (Window w : ws) {
+                List<Component> all = new ArrayList<>(), hit = new ArrayList<>(); walk(w, all);
+                for (Component c : all) {
+                    if (c instanceof Window || !c.isShowing()) continue;
+                    boolean is = kind.equals("edit") ? c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
+                               : kind.equals("check") ? c instanceof JCheckBox
+                               : kind.equals("sbar") ? c instanceof JScrollBar && !(c.getParent() instanceof JScrollPane)
+                               : c instanceof JLabel || (c instanceof JTextComponent && !((JTextComponent) c).isEditable());
+                    if (is && filled && String.join("", texts(c)).isEmpty()) is = false;
+                    if (is) hit.add(c);
+                }
+                if (hit.size() > nth) return hit.get(nth);
+            }
+            return null;
+        });
+    }
+    private void typeChar(char ch) throws Exception {
+        edt(() -> {
+            Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner(); if (f == null) return null;
+            f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, ch));
+            return null;
+        });
     }
     private void shot(String name) {
         try {
@@ -185,6 +226,39 @@ public class OodJavaPlayer extends Thread {
                     if (!waitFor(text, 15000)) { say("RESULT STEPFAILED line " + n + ": " + line + " | showing: " + describe()); closeAll(6000); return; }
                     if (verb.equals("click")) { click(find(text).get(0), text); Thread.sleep(150); }
                     continue;
+                }
+                /* 30 Dec, second pass: fill, focus, type, click and expect text|value|title on a control named by
+                   its kind (the Qt6 runner's dialect).  A selector's kind is its last .ood-NAME or tag word. */
+                if (verb.equals("type")) { for (char ch : rest.toCharArray()) typeChar(ch); Thread.sleep(150); continue; }
+                String value = null; String target = rest;
+                if (verb.equals("expect")) {
+                    String what = rest.split("\\s+")[0]; int cut = rest.indexOf(" ==> ");
+                    if (cut < 0 || !what.matches("text|value|title")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    value = rest.substring(cut + 5).trim(); target = rest.substring(what.length(), cut).trim();
+                    long end = System.currentTimeMillis() + 5000; String got = null;
+                    while (System.currentTimeMillis() < end) {
+                        if (what.equals("title")) { List<Window> ws = edt(OodJavaPlayer::windows); got = ws.isEmpty() ? null : texts(ws.get(ws.size() - 1)).stream().findFirst().orElse(""); }
+                        else { Component c = control(target); got = c == null ? null : edt(() -> String.join(" ", texts(c))); }
+                        if (value.equals(got)) break;
+                        Thread.sleep(100);
+                    }
+                    if (!value.equals(got)) { say("RESULT STEPFAILED line " + n + ": " + line + " | got: " + got); closeAll(6000); return; }
+                    continue;
+                }
+                if (verb.equals("fill") || verb.equals("select")) { int cut = rest.indexOf(" => "); if (cut >= 0) { value = rest.substring(cut + 4); target = rest.substring(0, cut).trim(); } }
+                if (verb.equals("fill") || verb.equals("focus") || verb.equals("click") || verb.equals("wait")) {
+                    Component c = null; long end = System.currentTimeMillis() + 10000; String tsel = target;
+                    if (kindOf(tsel) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    while (c == null && System.currentTimeMillis() < end) { c = control(tsel); if (c == null) Thread.sleep(100); }
+                    if (c == null) { say("RESULT STEPFAILED line " + n + ": " + line + " | showing: " + describe()); closeAll(6000); return; }
+                    final Component cc = c; final String v = value;
+                    if (verb.equals("focus")) edt(() -> { cc.requestFocusInWindow(); return null; });
+                    if (verb.equals("click")) click(cc, "");
+                    if (verb.equals("fill")) {
+                        if (!(cc instanceof JTextComponent) || v == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                        edt(() -> { cc.requestFocusInWindow(); ((JTextComponent) cc).selectAll(); ((JTextComponent) cc).replaceSelection(v); return null; });
+                    }
+                    Thread.sleep(200); continue;
                 }
                 say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return;
             }
