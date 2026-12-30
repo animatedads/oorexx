@@ -1,7 +1,7 @@
 {
   "kind": "corpus",
   "id": "oodialog-wasm.facts",
-  "version": "0.48",
+  "version": "0.49",
   "sphere": "oodialog-wasm",
   "title": "ooDialog/WASM: every statement of the articles, one a record, for search",
   "records": [
@@ -1337,7 +1337,7 @@
       "topic": "demo-oopaint",
       "article": "ops.oodialog-wasm.demo-oopaint",
       "field": "facts",
-      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0 at commit 19a4445; v0.2.0 adds the sizable window and the scrolled view; v0.3.0 the menu bar, file handling and sketch layers; v0.4.0 accelerated raster work; v0.5.0 photos of a sketch on paper, thin lines, and a test bundle; v0.6.0 dropped files and one line a diagonal, on main; v0.7.0 JPEG, PNG, GIF and WebP in the browser; v0.8.0 the picture's size chosen at File, New."
+      "rule": "Architecture: Tom Dyer. Code: Claude (Opus 5.5). v0.1.0 at commit 19a4445; v0.2.0 adds the sizable window and the scrolled view; v0.3.0 the menu bar, file handling and sketch layers; v0.4.0 accelerated raster work; v0.5.0 photos of a sketch on paper, thin lines, and a test bundle; v0.6.0 dropped files and one line a diagonal, on main; v0.7.0 JPEG, PNG, GIF and WebP in the browser; v0.8.0 the picture's size chosen at File, New; v0.9.0 undo in place."
     },
     {
       "topic": "demo-oopaint",
@@ -1386,6 +1386,12 @@
       "article": "ops.oodialog-wasm.demo-oopaint",
       "field": "facts",
       "rule": "v0.8.0: File, New... opens NewPictureDialog (a list of sizes and two edit boxes, 200 to 4000 pixels each way); the size goes in the .oop file as SIZE. A picture smaller than the window lies on a grey desk: DCRenderer~release lays the desk beside and below the paper, so a stroke carried off the paper shows only on it (t56 counts 0 blue pixels on the desk; without the desk, 5,101). On ooDialog/WASM an edit box's setText in initDialog does not reach the page (as with check boxes); the dialog gives the boxes their first values as dialog data. tests/t56_oopaint_new.rex."
+    },
+    {
+      "topic": "demo-oopaint",
+      "article": "ops.oodialog-wasm.demo-oopaint",
+      "field": "facts",
+      "rule": "v0.9.0, undo in place: an undo rebuilt the changed layer from its record, which was nearly all its time (13 strokes worked again on the demo's paint layer). A stroke made with the pointer now keeps a journal of its layer's grid (each cell's colour, wetness, thickness and wet flag before its first change; PigmentGrid startJournal, note, stopJournal, restore), with the layer's drying clock and command count. PaintDocument~undoInPlace puts the cells back when the stroke is the last on its layer; the layer then only draws. Other undos rebuild as before. Journals are kept for the last 16 strokes. Sketch layers above a change are no longer rebuilt: their marks are blended as drawn. t42's undo: 2.29 s on v0.8.0, 0.67 s in Chromium, 0.74 s in Firefox and WebKit. tests/undotest.rex compares every grid with a picture without the strokes and fails with the restore switched off."
     },
     {
       "topic": "demo-oopaint",
@@ -1695,6 +1701,107 @@
       "article": "ops.oodialog-wasm.upstream",
       "field": "invariants",
       "rule": "Upstream's Rexx classes stay unchanged; the port follows upstream's layout, not the other way round."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "rule": "The Java/Swing renderer: state, tests, and how to run them. The Java/Swing renderer (oodialog-java/) draws the shared native layer oodWeb.cls with Swing, under real ooRexx with BSF4ooRexx or under ooRexxjava (rexxj). It is on main from 30 Dec 2026 at dev23. Of the port's 62 own tests, 11 play to the end with the expected output on both interpreters; the others are probed or stop at a step the player does not know."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "Architecture: Tom Dyer. Renderer coded by ChatGPT to dev21; dev22, dev23 and the test tools by Claude (Fable 5.2). Tom gave the lane to the ooDialog/WASM chat (Rasen Falcon lane oodialog_wasm) on 30 Dec 2026."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "Source: oodialog-java/src/org/alchemy/oodialog/. js.cls (oodialog-java/rexx/) is the bridge the layer calls; SwingRenderer.renderCall is its entry. build.sh compiles and runs the Java gate headless; stage.sh puts the layer's dist files, js.cls and winsystm.cls into build/kit."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "Java gate at dev23: 25 programs, 1,916 assertions pass."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "dev22: a date-time picker's range may be given as dates without times; a tool bar, status bar or rebar may be created with its style where the rectangle would be."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "dev23: clipboard(op, text) for winsystm.cls's WindowsClipboard (get, set, empty, has); an edit control's WM_COPY, WM_CUT and WM_PASTE use that one clipboard; a scroll bar control's keys send their code and then SB_ENDSCROLL also at the range's ends."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "The port's 62 tests on Java at dev23, native ooRexx 5.3 with BSF4ooRexx and rexxj alike: 11 pass (t01_simple, t04_menu, t06_resdialog, t08_keys, t16_winnames, t17_srcdir, t49_testhooks, t53_clipboard, t54_sysini, t57_sbarend, t59_trackbarsel); 26 of 26 probed tests show a window and end when it is closed; 24 (25 on rexxj) stop at a step the player does not know."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "A probe is not a pass. A test that stops at an unknown step is counted as nothing."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "Open: t02_timed on rexxj stops at its first step (the timed message box is not found); cause not known. It has no expected output."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "Not tested: Windows, macOS, a physical display, a real mouse."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "facts",
+      "rule": "ooRexxjava (JosepMariaBlasco/ooRexxjava 4486d8d) builds with its own build.sh; on 30 Dec 2026 that script read patches/SHA256SUMS, which was not in the repository; an empty file let it build."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "procedure",
+      "rule": "Build and gate: sh oodialog-java/build.sh, then sh oodialog-java/stage.sh."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "procedure",
+      "rule": "Run the port's tests: read oodialog-wasm/tools/oodjava/README.md; set the paths with bsfenv.sh; then sh oodjsuite.sh OUT.tsv [tests]. OODJ_REXX names the interpreter (rexx or rexxj)."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "procedure",
+      "rule": "Never call a method named start on a BSF proxy with the twiddle: Object's own START runs (error 88.901). Use proxy~bsf.invoke('start')."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "invariants",
+      "rule": "The renderer holds no ooDialog rule the layer could hold: a fault of upstream's classes is patched in the layer, for every renderer."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "invariants",
+      "rule": "The player (OodJavaPlayer) uses Swing's component tree only, and no class of the renderer."
+    },
+    {
+      "topic": "java",
+      "article": "ops.oodialog-wasm.java",
+      "field": "invariants",
+      "rule": "Step dialects are the Qt6 runner's (oodialog-qt6/tests/steps/NAME.qt.steps) and Windows file names are its WindowsNames.cls: called, not copied."
     }
   ]
 }
