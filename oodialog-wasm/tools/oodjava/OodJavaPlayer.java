@@ -1,0 +1,189 @@
+/* OodJavaPlayer -- drives an ooDialog program on the Java/Swing renderer from a steps file.
+ * It runs as a thread in the JVM that BSF4ooRexx made; the Rexx program runs unchanged.
+ * It knows nothing of the renderer's classes: it reads and acts on Swing's own component tree.
+ *   play mode : the verbs wait, click, press, sleep, shot of the browser steps that name no page markup
+ *   probe mode: waits for a window, notes it, then closes every window (default button, a closing word, dispose)
+ * A line it cannot play ends the run with UNSUPPORTED and that line.
+ * Architecture: Tom Dyer.  Coding: Claude (Fable 5.2).  30 Dec 2026.
+ * Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  CPL 1.0. */
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.List;
+import java.util.regex.*;
+import javax.swing.*;
+import javax.swing.text.JTextComponent;
+
+public class OodJavaPlayer extends Thread {
+    private final String steps, logPath;
+    private PrintWriter log;
+    public OodJavaPlayer(String steps, String logPath) { this.steps = steps; this.logPath = logPath; setDaemon(true); setName("OodJavaPlayer"); }
+
+    private void say(String s) { log.println(s); log.flush(); }
+    private static <T> T edt(java.util.concurrent.Callable<T> c) throws Exception {
+        if (SwingUtilities.isEventDispatchThread()) return c.call();
+        final Object[] r = new Object[2];
+        SwingUtilities.invokeAndWait(() -> { try { r[0] = c.call(); } catch (Exception e) { r[1] = e; } });
+        if (r[1] != null) throw (Exception) r[1];
+        @SuppressWarnings("unchecked") T t = (T) r[0]; return t;
+    }
+    private static List<Window> windows() {
+        List<Window> out = new ArrayList<>();
+        for (Window w : Window.getWindows()) if (w.isShowing()) out.add(w);
+        return out;
+    }
+    private static void walk(Component c, List<Component> out) {
+        out.add(c);
+        if (c instanceof JMenu) for (Component m : ((JMenu) c).getMenuComponents()) walk(m, out);
+        if (c instanceof Container) for (Component k : ((Container) c).getComponents()) walk(k, out);
+    }
+    private static String plain(String s) { return s == null ? "" : s.replaceAll("<[^>]*>", "").replace("&", "").trim(); }
+    private static List<String> texts(Component c) {
+        List<String> t = new ArrayList<>();
+        if (c instanceof Frame) t.add(((Frame) c).getTitle());
+        if (c instanceof Dialog) t.add(((Dialog) c).getTitle());
+        if (c instanceof AbstractButton) t.add(((AbstractButton) c).getText());
+        if (c instanceof JLabel) t.add(((JLabel) c).getText());
+        if (c instanceof JTextComponent) t.add(((JTextComponent) c).getText());
+        if (c instanceof JTabbedPane) { JTabbedPane p = (JTabbedPane) c; for (int i = 0; i < p.getTabCount(); i++) t.add(p.getTitleAt(i)); }
+        if (c instanceof JList) { ListModel<?> m = ((JList<?>) c).getModel(); for (int i = 0; i < Math.min(m.getSize(), 500); i++) t.add(String.valueOf(m.getElementAt(i))); }
+        if (c instanceof JComboBox) { Object o = ((JComboBox<?>) c).getSelectedItem(); if (o != null) t.add(o.toString()); }
+        if (c instanceof JTable) { JTable tb = (JTable) c; for (int r = 0; r < Math.min(tb.getRowCount(), 200); r++) for (int k = 0; k < tb.getColumnCount(); k++) t.add(String.valueOf(tb.getValueAt(r, k))); }
+        List<String> out = new ArrayList<>(); for (String s : t) if (s != null) out.add(plain(s)); return out;
+    }
+    private static boolean match(String have, String want) {
+        if (want.length() > 2 && want.startsWith("/") && want.lastIndexOf('/') > 0) {
+            int e = want.lastIndexOf('/'); int f = want.substring(e + 1).contains("i") ? Pattern.CASE_INSENSITIVE : 0;
+            return Pattern.compile(want.substring(1, e), f).matcher(have).find();
+        }
+        return have.contains(want);
+    }
+    /** every showing component one of whose texts matches; buttons first, front window first */
+    private List<Component> find(String want) throws Exception {
+        return edt(() -> {
+            List<Component> all = new ArrayList<>(), hit = new ArrayList<>();
+            List<Window> ws = windows(); Collections.reverse(ws);
+            for (Window w : ws) walk(w, all);
+            for (Component c : all) { if (!(c instanceof Window) && !c.isShowing() && !(c instanceof JMenuItem)) continue; for (String s : texts(c)) if (match(s, want)) { hit.add(c); break; } }
+            hit.sort((a, b) -> Boolean.compare(b instanceof AbstractButton, a instanceof AbstractButton));
+            return hit;
+        });
+    }
+    private boolean waitFor(String want, long ms) throws Exception {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (want == null ? !edt(OodJavaPlayer::windows).isEmpty() : !find(want).isEmpty()) return true;
+            Thread.sleep(100);
+        }
+        return false;
+    }
+    private void click(Component c, String want) throws Exception {
+        edt(() -> {
+            if (c instanceof AbstractButton) { ((AbstractButton) c).doClick(60); return null; }
+            if (c instanceof JTabbedPane) { JTabbedPane p = (JTabbedPane) c; for (int i = 0; i < p.getTabCount(); i++) if (match(plain(p.getTitleAt(i)), want)) { p.setSelectedIndex(i); return null; } }
+            if (c instanceof JList) { JList<?> l = (JList<?>) c; for (int i = 0; i < l.getModel().getSize(); i++) if (match(plain(String.valueOf(l.getModel().getElementAt(i))), want)) { l.setSelectedIndex(i); return null; } }
+            Point p = new Point(c.getWidth() / 2, c.getHeight() / 2); long t = System.currentTimeMillis();
+            for (int id : new int[] { MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED })
+                c.dispatchEvent(new MouseEvent(c, id, t, id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0, p.x, p.y, 1, false, MouseEvent.BUTTON1));
+            return null;
+        });
+    }
+    private static final Map<String, Integer> KEYS = new HashMap<>();
+    static {
+        Object[] k = { "Enter", KeyEvent.VK_ENTER, "Escape", KeyEvent.VK_ESCAPE, "Tab", KeyEvent.VK_TAB, "Space", KeyEvent.VK_SPACE, " ", KeyEvent.VK_SPACE,
+            "ArrowUp", KeyEvent.VK_UP, "ArrowDown", KeyEvent.VK_DOWN, "ArrowLeft", KeyEvent.VK_LEFT, "ArrowRight", KeyEvent.VK_RIGHT, "Home", KeyEvent.VK_HOME,
+            "End", KeyEvent.VK_END, "PageUp", KeyEvent.VK_PAGE_UP, "PageDown", KeyEvent.VK_PAGE_DOWN, "Delete", KeyEvent.VK_DELETE, "Backspace", KeyEvent.VK_BACK_SPACE,
+            "F1", KeyEvent.VK_F1, "F2", KeyEvent.VK_F2, "F3", KeyEvent.VK_F3, "F4", KeyEvent.VK_F4, "F5", KeyEvent.VK_F5, "F10", KeyEvent.VK_F10 };
+        for (int i = 0; i < k.length; i += 2) KEYS.put((String) k[i], (Integer) k[i + 1]);
+    }
+    private boolean press(String combo) throws Exception {
+        String[] parts = combo.split("\\+"); int mods = 0; String key = parts[parts.length - 1];
+        for (int i = 0; i < parts.length - 1; i++) mods |= parts[i].equals("Control") ? InputEvent.CTRL_DOWN_MASK : parts[i].equals("Shift") ? InputEvent.SHIFT_DOWN_MASK : parts[i].equals("Alt") ? InputEvent.ALT_DOWN_MASK : 0;
+        Integer code = KEYS.get(key);
+        if (code == null && key.length() == 1) code = KeyEvent.getExtendedKeyCodeForChar(key.charAt(0));
+        if (code == null) return false;
+        final int vk = code, m = mods; final char ch = key.length() == 1 ? key.charAt(0) : key.equals("Enter") ? '\n' : key.equals("Space") ? ' ' : KeyEvent.CHAR_UNDEFINED;
+        edt(() -> {
+            Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            if (f == null) { List<Window> ws = windows(); if (ws.isEmpty()) return null; f = ws.get(ws.size() - 1); }
+            long t = System.currentTimeMillis();
+            f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_PRESSED, t, m, vk, ch));
+            if (ch != KeyEvent.CHAR_UNDEFINED && (m & ~InputEvent.SHIFT_DOWN_MASK) == 0) f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_TYPED, t, m, KeyEvent.VK_UNDEFINED, ch));
+            f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_RELEASED, t, m, vk, ch));
+            return null;
+        });
+        return true;
+    }
+    private void shot(String name) {
+        try {
+            List<Window> ws = edt(OodJavaPlayer::windows); if (ws.isEmpty()) return;
+            Window w = ws.get(ws.size() - 1);
+            java.awt.image.BufferedImage im = edt(() -> { java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(Math.max(1, w.getWidth()), Math.max(1, w.getHeight()), java.awt.image.BufferedImage.TYPE_INT_RGB); w.paint(b.getGraphics()); return b; });
+            javax.imageio.ImageIO.write(im, "png", new File(name)); say("shot " + name);
+        } catch (Exception e) { say("shot failed " + e); }
+    }
+    private static final String CLOSERS = "/^(OK|Ok|Close|Cancel|Exit|Quit|Done|Finish|End|No|Yes|E&xit|Abbrechen)$/";
+    private void closeAll(long ms) throws Exception {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            List<Window> ws = edt(OodJavaPlayer::windows); if (ws.isEmpty()) { Thread.sleep(400); if (edt(OodJavaPlayer::windows).isEmpty()) return; continue; }
+            Window top = ws.get(ws.size() - 1);
+            JButton def = edt(() -> top instanceof RootPaneContainer ? ((RootPaneContainer) top).getRootPane().getDefaultButton() : null);
+            List<Component> named = find(CLOSERS);
+            if (!named.isEmpty() && named.get(0) instanceof AbstractButton) click(named.get(0), CLOSERS);
+            else if (def != null) click(def, "");
+            else edt(() -> { top.dispatchEvent(new WindowEvent(top, WindowEvent.WINDOW_CLOSING)); return null; });
+            Thread.sleep(500);
+        }
+    }
+    private String describe() throws Exception {
+        return edt(() -> {
+            StringBuilder b = new StringBuilder();
+            for (Window w : windows()) { List<Component> all = new ArrayList<>(); walk(w, all); List<String> t = texts(w); b.append("window \"").append(t.isEmpty() ? "" : t.get(0)).append("\" ").append(w.getWidth()).append("x").append(w.getHeight()).append(" components ").append(all.size()).append("; "); }
+            return b.toString();
+        });
+    }
+
+    @Override public void run() {
+        try { log = new PrintWriter(new FileWriter(logPath)); } catch (IOException e) { return; }
+        try {
+            if (steps.equals("PROBE")) {
+                if (!waitFor(null, 25000)) { say("RESULT nowindow"); return; }
+                Thread.sleep(1200); say("SHOWN " + describe());
+                closeAll(12000);
+                if (edt(OodJavaPlayer::windows).isEmpty()) say("RESULT closed");
+                else { say("RESULT stillopen " + describe()); say("TEXTS " + edt(() -> { StringBuilder b = new StringBuilder(); List<Component> all = new ArrayList<>(); for (Window w : windows()) walk(w, all); for (Component c : all) if (c instanceof AbstractButton) b.append(c.getClass().getSimpleName()).append(c.isEnabled() ? "" : "(off)").append(texts(c)).append(' '); return b.toString(); })); }
+                return;
+            }
+            int n = 0;
+            for (String raw : Files.readAllLines(Paths.get(steps))) {
+                n++; String line = raw.trim(); if (line.isEmpty() || line.startsWith("#")) continue;
+                String verb = line.split("\\s+")[0], rest = line.substring(verb.length()).trim();
+                String text = null; int at = rest.indexOf(">> text="); if (at >= 0) text = rest.substring(at + 8).trim();
+                if (text != null && text.length() > 1 && text.startsWith("\"") && text.endsWith("\"")) text = "/^" + Pattern.quote(text.substring(1, text.length() - 1)) + "$/";   // text="Ok" is the whole text
+                String sel = (at >= 0 ? rest.substring(0, at) : rest).trim();
+                boolean plainSel = sel.matches("\\.ood-(dlg|msgbox|menubar|menu|tabbtn)( button(\\.ood-def)?)?") ;
+                if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
+                if (verb.equals("shot")) { shot(rest.replaceAll("[^A-Za-z0-9_.-]", "_") + ".png"); continue; }
+                if (verb.equals("press")) { if (!press(rest)) { say("RESULT UNSUPPORTED line " + n + ": " + line); return; } Thread.sleep(150); continue; }
+                if ((verb.equals("wait") || verb.equals("click")) && plainSel && (text != null || verb.equals("wait") || sel.endsWith("ood-def"))) {
+                    if (text == null && verb.equals("click")) {
+                        List<Window> ws = edt(OodJavaPlayer::windows); Window top = ws.get(ws.size() - 1);
+                        JButton def = edt(() -> ((RootPaneContainer) top).getRootPane().getDefaultButton());
+                        if (def == null) { say("RESULT STEPFAILED line " + n + " no default button: " + line); return; }
+                        click(def, ""); Thread.sleep(150); continue;
+                    }
+                    if (!waitFor(text, 15000)) { say("RESULT STEPFAILED line " + n + ": " + line + " | showing: " + describe()); closeAll(6000); return; }
+                    if (verb.equals("click")) { click(find(text).get(0), text); Thread.sleep(150); }
+                    continue;
+                }
+                say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return;
+            }
+            Thread.sleep(800);
+            if (!edt(OodJavaPlayer::windows).isEmpty()) { say("NOTE windows left after the steps: " + describe()); closeAll(8000); }
+            say("RESULT played");
+        } catch (Throwable t) { say("RESULT PLAYERERROR " + t); }
+    }
+}
