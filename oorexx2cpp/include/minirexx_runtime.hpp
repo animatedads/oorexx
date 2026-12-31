@@ -601,6 +601,37 @@ struct TraceFrame {
 };
 // The owner of a method's instance (CodeFrame::self), so that a frame kept for later can still name its SELF.
 inline Value (*&instanceValueHook())(const std::shared_ptr<void> &) { static Value (*h)(const std::shared_ptr<void> &) = nullptr; return h; }
+// Where a compiled body stands in its source (.CONTEXT~EXECUTABLE~SOURCE): lines from 1, offsets from 0; line 0:
+// nothing. One for each body, changed by the taking of its lines, as the interpreter's code object changes its own.
+struct BodyLocation { std::size_t line, offset, endLine, endOffset; };
+// Set by a library that has the source: key as "M CLASS NAME", "C CLASS NAME" (class method) or "R  NAME" (routine),
+// upper case.
+using BodySourceHook = bool (*)(const std::string &, const std::vector<std::string> *&, BodyLocation *&);
+inline BodySourceHook &bodySourceHook() {
+    static BodySourceHook h = nullptr;
+    return h;
+}
+// ProgramSource::extractSourceLines, step for step: a location that ends at offset 0 (an empty last line, its length)
+// steps back a line first, and keeps that step, so the next taking can give one line fewer.
+inline std::vector<std::string> bodySourceLines(const std::vector<std::string> &file, BodyLocation &at) {
+    std::vector<std::string> out;
+    if (at.line == 0 || at.line > file.size()) return out;
+    auto length = [&](std::size_t n) { return n >= 1 && n <= file.size() ? file[n - 1].size() : std::size_t(0); };
+    auto part = [&](std::size_t n, std::size_t from, std::size_t to) {   // getStringLine (to 0: the end of the line)
+        const std::size_t len = length(n);
+        if (len == 0) return std::string();
+        from = std::min(from, len);
+        to = to == 0 ? len : std::min(to, len);
+        if (to < from) to = len;
+        return file[n - 1].substr(from, to - from);
+    };
+    if (at.endOffset == 0 && at.endLine > 0) { --at.endLine; at.endOffset = length(at.endLine); }
+    if (at.line == at.endLine) { out.push_back(part(at.line, at.offset, at.endOffset)); return out; }
+    out.push_back(part(at.line, at.offset, 0));
+    for (std::size_t n = at.line + 1; n < at.endLine; ++n) out.push_back(part(n, 0, 0));
+    out.push_back(part(at.endLine, 0, at.endOffset));
+    return out;
+}
 inline std::shared_ptr<void> (*&instanceOwnerHook())(void *) { static std::shared_ptr<void> (*h)(void *) = nullptr; return h; }
 struct ActivationScope;
 struct TraceFrames : std::vector<TraceFrame> { const ActivationScope *scope = nullptr; };   // (scope: the activation it was taken in)

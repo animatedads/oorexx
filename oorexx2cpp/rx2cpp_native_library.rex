@@ -117,6 +117,28 @@ if files~isA(.array) then if files~items > 0 then do
   end
   cpp = cpp || '    static const std::vector<std::string> none;' || '0a'x || '    return none;' || '0a'x || '}' || '0a'x || '}' || '0a'x
 end
+/* .CONTEXT~EXECUTABLE~SOURCE (rules/BodySource.cls): only when the source speaks of an executable, so that other
+   libraries do not grow. The library gives the table to the runtime itself (rx::bodySourceHook). */
+original = readSource(input)
+if original~caselessPos('EXECUTABLE') > 0 then do
+  fileLines = .RxBodySource~lines(original)
+  bodies = .RxBodySource~locations(fileLines)
+  text = .mutableBuffer~new
+  do oneLine over fileLines
+    text~append(.RxQuote~cpp(oneLine), ', ')
+  end
+  cpp = cpp || 'namespace rx2cpp {' || '0a'x
+  cpp = cpp || 'static bool bodySource(const std::string &key, const std::vector<std::string> *&lines, rx::BodyLocation *&at) {' || '0a'x
+  cpp = cpp || '    static const std::vector<std::string> file = {' || text~string || '};' || '0a'x
+  cpp = cpp || '    static std::unordered_map<std::string, rx::BodyLocation> bodies = {' || '0a'x
+  do key over bodies~allIndexes~sort
+    cpp = cpp || '        {' || .RxQuote~cpp(key) || ', {' || bodies[key]~translate(',', ' ') || '}},' || '0a'x
+  end
+  cpp = cpp || '    };' || '0a'x || '    const auto found = bodies.find(key);' || '0a'x
+  cpp = cpp || '    if (found == bodies.end()) return false;' || '0a'x
+  cpp = cpp || '    lines = &file; at = &found->second;' || '0a'x || '    return true;' || '0a'x || '}' || '0a'x
+  cpp = cpp || 'static const bool bodySourceGiven = (rx::bodySourceHook() = &bodySource, true);' || '0a'x || '}' || '0a'x
+end
 header = header || '}' || '0a'x || '#endif' || '0a'x
 /* All parsing and validation completes before writing generated output. */
 call writeOutput prefix || '.hpp', header
@@ -151,3 +173,4 @@ compilerError:
 ::requires 'native/NativePackageExtras.cls'
 ::requires 'native/NativePackageRoutines.cls'
 ::requires 'native/NativeInterpretedTable.cls'
+::requires 'rules/BodySource.cls'

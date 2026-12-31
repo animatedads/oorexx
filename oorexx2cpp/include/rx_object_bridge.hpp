@@ -3300,7 +3300,7 @@ inline Value packageResourcesSpecial() { static PackageTable k; return packageTa
 // line, name and variables, read from the activation when they are asked for. As a value (liveContext) it is one object for
 // each level, and answers until the level ends (98.981 then). Interpreted code gets a stand-in of the class
 // rxobj::standIns makes, whose methods ask this object (RX2CPP_CONTEXT). Claude (Opus 5.6), 2026-12-30.
-inline Value activationExecutable(bool method, const std::string &scopeClass, const std::string &selector, bool classSide) {
+inline Value realExecutable(bool method, const std::string &scopeClass, const std::string &selector, bool classSide) {
     RexxThreadContext *t = rxobj::need();
     if (method) {
         void *cls = rxobj::findClass(scopeClass);
@@ -3314,6 +3314,38 @@ inline Value activationExecutable(bool method, const std::string &scopeClass, co
     Value pkg = Value::fromObject(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, rxobj::libraryPackage())));
     MessageResult found = pkg.object->sendMessage("FINDROUTINE", {Value::string(selector)});
     return found ? *found : nil();
+}
+// The interpreter's Method or Routine of a compiled body with the body's source lines, which the compiled object does
+// not have: SOURCE answers them, every other message goes on to the real object (also what interpreted code gets).
+struct SourcedExecutable final : ObjectDispatch {
+    Value real;
+    const std::vector<std::string> *file;
+    BodyLocation *at;
+    SourcedExecutable(Value r, const std::vector<std::string> *f, BodyLocation *a) : real(std::move(r)), file(f), at(a) {}
+    EnvObject *asEnv() override { return real.object->asEnv(); }
+    std::string display() const override { return real.object->display(); }
+    MessageResult sendMessage(const std::string &given, const std::vector<Value> &a) override {
+        std::string s = given;
+        for (char &c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (s != "SOURCE" || !a.empty()) return real.object->sendMessage(given, a);
+        MessageResult made = envClass("ARRAY").object->sendMessage("NEW", {});
+        if (!made) throw std::runtime_error("cannot create an array");
+        static std::mutex guard;   // (the location changes: one taking at a time)
+        std::vector<std::string> lines;
+        { std::lock_guard<std::mutex> l(guard); lines = bodySourceLines(*file, *at); }
+        for (const std::string &line : lines) made->object->sendMessage("APPEND", {Value::string(line)});
+        return made;
+    }
+};
+inline Value activationExecutable(bool method, const std::string &scopeClass, const std::string &selector, bool classSide) {
+    Value real = realExecutable(method, scopeClass, selector, classSide);
+    if (!bodySourceHook() || !real.isObject() || !real.object->asEnv()) return real;
+    std::string key = std::string(!method ? "R" : classSide ? "C" : "M") + " " + scopeClass + " " + selector;
+    for (char &c : key) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    const std::vector<std::string> *file = nullptr;
+    BodyLocation *at = nullptr;
+    if (!bodySourceHook()(key, file, at)) return real;
+    return Value::fromObject(std::make_shared<SourcedExecutable>(std::move(real), file, at));
 }
 inline RexxObjectPtr compiledStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, const TraceFrame &f, const std::string &line, const std::string &program) {
     const ClauseInfo &who = f.table[-1];
