@@ -74,7 +74,7 @@ final class CommonControls {
         final List<Button> buttons=new ArrayList<>();
         final IntConsumer click;final Function<String,BufferedImage> images;
         final RasterIcons icons;final Views.Notice note;final boolean adjustable;
-        Toolbar(String opts,IntConsumer click,Function<String,BufferedImage> images,Views.Notice note){super(new FlowLayout(FlowLayout.LEFT,2,2));this.click=click;this.images=images;this.note=note;adjustable=has(opts,"CCS_ADJUSTABLE");this.icons=new RasterIcons(images);setBorder(BorderFactory.createEtchedBorder());wireBlank(this);}
+        Toolbar(String opts,IntConsumer click,Function<String,BufferedImage> images,Views.Notice note){super(new FlowLayout(FlowLayout.LEFT,2,2));setName("ood-tb");this.click=click;this.images=images;this.note=note;adjustable=has(opts,"CCS_ADJUSTABLE");this.icons=new RasterIcons(images);setBorder(BorderFactory.createEtchedBorder());wireBlank(this);}
         String at(MouseEvent e,int cmd){Point p=e.getPoint();Component c=e.getComponent();if(c.isShowing())SwingUtilities.convertPointToScreen(p,c);else for(Component q=c;q!=null;q=q.getParent())p.translate(q.getX(),q.getY());return cmd+FS+p.x+" "+p.y;}
         void wireBlank(JComponent target){target.addMouseListener(new MouseAdapter(){
             public void mousePressed(MouseEvent e){if(SwingUtilities.isRightMouseButton(e)&&e.getClickCount()==2)note.send("TBRDBLCLK",at(e,-1));}
@@ -106,7 +106,7 @@ final class CommonControls {
             removeAll();
             for(int i=0;i<buttons.size();i++){
                 int at=i;Button b=buttons.get(i);if(b.state.contains("HIDDEN"))continue;
-                if(b.style.contains("SEP")){JSeparator sep=new JSeparator(SwingConstants.VERTICAL);sep.setPreferredSize(new Dimension(5,20));wireBlank(sep);add(sep);continue;}
+                if(b.style.contains("SEP")){JSeparator sep=new JSeparator(SwingConstants.VERTICAL);sep.setName("ood-tbsep");sep.setPreferredSize(new Dimension(5,20));wireBlank(sep);add(sep);continue;}
                 AbstractButton widget=button(b);
                 widget.putClientProperty("toolbar.button",b);widget.setMargin(new Insets(1,5,1,5));widget.setEnabled(isEnabled()&&b.state.contains("ENABLED"));widget.setSelected(b.state.contains("CHECKED")||b.state.contains("PRESSED"));
                 widget.setIcon(icon(b.image,"NORMAL"));widget.setDisabledIcon(icon(b.image,"DISABLED"));widget.setRolloverIcon(icon(b.image,"HOT"));widget.setPressedIcon(icon(b.image,"PRESSED"));
@@ -145,7 +145,8 @@ final class CommonControls {
         static final class Part extends JLabel {int edge;Part(int e){super("");edge=e;setName("ood-stbpart");setBorder(BorderFactory.createEmptyBorder(2,5,2,5));}}
         final List<Part> parts=new ArrayList<>();final Part simplePart=new Part(-1);
         final Function<String,BufferedImage> images;final Views.Notice note;boolean simple;int minHeight=22;String bk="";
-        Status(Function<String,BufferedImage> images,Views.Notice note){super(null);this.images=images;this.note=note;parts.add(new Part(-1));wire(this);render();}
+        Status(Function<String,BufferedImage> images,Views.Notice note){super(null);setName("ood-stb");     // dev26: named for tests
+            this.images=images;this.note=note;parts.add(new Part(-1));wire(this);render();}
         void wire(JComponent target){if(target.getClientProperty("status.wired")!=null)return;target.putClientProperty("status.wired",true);target.addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){Point at=SwingUtilities.convertPoint(target,e.getPoint(),Status.this);int part=0;if(simple)part=1;else for(int i=0;i<parts.size();i++)if(parts.get(i).getBounds().contains(at)){part=i+1;break;}String code=SwingUtilities.isRightMouseButton(e)?"SBR":SwingUtilities.isLeftMouseButton(e)?"SB":"";if(!code.isEmpty())note.send(code+(e.getClickCount()==2?"DBLCLK":"CLICK"),part+FS+at.x+" "+at.y);}});}
 
         void render(){removeAll();if(simple){wire(simplePart);add(simplePart);}else for(Part p:parts){wire(p);add(p);}doLayout();revalidate();repaint();}

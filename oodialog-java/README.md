@@ -5,6 +5,11 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev26 (31 December 2026, Claude (Sonnet 5.6))
+
+The tool bar, its separators and the status bar are named `ood-tb`, `ood-tbsep` and `ood-stb`, so a test can
+find them in Swing's tree. Nothing else in the renderer changed.
+
 ## dev25 (30 December 2026, Claude (Fable 5.2))
 
 Four faults, each found by playing one of the port's own tests on this renderer:

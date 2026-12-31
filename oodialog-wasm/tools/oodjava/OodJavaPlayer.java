@@ -166,12 +166,59 @@ public class OodJavaPlayer extends Thread {
                     for (int r = 0; r < t.getRowCount(); r++) { List<String> cells = new ArrayList<>(); for (int k = 0; k < (what.equals("lvRows") ? t.getColumnCount() : 1); k++) cells.add(plain(String.valueOf(t.getValueAt(r, k)))); v.add(String.join("/", cells)); }
                     return String.join(" ", v); }
                 return "no list-view";
+            case "stbDocked": case "tbDocked": {        // the bar lies along the bottom (top) of its dialog's client area, full width
+                boolean stb = what.equals("stbDocked"); Component bar = named(top, stb ? "ood-stb" : "ood-tb");
+                if (bar == null) return "no bar";
+                Rectangle b = bar.getBounds(); Container cl = bar.getParent();
+                boolean edge = stb ? Math.abs(b.y + b.height - cl.getHeight()) <= 1 : b.y <= 1;
+                boolean yes = edge && b.x <= 1 && Math.abs(b.width - cl.getWidth()) <= 1 && b.height >= (stb ? 18 : 22);
+                return yes ? "True" : "False (bar " + b.x + "," + b.y + " " + b.width + "x" + b.height + ", client " + cl.getWidth() + "x" + cl.getHeight() + ")"; }
+            case "stbText": { StringBuilder b = new StringBuilder(); for (JLabel l : parts(top)) b.append(plain(l.getText())); return b.toString(); }
+            case "stbPartWidths": { List<JLabel> p = parts(top); for (int k = 0; k < Math.min(p.size(), Integer.parseInt(arg.trim())); k++) v.add(plain(p.get(k).getText()) + ":" + p.get(k).getWidth()); return String.join(" ", v); }
+            case "stbPartText": case "stbPartTip": { List<JLabel> p = parts(top); int k = Integer.parseInt(arg.trim()); if (k >= p.size()) return "no part " + arg;
+                return what.equals("stbPartText") ? plain(p.get(k).getText()) : String.valueOf(p.get(k).getToolTipText()); }
+            case "clientBg": return ws.isEmpty() ? "" : rgb(((RootPaneContainer) ws.get(ws.size() - 1)).getContentPane().getBackground());
+            case "lvColors": for (Component c : top) if (c instanceof JTable && c.isShowing()) return rgb(c.getBackground()) + " " + rgb(c.getForeground()); return "no list-view";
+            case "buttonTexts": case "counts": {        // buttons and group titles outside a tool bar, in tree order; or how many of each kind
+                int checks = 0, radios = 0, selects = 0, heads = 0;
+                for (Component c : top) {
+                    if (!c.isShowing() || (c.getParent() != null && "ood-tb".equals(c.getParent().getName()))) continue;
+                    if (c instanceof AbstractButton && !(c instanceof JMenuItem)) { String t = plain(((AbstractButton) c).getText()); if (!t.isEmpty()) v.add(t); if (c instanceof JCheckBox) checks++; if (c instanceof JRadioButton) radios++; }
+                    else if (c instanceof JComponent && ((JComponent) c).getBorder() instanceof javax.swing.border.TitledBorder) { String t = plain(((javax.swing.border.TitledBorder) ((JComponent) c).getBorder()).getTitle()); if (!t.isEmpty()) v.add(t); }
+                    else if (c instanceof JComboBox || c instanceof JList) selects++;
+                    else if (c instanceof JTable && ((JTable) c).getTableHeader() != null && ((JTable) c).getTableHeader().isShowing()) heads = ((JTable) c).getColumnCount();
+                }
+                return what.equals("buttonTexts") ? String.join("|", v) : checks + " " + radios + " " + selects + " " + heads; }
+            case "tbButtons": case "tbPushed": case "tbDisabled": {
+                Component bar = named(top, "ood-tb"); if (bar == null) return "no tool bar";
+                List<AbstractButton> bs = new ArrayList<>();
+                for (Component c : ((Container) bar).getComponents()) {
+                    if ("ood-tbsep".equals(c.getName())) { if (what.equals("tbButtons")) v.add("|"); continue; }
+                    if (!(c instanceof AbstractButton)) continue;
+                    AbstractButton b = (AbstractButton) c; bs.add(b);
+                    if (what.equals("tbButtons")) v.add(plain(b.getText()) + (b.isEnabled() ? "" : "(off)") + (b.isSelected() ? "(on)" : ""));
+                    else if (what.equals("tbPushed") && b.isSelected()) v.add(plain(b.getText()));
+                }
+                if (what.equals("tbDisabled")) { int k = Integer.parseInt(arg.trim()); return k >= bs.size() ? "no button " + arg : bs.get(k).isEnabled() ? "False" : "True"; }
+                return String.join(" ", v); }
+            case "childInTab": {                        // the child dialog showing ARG lies inside the first tab control, below its strip
+                Component tab = null, page = null;
+                for (Component c : top) if (tab == null && c instanceof JTabbedPane && c.isShowing()) tab = c;
+                for (Component c : top) if ("ood-child".equals(c.getName()) && c.isShowing()) { List<Component> in = new ArrayList<>(); walk(c, in); for (Component k : in) if (k instanceof JLabel && plain(((JLabel) k).getText()).contains(arg)) page = c; }
+                if (tab == null || page == null) return "False (no " + (tab == null ? "tab" : "page") + ")";
+                Rectangle t = new Rectangle(tab.getLocationOnScreen(), tab.getSize()), p = new Rectangle(page.getLocationOnScreen(), page.getSize());
+                boolean in = p.x >= t.x && p.x + p.width <= t.x + t.width && p.y > t.y + 10 && p.y + p.height <= t.y + t.height && p.width > t.width - 20;
+                return in ? "True" : "False (tab " + t + ", page " + p + ")"; }
             default: return null;
         }
     }
+    private static Component named(List<Component> in, String name) { for (Component c : in) if (name.equals(c.getName()) && c.isShowing()) return c; return null; }
+    private static List<JLabel> parts(List<Component> in) { List<JLabel> p = new ArrayList<>(); for (Component c : in) if ("ood-stbpart".equals(c.getName()) && c.isShowing()) p.add((JLabel) c); return p; }
+    private static String rgb(Color c) { return "rgb(" + c.getRed() + ", " + c.getGreen() + ", " + c.getBlue() + ")"; }
     /** the kind a selector names: edit, check, static, sbar; null when the player does not know it */
     private static String kindOf(String sel) {
         String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
+        if (s.matches("\\.ood-child:has-text\\(\".*\"\\) input")) return "childedit";   // the edit in the child dialog showing that text
         if (s.matches("\\.ood-(dlg|child) (input|input\\.ood-edit)")) return "edit1";      // a one-line edit control
         if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
         if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
@@ -189,12 +236,14 @@ public class OodJavaPlayer extends Thread {
         final String kind = kindOf(sel); if (kind == null) return null;
         Matcher m = Pattern.compile(">>\\s*nth=(\\d+)").matcher(sel); final int nth = m.find() ? Integer.parseInt(m.group(1)) : 0;
         final boolean filled = sel.contains(":not(:empty)");
+        Matcher hm = Pattern.compile(":has-text\\(\"(.*)\"\\)").matcher(sel); final String within = hm.find() ? hm.group(1) : null;
         return edt(() -> {
             List<Window> ws = windows(); Collections.reverse(ws);
             for (Window w : ws) {
                 List<Component> all = new ArrayList<>(), hit = new ArrayList<>(); walk(w, all);
                 for (Component c : all) {
                     if (c instanceof Window || !c.isShowing()) continue;
+                    if (kind.equals("childedit")) { if (c instanceof JTextField && childShows(c, within)) hit.add(c); continue; }
                     boolean is = kind.startsWith("edit") ? (kind.equals("edit1") ? c instanceof JTextField : kind.equals("editm") ? c instanceof JTextArea || c instanceof JEditorPane : true) && c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
                                : kind.equals("ud") ? "ood-ud".equals(c.getName())
@@ -211,6 +260,9 @@ public class OodJavaPlayer extends Thread {
             return null;
         });
     }
+    private static boolean childShows(Component c, String text) {
+        for (Component p = c; p != null; p = p.getParent()) if ("ood-child".equals(p.getName())) { List<Component> in = new ArrayList<>(); walk(p, in); for (Component k : in) for (String t : texts(k)) if (k instanceof JLabel && t.contains(text)) return true; return false; }
+        return false; }
     private static boolean inChild(Component c) { for (Component p = c; p != null; p = p.getParent()) if ("ood-child".equals(p.getName())) return true; return false; }
     private void typeChar(char ch) throws Exception {
         edt(() -> {
@@ -303,7 +355,7 @@ public class OodJavaPlayer extends Thread {
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
                     if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
-                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim(); target = parg;
                     if (what.matches("text|value") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     long end = System.currentTimeMillis() + 5000; String got = null; final String w = what;
