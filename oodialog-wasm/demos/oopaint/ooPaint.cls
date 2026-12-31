@@ -336,8 +336,8 @@
    The pseudo bit-level surface of a layer
    ====================================================================== */
 ::class PigmentGrid public
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-31"
 ::attribute cell get
 ::attribute cols get
 ::attribute rows get
@@ -375,6 +375,17 @@
     if was[4] then wetCells~put(i)
     else wetCells~remove(i)
   end
+::method snapshot                  -- the whole grid as it is: for restoreSnapshot (a Clear has no journal)
+  expose colour wet thick wetCells
+  return .array~of(colour~copy, wet~copy, thick~copy, wetCells~copy)
+::method restoreSnapshot
+  expose colour wet thick wetCells journal
+  use strict arg s
+  journal = .nil
+  colour = s[1]~copy
+  wet = s[2]~copy
+  thick = s[3]~copy
+  wetCells = s[4]~copy
 ::method clear
   expose cols rows colour wet thick wetCells journal
   journal = .nil
@@ -723,7 +734,8 @@
   state = cmd~undoState
   if state == .nil then return .false
   if layer~commands~items \== state[3] - 1 then return .false
-  layer~grid~restore(state[1])
+  if state[1]~isA(.Array) then layer~grid~restoreSnapshot(state[1])     -- a Clear: the whole grid
+  else layer~grid~restore(state[1])                                     -- a journal of changed cells
   layer~lastTime = state[2]
   cmd~undoState = .nil
   return .true

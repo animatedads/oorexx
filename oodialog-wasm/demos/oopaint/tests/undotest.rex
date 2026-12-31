@@ -4,7 +4,7 @@
    cells and the layer's drying clock.  An oil stroke and an eraser stroke on
    the paint layer, undone in turn; then the same undo by the old way (the
    layer worked again from its record), timed beside it.  Then Dry all layers
-   and its undo.
+   and its undo, and Clear and its undo.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    Run from demos/oopaint: rexx tests/undotest.rex */
 numeric digits 20
@@ -50,6 +50,23 @@ do pair over step
 end
 say "paint layer wet cells after undo:" wet~layer(k)~grid~wetCount
 fails = fails + compare(wet, picture())
+-- Clear the paint layer as the dialog does, then undo in place
+cleared = picture()
+L = cleared~layer(k)
+cmd = .ClearCommand~new
+snap = L~grid~snapshot
+prior = L~lastTime
+box = cleared~layerBox(k)
+cleared~record(.array~of(.array~of(L, cmd)))
+cleared~keepUndo(cmd, .array~of(snap, prior, L~commands~items))
+cleared~repaintRegion(.NullRenderer~new, box, .set~of(k))
+say "paint layer wet cells after Clear:" L~grid~wetCount
+if L~grid~wetCount \== 0 then fails = fails + 1
+step = cleared~undo
+call time "R"
+if \cleared~undoInPlace(step[1][1], step[1][2]) then fails = fails + 1
+say "undo of Clear in place:" time("E")~format(, 2) "s"
+fails = fails + compare(cleared, picture())
 call SysFileDelete "undotest.oop"
 if fails == 0 then say "undotest passed"
 else say "undotest failed:" fails

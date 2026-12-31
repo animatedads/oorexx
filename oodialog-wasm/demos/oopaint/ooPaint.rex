@@ -671,7 +671,11 @@ return 0
     cmd = pair[2]
     if cmd~kind == "CLEAR" then do                 -- the layer's earlier paint comes back: everything it drew
       k = doc~indexOf(pair[1])
-      dirty~put(k)
+      if doc~undoInPlace(pair[1], cmd) then do         -- its grid put back whole: the layer needs only drawing
+        if low == .nil then low = k
+        else low = min(low, k)
+      end
+      else dirty~put(k)
       region = paintUnion(region, doc~layerBox(k))
     end
     else if cmd~kind == "STROKE" then do
@@ -706,7 +710,12 @@ return 0
   doc = self~canvas~document
   k = doc~active
   region = doc~layerBox(k)
-  doc~record(.array~of(.array~of(doc~activeLayer, .ClearCommand~new)))
+  L = doc~activeLayer
+  cmd = .ClearCommand~new
+  snap = L~grid~snapshot                               -- kept for undo
+  prior = L~lastTime
+  doc~record(.array~of(.array~of(L, cmd)))
+  doc~keepUndo(cmd, .array~of(snap, prior, L~commands~items))
   self~repaintRegion(region, .set~of(k), "Cleared")
 
 -- ---------------------------------------------------------------- file
