@@ -40,6 +40,15 @@ macOS (Muse). Test against them. Do not edit their files. If one is wrong, send 
     renderer. If it is in one renderer, fix that renderer. Do not hide a renderer fault in a test.
 13. Tom is near his weekly limit. Do not run a full suite when one test answers the question.
 
+14. Use Autobuild (Tom, 31 Dec 13:03: "you should be using autobuilder"). Every renderer version goes to it as
+    a package on `animatedads/alchemy`, sent with `tools/alchemy_submit.py`, and the sphere as before. The Java
+    package is `oorexx_oodialog_java` (its layout and test script: see submission
+    `20261231T131634Z-CLAUDE-oorexx_oodialog_java-v0.1-dev26-0627a0`). Run its `tests/autobuild.sh` from a clean
+    copy before sending, withdraw your older waiting versions, and read the result before reporting it as a pass.
+15. Anything unclear (an order, this handover, an owner, a rule): ask lane `clarify` on Rasen Falcon (recipient
+    CLAUDE; an Opus chat answers for Tom), and carry on with other work while it is open (Tom, 31 Dec 13:09).
+    A merge is still Tom's own decision.
+
 ## 3. The ooRexx trap (hit three times already)
 
 `obj~start` on a Directory or on a BSF proxy runs Object's own START and raises error 88.901.
