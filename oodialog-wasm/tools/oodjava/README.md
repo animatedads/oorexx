@@ -21,6 +21,27 @@ program end without an error when its windows are closed. A probe is not a pass 
 Most steps files are written for the browser page (`eval`, `expect`); playing them needs Java
 dialects, as the Qt6 renderer has.
 
+## Results on main at dev25 (31 December 2026)
+
+62 tests on native ooRexx 5.3 with BSF4ooRexx, renderer dev25 as merged (896afd8), table
+`results-dev25-native-20261231.tsv`:
+
+| | count |
+| --- | --- |
+| Played to the end, output as expected | 21 |
+| Probed: shows a window and ends when it is closed | 26 of 26 |
+| Stopped at a step the player does not know | 14 |
+| Played, no expected output to compare | 1 (t02_timed) |
+
+The 21: t01_simple, t04_menu, t06_resdialog, t08_keys, t10_propsheet, t11_controldialog, t14_owned,
+t16_winnames, t17_srcdir, t20_lvrows, t21_natives, t27_sheetpages, t28_scattered, t29_sheetpopup, t30_usermsg,
+t34_gridinfo, t49_testhooks, t53_clipboard, t54_sysini, t57_sbarend, t59_trackbarsel.
+Not run on rexxj on 31 December; the last rexxj runs are in the sections below.
+
+New in the player: `input` is a one-line edit control and `textarea` a multi-line one (before, either took the
+first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
+`expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
+
 ## Results at dev25 (30 December 2026, fourth pass)
 
 62 tests on native ooRexx 5.3 with BSF4ooRexx: 19 play to the end with the expected output, 26 of 26 probed

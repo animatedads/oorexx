@@ -99,6 +99,7 @@ public class OodJavaPlayer extends Thread {
             "End", KeyEvent.VK_END, "PageUp", KeyEvent.VK_PAGE_UP, "PageDown", KeyEvent.VK_PAGE_DOWN, "Delete", KeyEvent.VK_DELETE, "Backspace", KeyEvent.VK_BACK_SPACE,
             "F1", KeyEvent.VK_F1, "F2", KeyEvent.VK_F2, "F3", KeyEvent.VK_F3, "F4", KeyEvent.VK_F4, "F5", KeyEvent.VK_F5, "F10", KeyEvent.VK_F10 };
         for (int i = 0; i < k.length; i += 2) KEYS.put((String) k[i], (Integer) k[i + 1]);
+        for (int i = 1; i <= 12; i++) KEYS.put("F" + i, KeyEvent.VK_F1 + i - 1);
     }
     private boolean press(String combo) throws Exception {
         String[] parts = combo.split("\\+"); int mods = 0; String key = parts[parts.length - 1];
@@ -130,6 +131,9 @@ public class OodJavaPlayer extends Thread {
         List<String> v = new ArrayList<>();
         switch (what) {
             case "dlgCount": return String.valueOf(ws.size());
+            case "dlgHas":                               // does any text of the top dialog hold ARG
+                for (Component c : top) for (String t : texts(c)) if (t.contains(arg)) return "True";
+                return "False";
             case "tabCur":                               // the current tab of the first tab control
                 for (Component c : top) if (c instanceof JTabbedPane && c.isShowing()) { JTabbedPane p = (JTabbedPane) c; return p.getSelectedIndex() < 0 ? "" : plain(p.getTitleAt(p.getSelectedIndex())); }
                 return "no tab control";
@@ -168,7 +172,9 @@ public class OodJavaPlayer extends Thread {
     /** the kind a selector names: edit, check, static, sbar; null when the player does not know it */
     private static String kindOf(String sel) {
         String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
-        if (s.matches("\\.ood-(dlg|child) (input|input\\.ood-edit|\\.ood-edit|textarea)")) return "edit";
+        if (s.matches("\\.ood-(dlg|child) (input|input\\.ood-edit)")) return "edit1";      // a one-line edit control
+        if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
+        if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
         if (s.equals(".ood-ud")) return "ud";
         if (s.equals(".ood-ud button:first-child")) return "udup";
         if (s.equals(".ood-ud button:last-child")) return "uddown";
@@ -189,7 +195,7 @@ public class OodJavaPlayer extends Thread {
                 List<Component> all = new ArrayList<>(), hit = new ArrayList<>(); walk(w, all);
                 for (Component c : all) {
                     if (c instanceof Window || !c.isShowing()) continue;
-                    boolean is = kind.equals("edit") ? c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
+                    boolean is = kind.startsWith("edit") ? (kind.equals("edit1") ? c instanceof JTextField : kind.equals("editm") ? c instanceof JTextArea || c instanceof JEditorPane : true) && c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
                                : kind.equals("ud") ? "ood-ud".equals(c.getName())
                                : kind.equals("udup") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(0) == c
@@ -267,6 +273,8 @@ public class OodJavaPlayer extends Thread {
                 String verb = line.split("\\s+")[0], rest = line.substring(verb.length()).trim();
                 String text = null; int at = rest.indexOf(">> text="); if (at >= 0) text = rest.substring(at + 8).trim();
                 if (text != null && text.length() > 1 && text.startsWith("\"") && text.endsWith("\"")) text = "/^" + Pattern.quote(text.substring(1, text.length() - 1)) + "$/";   // text="Ok" is the whole text
+                { Matcher ti = Pattern.compile("^(\\.ood-(?:dlg|msgbox)) >> button:text-is\\(\"(.*)\"\\)$").matcher(rest);   // a button with exactly this text
+                  if (ti.matches()) { text = "/^" + Pattern.quote(ti.group(2)) + "$/"; rest = ti.group(1) + " button"; at = -1; } }
                 String sel = (at >= 0 ? rest.substring(0, at) : rest).trim();
                 boolean plainSel = (sel.matches("\\.ood-(dlg|msgbox|menubar|menu|tabbtn)( button(\\.ood-def)?)?") || (text != null && sel.matches("\\.ood-(child|lv|tb|tv)"))) ;
                 if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
@@ -295,7 +303,7 @@ public class OodJavaPlayer extends Thread {
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
                     if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
-                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim(); target = parg;
                     if (what.matches("text|value") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     long end = System.currentTimeMillis() + 5000; String got = null; final String w = what;
