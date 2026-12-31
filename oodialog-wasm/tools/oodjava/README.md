@@ -36,7 +36,8 @@ dialects, as the Qt6 renderer has.
 The 21: t01_simple, t04_menu, t06_resdialog, t08_keys, t10_propsheet, t11_controldialog, t14_owned,
 t16_winnames, t17_srcdir, t20_lvrows, t21_natives, t27_sheetpages, t28_scattered, t29_sheetpopup, t30_usermsg,
 t34_gridinfo, t49_testhooks, t53_clipboard, t54_sysini, t57_sbarend, t59_trackbarsel.
-Not run on rexxj on 31 December; the last rexxj runs are in the sections below.
+The same 62 tests on rexxj at dev25 (31 December, `results-dev25-rexxj-20261231.tsv`): 21 pass, 26 probed,
+14 stopped, 1 with no expected output. Every test falls in the same class as on native ooRexx.
 
 New in the player: `input` is a one-line edit control and `textarea` a multi-line one (before, either took the
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
