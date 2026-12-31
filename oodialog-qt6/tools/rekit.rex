@@ -109,7 +109,7 @@ end
 address system 'cp "'here'"/kit/tools/* "'kit'"/tools/'
 -- the suite and the sweep too (v0.31.0: before, a new kit kept its base kit's suite, so its kittest --suite
 -- ran the tests that base kit knew, not this checkout's), and the AT-SPI tests' session script
-do f over .array~of("oodqt_test.rex", "OodQtTest.cls", "WindowsNames.cls", "oodqt_suite.rex", "oodqt_sweep.rex", "atspi_session.sh")
+do f over .array~of("oodqt_test.rex", "OodQtTest.cls", "WindowsNames.cls", "oodqt_suite.rex", "oodqt_sweep.rex", "oodqt_round.rex", "atspi_session.sh")
   call copy here"/tools/"f, kit"/tools/"
 end
 call rewrite kit"/tools/OodQtTest.cls", '::requires "LogStreamTarget.cls"', '::requires "../packages/oorexx_logging_stream_target_v0.1/src/LogStreamTarget.cls"'
