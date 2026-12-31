@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.10.0"
-::constant module_lastChanged "2026-12-30"
+::constant module_version "0.11.0"
+::constant module_lastChanged "2026-12-31"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -683,6 +683,17 @@ return 0
       else dirty~put(k)
       region = paintUnion(region, cmd~bbox)
     end
+    else if cmd~kind == "DRY" then do                  -- the water comes back; no colour changes, so nothing to draw
+      if \doc~undoInPlace(pair[1], cmd) then do
+        k = doc~indexOf(pair[1])
+        dirty~put(k)
+        region = paintUnion(region, doc~layerBox(k))
+      end
+    end
+  end
+  if region == .nil then if dirty~items == 0 then do
+    self~status("Undone: the layers are wet again.")
+    return
   end
   self~repaintRegion(region, dirty, "Undone", low)
 

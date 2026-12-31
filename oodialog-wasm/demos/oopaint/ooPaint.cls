@@ -588,8 +588,8 @@
 
 
 ::class PaintDocument public
-::constant module_version "0.4.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_version "0.5.0"
+::constant module_lastChanged "2026-12-31"
 ::attribute width get
 ::attribute height get
 ::attribute cell get
@@ -922,12 +922,21 @@
 ::method dryAll                    -- the Dry command on every layer, as one step
   expose layers
   pairs = .array~new
+  states = .array~new
   do L over layers
     cmd = .DryCommand~new
+    prior = L~lastTime
+    L~grid~startJournal                                    -- the water that goes, kept for undo
     cmd~execute(.PaintContext~new(self, 1, .NullRenderer~new)~forLayer(L))
+    journal = L~grid~stopJournal
     pairs~append(.array~of(L, cmd))
+    states~append(.array~of(journal, prior))
   end
   self~record(pairs)
+  do i = 1 to pairs~items
+    L = pairs[i][1]
+    self~keepUndo(pairs[i][2], .array~of(states[i][1], states[i][2], L~commands~items))
+  end
 ::method saveAs                    -- the vector record as text
   expose width height layers paper
   use strict arg path
