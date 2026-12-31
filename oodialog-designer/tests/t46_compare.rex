@@ -145,6 +145,24 @@ call ok "the same change twice is no conflict", m~conflicts~items m~changes[1]~k
 back = oodReadConflicts("a"nl"<<<<<<< HEAD"nl"x"nl"======="nl"y"nl">>>>>>> b"nl"z"nl)
 call ok "git's marks are read back", back~items back[2]~kind back[2]~mine[1] back[2]~theirs[1], "3 CONFLICT x y"
 call ok "  a text with none", oodReadConflicts("a"nl"======="nl) == .nil, 1
+-- (v0.98) each side takes one of a run of like lines out: one goes, not two (found by the random merges)
+base9 = txt("a return say say say return return return say end a end {} return a a a say end")
+mine9 = txt("a new2 say say say return return say end a in1 end new1 return a a a say end")
+theirs9 = txt("a return say say say return return say end a end {} return a in2 a a say end")
+m = .OodMerge3~new(base9, mine9, theirs9)
+call ok "a line both took out of a run goes once", m~conflicts~items m~text~changeStr(nl, " ")~strip, "0 a new2 say say say return return say end a in1 end new1 return a in2 a a say end"
+-- a line one side put in and one it took out of the same run are one change there
+base9 = txt("x=1 say say say a {} {} end a return return say a a")
+mine9 = txt("x=1 say say a {} {} a return return say a a")
+theirs9 = txt("x=1 new3 say say a {} {} a return return in2 say new2 new3")
+m = .OodMerge3~new(base9, mine9, theirs9)
+call ok "lines put in and taken out of one run are one change", m~conflicts~items m~text~changeStr(nl, " ")~strip, "0 x=1 new3 say a {} {} a return return in2 say new2 new3"
+-- and what stands beside other lines taken out is one stretch with them
+base9 = txt("do; return {} end end end end {} end return return end do; {} say do; do; say end")
+mine9 = txt("do; new3 new1 in3 end end end new2 {} end return return end do; {} say do; say end")
+theirs9 = txt("do; return {} end end in3 end end {} end return return end do; {} say do; do; say end")
+m = .OodMerge3~new(base9, mine9, theirs9)
+call ok "lines taken out of a run join those taken out above", m~conflicts~items m~text~changeStr(nl, " ")~strip, "0 do; new3 new1 in3 end in3 end end new2 {} end return return end do; {} say do; say end"
 bad = 0; clean = 0; useGit = found("git"); told = 0
 do k = 1 to 80
   a = made(random(4, 20)); x = changed(a); y = changed(a)

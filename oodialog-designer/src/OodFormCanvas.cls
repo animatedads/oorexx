@@ -86,7 +86,10 @@
 ::attribute text
 ::attribute data                          -- the program's own
 ::attribute locked                        -- .true: not moved or resized by the mouse or keys
+::attribute page                          -- "" or "tabId:n": it is drawn only when that tab's page n shows (a screen, v0.98)
+::attribute more                          -- a screen's view: its control's properties, for drawing (v0.98); .nil: none
 ::method init unguarded
+  self~page = ""; self~more = .nil
   use strict arg id, kind, x, y, w, h, text = ""
   self~id = id; self~kind = kind~upper
   self~x = x; self~y = y; self~w = w; self~h = h; self~text = text
@@ -107,10 +110,13 @@
 ::attribute formW                         -- the form's size, in units
 ::attribute formH
 ::attribute title
+::attribute screen                        -- .true: an Android screen, drawn as the phone draws it (v0.98)
+::attribute shown                         -- a screen's tab strips: id -> the page shown in the design
 ::method init unguarded
   expose items
   use strict arg formW = 240, formH = 140, title = ""
   items = .array~new
+  self~screen = .false; self~shown = .directory~new
   self~formW = formW; self~formH = formH; self~title = title
   self~menuBar = .array~new; self~tray = .array~new; self~marks = .directory~new
 ::method add unguarded
@@ -130,12 +136,66 @@
     if it~id~caselessEquals(id) then return it
   end
   return .nil
-::method itemAt unguarded                           -- the top item at a point in units, or .nil
+::method pageOf unguarded                           -- .array(tab item, page number) an item stands on; .nil: on no page
+  use strict arg it
+  if \self~screen then return .nil
+  parse value it~page with tn ":" n
+  if tn == "" | \n~dataType("W") then return .nil
+  o = self~item(tn)
+  if o == .nil then return .nil
+  if o == it | o~kind \== "TAB" then return .nil
+  pages = 0
+  if o~more \== .nil then pages = o~more~at("tabs")~makeArray("|")~items
+  if n < 1 | n > pages then return .nil
+  return .array~of(o, n)
+::method pageShown unguarded                        -- the page a tab strip shows
+  use strict arg tab
+  n = self~shown[tab~id~upper]
+  if n == .nil then return 1
+  return n
+::method visible unguarded                          -- .false: on a page that does not show
+  use strict arg it
+  do 8                                              -- (a tab strip can itself stand on a page)
+    on = self~pageOf(it)
+    if on == .nil then return .true
+    if self~pageShown(on[1]) \= on[2] then return .false
+    it = on[1]
+  end
+  return .true
+::method reveal unguarded                           -- the pages that show an item are turned to
+  use strict arg it
+  do 8
+    on = self~pageOf(it)
+    if on == .nil then return
+    self~shown[on[1]~id~upper] = on[2]
+    it = on[1]
+  end
+::method drawn unguarded                            -- the items as they are drawn, bottom first
   expose items
+  if \self~screen then return items
+  strips = .array~new; boxes = .array~new; rest = .array~new
+  do it over items                                  -- a screen's strips and boxes are made before what stands in them
+    select
+      when it~kind == "TAB" then strips~append(it)
+      when it~kind == "GROUPBOX" then do
+        i = 1
+        do while i <= boxes~items
+          if boxes[i]~w * boxes[i]~h < it~w * it~h then leave
+          i += 1
+        end
+        if i > boxes~items then boxes~append(it)
+        else boxes~insert(it, boxes~previous(i))
+      end
+      otherwise rest~append(it)
+    end
+  end
+  return strips~~appendAll(boxes)~~appendAll(rest)
+::method itemAt unguarded                           -- the top item at a point in units, or .nil
   use strict arg x, y
+  items = self~drawn
   do i = items~items to 1 by -1
     it = items[i]
-    if x >= it~x & x < it~x + it~w & y >= it~y & y < it~y + it~h then return it
+    if x >= it~x & x < it~x + it~w & y >= it~y & y < it~y + it~h then if self~visible(it) then return it
   end
   return .nil
 
@@ -258,6 +318,155 @@
   g~line(cx, cy + 2, cx + 3, cy - 1, 0)
 
 /* ---- the canvas ---- */
+/* An Android screen's views, as the emulated phone draws them (OodPhoneScreen
+   in OodAndroidPhone.cls): the drawing rules are its, so a design looks as the
+   program will.  (v0.98)  Code: Claude (Sonnet 5.6). */
+::class OodAndroidPainter public subclass OodItemPainter
+::method fontOf private unguarded                   -- a font for a size in sp, made once
+  use strict arg g, size, scale, bold = .false
+  px = max(6, format(size * scale * 0.75, , 0))
+  key = "P"px || bold || .false
+  if \g~cache~fontSpecs~hasIndex(key) then g~cache~defineFont(key, "MS Shell Dlg", px, bold)
+  return key
+::method prop private unguarded                     -- a property of the item's control; "" for none
+  use strict arg item, name
+  if item~more == .nil then return ""
+  v = item~more~at(name)
+  if v == .nil then return ""
+  return v
+::method paint unguarded
+  use strict arg canvas, g, item, x, y, w, h
+  if w <= 0 | h <= 0 then return
+  s = canvas~unitX
+  opts = " "self~prop(item, "opts")~upper" "
+  black = .OodGfx~rgb(33, 33, 33); grey = .OodGfx~rgb(150, 150, 150); accent = .OodGfx~rgb(0, 121, 107)
+  white = .OodGfx~rgb(255, 255, 255); line = .OodGfx~rgb(220, 220, 220); pale = .OodGfx~rgb(235, 235, 235)
+  if opts~pos(" DISABLED ") > 0 | opts~pos(" READONLY ") > 0 then do; black = grey; accent = .OodGfx~rgb(180, 200, 197); end
+  f = self~fontOf(g, 14, s)
+  t = item~text
+  select case item~kind
+    when "STATIC" then do
+      tx = x; z = g~textSize(g~fitText(t, w, f), f)
+      if opts~pos(" CENTER ") > 0 then tx = x + (w - z[1]) / 2
+      if opts~pos(" RIGHT ") > 0 then tx = x + w - z[1]
+      g~text(tx, y + 2, g~fitText(t, w, f), black, f)
+    end
+    when "PUSHBUTTON" then self~button(g, t~upper, x, y, w, h, s, accent, self~fontOf(g, min(14, max(8, item~h * 0.45)), s, .true))
+    when "DATETIME" then self~button(g, .DateTime~today~isoDate~left(10), x, y, w, h, s, accent, self~fontOf(g, 14, s, .true))
+    when "EDIT" then do
+      c = black
+      if t == "" then do; t = self~prop(item, "tip"); c = grey; end
+      if opts~pos(" MULTILINE ") > 0 then do
+        g~box(x, y, w, h, white, grey)
+        g~text(x + 4, y + 4, g~fitText(t, w - 8, f), c, f)
+      end
+      else do
+        g~textIn(t, x + 4, y, w - 8, h - 4 * s, c, "LEFT", f)
+        g~fill(x, y + h - 6 * s, w, 1, grey)
+      end
+    end
+    when "CHECKBOX", "RADIOBUTTON" then do
+      z = 20 * s; by = y + (h - z) / 2
+      checked = self~prop(item, "checked") == 1
+      if item~kind == "CHECKBOX" then do
+        if checked then do
+          g~box(x + 2, by, z, z, accent, accent)
+          g~line(x + 2 + z * 0.2, by + z * 0.5, x + 2 + z * 0.42, by + z * 0.72, white, 2)
+          g~line(x + 2 + z * 0.42, by + z * 0.72, x + 2 + z * 0.8, by + z * 0.25, white, 2)
+        end
+        else g~box(x + 2, by, z, z, white, grey)
+      end
+      else do
+        g~ellipse(x + 2, by, z, z, white, accent)
+        if checked then g~ellipse(x + 2 + z * 0.25, by + z * 0.25, z * 0.5, z * 0.5, accent, accent)
+      end
+      g~textIn(t, x + z + 12 * s, y, w - z - 12 * s, h, black, "LEFT", f)
+    end
+    when "LISTBOX" then self~list(g, self~prop(item, "items")~makeArray("|"), 0, x, y, w, h, s, f)
+    when "TREEVIEW" then do                  -- a node's dots are its depth
+      rows = .array~new
+      do node over self~prop(item, "nodes")~makeArray("|")
+        depth = node~verify(".") - 1
+        if depth < 0 then depth = 0
+        rows~append(copies("    ", depth) || node~substr(depth + 1))
+      end
+      self~list(g, rows, 0, x, y, w, h, s, f)
+    end
+    when "COMBOBOX" then do
+      g~textIn("v", x + w - 24 * s, y, 20 * s, h - 4 * s, grey, "CENTRE", self~fontOf(g, 12, s))
+      g~fill(x, y + h - 6 * s, w, 1, grey)
+    end
+    when "LISTVIEW" then do
+      g~box(x, y, w, h, white, line)
+      rh = 40 * s; hf = self~fontOf(g, 13, s, .true)
+      titles = .array~new; widths = .array~new
+      do col over self~prop(item, "columns")~makeArray("|")
+        parse var col title ":" width
+        if \width~dataType("W") then width = 120
+        titles~append(title); widths~append(width * s)
+      end
+      g~fill(x + 1, y + 1, w - 2, min(rh, h) - 1, .OodGfx~rgb(236, 239, 241))
+      rows = self~prop(item, "rows")~makeArray("|")
+      do i = 0 to rows~items
+        ry = y + i * rh
+        if ry + rh > y + h + 1 then leave
+        if i > 0 then cells = rows[i]~makeArray(";")
+        cx = x
+        do c = 1 to titles~items
+          if i = 0 then do; cell = titles[c]; cf = hf; end
+          else do; cell = cells[c]; cf = f; if cell == .nil then cell = ""; end
+          if cx - x < w then g~textIn(cell, cx + 8 * s, ry, min(widths[c], x + w - cx) - 10 * s, rh, black, "LEFT", cf)
+          cx += widths[c]
+        end
+        if i > 0 then g~fill(x + 1, ry + rh, w - 2, 1, pale)
+      end
+    end
+    when "PROGRESSBAR", "TRACKBAR" then do
+      my = y + h / 2
+      max = self~prop(item, "max"); if \max~dataType("W") then max = 100
+      pos = self~prop(item, "pos"); if \pos~dataType("W") then pos = 0
+      share = 0
+      if max > 0 then share = max(0, min(1, pos / max))
+      g~fill(x, my - 2 * s, w, 4 * s, .OodGfx~rgb(200, 220, 217))
+      g~fill(x, my - 2 * s, w * share, 4 * s, accent)
+      if item~kind == "TRACKBAR" then g~ellipse(x + (w - 16 * s) * share, my - 8 * s, 16 * s, 16 * s, accent, accent)
+    end
+    when "TAB" then do                       -- a strip of buttons, 44 dp; the page under it
+      titles = self~prop(item, "tabs")~makeArray("|")
+      th = min(h, 44 * s)
+      g~frame(x, y, w, h, line)
+      if titles~items = 0 then return
+      shown = canvas~model~pageShown(item)
+      bw = w / titles~items
+      do i = 1 to titles~items
+        face = .OodGfx~rgb(236, 239, 241); ink = black
+        if i = shown then do; face = accent; ink = white; end
+        g~box(x + (i - 1) * bw, y, bw, th, face, line)
+        g~textIn(titles[i], x + (i - 1) * bw + 4, y, bw - 8, th, ink, "CENTRE", self~fontOf(g, 13, s, .true))
+      end
+    end
+    when "GROUPBOX" then g~box(x, y, w, h, .OodGfx~rgb(238, 238, 238), .OodGfx~rgb(238, 238, 238))
+    when "DRAWAREA" then g~box(x, y, w, h, white, line)
+    otherwise do                             -- what Android has not: said so on the screen
+      g~box(x, y, w, h, .OodGfx~rgb(255, 235, 235), .OodGfx~rgb(200, 30, 30))
+      g~textIn(item~kind": not on Android", x + 2, y, w - 4, h, .OodGfx~rgb(200, 30, 30), "CENTRE", self~fontOf(g, 12, s))
+    end
+  end
+::method button private unguarded
+  use strict arg g, label, x, y, w, h, s, accent, font
+  g~box(x, y + 4 * s, w, h - 8 * s, accent, accent)
+  g~textIn(label, x + 4, y, w - 8, h, .OodGfx~rgb(255, 255, 255), "CENTRE", font)
+::method list private unguarded
+  use strict arg g, rows, selected, x, y, w, h, s, f
+  g~box(x, y, w, h, .OodGfx~rgb(255, 255, 255), .OodGfx~rgb(220, 220, 220))
+  rh = 48 * s
+  do i = 1 to rows~items
+    ry = y + (i - 1) * rh
+    if ry + rh > y + h + 1 then leave
+    g~textIn(rows[i], x + 12 * s, ry, w - 20 * s, rh, .OodGfx~rgb(33, 33, 33), "LEFT", f)
+    g~fill(x + 1, ry + rh, w - 2, 1, .OodGfx~rgb(235, 235, 235))
+  end
+
 ::class OodFormCanvas public subclass OodSurfaceControl
 ::method showsFocus unguarded                       -- (v0.70) drawn the same with and without the focus
   return .false
@@ -280,6 +489,7 @@
   self~init:super
   painters = .directory~new
   painters["*"] = .OodClassicPainter~new
+  self~screenPainter = .OodAndroidPainter~new
   selection = .array~new
   mode = "NONE"; band = .nil
   self~unitX = 1.5; self~unitY = 1.625      -- MS Shell Dlg 8 at 96 dots an inch
@@ -291,6 +501,7 @@
   expose painters
   use strict arg kind, painter
   painters[kind~upper] = painter
+::attribute screenPainter unguarded                 -- draws an Android screen's views (v0.98)
 ::method painterFor unguarded
   expose painters
   use strict arg kind
@@ -351,8 +562,10 @@
   fw = self~px(model~formW) - fx; fh = self~py(model~formH) - fy
   ty = fy - 24
   if mb then ty = fy - 42
-  g~fill(fx - 3, ty, fw + 6, 24, .OodGfx~rgb(255, 255, 255))       -- the title bar
-  g~textIn(model~title, fx + 4, ty, fw - 8, 24, 0, "LEFT")
+  bar = .OodGfx~rgb(255, 255, 255); barText = 0
+  if model~screen then do; bar = .OodGfx~rgb(38, 50, 56); barText = .OodGfx~rgb(255, 255, 255); end
+  g~fill(fx - 3, ty, fw + 6, 24, bar)                               -- the title bar
+  g~textIn(model~title, fx + 4, ty, fw - 8, 24, barText, "LEFT")
   if mb then do                            -- the menu bar, from the menu items, as Windows puts it under the title
     g~fill(fx - 3, fy - 18, fw + 6, 18, .OodGfx~rgb(250, 250, 250))
     mx = fx + 4
@@ -364,7 +577,9 @@
     end
   end
   g~fill(fx - 3, fy, fw + 6, fh + 3, .OodGfx~rgb(255, 255, 255))
-  g~fill(fx, fy, fw, fh, .OodGfx~rgb(240, 240, 240))
+  back = .OodGfx~rgb(240, 240, 240)
+  if model~screen then back = .OodGfx~rgb(250, 250, 250)
+  g~fill(fx, fy, fw, fh, back)
   g~frame(fx - 3, ty, fw + 6, fh + (fy - ty) + 3, .OodGfx~rgb(100, 100, 100))
   if self~showGrid & self~grid > 0 then do   -- faint lines every other grid step: a few dozen calls, not a dot each
     rule = .OodGfx~rgb(228, 228, 228)
@@ -377,13 +592,16 @@
       g~line(self~px(gx), fy, self~px(gx), fy + fh - 1, rule)
     end
   end
-  do it over model~items
+  do it over model~drawn
+    if \model~visible(it) then iterate
     r = self~pixelRect(it)
-    self~painterFor(it~kind)~paint(self, g, it, r[1], r[2], r[3], r[4])
+    if model~screen then self~screenPainter~paint(self, g, it, r[1], r[2], r[3], r[4])
+    else self~painterFor(it~kind)~paint(self, g, it, r[1], r[2], r[3], r[4])
   end
   red = .OodGfx~rgb(200, 30, 30)            -- texts too long for their controls: a red underline (v0.52)
   over = .array~new
   do it over model~items
+    if model~screen then leave            -- (a screen's texts are in other fonts)
     if it~text == "" | wordPos(it~kind, "PUSHBUTTON STATIC CHECKBOX RADIOBUTTON GROUPBOX") = 0 then iterate
     r = self~pixelRect(it)
     room = r[3] - 6
@@ -468,7 +686,11 @@
   if what == .nil then new = .array~new
   else if what~isA(.Array) then new = what~copy
   else new = .array~of(what)
-  if self~sameItems(new, selection) then return
+  if self~model~screen then do it over new; self~model~reveal(it); end   -- (its page is turned to)
+  if self~sameItems(new, selection) then do
+    if self~model~screen then self~redraw
+    return
+  end
   selection = new
   self~redraw
   self~tellSelected
@@ -487,7 +709,11 @@
   return .true
 ::method selectAll unguarded
   expose model
-  self~select(model~items)
+  seen = .array~new
+  do it over model~items
+    if model~visible(it) then seen~append(it)
+  end
+  self~select(seen)
 ::method tellSelected private unguarded
   expose selection
   self~tell("canvasSelected", selection~copy)
@@ -544,6 +770,13 @@
     if keys~wordPos("CONTROL") = 0 & keys~wordPos("SHIFT") = 0 then self~select(.nil)
     mode = "BAND"; band = .array~of(x, y, x, y)
     return
+  end
+  if model~screen & it~kind == "TAB" & it~more \== .nil then do   -- a touch on the strip turns the page (v0.98)
+    n = it~more~at("tabs")~makeArray("|")~items
+    if n > 0 & self~uy(y) < it~y + 44 then do
+      model~shown[it~id~upper] = min(n, trunc((self~ux(x) - it~x) / (it~w / n)) + 1)
+      self~redraw
+    end
   end
   if keys~wordPos("CONTROL") > 0 then do    -- toggled; no drag
     s = selection~copy
@@ -655,6 +888,7 @@
       uy1 = self~uy(min(y1, y2)); uy2 = self~uy(max(y1, y2))
       got = selection~copy
       do it over model~items
+        if \model~visible(it) then iterate
         if it~x < ux2 & it~x + it~w > ux1 & it~y < uy2 & it~y + it~h > uy1 then
           if got~index(it) == .nil then got~append(it)
       end

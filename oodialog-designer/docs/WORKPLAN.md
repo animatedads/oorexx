@@ -13,6 +13,14 @@ Architecture: Tom Dyer. Read this whole file before the first command.
 - Tom Dyer tests on his own Android phone (about 400 px wide, 1200 high) with the `oorexx_android` app.
   Nothing here can run on a phone. Say so in every update; do not claim phone results.
 
+**31 Dec, evening (Claude (Sonnet 5.6)):** v0.96 and v0.97 are released (Day 1 done; `sphere-a.sh`
+submits the sphere through Autobuild, use it in place of `sphere-m.sh`). Run
+`tests/relay.sh` and read its result before the release command, not in the same command.
+
+**31 Dec, night (Claude (Opus 5.6)):** v0.98 holds Day 2 and all of Day 3, with the screen designer's
+dev24 and the merge fault mended. The plan is worked through. Tom decides on `docs/NATIVE_ON_PHONE.md`.
+Run a new dialog test on Qt6 as well as in one browser before a full run.
+
 ## 1. Rules (standing orders of Tom Dyer; breaking one is a process failure)
 
 1. Every update to Tom states: Architecture: Tom Dyer; who coded (you, by model name); who wrote the

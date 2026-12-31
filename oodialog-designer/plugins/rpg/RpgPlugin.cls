@@ -57,17 +57,19 @@
 ::requires "RpgEngine.cls"
 ::requires "RpgTests.cls"
 ::requires "CobolLanguage.cls"
+::requires "PliLanguage.cls"
 ::requires "Decks.cls"
+::requires "KicksRun.cls"
 
 ::class RpgPlugin public subclass OodPlugin
 ::attribute columns get
 ::attribute folder get
 ::method module_version class
-  return "0.1-dev19"
+  return "0.1-dev24"
 ::method module_lastChanged class
   return "2026-12-27"
 ::method module_version
-  return "0.1-dev19"
+  return "0.1-dev24"
 ::method module_lastChanged
   return "2026-12-27"
 ::method resources
@@ -87,11 +89,13 @@
   .OodLanguages~register("clp", folder"/RpgLanguage.cls", "oodUseClp", "clp cl clle")
   .OodLanguages~register("cbl", folder"/CobolLanguage.cls", "oodUseCbl", "cbl cblle")
   .OodLanguages~register("cob", folder"/CobolLanguage.cls", "oodUseCob", "cob cobol")
+  .OodLanguages~register("pli", folder"/PliLanguage.cls", "oodUsePli", "pli pl1")
 ::method kit
   expose columns kits
   use strict arg dialect
   if kits[dialect] == .nil then do
     if wordpos(dialect, "cbl cob") > 0 then kits[dialect] = .CobolKit~new(columns, dialect)
+    else if dialect == "pli" then kits[dialect] = .PliKit~new(columns, dialect)
     else kits[dialect] = .RpgKit~new(columns, dialect)
   end
   return kits[dialect]
@@ -120,11 +124,14 @@ none:
     do e over engines; e~owner = self; end
   end
   return engines
+::method rest                              -- no view any more: a machine that waits at a screen may go
+  expose engines
+  if var("ENGINES") then do e over engines; if e~hasMethod("CLOSE") then e~close; end
 ::method settingLines                      -- which engine
   ids = ""
   do e over self~engines; ids = ids || "|" || e~id; end
   t = "09"x; out = "engine" || t || "choice:" || ids~substr(2) || t || self~nls("g.engine")
-  do n over .array~of("home", "volumes", "work"); out = out || "0a"x || "os3."n || t || "text" || t || self~nls("g.os3."n); end
+  do n over .array~of("home", "volumes", "work", "kicks"); out = out || "0a"x || "os3."n || t || "text" || t || self~nls("g.os3."n); end
   return out || "0a"x || "os4.library" || t || "text" || t || self~nls("g.os4.library")
 ::method engine                            -- for a language: the one that is set, if it takes it; else the first that does
   use strict arg dialect = "rpgle"
@@ -166,6 +173,7 @@ none:
 ::method close
   expose watched
   do d over watched~allIndexes; d~removeView(self); end
+  self~plugin~rest
 ::method docChanged
   use strict arg d, by = .nil
   if d~file~lower~right(8) == ".rpgtest" then self~readTests
@@ -291,7 +299,7 @@ failed:
   parse var input name kind .
   kind = kind~lower; if kind == "" then kind = "rpgle"
   if name == "" then return p~nls("g.needName")
-  if wordpos(kind, "rpg rpgle clp cbl cob pf") = 0 then return p~nls("g.kinds")
+  if wordpos(kind, "rpg rpgle clp cbl cob pli pf") = 0 then return p~nls("g.kinds")
   if name~length > 10 | name~upper~verify("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_#@$") > 0 | name~left(1)~datatype("W") then return p~nls("g.badName", name)
   pr = self~context~project
   if pr~docNamed(name) \== .nil then return p~nls("g.taken", name)
@@ -302,6 +310,7 @@ failed:
     when "clp" then t = .array~of("PGM", "ENDPGM")
     when "cbl", "cob" then t = .array~of("IDENTIFICATION DIVISION.", "PROGRAM-ID." name~upper"." , "ENVIRONMENT DIVISION.", "DATA DIVISION.", "WORKING-STORAGE SECTION.", -
       "PROCEDURE DIVISION.", "BEGIN.", "    STOP RUN.")
+    when "pli" then t = .array~of(" " name~upper": PROCEDURE OPTIONS(MAIN);", "   PUT SKIP LIST('" || name~upper || " RAN');", " END" name~upper";")
     otherwise t = .array~of("     A          R" name~upper"R")
   end
   if wordpos(kind, "cbl cob") > 0 then do i = 1 to t~items; t[i] = "       "t[i]; end
@@ -377,7 +386,11 @@ failed:
   use strict arg m
   others = .array~new
   do o over self~members; if o[3] \== m[3] then others~append(.array~of(o[1], o[2], o[3]~text)); end
-  return .RpgUnit~new(m[1], m[2], m[3]~text, others)
+  u = .RpgUnit~new(m[1], m[2], m[3]~text, others)
+  if m[2] == "cob" then do d over self~context~project~docs                                  -- what a transaction needs beside its program
+    f = d~file; e = f~lower~substr(f~lastPos(".") + 1); if wordPos(e, "bms kicks jcl cob cobol") > 0 then u~beside~append(.array~of(filespec("name", f), d~text))
+  end
+  return u
 ::method check private
   expose results prompt lastRun
   use strict arg m
@@ -423,14 +436,15 @@ failed:
   if ws~isA(.String) then return ws
   self~ranMember = m[1]
   self~ranText = m[3]~text; self~ranEngine = p~engine(m[2])
-  return self~cameTo(self~ranEngine~run(self~unitOf(m), runLimit, ws))
+  u = self~unitOf(m); if input \== "" & \input~datatype("W") then u~transaction = input~word(1)~upper
+  return self~cameTo(self~ranEngine~run(u, runLimit, ws))
 ::method send private                      -- what is typed at the screen the program waits at
   expose lastRun runLimit
   use strict arg input
   p = self~plugin
   if lastRun == .nil then return p~nls("g.runFirst")
   if lastRun~status \== "WAITING" then return p~nls("g.notWaiting")
-  if \lastRun~session~atEnd then return p~nls("g.forwardFirst")
+  if lastRun~session \== .nil then if \lastRun~session~atEnd then return p~nls("g.forwardFirst")
   if input~upper == "*PICTURE" then return self~keepPicture
   why = lastRun~workstation~answer(input)
   if why \== "" then return why
@@ -439,6 +453,7 @@ failed:
   expose prompt
   use strict arg m
   p = self~plugin; pr = self~context~project
+  if m[2] == "pli" then return p~nls("g.noPliDeck")
   if m[2] == "cob" then do; cards = os3Deck(self~unitOf(m)); file = m[1]".jcl"; host = "AlchemyOS3xx"; end
   else do; cards = os4Deck(self~unitOf(m), .true, p~setting("os4.library")); file = m[1]".jobs"; host = "AlchemyOS4"; end
   text = cards~makeString("L", "0a"x) || "0a"x
@@ -477,6 +492,7 @@ failed:
     end
     else prompt = prompt || p~nls("g.fields") || self~fieldText(ws) || "0a"x
     if out \== "" then prompt = prompt || "0a"x || p~nls("g.printed") || "0a"x || out
+    if r~line = 0 then return p~nls("g.waitsHost", r~message)
     prompt = prompt || "0a"x || r~member r~line":" self~showWhere(r~member, r~line)~strip || "0a"x
     if ws~inPicture then return p~nls("g.waitsPicture", r~member, r~line)
     return p~nls("g.waits", r~member, r~line, r~message)
@@ -495,8 +511,10 @@ failed:
   end
   prompt = last || p~nls("g.printed") || "0a"x || out || "0a0a"x || self~valueText(r~session)
   if r~status == "LIMIT" then return p~nls("g.limit", runLimit, r~member, r~line)
+  if r~session == .nil & ws~isA(.KicksTerminal) then return p~nls("g.ranHost", r~message)~strip
   if r~session == .nil then do; prompt = prompt || r~hint; return p~nls("g.ranHost", self~ranMember, r~message)~strip; end
-  return p~nls("g.ran", self~ranMember, r~steps)
+  said = "g.ran"; if self~ranEngine~languages == "pli" then said = "g.ranStatements"
+  return p~nls(said, self~ranMember, r~steps)
 ::method fieldText private
   use strict arg ws
   t = ""
@@ -623,13 +641,14 @@ failed:
     when wordpos(t, "clp cl clle") > 0 then return "clp"
     when wordpos(t, "cbl cblle") > 0 then return "cbl"
     when wordpos(t, "cob cobol") > 0 then return "cob"
+    when wordpos(t, "pli pl1") > 0 then return "pli"
     when t == "pf" then return "dds"
     when t == "dspf" then return "dspf"
     otherwise return ""
   end
 
 ::resource strings.en
-g.label = Programs (RPG, COBOL, CL)
+g.label = Programs (RPG, COBOL, CL, PL/I)
 g.engine = What checks and runs programs
 g.col.member = Member
 g.col.kind = Language
@@ -642,6 +661,7 @@ g.kind.rpgle = RPG IV
 g.kind.clp = CL
 g.kind.cbl = COBOL/400
 g.kind.cob = ANS COBOL (MVS)
+g.kind.pli = PL/I
 g.kind.dds = file (DDS)
 g.kind.dspf = screens (DDS)
 g.changed = (changed since)
@@ -656,11 +676,13 @@ g.act.punch = Punch
 g.os3.home = AlchemyOS3xx: its folder alchemyos3xx
 g.os3.volumes = AlchemyOS3xx: the disks of TK5
 g.os3.work = AlchemyOS3xx: its work folder
+g.os3.kicks = AlchemyOS3xx: its work folder with KICKS, if that is another one
+g.waitsHost = The transaction %1 is at the terminal.  Type NAME=text; NAME=text; KEY and press Send.
 g.os4.library = AlchemyOS4: the library for punched jobs (CURLIB)
 g.punched = %1 cards punched for %3: %2 of the project.
 g.ranHost = %1 ran to its end. %2
-g.cue = New: NAME rpg, rpgle, clp, cbl, cob or pf.  Line: 12, or 12 OP=ADD LEN=7, or +12 C OP=MULT, or -12.  Step: +1, -1, 25, start.  Send: NAME=Jones; F6.  Test: keep NAME.
-g.howTo = No programs yet.  Type a name and a language (PAY rpgle) and press New, or add a .rpg, .rpgle, .clp, .cbl or .cob document to the project.
+g.cue = New: NAME rpg, rpgle, clp, cbl, cob, pli or pf.  Line: 12, or 12 OP=ADD LEN=7, or +12 C OP=MULT, or -12.  Step: +1, -1, 25, start.  Send: NAME=Jones; F6.  Test: keep NAME.
+g.howTo = No programs yet.  Type a name and a language (PAY rpgle) and press New, or add a .rpg, .rpgle, .clp, .cbl, .cob or .pli document to the project.
 g.badTests = The tests cannot be read.  %1
 g.engineIs = Check and Run use: %1.
 g.slip = Line %1: %2
@@ -668,8 +690,8 @@ g.noSlips = Nothing stands outside its columns.
 g.noProject = Open or save a project first.
 g.choose = Choose a member first.
 g.isFile = %1 describes a file; the programs that use it take it along.
-g.needName = Type the member's name, and rpg, rpgle, clp, cbl, cob or pf.
-g.kinds = The languages are rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL for MVS) and pf.
+g.needName = Type the member's name, and rpg, rpgle, clp, cbl, cob, pli or pf.
+g.kinds = The languages are rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL for MVS), pli (PL/I) and pf.
 g.badName = %1 is no name: 10 letters or digits at most, a letter first.
 g.taken = There is a document %1 already.
 g.made = %1 made, in %2.
@@ -689,6 +711,8 @@ g.printed = It printed:
 g.printedNone = (nothing)
 g.limit = Stopped after %1 instructions, in %2 line %3.  An endless loop?
 g.ran = %1 ran to its end in %2 instructions.
+g.ranStatements = %1 ran to its end in %2 statements.
+g.noPliDeck = A PL/I member cannot be punched yet.  Check, Run and Step it here.
 g.runFirst = Run a program first.
 g.cannotStep = This engine cannot step.
 g.steps = Step takes +1, -1, a line's number, or start.
@@ -716,7 +740,7 @@ g.noTerminal = The Terminal Machine is not here (%1), so no screen can be shown.
 g.noScreens = The project's screens cannot be used: %1
 ::END
 ::resource strings.de
-g.label = Programme (RPG, COBOL, CL)
+g.label = Programme (RPG, COBOL, CL, PL/I)
 g.engine = Was Programme prüft und ausführt
 g.col.member = Teildatei
 g.col.kind = Sprache
@@ -729,6 +753,7 @@ g.kind.rpgle = RPG IV
 g.kind.clp = CL
 g.kind.cbl = COBOL/400
 g.kind.cob = ANS COBOL (MVS)
+g.kind.pli = PL/I
 g.kind.dds = Datei (DDS)
 g.kind.dspf = Bildschirme (DDS)
 g.changed = (seither geändert)
@@ -743,11 +768,13 @@ g.act.punch = Stanzen
 g.os3.home = AlchemyOS3xx: sein Ordner alchemyos3xx
 g.os3.volumes = AlchemyOS3xx: die Platten von TK5
 g.os3.work = AlchemyOS3xx: sein Arbeitsordner
+g.os3.kicks = AlchemyOS3xx: sein Arbeitsordner mit KICKS, falls das ein anderer ist
+g.waitsHost = Die Transaktion %1 steht am Bildschirm.  NAME=Text; NAME=Text; TASTE eingeben und Senden drücken.
 g.os4.library = AlchemyOS4: die Bibliothek für gestanzte Jobs (CURLIB)
 g.punched = %1 Karten gestanzt für %3: %2 im Projekt.
 g.ranHost = %1 lief bis zum Ende. %2
-g.cue = Neu: NAME rpg, rpgle, clp, cbl, cob oder pf.  Zeile: 12, 12 OP=ADD LEN=7, +12 C OP=MULT oder -12.  Schritt: +1, -1, 25, start.  Senden: NAME=Jones; F6.  Testen: keep NAME.
-g.howTo = Noch keine Programme.  Einen Namen und eine Sprache eingeben (PAY rpgle) und Neu drücken, oder dem Projekt ein Dokument .rpg, .rpgle, .clp, .cbl oder .cob hinzufügen.
+g.cue = Neu: NAME rpg, rpgle, clp, cbl, cob, pli oder pf.  Zeile: 12, 12 OP=ADD LEN=7, +12 C OP=MULT oder -12.  Schritt: +1, -1, 25, start.  Senden: NAME=Jones; F6.  Testen: keep NAME.
+g.howTo = Noch keine Programme.  Einen Namen und eine Sprache eingeben (PAY rpgle) und Neu drücken, oder dem Projekt ein Dokument .rpg, .rpgle, .clp, .cbl, .cob oder .pli hinzufügen.
 g.badTests = Die Tests sind nicht lesbar.  %1
 g.engineIs = Prüfen und Ausführen mit: %1.
 g.slip = Zeile %1: %2
@@ -755,8 +782,8 @@ g.noSlips = Nichts steht außerhalb seiner Spalten.
 g.noProject = Zuerst ein Projekt öffnen oder speichern.
 g.choose = Zuerst eine Teildatei wählen.
 g.isFile = %1 beschreibt eine Datei; die Programme, die sie verwenden, nehmen sie mit.
-g.needName = Den Namen eingeben, und rpg, rpgle, clp, cbl, cob oder pf.
-g.kinds = Die Sprachen sind rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL für MVS) und pf.
+g.needName = Den Namen eingeben, und rpg, rpgle, clp, cbl, cob, pli oder pf.
+g.kinds = Die Sprachen sind rpg, rpgle, clp, cbl (COBOL/400), cob (ANS COBOL für MVS), pli (PL/I) und pf.
 g.badName = %1 ist kein Name: höchstens 10 Buchstaben oder Ziffern, zuerst ein Buchstabe.
 g.taken = Es gibt schon ein Dokument %1.
 g.made = %1 angelegt, in %2.
@@ -776,6 +803,8 @@ g.printed = Es druckte:
 g.printedNone = (nichts)
 g.limit = Nach %1 Befehlen angehalten, in %2 Zeile %3.  Eine Endlosschleife?
 g.ran = %1 lief in %2 Befehlen bis zum Ende.
+g.ranStatements = %1 lief in %2 Anweisungen bis zum Ende.
+g.noPliDeck = Ein PL/I-Member kann noch nicht gestanzt werden.  Hier prüfen, ausführen und schrittweise ablaufen lassen.
 g.runFirst = Zuerst ein Programm ausführen.
 g.cannotStep = Dieses Prüfwerk geht nicht schrittweise.
 g.steps = Schritt nimmt +1, -1, die Nummer einer Zeile oder start.

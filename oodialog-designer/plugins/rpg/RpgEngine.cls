@@ -110,9 +110,12 @@
 ::attribute dialect get
 ::attribute lines get
 ::attribute members get                    -- .Array of .Array(name, dialect, text): the program first, then what it calls and uses
+::attribute beside                         -- .Array of .Array(file, text): maps, .kicks, JCL and COBOL of the project, for a transaction
+::attribute transaction                    -- what was typed at Run, or ""
 ::method init
   expose name dialect lines map members
   use strict arg name, dialect, text, others = (.array~new)      -- others: .Array of .Array(name, dialect, text)
+  self~beside = .array~new; self~transaction = ""
   name = name~upper
   lines = .array~new; map = .array~new
   members = .array~of(.array~of(name, dialect, text))
@@ -124,6 +127,7 @@
       n = o[1]~upper
       if have~hasItem(n) then iterate
       if (o[2] == "cob") \= (dialect == "cob") then iterate          -- (two machines: neither calls the other)
+      if o[2] == "pli" | dialect == "pli" then iterate             -- (a PL/I member stands alone)
       if wordpos(o[2], "dds dspf") > 0 then uses = rpgUsesFile(t, n)
       else uses = rpgCalls(t, n)
       if \uses then iterate

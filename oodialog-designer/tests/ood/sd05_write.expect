@@ -1,4 +1,4 @@
-chosen: Programs (RPG, COBOL, CL) 1
+chosen: Programs (RPG, COBOL, CL, PL/I) 1
 HELLO.rpgle: 6 lines, 1 BAD, 0 x 42
 Tests.rpgtest: 4 lines, 0 BAD, 1 x 42
 sd05 ended

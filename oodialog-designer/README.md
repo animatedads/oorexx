@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.97.0
+# ooDialog Designer — v0.98.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,19 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-31, v0.97.0)
+## State (2026-12-31, v0.98.0)
+
+An Android screen is drawn on the design canvas as the phone draws it, one tab page at a time; a group
+box holds its controls in the generated program; a list view's rows are a property the program fills.
+The screen designer's plugins are v0.1-dev24 (RPG, PL/I and screen members; KICKS), copied whole.
+Mended: the three-way merge could take one repeated line out twice, or leave one in, where git does not.
+On Qt6 the palette had chosen "Push button" at the start, so that the first click on the form placed one;
+the form has the keys at the start now. A run ended with a dialog's OK, Cancel or X says no number.
+`docs/NATIVE_ON_PHONE.md`: a design, not built, for ooDialog forms in native views on the emulated phone.
+Code: Claude (Sonnet 5.6); the palette, the run's last word and that design: Claude (Opus 5.6). Not tried
+on a phone.
+
+### v0.97.0
 
 The narrow (phone) layout is made easier to work in. Editor has Undo, Save and a row of the keys a
 phone keyboard hides; Design has a row that moves, sizes and deletes the selection; a value typed in

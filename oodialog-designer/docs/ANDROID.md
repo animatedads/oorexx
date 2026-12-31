@@ -37,7 +37,7 @@ for the ooRexx app on a phone: the same designer, palette, properties, code edit
 | List box, Combo box | list, combo | Selection changed: select (the item's number) |
 | Progress bar, Track bar | progress, slider | Track bar: change (its value) |
 | Drawing area | canvas | Draw: touch ("down x y", "move ...", "up x y") |
-| Group box | panel | |
+| Group box | panel; a view lying wholly inside it is made in it and placed within it (v0.98) | |
 
 | List view (v0.95) | table: `columns` (title:width in dp), rows with `self~lv1~rows = .array~of(.array~of(...), ...)` | Item selected: select (the row's number) |
 | Tab strip (v0.95) | `.AndroidTabs`: a strip of buttons, a panel for each tab | Selection changed: select (the tabs, the tab's number) |
@@ -109,9 +109,15 @@ draws it is the phone's. Not in it: a canvas's `savePicture` and `pixel`, pictur
   the menu, a box, the application made from the Tools menu.
 - **Not run: a phone.** Whether a screen made here looks right on Android is for the phone to say.
 
+## The design looks like the phone (v0.98)
+
+A screen on the design canvas is drawn by the emulated phone's rules: teal buttons with capital
+letters, entry fields as lines, a list view with its titles and its `rows` (`Apple;0.40|Saw;12.00`),
+a tree with its nodes. Only the shown tab's page is drawn; a touch on the strip turns the page, and
+choosing a control turns to its page. A group box is filled and drawn under what stands in it.
+Code: Claude (Sonnet 5.6).
+
 ## Not yet
 
-A view inside a group box (only a tab's pages are parents); a phone's look on the design canvas (it shows
-the designer's own boxes, at the phone's proportions, and a tab strip as the dialog's); fonts and colours
-as properties; a list view's rows as a property; a second screen and the way between them; an ooDialog
-form shown through the app's `oodnative.cls` on the emulated phone.
+Fonts and colours as properties; a second screen and the way between them; an ooDialog form shown
+through the app's `oodnative.cls` on the emulated phone.

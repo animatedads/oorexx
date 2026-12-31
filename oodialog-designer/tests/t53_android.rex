@@ -135,6 +135,18 @@ else do
 end
 do x over .array~of("/Greeter.rex", "/nativehello.rex", "/Greeter.rxa", "/app/Greeter.rex", "/app/RXA-INF/MANIFEST"); call SysFileDelete f || x; end
 do x over .array~of("/app/RXA-INF", "/app", ""); call SysRmDir f || x; end
+-- (v0.98) a group box holds what lies inside it; a list view's rows
+d = .OodDesign~new("G"); d~setProp("form", "target", "android"); d~setProp("form", "w", 360); d~setProp("form", "h", 568)
+bt = d~addControl("PUSHBUTTON", 40, 120)
+g = d~addControl("GROUPBOX", 16, 100); d~setGeometry(g, 16, 100, 328, 200); d~setProp(g, "anchor", "LEFT RIGHT TOP")
+g2 = d~addControl("GROUPBOX", 32, 180); d~setGeometry(g2, 32, 180, 280, 100)
+e = d~addControl("EDIT", 40, 190); d~setProp(e, "anchor", "LEFT RIGHT TOP")
+lv = d~addControl("LISTVIEW", 16, 400); d~setProp(lv, "rows", "Apple;0.40|Saw;12.00")
+text = .OodAndroidGen~new(d)~generate~makeString
+call ok "a box is made before what stands in it", (text~pos('view("panel")') < text~pos('view("button", self~'g')')), 1
+call ok "  a box in a box, a view in that", text~contains('self~'g2' = .Android~view("panel", self~'g')') text~contains('self~'e' = .Android~view("edit", self~'g2')'), "1 1"
+call ok "  places are within the box", text~contains('self~'bt'~place(24, 20, 120, 48)') text~contains('self~'e'~place(8, 10, 240, 48)'), "1 1"
+call ok "a list view's rows", text~contains('self~'lv'~rows = .array~of(.array~of("Apple", "0.40"), .array~of("Saw", "12.00"))'), 1
 say "t53_android:" .t.n - .t.bad "of" .t.n "checks passed"
 exit .t.bad > 0
 

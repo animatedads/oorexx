@@ -67,6 +67,7 @@
   expose script
   use strict arg engine, unit, workstation, limit = 400000
   r = engine~run(unit, limit, workstation)
+  if r~workstation \== .nil then workstation = r~workstation       -- (a transaction brings its own terminal)
   at = 1
   do while r~status == "WAITING"
     why = self~screenSays(workstation, at)

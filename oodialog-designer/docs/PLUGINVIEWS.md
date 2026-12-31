@@ -132,11 +132,11 @@ is to agree with the game and PCB work.
 
 ### Screens and programs in RPG, COBOL and CL (`plugins/screens`, `plugins/rpg`, v0.85; COBOL v0.88)
 
-- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev19. Its
+- **Whose:** lane screen-designer, `oorexx_screen_designer` v0.1-dev24. Its
   README and sphere describe the buttons.
 - **Packages:** `oorexx_terminal_machine_v0.22-candidate27`,
-  `oorexx_asm_machine_v0.1-dev52` (with its `isa/ibm-*.isa`), Alchemy Objects
-  v0.8, crypto v0.1. `tools/plugins.rex` lays them out.
+  `oorexx_asm_machine_v0.1-dev76` (with its `isa/ibm-*.isa`),
+  `oorexx_pl1_interpreter_v0.45`, Alchemy Objects v0.8, crypto v0.1. `tools/plugins.rex` lays them out.
 - **A new release of the plugins:** copy its two folders over ours (without
   `index-entry.txt`), then `rexx tools/licence.rex .`
 

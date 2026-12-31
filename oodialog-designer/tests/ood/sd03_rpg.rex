@@ -7,7 +7,7 @@ p~addDoc("MAINT", "MAINT.rpgle", .resources["MAINT"]~makeString || "0a"x)
 p~addDoc("CUSTMNT", "CUSTMNT.dspf", .resources["CUSTMNT"]~makeString || "0a"x)
 p~addDoc("CHART", "CHART.rpgle", .resources["CHART"]~makeString || "0a"x)
 why = p~save(dir"/shop.oodproj"); if why \== "" then say "not saved:" why
-.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL)")
+.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL, PL/I)")
 studio = .TestStudio~new(dir"/shop.oodproj")
 studio~execute("SHOWTOP")
 do x over studio~project~docs; if x~file~right(4) == ".svg" then say x~file":" (x~text~pos("<svg") > 0); end

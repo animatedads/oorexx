@@ -42,10 +42,13 @@
      AOS_HOME     alchemy's folder alchemyos3xx
      AOS_VOLUMES  the disks of TK5 Update 6 (mvs-tk5/dasd)
      AOS_WORK     the work folder in which  sh aos.sh start  has made aos.state
+   A program with EXEC CICS goes to a terminal under KICKS (KicksRun.cls).  Its work folder needs the overlay 40-kicks:
+     KICKS_WORK   that folder, when it is not AOS_WORK
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6).  AlchemyOS3xx: Claude (Opus 5.6), lane ibm-4361-emulator. */
 
 ::requires "RpgEngine.cls"
 ::requires "Decks.cls"
+::requires "KicksRun.cls"
 
 ::class Os3Engine public subclass RpgEngine
 ::attribute printout get                   -- of the last run, whole
@@ -63,7 +66,7 @@
 ::method where private                     -- a folder: the setting, else the environment
   use strict arg name
   v = ""; if self~owner \== .nil then v = self~owner~setting("os3."name)
-  if v == "" then v = value("AOS_"name~upper, , "ENVIRONMENT")
+  if v == "" then if name == "kicks" then v = value("KICKS_WORK", , "ENVIRONMENT"); else v = value("AOS_"name~upper, , "ENVIRONMENT")
   return v~strip("T", "/")
 ::method unavailable
   do n over .array~of("home", "volumes", "work")
@@ -75,10 +78,64 @@
   return ""
 ::method check
   use strict arg unit
+  if isKicks(unit~members[1][3]) then return self~terminal(unit, .true)
   return self~work(unit, .false)
 ::method run
   use strict arg unit, limit = 0, workstation = .nil
+  if isKicks(unit~members[1][3]) then return self~terminal(unit, .false)
   return self~work(unit, .true)
+/* ---- a transaction at a terminal under KICKS ---- */
+::method terminal private
+  expose desk
+  use strict arg unit, check
+  why = self~unavailable; work = self~where("kicks"); if work == "" then work = self~where("work")
+  if why == "" then if \SysFileExists(work"/aos.state") then why = "there is no aos.state in" work
+  if why == "" then do                                                                         -- what is laid over the system, as aos.sh wrote it down
+    why = "KICKS is not in" work": say  sh aos.sh build VOLUMES WORK 40-kicks  and  sh aos.sh start VOLUMES WORK, or name another work folder in the settings"
+    f = work"/layers/applied.txt"; if SysFileExists(f) then do; s = .stream~new(f); do l over s~arrayIn; if l~word(1) == "40-kicks" then why = ""; end; s~close; end
+  end
+  if why \== "" then return self~result("UNAVAILABLE", "", why)
+  signal on syntax name bad
+  if \var("DESK") then do
+    home = self~where("home"); at = self~path(home); here = filespec("location", .context~package~name)
+    desk = .KicksRun~new("cd '"at[3]"' && AOS_EMULATOR='"at[1]"' REXX_PATH='"at[2]":"here"' LD_LIBRARY_PATH='"work"/native:'$LD_LIBRARY_PATH", home self~where("volumes") work, here)
+  end
+  s = desk~setup(unit); why = desk~open(s, check)
+  if why \== "" then return self~notMade(unit, why[1], why[2])
+  if check then return self~result("OK", "", "")
+  here = filespec("location", .context~package~name); target = .context~package~loadPackage(here"../screens/Bms3270Target.cls")~findClass("Bms3270Target")~new; records = .array~new
+  do f over s[2]~allIndexes~sort; if f~upper~right(4) == ".BMS" then records~appendAll(target~read(f~left(f~length - 4)~upper, s[2][f]~changeStr("0d"x, "")~makeArray("0a"x))~records); end
+  t = .KicksTerminal~new(desk, records, s[4]); t~do(.array~of("enter" s[3]))
+  return self~screenOf(unit, t, s[3])
+bad:
+  c = condition("O"); t = c~message; if c~code = 93.900 then t = c~additional[1]
+  r = self~result("REFUSED", "KICKS", t); r~member = unit~members[1][1]; return r
+::method screenOf private
+  use strict arg unit, t, id
+  if t~lost \== "" then do; r = self~result("REFUSED", "KICKS", t~lost); r~member = unit~members[1][1]; return r; end
+  r = self~result(word("WAITING RAN", 1 + t~over), "", id); r~member = unit~members[1][1]; r~unit = unit; r~workstation = t
+  return r
+::method resume
+  use strict arg ran, limit
+  return self~screenOf(ran~unit, ran~workstation, ran~message)
+::method notMade private                   -- a map or a program that KICKS's procedures refused: the first message, at its line
+  use strict arg unit, step, why
+  file = step~word(2); r = self~result("REFUSED", "KICKS", ((step~strip || ":")~strip("L", ":") why~makeArray("0a"x)[1]~string)~strip); r~hint = why; r~member = unit~members[1][1]
+  name = file~upper; if name~pos(".") > 1 then name = name~left(name~pos(".") - 1)
+  text = .nil; do d over unit~beside; if d[1]~caselessEquals(file) then text = d[2]; end; if name == unit~members[1][1] then text = unit~members[1][3]
+  if step~word(1) \== "program" | text == .nil then return r
+  r~member = name; id = ""; a = why~makeArray("0a"x)
+  do i = 1 to a~items while id == ""
+    if a[i]~word(1)~left(3) \== "IKF" then iterate
+    parse value a[i]~strip with id said; r~code = id; r~message = said
+    if i = a~items then leave
+    parse value a[i + 1] with place ":" card; if place~word(1) \== "in" | card~strip == "" then iterate
+    want = place~word(2); if want == "" then want = 1; card = self~asKicks(card); n = 0          -- the same line may stand there more than once: which of them
+    do l over text~changeStr("0d"x, "")~makeArray("0a"x); n += 1; if self~asKicks(l~substr(8, 65)) == card then do; want -= 1; if want = 0 then r~line = n; end; end
+  end
+  return r
+::method asKicks private; use strict arg l; return l~upper~changeStr("DFH", "KIK")~changeStr("CICS", "KICKS")~space      -- its preprocessor writes them so
+::method close; expose desk; if var("DESK") then desk~close
 ::method path private                      -- the packages AlchemyOS3xx asks for, from its own aos.sh; .Array(emulator, REXX_PATH)
   use strict arg home
   s = .stream~new(home"/aos.sh"); a = s~arrayIn; s~close; emulator = ""; path = ""

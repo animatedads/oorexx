@@ -91,11 +91,13 @@
   return why
 ::method messages private                  -- of the compiler, each with the card it is about: the preprocessor has moved the lines
   expose printout
-  t = ""; card = .directory~new; seen = .set~new
+  t = ""; card = .directory~new; seen = .set~new; times = .directory~new; which = .directory~new
   do l over printout~changeStr("0d"x, "")~makeArray("0a"x)
-    if l~left(5)~datatype("W") & l~substr(6, 1) == " " & l~pos(" IKF") = 0 then if card[l~left(5) + 0] == .nil then card[l~left(5) + 0] = l~substr(6)~strip
+    n = l~substr(2, 5); if n~verify("0123456789") = 0 & l~substr(7, 1) == " " then if card[n + 0] == .nil then do                    -- the listing: a place for the printer, five digits
+      x = l~substr(7)~space; c = times[x]; if c == .nil then c = 0; times[x] = c + 1; card[n + 0] = x; which[n + 0] = c + 1
+    end
     parse var l n id rest; if id~left(3) \== "IKF" | \n~datatype("W") | "CED"~pos(id~right(1)) = 0 then iterate
-    m = "0a"x || "       " id rest~space; if card[n + 0] \== .nil then m = m || "0a"x || "          in:" card[n + 0]; if seen~hasIndex(m) then iterate; seen~put(m); t = t || m
+    m = "0a"x || "       " id rest~space; if card[n + 0] \== .nil then m = m || "0a"x || "          in" || copies(" "which[n + 0], which[n + 0] > 1) || ":" card[n + 0]; if seen~hasIndex(m) then iterate; seen~put(m); t = t || m
   end
   return t
 ::method transaction; expose pct; use strict arg id, program; pct~append(id~left(9)"KIKPCT TYPE=ENTRY,TRANSID="id",PROGRAM="program)

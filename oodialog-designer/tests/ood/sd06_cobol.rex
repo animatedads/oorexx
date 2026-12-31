@@ -8,7 +8,7 @@ p~addDoc("WTAX4", "WTAX4.cbl", .resources["WTAX4"]~makeString || "0a"x)
 p~addDoc("WAGES", "WAGES.cob", .resources["WAGES"]~makeString || "0a"x)
 p~addDoc("WTAX", "WTAX.cob", .resources["WTAX"]~makeString || "0a"x)
 why = p~save(dir"/shop.oodproj"); if why \== "" then say "not saved:" why
-.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL)")
+.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL, PL/I)")
 studio = .TestStudio~new(dir"/shop.oodproj")
 studio~execute("SHOWTOP")
 do x over studio~project~docs; if x~file~right(4) == ".jcl" then say x~file":" x~text~countStr("PGM=IKFCBL00") "compilations"; end

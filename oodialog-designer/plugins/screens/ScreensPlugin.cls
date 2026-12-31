@@ -61,11 +61,11 @@
 ::class ScreensPlugin public subclass OodPlugin
 ::attribute targets get
 ::method module_version class
-  return "0.1-dev19"
+  return "0.1-dev24"
 ::method module_lastChanged class
   return "2026-12-27"
 ::method module_version
-  return "0.1-dev19"
+  return "0.1-dev24"
 ::method module_lastChanged
   return "2026-12-27"
 ::method resources

@@ -98,6 +98,7 @@
 /* which sheet a line is on; .nil: a comment, a directive, an empty line, no RPG by columns */
 ::method sheetOf
   use strict arg dialect, line
+  if dialect == "pli" then return .nil                                   -- (PL/I has no columns for fields)
   s = line~substr(6, 1)~upper
   if line~strip == "" | s == " " | wordpos(line~substr(7, 1), "* / +") > 0 then return .nil
   if dialect == "rpg" then do

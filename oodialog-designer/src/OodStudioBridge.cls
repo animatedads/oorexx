@@ -81,6 +81,7 @@
 ::method canvasModel                      -- a new OodCanvasModel of the design's visual controls
   d = self~design
   m = .OodCanvasModel~new(d~getProp("form", "w"), d~getProp("form", "h"), d~getProp("form", "title"))
+  m~screen = d~getProp("form", "target") == "android"
   do c over d~controls
     if c~kind~nonvisual then iterate
     m~add(self~itemFor(c))
@@ -134,7 +135,18 @@ none:
   use strict arg c
   it = .OodCanvasItem~new(c~name, c~type, c~x, c~y, c~w, c~h, self~shownText(c))
   it~data = c~name
+  self~screenFacts(it, c)
   return it
+::method screenFacts private               -- (v0.98) what a screen's view is drawn from: its page and its properties
+  use strict arg it, c
+  it~page = ""; it~more = .nil
+  if self~design~getProp("form", "target") \== "android" then return
+  more = .directory~new
+  do key over "opts tip checked items nodes columns rows max pos tabs page"~makeArray(" ")
+    if self~design~propNames(c~name)~wordPos(key) > 0 then more[key] = c~prop(key)
+  end
+  it~more = more
+  if more["page"] \== .nil then it~page = more["page"]
 ::method shownText private
   use strict arg c
   if c~kind~props~wordPos("text") > 0 then return c~prop("text")~changeStr("&", "")
@@ -143,6 +155,7 @@ none:
   use strict arg m
   d = self~design
   m~formW = d~getProp("form", "w"); m~formH = d~getProp("form", "h"); m~title = d~getProp("form", "title")
+  m~screen = d~getProp("form", "target") == "android"
   keep = .set~new
   do c over d~controls
     if c~kind~nonvisual then iterate
@@ -150,6 +163,7 @@ none:
     it = m~item(c~name)
     if it == .nil then do; m~add(self~itemFor(c)); iterate; end
     it~kind = c~type; it~x = c~x; it~y = c~y; it~w = c~w; it~h = c~h; it~text = self~shownText(c)
+    self~screenFacts(it, c)
   end
   gone = .array~new
   do it over m~items

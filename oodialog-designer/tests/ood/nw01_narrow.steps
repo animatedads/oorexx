@@ -23,7 +23,7 @@ sleep 400
 click .ood-dlg >> nth=1 >> text=Button
 sleep 300
 press Escape
-wait .ood-dlg >> text=MyDialog.rex ended
+wait .ood-dlg >> text=MyDialog.rex ended.
 sleep 300
 shot nw01_output
 click .ood-menubar >> text=Code

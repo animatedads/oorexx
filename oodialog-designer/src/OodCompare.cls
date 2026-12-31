@@ -1030,6 +1030,8 @@
   ends = mergedEnd(baseText, mineText, theirsText)
   kb = keysOf(b, options); km = keysOf(m, options); kt = keysOf(t, options)
   mm = oodMatch(kb, km); mt = oodMatch(kb, kt)
+  call slideDown mm, kb, km               -- (v0.98) both sides' changes in a run of like lines stand at the same place,
+  call slideDown mt, kb, kt               --  or one line taken out by both would be taken out twice
   sb = .nil                               -- as code: a stretch that one side only laid out anew is no change
   if options~asCode then do
     kind = options~codeKind
@@ -1094,6 +1096,71 @@
     out~append((">>>>>>>" theirsName)~strip)
   end
   return joined(out, ends)
+/* mm: for each base line the line of the other side it is matched with, 0: none.
+   A stretch that was only taken out joins lines put in where the lines repeat up
+   to them (as git does); else it, and one only put in, is moved down as far as the
+   lines repeat, so that two sides that did the same say the same. */
+::routine mmAt                           -- the match of base line i; 0 for none before the first
+  use strict arg mm, i
+  if i < 1 then return 0
+  return mm[i]
+::routine slideDown
+  use strict arg mm, kb, ko
+  n = kb~items; at = 1
+  do while at <= n
+    if mm[at] = 0 then do                  -- taken out: lines at to e - 1
+      e = at
+      do while e <= n
+        if mm[e] > 0 then leave
+        e += 1
+      end
+      do forever                           -- up, then down, joining stretches taken out that it meets
+        len = e - at
+        do while at > 1
+          if kb[at - 1] \== kb[e - 1] then leave
+          mm[e - 1] = mm[at - 1]; mm[at - 1] = 0; at -= 1; e -= 1
+          do while at > 1
+            if mm[at - 1] > 0 then leave
+            at -= 1
+          end
+        end
+        do while e <= n
+          if kb[at] \== kb[e] then leave
+          mm[at] = mm[e]; mm[e] = 0; at += 1; e += 1
+          do while e <= n
+            if mm[e] > 0 then leave
+            e += 1
+          end
+        end
+        if e - at = len then leave
+      end
+      up = 0                               -- the lowest place beside lines put in, when there is one
+      do forever
+        if e <= n then nextOne = mm[e]
+        else nextOne = ko~items + 1
+        if nextOne \= mmAt(mm, at - 1) + 1 then do; up = 0; leave; end
+        if at = 1 then leave
+        if kb[at - 1] \== kb[e - 1] then leave
+        mm[e - 1] = mm[at - 1]; mm[at - 1] = 0; at -= 1; e -= 1; up += 1
+      end
+      do up                                -- none: back down
+        mm[at] = mm[e]; mm[e] = 0; at += 1; e += 1
+      end
+      at = e
+    end
+    else do                                -- put in: lines of the other side between those matched with at - 1 and at
+      if at > 1 then if mm[at - 1] > 0 then if mm[at] > mm[at - 1] + 1 then do
+        k = at
+        do while k <= n
+          if mm[k] = 0 then leave
+          before = mm[k - 1] + 1
+          if before >= mm[k] | ko[before] \== ko[mm[k]] then leave
+          mm[k] = before; k += 1
+        end
+      end
+      at += 1
+    end
+  end
 ::routine mergedEnd                       -- the line end of the last line, merged as the lines are
   use strict arg b, m, t
   eb = b == "" | b~right(1) == "0a"x; em = m == "" | m~right(1) == "0a"x; et = t == "" | t~right(1) == "0a"x

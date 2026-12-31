@@ -1,0 +1,13 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 1200
+shot an03_page1
+mouse down .ood-dlg >> button:text-is("canvas") @ 92 38
+sleep 200
+mouse up .ood-dlg >> button:text-is("canvas") @ 92 38
+sleep 800
+shot an03_page2
+click .ood-dlg >> text=lbl1 (Text)
+sleep 800
+shot an03_page3
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

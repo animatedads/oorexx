@@ -754,6 +754,7 @@ notKeyword:
   if f~hasWord("CHECK", "ER") then n += x2d("0080")
   if f~hasWord("CHECK", "FE") then n += x2d("0040")
   if f~hasWord("DSPATR", "PR") then n += x2d("2000")
+  if f~hasWord("CHECK", "MF") then n += 7; else if f~hasWord("CHECK", "RB") then n += 6; else if f~hasWord("CHECK", "RZ") then n += 5    -- to the right, when it is left with Field Exit
   return d2c(n, 2)
 
 ::class DspfByPlace subclass Comparator

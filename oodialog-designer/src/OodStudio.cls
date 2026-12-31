@@ -203,8 +203,8 @@ done:
 unread:
   return .nil
 ::method defineDialog
+  self~defineSurface(100, 0, 0, 10, 10, "canvas", 101)   -- (v0.98) the first, so that the form has the keys at the start: a list box given them by the window chooses its first row on Qt6
   self~createListBox(self~IDPAL, 0, 0, 10, 10, "VSCROLL NOTIFY")
-  self~defineSurface(100, 0, 0, 10, 10, "canvas", 101)
   self~definePropertyGrid(110, 0, 0, 10, 10, 111, 112, 113, 114, "grid")
   self~defineSplitBar(120, "bar1")
   self~defineSplitBar(121, "bar2")
@@ -2010,8 +2010,11 @@ refused:
   if lang == "" then rc = r~call
   else rc = r~call(lang)
   if rc == .nil then rc = ""
+  hadDialog = .local~hasIndex("OOD.RUN.DIALOG")
   self~runOutputEnd
-  self~runEnded(name, traced, .OodUi~text("studio.ended", name, rc), src, self~newEdit(self~IDOUT)~getText)
+  text = .OodUi~text("studio.ended", name, rc)   -- (v0.98) the number only where it tells something: 1 and 2 are a dialog's OK and Cancel (or its X)
+  if rc == "" | rc == 0 | (hadDialog & (rc == 1 | rc == 2)) then text = .OodUi~text("studio.endedPlain", name)
+  self~runEnded(name, traced, text, src, self~newEdit(self~IDOUT)~getText)
   return
 halted:
   self~runOutputEnd

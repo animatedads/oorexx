@@ -4,7 +4,7 @@
 here = directory(); dir = here"/sd05_shop"; call SysMkDir dir
 p = .OodProject~new("Shop"); d = .OodDesign~new("Shopfront"); p~addForm(d)
 why = p~save(dir"/shop.oodproj"); if why \== "" then say "not saved:" why
-.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL)")
+.local["SD.PICKS"] = .queue~of("Programs (RPG, COBOL, CL, PL/I)")
 studio = .TestStudio~new(dir"/shop.oodproj")
 studio~execute("SHOWTOP")
 do x over studio~project~docs; say x~file":" x~text~makeArray("0a"x)~items "lines," x~text~countStr("BAD") "BAD," x~text~countStr("DSPLY     42") "x 42"; end

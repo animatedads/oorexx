@@ -111,6 +111,38 @@
     end
   end
   return .nil
+::method groupOf private                  -- (v0.98) the group box a view lies wholly inside, the smallest; .nil for none
+  expose d
+  use strict arg c
+  if c~type == "TAB" then return .nil
+  best = .nil; before = .false
+  do o over d~controls
+    if o == c then do; before = .true; iterate; end
+    if o~type \== "GROUPBOX" | \o~prop("page")~caselessEquals(c~prop("page")) then iterate
+    if c~x < o~x | c~y < o~y | c~x + c~w > o~x + o~w | c~y + c~h > o~y + o~h then iterate
+    if c~type == "GROUPBOX" then do       -- of two boxes the bigger holds; of two alike the one made later is held
+      if o~w * o~h < c~w * c~h then iterate
+      if o~w * o~h = c~w * c~h & before then iterate
+    end
+    if best == .nil then best = o
+    else if o~w * o~h <= best~w * best~h then best = o
+  end
+  return best
+::method stretches private                -- does a view grow with the screen, along LEFT RIGHT or TOP BOTTOM?
+  use strict arg c, one, other
+  do 8
+    a = " "c~prop("anchor")~upper" "
+    if a~strip == "" then a = " LEFT TOP "
+    if a~pos(" "one" ") = 0 | a~pos(" "other" ") = 0 then return .false
+    holder = self~groupOf(c)
+    if holder == .nil then do
+      on = self~tabOf(c)
+      if on == .nil then return .true
+      holder = on[1]
+    end
+    c = holder
+  end
+  return .true
 ::method generate
   expose d
   use strict arg filter = .nil
@@ -160,7 +192,19 @@
   end
   order = .array~new                       -- the tab strips first: their pages are the parents of other views
   do c over views; if c~type == "TAB" then order~append(c); end
-  do c over views; if c~type \== "TAB" then order~append(c); end
+  boxes = .array~new                       -- then the group boxes, the biggest first: each holds what lies inside it
+  do c over views
+    if c~type \== "GROUPBOX" then iterate
+    i = 1
+    do while i <= boxes~items
+      if boxes[i]~w * boxes[i]~h < c~w * c~h then leave
+      i += 1
+    end
+    if i > boxes~items then boxes~append(c)
+    else boxes~insert(c, boxes~previous(i))
+  end
+  do c over boxes; order~append(c); end
+  do c over views; if c~type \== "TAB" & c~type \== "GROUPBOX" then order~append(c); end
   do c over order
     n = "self~"c~name; kind = kinds[c~type]~word(1)
     opts = " "c~prop("opts")~upper" "
@@ -168,6 +212,8 @@
     parent = ""
     on = self~tabOf(c)
     if on \== .nil then parent = ", self~"on[1]~name"~panel("on[2]")"
+    holder = self~groupOf(c)
+    if holder \== .nil then parent = ", self~"holder~name
     select case c~type
       when "TAB" then do
         out~append("  "n "= .AndroidTabs~new")
@@ -200,6 +246,15 @@
           titles = titles", "q(title); widths = widths"," width
         end
         if titles \== "" then out~append("  "n"~columns(.array~of("titles~substr(3)"), .array~of("widths~substr(2)~strip"))")
+        if c~prop("rows") \== "" then do  -- (v0.98) the rows it starts with: a|b, a row's cells with ;
+          rows = ""
+          do row over c~prop("rows")~makeArray("|")
+            cells = ""
+            do cell over row~makeArray(";"); cells = cells", "q(cell); end
+            rows = rows", .array~of("cells~substr(3)")"
+          end
+          out~append("  "n"~rows = .array~of("rows~substr(3)")")
+        end
       end
       when "PUSHBUTTON", "STATIC", "CHECKBOX", "RADIOBUTTON" then out~append("  "n"~text =" q(c~prop("text")))
       when "EDIT" then do
@@ -248,12 +303,18 @@
     l = a~pos(" LEFT ") > 0; rt = a~pos(" RIGHT ") > 0; t = a~pos(" TOP ") > 0; b = a~pos(" BOTTOM ") > 0
     x = c~x; w = c~w; y = c~y; h = c~h
     dwName = "dw"; dhName = "dh"
+    holder = self~groupOf(c)
     on = self~tabOf(c)
-    if on \== .nil then do                 -- on a page: its place is in the page, under the strip of 44 dp; the page grows as its tab strip does
-      ta = " "on[1]~prop("anchor")~upper" "
-      x = x - on[1]~x; y = max(0, y - on[1]~y - 44)
-      if \(ta~pos(" LEFT ") > 0 & ta~pos(" RIGHT ") > 0) then dwName = 0
-      if \(ta~pos(" TOP ") > 0 & ta~pos(" BOTTOM ") > 0) then dhName = 0
+    if holder \== .nil then do             -- in a group box: its place is in the box, which grows as it is anchored
+      x = x - holder~x; y = y - holder~y
+    end
+    else if on \== .nil then do            -- on a page: its place is in the page, under the strip of 44 dp
+      holder = on[1]
+      x = x - holder~x; y = max(0, y - holder~y - 44)
+    end
+    if holder \== .nil then do
+      if \self~stretches(holder, "LEFT", "RIGHT") then dwName = 0
+      if \self~stretches(holder, "TOP", "BOTTOM") then dhName = 0
     end
     select
       when dwName == 0 then nop

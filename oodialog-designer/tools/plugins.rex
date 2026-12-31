@@ -98,12 +98,13 @@ call layoutWhole "clouseau", estate, "oorexx_inspector_clouseau/lib"
 do v over .array~of("oorexx_business_rules_v0.1-dev13", "oorexx_business_rules_v0.1-dev12", "oorexx_business_rules_v0.1-dev11", "oorexx_business_rules_v0.1-dev10", "oorexx_business_rules_v0.1-dev6", "oorexx_business_rules_v0.1-dev3")   -- (v0.64; v0.73 dev13: the editor session) the engine, newest the estate has, loaded by path when a view opens
   if SysIsFileDirectory(estate"/"v) then do; call layoutWhole "rules", estate, v; leave; end
 end
--- character screens and RPG (v0.85; v0.88 with COBOL: oorexx_screen_designer v0.1-dev19): what their views load by path
+-- character screens and RPG (v0.85; v0.88 with COBOL: oorexx_screen_designer v0.1-dev24): what their views load by path
 call layoutWhole "screens", estate, "oorexx_crypto_v0.1/src"
 call layoutWhole "screens", estate, "alchemy_objects_v0.8/src"
 call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/src"
-call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/src"
-call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev52/isa", "ibm-*.isa"      -- (the instruction sets are data)
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/src"
+call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/isa", "ibm-*.isa"      -- (the instruction sets are data)
+call layoutWhole "rpg", estate, "oorexx_pl1_interpreter_v0.45/src"                  -- (dev24: PL/I members)
 -- Steel Cage (v0.86): its classes in one folder, and for the pages as one file, fetched when a network is first opened
 call makeDirs dst"/cage"
 do f over .array~of("CagePlugin.cls", "CageEstate.cls", "CageClasses.cls"); call copy src"/cage/"f, dst"/cage/"f; end
