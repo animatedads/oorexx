@@ -87,7 +87,8 @@
 ::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
-::requires "OodFindDlg.cls"               -- finding (v0.91)
+::requires "OodFindDlg.cls"
+::requires "OodEditWindow.cls"               -- finding (v0.91)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
@@ -1564,11 +1565,13 @@ notDesign:
     .array~of("ed.column", "columnMode"), .array~of("ed.numbers", "insertNumbers"), .array~of("ed.nextSame", "selectNextSame"), -
     .array~of("ed.allSame", "selectAllSame"), .array~of("-"), .array~of("ed.fold", "toggleFold"), .array~of("ed.foldAll", "foldAll"), -
     .array~of("ed.unfoldAll", "unfoldAll"), .array~of("ed.matches", "foldMatches"), .array~of("-"), .array~of("ed.mark", "toggleBookmark"), -
-    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"))
+    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"), -
+    .array~of("-"), .array~of("ed.full", "FULL"))
 ::method onEditorCommand unguarded        -- on the editor the person was in last
   use arg id
   c = self~editorCommands[id - 429]
   if c[2] == "FILE" then return self~editFile
+  if c[2] == "FULL" then return self~editFull
   ed = self~editor
   if self~lastEditor == "DOC" then ed = self~docEditor
   ed~proxy~focus
@@ -1592,6 +1595,7 @@ notDesign:
     when what == "USES" then self~showUses(ed)
     when what == "NAMES" then self~showNames
     when what == "BACK" then self~goBack
+    when what == "FULLSCREEN" then self~editFull
     otherwise nop
   end
 /* finding (v0.91): in the project or a folder, a name's definition and uses */
@@ -1726,6 +1730,18 @@ unread:
   do x over .OodSymbolIndex~new(oodProjectPlaces(self~project))~symbols; hits~append(x~hit); heads~append(x~string); end
   d = .OodHitsDlg~new(.OodUi~text("studio.names"), hits, heads)
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method editFull unguarded                -- (v0.93) the project's texts in the editor's own window; what is shown here is shown there
+  self~commitCode
+  places = oodProjectPlaces(self~project)
+  here = self~herePlace; start = .array~new; caret = 1
+  if here \== .nil then do p over places
+    if here[1] == "DOC" & p~kind == "DOC" then if p~doc == here[2] then do; start~append(p); caret = here[4]; end
+    if here[1] == "CODE" & p~kind == "CODE" then if p~form == here[2] & p~target~makeString("L", " ") == here[3]~makeString("L", " ") then do; start~append(p); caret = here[4]; end
+  end
+  w = .OodEditWindow~new(self~project~name, places, start, caret, .OodEditDesk~keptFolder)
+  w~execute("SHOWTOP")
+  if w~savedSome then self~codeReplaced
+  return 0
 ::method editFile unguarded
   f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD", .OodUi~text("studio.whichFile"))
   if f == "" | f == 0 then return 0

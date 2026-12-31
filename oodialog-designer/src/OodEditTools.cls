@@ -341,6 +341,7 @@
 ::method uses;            use arg ed; ed~tellHost("USES")
 ::method names;           use arg ed; ed~tellHost("NAMES")
 ::method goBack;          use arg ed; ed~tellHost("BACK")
+::method fullScreen;      use arg ed; ed~tellHost("FULLSCREEN")
 -- bookmarks
 ::method toggleBookmark
   use arg ed
@@ -355,6 +356,11 @@
   use arg ed
   ed~clearBookmarks
 -- macros
+::method toggleOverwrite; use arg ed; ed~toggleOverwrite
+::method zoomIn;          use arg ed; ed~zoom(1)
+::method zoomOut;         use arg ed; ed~zoom(-1)
+::method zoomNormal;      use arg ed; ed~zoom(0)
+::method toggleBlanks;    use arg ed; ed~showBlanks = \ed~showBlanks; ed~invalidateAll; ed~holdView
 ::method recordMacro
   use arg ed
   ed~recordMacro

@@ -166,7 +166,9 @@
   if state~inFolder then do
     if state~folder == "" then do; self~note(.OodUi~text("find.noFolder")); return 0; end
     places = oodFolderPlaces(state~folder, state~masks, state~deep)
+    if project \== .nil then if project~hasMethod("LIVEPLACES") then places = project~livePlaces(places)   -- (an editor window: what is open there, as it is now)
   end
+  else if project~hasMethod("SEARCHPLACES") then places = project~searchPlaces
   else places = oodProjectPlaces(project)
   call able self~newPushButton(131), .true
   state~finder = .OodFindFiles~new(places, state~options~copy, state~where, self)
