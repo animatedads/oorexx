@@ -36,16 +36,39 @@
 /*----------------------------------------------------------------------------*/
 
 /* OodAndroidPhone.cls -- the emulated phone's window (the model is
-   OodAndroidPreview.cls): the screen painted, the finger's work found, the
+   OodPhoneModel.cls): the screen painted, the finger's work found, the
    phone turned, its keyboard, its sizes.
    Design: docs/ANDROID.md.  Architecture: Tom Dyer.  Code: Claude (Fable 5.2). */
 ::routine oodPhoneShow public
   d = .OodPhoneDlg~new
   .local["OOD.RUN.DIALOG"] = d             -- (the studio's Stop ends it)
   d~execute("SHOWTOP")
+::routine oodPhoneStart public            -- the window on a thread of its own: the program's loop goes on (the wire)
+  d = .OodPhoneDlg~new
+  .local["OOD.RUN.DIALOG"] = d
+  .local["OOD.PHONE.DIALOG"] = d
+  d~start("execute", "SHOWTOP")
+  return d
+::routine oodPhoneEnd public              -- the window away, if it is there
+  d = .local["OOD.PHONE.DIALOG"]
+  .local~remove("OOD.PHONE.DIALOG")
+  if d == .nil then return
+  signal on syntax name gone
+  d~endNow
+gone:
+  return
+::routine oodPhoneChoose public           -- one of a list: its number, 0 for none
+  use strict arg title, items
+  d = .OodPhoneChoice~new(title, items)
+  if d~execute("SHOWTOP") \= 1 then return 0
+  return d~chosen
+::routine oodPhoneLine public             -- a line of text asked for: .nil when it was not given
+  use strict arg title, text
+  d = .OodPhoneChoice~new(title, .nil, text)
+  if d~execute("SHOWTOP") \= 1 then return .nil
+  return d~line
 ::routine oodPhoneAsk public
   use strict arg title, text, buttons
-  if buttons[2] == "" then do; call infoDialog text; return 1; end
   d = .OodPhoneBox~new(title, text, buttons)
   d~execute("SHOWTOP")
   return d~pressed
@@ -79,12 +102,12 @@
   expose phone scale
   phone = .OodPhoneScreen~new(scale, self)
   self~attachSurface(100, phone, 101)
-  .Android~screen = phone
+  .OodPhone~screen = phone
   cb = self~newComboBox(112)
   at = 1
   do s over self~sizes
     cb~add(s~word(1) "x" s~word(2) s~subWord(3))
-    if s~word(1) = min(.Android~width, .Android~height) & s~word(2) = max(.Android~width, .Android~height) then at = cb~items
+    if s~word(1) = min(.OodPhone~width, .OodPhone~height) & s~word(2) = max(.OodPhone~width, .OodPhone~height) then at = cb~items
   end
   cb~selectIndex(at)
   self~connectComboBoxEvent(112, "SELCHANGE", "onSize")
@@ -92,7 +115,7 @@
   phone~link~focus
 ::method fit unguarded private            -- the window round the phone
   expose scale phone
-  w = trunc(.Android~width * scale); h = trunc(.Android~height * scale)
+  w = trunc(.OodPhone~width * scale); h = trunc(.OodPhone~height * scale)
   s = self~newPushButton(100); s~moveTo(6, 6); s~resizeTo(w, h)
   x = 6
   do id over .array~of(110, 111, 112, IDCANCEL)
@@ -104,25 +127,29 @@
   self~resizeTo(max(w + 12, x + 4) + z~width - r~right, h + 48 + z~height - r~bottom)
   phone~redraw
 ::method onTurn unguarded
-  .Android~turn
+  .OodPhone~turn
   self~fit
   return 0
 ::method onKeyboard unguarded
-  .Android~keyboard(\.Android~keyboardUp)
+  .OodPhone~keyboard(\.OodPhone~keyboardUp)
   return 0
 ::method onSize unguarded
   i = self~newComboBox(112)~selectedIndex
   if i < 1 then return 0
   s = self~sizes[i]
-  if .Android~width > .Android~height then .Android~turn(s~word(2), s~word(1))
-  else .Android~turn(s~word(1), s~word(2))
+  if .OodPhone~width > .OodPhone~height then .OodPhone~turn(s~word(2), s~word(1))
+  else .OodPhone~turn(s~word(1), s~word(2))
   self~fit
   return 0
 ::method endIfStopped unguarded           -- (the screen asks after every event)
-  if .Android~stopped then self~cancel:super
+  if .OodPhone~stopped then self~cancel:super
 ::method cancel unguarded
-  .Android~stop
-  .Android~screen = .nil
+  .OodPhone~stop
+  .OodPhone~closed = .true
+  .OodPhone~screen = .nil
+  return self~cancel:super
+::method endNow unguarded                 -- (the program has ended: no person closed it)
+  .OodPhone~screen = .nil
   return self~cancel:super
 ::method ok unguarded                     -- Enter is a key of the phone's, not the window's end
   return 0
@@ -156,16 +183,19 @@
   end
   return key
 ::method top private unguarded            -- where the root starts on the screen, in dp
-  return .Android~barsHeight
+  return .OodPhone~barsHeight
 ::method paint unguarded
   expose scale dropOf
   use strict arg g, w, h
-  A = .Android; s = scale
+  A = .OodPhone; s = scale
   g~fill(0, 0, w, h, self~colour(A~rootBack, .OodGfx~rgb(250, 250, 250)))
   g~fill(0, 0, w, 24 * s, .OodGfx~rgb(28, 33, 38))                       -- the status bar
   g~text(8 * s, 5 * s, "12:00", .OodGfx~rgb(255, 255, 255), self~fontOf(g, 12))
   g~fill(0, 24 * s, w, 48 * s, .OodGfx~rgb(38, 50, 56))                   -- the app's bar
-  g~textIn(A~titleText, 16 * s, 24 * s, w - 32 * s, 48 * s, .OodGfx~rgb(255, 255, 255), "LEFT", self~fontOf(g, 18))
+  g~textIn(A~titleText, 16 * s, 24 * s, w - 64 * s, 48 * s, .OodGfx~rgb(255, 255, 255), "LEFT", self~fontOf(g, 18))
+  if A~menuItems~items > 0 then do i = 0 to 2          -- the three dots: the program's own menu
+    g~fill(w - 26 * s, (24 + 15 + i * 7) * s, 4 * s, 4 * s, .OodGfx~rgb(255, 255, 255))
+  end
   do v over A~views
     if v~isVisible then self~paintView(g, v)
   end
@@ -209,16 +239,45 @@
   select case v~kind
     when "label" then do
       lines = v~text~makeArray("0a"x); lh = g~textSize("Xg", f)[2]
-      do i = 1 to lines~items; g~text(x, y + (i - 1) * lh + 2, g~fitText(lines[i], w, f), fg, f); end
+      do i = 1 to lines~items
+        t = g~fitText(lines[i], w, f); tx = x
+        if v~across == "center" then tx = x + (w - g~textSize(t, f)[1]) / 2
+        if v~across == "right" then tx = x + w - g~textSize(t, f)[1]
+        g~text(tx, y + (i - 1) * lh + 2, t, fg, f)
+      end
+    end
+    when "table" then do
+      g~box(x, y, w, h, .OodGfx~rgb(255, 255, 255), .OodGfx~rgb(220, 220, 220))
+      rh = v~rowHeight * s; hf = self~fontOf(g, 13, .true); rf = self~fontOf(g, max(11, v~rowSize + (v~rowSize = 0) * 14))
+      cx = x
+      g~fill(x + 1, y + 1, w - 2, rh - 1, .OodGfx~rgb(236, 239, 241))
+      do c = 1 to v~titles~items
+        cw = v~widths[c] * s
+        if cx - x < w then g~textIn(v~titles[c], cx + 8 * s, y, min(cw, x + w - cx) - 10 * s, rh, black, "LEFT", hf)
+        cx += cw
+      end
+      do i = 1 to v~rowList~items
+        ry = y + i * rh
+        if ry + rh > y + h + 1 then leave
+        if i = v~selected then g~fill(x + 1, ry + 1, w - 2, rh - 1, .OodGfx~rgb(204, 232, 228))
+        cx = x
+        do c = 1 to v~titles~items
+          cw = v~widths[c] * s
+          cell = v~rowList[i][c]; if cell == .nil then cell = ""
+          if cx - x < w then g~textIn(cell, cx + 8 * s, ry, min(cw, x + w - cx) - 10 * s, rh, fg, "LEFT", rf)
+          cx += cw
+        end
+        g~fill(x + 1, ry + rh, w - 2, 1, .OodGfx~rgb(235, 235, 235))
+      end
     end
     when "button" then do
       face = accent; if down == v then face = .OodGfx~rgb(0, 90, 80)
       if v~back \== "" then face = self~colour(v~back, face)
       g~box(x, y + 4 * s, w, h - 8 * s, face, face)
-      g~textIn(v~text~upper, x + 4, y, w - 8, h, self~colour(v~fore, .OodGfx~rgb(255, 255, 255)), "CENTRE", self~fontOf(g, v~fontSize, .true))
+      g~textIn(v~text~upper, x + 4, y, w - 8, h, self~colour(v~fore, .OodGfx~rgb(255, 255, 255)), "CENTRE", self~fontOf(g, min(v~fontSize, max(8, v~rect[4] * 0.45)), .true))
     end
     when "edit", "memo" then do
-      has = (.Android~focused == v)
+      has = (.OodPhone~focused == v)
       t = v~text; c = fg
       if t == "" & \has then do; t = v~hintText; c = grey; end
       if v~kind == "memo" then do
@@ -256,12 +315,13 @@
     end
     when "list" then do
       g~box(x, y, w, h, .OodGfx~rgb(255, 255, 255), .OodGfx~rgb(220, 220, 220))
-      rh = 48 * s
+      rh = v~rowHeight * s
+      if v~rowSize > 0 then f = self~fontOf(g, v~rowSize)
       do i = 1 to v~itemList~items
         ry = y + (i - 1) * rh
         if ry + rh > y + h + 1 then leave
         if i = v~selected then g~fill(x + 1, ry + 1, w - 2, rh - 1, .OodGfx~rgb(204, 232, 228))
-        g~textIn(v~itemList[i], x + 16 * s, ry, w - 32 * s, rh, fg, "LEFT", f)
+        g~textIn(v~itemList[i], x + 12 * s, ry, w - 20 * s, rh, fg, "LEFT", f)
         g~fill(x + 1, ry + rh, w - 2, 1, .OodGfx~rgb(235, 235, 235))
       end
     end
@@ -330,7 +390,7 @@
 ::method viewAt private unguarded         -- the view on top at a point of the surface, or .nil
   use strict arg x, y
   hit = .nil
-  do v over .Android~views
+  do v over .OodPhone~views
     if \v~isVisible then iterate
     if v~kind == "panel" | v~kind == "scroll" then if v~handlerFor("click") == .nil then iterate
     b = self~box(v)
@@ -340,14 +400,14 @@
 ::method done private unguarded           -- after an event: shown, and the window ends if the program said stop
   expose dlg
   self~redraw
-  if .Android~stopped then if dlg \== .nil then do
-    .Android~screen = .nil
+  if .OodPhone~stopped & .OodPhone~wire == .nil then if dlg \== .nil then do
+    .OodPhone~screen = .nil
     dlg~endIfStopped
   end
 ::method mouseDown unguarded
   expose down dropOf scale
   use strict arg x, y, keys = ""
-  A = .Android
+  A = .OodPhone
   A~toastText = ""
   if dropOf \== .nil then do              -- an open combo: its item, or closed
     b = self~dropBox(dropOf); v = dropOf; dropOf = .nil
@@ -356,6 +416,14 @@
     return
   end
   if A~keyboardUp then if y >= self~link~size[2] - A~keyboardHeight * scale then return   -- (the keyboard's picture: the real keys type)
+  if y < A~barsHeight * scale then do     -- the app's bar: its three dots
+    if A~menuItems~items > 0 & x > self~link~size[1] - 48 * scale then do
+      n = oodPhoneChoose(A~titleText, A~menuItems)
+      if n > 0 then A~menuChosen(n)
+      self~done
+    end
+    return
+  end
   v = self~viewAt(x, y)
   down = v
   if v == .nil then do
@@ -370,8 +438,12 @@
     when "slider" then A~slide(v, format((x - b[1]) / max(1, b[3]) * v~maxValue, , 0))
     when "canvas" then A~touch(v, "down" trunc((x - b[1]) / scale) trunc((y - b[2]) / scale))
     when "list" then do
-      n = trunc((y - b[2]) / (48 * scale)) + 1
+      n = trunc((y - b[2]) / (v~rowHeight * scale)) + 1
       if n <= v~itemList~items then A~choose(v, n)
+    end
+    when "table" then do
+      n = trunc((y - b[2]) / (v~rowHeight * scale))
+      if n >= 1 & n <= v~rowList~items then A~choose(v, n)
     end
     otherwise nop
   end
@@ -383,8 +455,8 @@
   v = down                                -- (its own: the release may come while this is at work)
   if v == .nil | \isDown then return
   b = self~box(v)
-  if v~kind == "slider" then .Android~slide(v, format((x - b[1]) / max(1, b[3]) * v~maxValue, , 0))
-  if v~kind == "canvas" then do; .Android~touch(v, "move" trunc((x - b[1]) / scale) trunc((y - b[2]) / scale)); self~redraw; end
+  if v~kind == "slider" then .OodPhone~slide(v, format((x - b[1]) / max(1, b[3]) * v~maxValue, , 0))
+  if v~kind == "canvas" then do; .OodPhone~touch(v, "move" trunc((x - b[1]) / scale) trunc((y - b[2]) / scale)); self~redraw; end
 ::method mouseUp unguarded
   expose down dropOf scale
   use strict arg x = 0, y = 0, keys = ""
@@ -394,21 +466,21 @@
   b = self~box(v)
   inside = x >= b[1] & x < b[1] + b[3] & y >= b[2] & y < b[2] + b[4]
   select case v~kind
-    when "canvas" then .Android~touch(v, "up" trunc((x - b[1]) / scale) trunc((y - b[2]) / scale))
+    when "canvas" then .OodPhone~touch(v, "up" trunc((x - b[1]) / scale) trunc((y - b[2]) / scale))
     when "combo" then if inside & v~itemList~items > 0 then dropOf = v
-    when "slider", "list" then nop
-    otherwise if inside then .Android~tap(v)
+    when "slider", "list", "table" then nop
+    otherwise if inside then .OodPhone~tap(v)
   end
   if v~kind == "edit" | v~kind == "memo" then self~link~focus
   self~done
 ::method key unguarded                    -- the real keyboard types into the view that has the keys
   use strict arg code, shift = .false, control = .false, alt = .false
-  v = .Android~focused
+  v = .OodPhone~focused
   if v == .nil then return .false
-  if code = 8 then do; .Android~type("08"x); return .true; end
+  if code = 8 then do; .OodPhone~type("08"x); return .true; end
   if code = 13 then do
-    if v~kind == "memo" then .Android~type("0a"x)
-    else do; .Android~focused = .nil; .Android~keyboard(.false); end
+    if v~kind == "memo" then .OodPhone~type("0a"x)
+    else do; .OodPhone~focused = .nil; .OodPhone~keyboard(.false); end
     self~done
     return .true
   end
@@ -416,7 +488,37 @@
 ::method typed unguarded
   use strict arg text
   text = text~changeStr("0d"x, "")~changeStr("0a"x, "")
-  if text \== "" then do; .Android~type(text); self~done; end
+  if text \== "" then do; .OodPhone~type(text); self~done; end
+
+/* one of a list, or a line of text */
+::class OodPhoneChoice subclass UserDialog
+::attribute chosen get
+::attribute line get
+::method init
+  expose items line chosen
+  use strict arg title, items, line = ""
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  chosen = 0
+  self~create(40, 40, 150, 130, title, "CENTER")
+::method defineDialog
+  expose items
+  if items == .nil then self~createEdit(100, 6, 6, 138, 12, "AUTOSCROLLH")
+  else self~createListBox(100, 6, 6, 138, 100, "VSCROLL NOTIFY")
+  self~createPushButton(IDOK, 22, 111, 58, 14, "DEFAULT", "OK")
+  self~createPushButton(IDCANCEL, 84, 111, 58, 14, "", "Cancel")
+::method initDialog
+  expose items line
+  if items == .nil then do; self~newEdit(100)~setText(line); return; end
+  lb = self~newListBox(100)
+  do i over items; lb~add(i); end
+  lb~selectIndex(1)
+  self~connectListBoxEvent(100, "DBLCLK", "ok")
+::method ok unguarded
+  expose items line chosen
+  if items == .nil then line = self~newEdit(100)~getText~strip
+  else chosen = self~newListBox(100)~selectedIndex
+  return self~ok:super
 
 /* a box with two or three buttons */
 ::class OodPhoneBox subclass UserDialog
@@ -426,9 +528,11 @@
   use strict arg title, text, buttons
   forward class (super) arguments (.array~new) continue
   pressed = 0
+  if title == "" then title = .OodPhone~titleText
   self~create(40, 40, 200, 70, title, "CENTER")
 ::method defineDialog
   expose text buttons
+  if buttons[1] == "" then buttons[1] = "OK"
   self~createStaticText(-1, 8, 8, 184, 34, "", text)
   x = 8
   do i = 1 to 3
@@ -445,4 +549,4 @@
 ::requires "ooDialog.cls"
 ::requires "OodSurface.cls"
 ::requires "OodSurfaceDlg.cls"
-::requires "OodAndroidPreview.cls"
+::requires "OodPhoneModel.cls"

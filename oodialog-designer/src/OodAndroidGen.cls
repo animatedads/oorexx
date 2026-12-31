@@ -46,7 +46,7 @@
    Design: docs/ANDROID.md.  Architecture: Tom Dyer.  Code: Claude (Fable 5.2). */
 
 ::class OodAndroidGen public
-::constant module_version "0.1.0"
+::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-31"
 /* a control's type: the view's kind, then for each event of the design the
    view's event */
@@ -63,11 +63,17 @@
   d["TRACKBAR"] = "slider DRAG=change ENDTRACK=change"
   d["DRAWAREA"] = "canvas DRAW=touch"
   d["GROUPBOX"] = "panel"
+  d["LISTVIEW"] = "table SELECTCHANGED=select"     -- (v0.95) these four need android.cls 0.1-dev21 or later
+  d["TAB"] = "tabs SELCHANGE=select"               -- .AndroidTabs: a strip of buttons and a panel for each
+  d["TREEVIEW"] = "tree SELCHANGED=select"         -- .AndroidTree, on a list
+  d["DATETIME"] = "date DATETIMECHANGE=change"     -- a button with the date on it; a touch opens Android's date picker
+  d["MENUITEM"] = "menu CLICKED=menu"              -- an entry of the app's menu (the three dots)
   return d
 ::method sizes class                      -- what a new view is given, in dp: Android's own least sizes for a finger
   d = .directory~new
   d["PUSHBUTTON"] = "120 48"; d["STATIC"] = "200 24"; d["EDIT"] = "240 48"; d["CHECKBOX"] = "200 40"; d["RADIOBUTTON"] = "200 40"
   d["LISTBOX"] = "328 192"; d["COMBOBOX"] = "240 48"; d["PROGRESSBAR"] = "328 16"; d["TRACKBAR"] = "328 40"; d["DRAWAREA"] = "328 200"; d["GROUPBOX"] = "328 120"
+  d["LISTVIEW"] = "328 200"; d["TAB"] = "328 300"; d["TREEVIEW"] = "328 200"; d["DATETIME"] = "160 48"
   return d
 ::method init
   expose d
@@ -80,6 +86,31 @@
     if \k~hasIndex(c~type) then out~append(c~name": Android has no" c~kind~label~lower "here; take it off the screen")
   end
   return out
+::method needsNew                         -- does the screen use what android.cls has had since 0.1-dev21 only?
+  expose d
+  do c over d~controls
+    if "LISTVIEW TAB TREEVIEW DATETIME MENUITEM"~wordPos(c~type) > 0 then return .true
+    if c~type == "STATIC" then if self~across(c) \== "" then return .true
+  end
+  return .false
+::method across private                   -- a label's text: "" (left), center or right
+  use strict arg c
+  opts = " "c~prop("opts")~upper" "
+  if opts~pos(" CENTER ") > 0 then return "center"
+  if opts~pos(" RIGHT ") > 0 then return "right"
+  return ""
+::method tabOf private                    -- the tab strip a view is on a page of, and the page: .nil for none
+  expose d
+  use strict arg c
+  parse value c~prop("page") with tn ":" n
+  if tn == "" | \n~dataType("W") then return .nil
+  do o over d~controls
+    if o~type == "TAB" & o~name~caselessEquals(tn) then do
+      if n < 1 | n > o~prop("tabs")~makeArray("|")~items then return .nil
+      return .array~of(o, n)
+    end
+  end
+  return .nil
 ::method generate
   expose d
   use strict arg filter = .nil
@@ -91,6 +122,7 @@
   out~append("   and in the designer's emulated phone.  Design: the ::RESOURCE oodDesign at the")
   out~append("   end.  The designer writes this whole file; what you type is the body of each")
   out~append("   event method.  Architecture: Tom Dyer; generator: Claude (Fable 5.2). */")
+  out~append(".Android~clear")
   out~append("screen = ."nm"~new")
   out~append(".Android~pump                      -- until .Android~stop (self~close in a method)")
   out~append(".Android~clear")
@@ -100,9 +132,10 @@
   do r over d~requires; out~append("::requires" q(r)); end
   out~append("")
   out~append("::class" nm)
-  views = .array~new
+  views = .array~new; menu = .array~new
   do c over d~controls
-    if kinds~hasIndex(c~type) then views~append(c)
+    if c~type == "MENUITEM" then do; if c~prop("text") \== "-" then menu~append(c); end
+    else if kinds~hasIndex(c~type) then views~append(c)
     else out~append("-- NOT ON ANDROID:" c~name "("c~kind~label~lower"): left out of this program")
   end
   do c over views; out~append("::attribute" c~name); end
@@ -111,6 +144,7 @@
   out~append("  self~build")
   out~append("  self~layout")
   out~append("  .Android~onRoot(""resize"", self, ""oodResized"")")
+  if menu~items > 0 then out~append("  .Android~onRoot(""menu"", self, ""oodMenu"")")
   if d~getEventCode("form", "INIT") \== "" then out~append("  self~"d~methodName("form", "INIT"))
   out~append("  .Android~flush")
   out~append("")
@@ -119,12 +153,54 @@
   out~append("")
   out~append("::method build")
   out~append("  .Android~title("q(d~getProp("form", "title"))")")
-  do c over views
+  if menu~items > 0 then do
+    items = ""
+    do c over menu; items = items", "q(c~prop("text")~changeStr("&", "")); end
+    out~append("  .Android~menu(.array~of("items~substr(3)"))")
+  end
+  order = .array~new                       -- the tab strips first: their pages are the parents of other views
+  do c over views; if c~type == "TAB" then order~append(c); end
+  do c over views; if c~type \== "TAB" then order~append(c); end
+  do c over order
     n = "self~"c~name; kind = kinds[c~type]~word(1)
     opts = " "c~prop("opts")~upper" "
     if c~type == "EDIT" & opts~pos(" MULTILINE ") > 0 then kind = "memo"
-    out~append("  "n "= .Android~view("q(kind)")")
+    parent = ""
+    on = self~tabOf(c)
+    if on \== .nil then parent = ", self~"on[1]~name"~panel("on[2]")"
     select case c~type
+      when "TAB" then do
+        out~append("  "n "= .AndroidTabs~new")
+        do t over c~prop("tabs")~makeArray("|"); out~append("  "n"~add("q(t)")"); end
+      end
+      when "TREEVIEW" then do
+        if parent == "" then out~append("  "n "= .AndroidTree~new")
+        else out~append("  "n "= .AndroidTree~new("parent~substr(3)")")
+        out~append("  at = .array~new")
+        do t over c~prop("nodes")~makeArray("|")
+          depth = t~verify(".") - 1; if depth < 0 then depth = t~length
+          text = t~substr(depth + 1)
+          if depth = 0 then out~append("  at[1] =" n"~add("q(text)")")
+          else out~append("  at["depth + 1"] =" n"~add("q(text)", at["depth"])")
+        end
+      end
+      when "DATETIME" then do
+        out~append("  "n "= .Android~view(""button"""parent")")
+        out~append("  "n"~text = date(""S"")~left(4)""-""date(""S"")~substr(5, 2)""-""date(""S"")~right(2)")
+        out~append("  "n"~on(""click"", self, ""oodPickDate"")")
+      end
+      otherwise out~append("  "n "= .Android~view("q(kind) || parent")")
+    end
+    select case c~type
+      when "LISTVIEW" then do
+        titles = ""; widths = ""
+        do col over c~prop("columns")~makeArray("|")
+          parse var col title ":" width
+          if \width~dataType("W") then width = 120
+          titles = titles", "q(title); widths = widths"," width
+        end
+        if titles \== "" then out~append("  "n"~columns(.array~of("titles~substr(3)"), .array~of("widths~substr(2)~strip"))")
+      end
       when "PUSHBUTTON", "STATIC", "CHECKBOX", "RADIOBUTTON" then out~append("  "n"~text =" q(c~prop("text")))
       when "EDIT" then do
         if c~prop("text") \== "" then out~append("  "n"~text =" q(c~prop("text")))
@@ -146,12 +222,12 @@
       when "GROUPBOX" then out~append("  "n"~color("""", ""#EEEEEE"")")
       otherwise nop
     end
-    if c~type == "STATIC" then do
-      if opts~pos(" CENTER ") > 0 | opts~pos(" RIGHT ") > 0 then nop   -- (a label has no alignment yet in android.cls)
-    end
+    if c~type == "STATIC" then if self~across(c) \== "" then out~append("  "n"~gravity("q(self~across(c))")")
     if (c~type == "CHECKBOX" | c~type == "RADIOBUTTON") & c~prop("checked") == 1 then out~append("  "n"~checked = .true")
-    if opts~pos(" DISABLED ") > 0 | opts~pos(" READONLY ") > 0 then out~append("  "n"~enabled = .false")
-    if opts~pos(" HIDDEN ") > 0 then out~append("  "n"~visible = .false")
+    simple = "TAB TREEVIEW"~wordPos(c~type) = 0   -- (those two are made of views: no enabled, no visible of their own)
+    if simple & (opts~pos(" DISABLED ") > 0 | opts~pos(" READONLY ") > 0) then out~append("  "n"~enabled = .false")
+    if simple & opts~pos(" HIDDEN ") > 0 then out~append("  "n"~visible = .false")
+    if c~type == "DATETIME" then iterate   -- (its event is sent by oodPickDate)
     seen = .set~new
     do pair over kinds[c~type]~subWord(2)~makeArray(" ")
       parse var pair ev "=" av
@@ -166,18 +242,28 @@
   out~append("  size = .Android~rootSize")
   out~append("  dw = .Android~toDp(size[1]) -" fw)
   out~append("  dh = .Android~toDp(size[2]) -" fh)
-  do c over views
+  do c over order
     a = " "c~prop("anchor")~upper" "
     if a~strip == "" then a = " LEFT TOP "
     l = a~pos(" LEFT ") > 0; rt = a~pos(" RIGHT ") > 0; t = a~pos(" TOP ") > 0; b = a~pos(" BOTTOM ") > 0
     x = c~x; w = c~w; y = c~y; h = c~h
+    dwName = "dw"; dhName = "dh"
+    on = self~tabOf(c)
+    if on \== .nil then do                 -- on a page: its place is in the page, under the strip of 44 dp; the page grows as its tab strip does
+      ta = " "on[1]~prop("anchor")~upper" "
+      x = x - on[1]~x; y = max(0, y - on[1]~y - 44)
+      if \(ta~pos(" LEFT ") > 0 & ta~pos(" RIGHT ") > 0) then dwName = 0
+      if \(ta~pos(" TOP ") > 0 & ta~pos(" BOTTOM ") > 0) then dhName = 0
+    end
     select
+      when dwName == 0 then nop
       when l & rt then w = "max(8," w "+ dw)"
       when rt then x = x "+ dw"
       when \l then x = x "+ dw % 2"        -- neither: it keeps to the middle
       otherwise nop
     end
     select
+      when dhName == 0 then nop
       when t & b then h = "max(8," h "+ dh)"
       when b then y = y "+ dh"
       when \t then y = y "+ dh % 2"
@@ -190,13 +276,41 @@
   out~append("  self~layout")
   out~append("  .Android~flush")
   out~append("")
+  if menu~items > 0 then do
+    out~append("::method oodMenu unguarded         -- an entry of the app's menu was chosen: its number, then its text")
+    out~append("  use arg , extra")
+    out~append("  parse var extra number .")
+    out~append("  select case number")
+    do i = 1 to menu~items
+      if d~getEventCode(menu[i]~name, "CLICKED") \== "" then out~append("    when" i "then self~"d~methodName(menu[i]~name, "CLICKED"))
+    end
+    out~append("    otherwise nop")
+    out~append("  end")
+    out~append("  .Android~flush")
+    out~append("")
+  end
+  dates = .false
+  do c over views; if c~type == "DATETIME" then dates = .true; end
+  if dates then do
+    out~append("::method oodPickDate unguarded     -- a date's button was touched: Android's date picker, from the date on it")
+    out~append("  use arg view")
+    out~append("  chosen = .Android~pickDate(view~text)")
+    out~append("  if chosen == """" then return")
+    out~append("  view~text = chosen")
+    out~append("  .Android~flush")
+    do c over views
+      if c~type == "DATETIME" then if d~getEventCode(c~name, "DATETIMECHANGE") \== "" then -
+        out~append("  if view == self~"c~name "then self~"d~methodName(c~name, "DATETIMECHANGE")"(view, chosen)")
+    end
+    out~append("")
+  end
   do name over d~methodNames~makeArray(" ")
     out~append("::method" name "unguarded")
     code = d~getMethod(name)
     if filter \== .nil then code = filter~filter(name, code, "caller")
     call body out, code
   end
-  do c over .array~of("form")~~appendAll(self~namesOf(views))
+  do c over .array~of("form")~~appendAll(self~namesOf(views))~~appendAll(self~namesOf(menu))
     do ev over d~eventNames(c)~makeArray(" ")
       code = d~getEventCode(c, ev)
       if code == "" then iterate

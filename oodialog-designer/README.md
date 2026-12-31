@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.94.0
+# ooDialog Designer — v0.95.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,24 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-31, v0.94.0)
+## State (2026-12-31, v0.95.0)
+
+v0.95: **The emulated phone under the Android app's own class, and five more views.** The emulated
+phone now emulates the layer under `android.cls` (its two routines `AndroidBatch` and `AndroidEvent`),
+so a screen runs on the `oorexx_android` package's own `.Android`, `.AndroidTabs` and `.AndroidTree`,
+unchanged, on Windows, Linux and in the browser. A screen can have a **tab strip** with views on its
+pages, a **list view** (a table), a **tree**, a **date**, entries in the **app's menu**, and labels
+centred or to the right. `docs/ANDROID.md`. Code: Claude (Fable 5.2).
+
+- Tried with `oorexx_android` 0.1-dev24: its four native samples run on the emulated phone as they are.
+- `android.cls` is read from that package (`ANDROID_CLS`, or the estate); it is not copied into this one.
+  Without it the studio runs the v0.94 stand-in, which has no tabs, tree, table, date or menu.
+- **Mended:** Tools, Make an Android application wrote a failed command's trace into the output where
+  there is no shell (the browser). A box with one button on the emulated phone was the system's, not the phone's.
+- Not run on a phone.
+- Tests: t54_androidwire, an02_android_views.
+
+### v0.94.0
 
 v0.94: **Screens for Android.** A form whose target is `android` is a screen for the ooRexx app on
 a phone (`oorexx_android`, its `.Android` class): designed by drag and drop in dp, written as a

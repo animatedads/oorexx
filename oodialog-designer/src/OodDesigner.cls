@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.94.0"
+  return "0.95.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.94.0"
+  return "0.95.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -493,6 +493,7 @@
     c~setProp("columns", "Name:60|Value:50")
     c~setProp("exstyles", "FULLROWSELECT")
   end
+  if k~type == "LISTVIEW" & oodAt(self~form, "TARGET") == "android" then c~setProp("columns", "Name:180|Value:140")   -- (v0.95) widths in dp
   if k~type == "TAB" then c~setProp("tabs", "Page 1|Page 2")
   if k~type == "TREEVIEW" then c~setProp("nodes", "Top|.Child|.Child")
   if k~type == "TRACKBAR" then do

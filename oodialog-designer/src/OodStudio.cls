@@ -88,6 +88,7 @@
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
 ::requires "OodFindDlg.cls"
+::requires "OodAndroidWire.cls"             -- the emulated phone under the app's android.cls (v0.95)
 ::requires "OodEditWindow.cls"               -- finding (v0.91)
 
 /* ---- the main window ---- */
@@ -1928,8 +1929,16 @@ noHost:
     why = .OodAndroidGen~new(d)~problems
     if why~items > 0 then self~newEdit(self~IDOUT)~setText(why~makeString("L", "0d0a"x))
     if \self~isAndroidHere then do
-      src = src~changeStr('::requires "android.cls"', '::requires "OodAndroidPreview.cls"')
-      .context~package~loadPackage("OodAndroidPreview.cls")~findClass("Android")~reset
+      wired = self~androidOnWire           -- (v0.95) the app's own android.cls, on the emulated phone's wire
+      if wired \== "" then do
+        src = src~changeStr('::requires "android.cls"', '::requires "'wired'"')
+        .OodPhoneWire~begin
+      end
+      else do                              -- that file is not here: .Android as it was at 0.1-dev14
+        if .OodAndroidGen~new(d)~needsNew then do; self~status(.OodUi~text("st.android.noCls")); return; end
+        src = src~changeStr('::requires "android.cls"', '::requires "OodAndroidPreview.cls"')
+        .context~package~loadPackage("OodAndroidPreview.cls")~findClass("Android")~reset
+      end
     end
   end
   .local["OOD.STOP"] = 0
@@ -1990,6 +1999,7 @@ failed:
   if .output~isA(.Monitor) then .output~destination
   if .error~isA(.Monitor) then .error~destination
   .local~remove("OOD.RUN.DIALOG")
+  .OodPhoneWire~close                      -- (v0.95) the emulated phone's window, if the run had one
 ::method appendOutput unguarded           -- (OodRunOutput) text from the run, at the end of the pane
   use strict arg text
   e = self~newEdit(self~IDOUT)
@@ -2134,6 +2144,23 @@ gone:
   self~newAndroidTab
   self~showTitle
   self~status(.OodUi~text("studio.newAndroidDone"))
+::method androidOnWire unguarded private  -- oorexx_android's android.cls made to stand on OodAndroidWire.cls, in a file for this run: its name, "" when there is none
+  signal on syntax name none
+  from = oodAndroidClsFile()
+  if from == "" then return ""
+  text = oodAndroidFor(oodReadFile(from))
+  dir = value("TMPDIR", , "ENVIRONMENT")
+  if dir == "" then dir = value("TEMP", , "ENVIRONMENT")
+  if dir == "" then dir = "/tmp"
+  name = dir || .File~separator || "OodAndroidOnWire.cls"
+  if SysIsFile(name) then if oodReadFile(name) == text then return name
+  call SysFileDelete name
+  f = .stream~new(name)
+  if f~open("WRITE REPLACE") \== "READY:" then return ""
+  f~charout(text); f~close
+  return name
+none:
+  return ""
 ::method isAndroidHere unguarded            -- is this the phone itself?
   signal on syntax name no
   return .rexxinfo~platform~upper~pos("ANDROID") > 0
@@ -2156,9 +2183,13 @@ no:
   end
   out = .File~new(dir || .File~separator || nm".rxa")~absolutePath
   call SysFileDelete out
+  signal on failure name noZip             -- (v0.95: where there is no shell, as in the browser, the command fails: not an error to show)
+  signal on error name noZip
+  trace off                                -- (and not traced into the output pane)
   address system 'cd "'root'" && zip -q -r "'out'" RXA-INF "'nm'.rex"' with output stem o. error stem e.
-  if rc = 0 & SysIsFile(out) then self~status(.OodUi~text("studio.androidApp", out))
-  else self~status(.OodUi~text("studio.androidFolder", root))
+  if SysIsFile(out) then do; self~status(.OodUi~text("studio.androidApp", out)); return 0; end
+noZip:
+  self~status(.OodUi~text("studio.androidFolder", root))
   return 0
 unwritten:
   self~status(.OodUi~text("cmp.notWritten", root))
