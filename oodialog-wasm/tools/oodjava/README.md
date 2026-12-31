@@ -43,6 +43,13 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev27 (31 December 2026, Claude (Sonnet 5.6))
+
+All 62 natively: 30 pass, 26 show and end when closed (probed), 4 stopped at a
+step the player does not know (t05, t31, t35, t38), 2 with no expected output
+(t02, and t44, whose pixel steps are now met). New: t07, t47. rexxj not yet run
+on the changed tests.
+
 ## Results at dev26 (31 December 2026, Claude (Sonnet 5.6))
 
 62 tests on native ooRexx 5.3 with BSF4ooRexx: 28 play to the end with the expected output, 26 of 26 probed tests

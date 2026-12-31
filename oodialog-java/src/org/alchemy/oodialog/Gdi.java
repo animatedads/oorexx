@@ -360,6 +360,7 @@ final class Gdi {
         BitmapButton(String text){super(text);}
         void setBitmaps(BufferedImage normal,BufferedImage focused,BufferedImage pressed,BufferedImage disabled,boolean stretch,boolean frame){
             this.normal=normal;this.focused=focused;this.pressed=pressed;this.disabled=disabled;this.stretch=stretch;bitmap=true;
+            setName(normal==null?null:"ood-bmp");            // dev27: named when it has a picture, for tests
             setText("");setBorderPainted(frame);setContentAreaFilled(frame);setOpaque(false);repaint();
         }
         @Override protected void paintComponent(Graphics g){

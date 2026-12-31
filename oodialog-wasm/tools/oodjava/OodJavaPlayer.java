@@ -8,6 +8,7 @@
  * Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  CPL 1.0. */
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -227,9 +228,35 @@ public class OodJavaPlayer extends Thread {
                 Rectangle t = new Rectangle(tab.getLocationOnScreen(), tab.getSize()), p = new Rectangle(page.getLocationOnScreen(), page.getSize());
                 boolean in = p.x >= t.x && p.x + p.width <= t.x + t.width && p.y > t.y + 10 && p.y + p.height <= t.y + t.height && p.width > t.width - 20;
                 return in ? "True" : "False (tab " + t + ", page " + p + ")"; }
+            case "gdiPixels": {                         // "r,g,b" of each X,Y point of the top dialog's first control, as shown
+                List<String> at = new ArrayList<>(); for (String xy : arg.trim().split("\\s+")) { String[] q = xy.split(","); at.add(firstControlPixel(Integer.parseInt(q[0]), Integer.parseInt(q[1]))); }
+                return String.join(" ", at); }
+            case "bmpButton": case "imageShown": {
+                for (Component c : top) {
+                    if (!c.isShowing()) continue;
+                    if (what.equals("bmpButton")) { if ("ood-bmp".equals(c.getName())) return "True"; continue; }   // named by the renderer only when the picture decoded
+                    Icon i = c instanceof JLabel ? ((JLabel) c).getIcon() : null;
+                    if (i != null && i.getIconWidth() > 0) return "True";
+                }
+                return "False"; }
+            case "seenColors": { List<String> l = new ArrayList<>(seen); Collections.sort(l); return String.join(" ", l); }
             default: return null;
         }
     }
+    /** the colour the top dialog's first control shows at x,y: the content pane is painted, so drawing layers are included */
+    private static String firstControlPixel(int x, int y) {
+        List<Window> ws = windows(); if (ws.isEmpty()) return "no dialog";
+        Container pane = ((RootPaneContainer) ws.get(ws.size() - 1)).getContentPane();
+        Component c = null; for (Component k : pane.getComponents()) if (c == null && k.isShowing()) c = k;
+        if (c == null || x >= c.getWidth() || y >= c.getHeight()) return "outside";
+        BufferedImage img = new BufferedImage(Math.max(1, pane.getWidth()), Math.max(1, pane.getHeight()), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics(); try { pane.paint(g); } finally { g.dispose(); }
+        Point p = SwingUtilities.convertPoint(c, x, y, pane);
+        if (p.x < 0 || p.y < 0 || p.x >= img.getWidth() || p.y >= img.getHeight()) return "outside";
+        Color col = new Color(img.getRGB(p.x, p.y)); return col.getRed() + "," + col.getGreen() + "," + col.getBlue();
+    }
+    private static final Set<String> seen = Collections.synchronizedSet(new LinkedHashSet<>());
+    private static volatile Thread watcher;
     private static Component named(List<Component> in, String name) { for (Component c : in) if (name.equals(c.getName()) && c.isShowing()) return c; return null; }
     private static List<JLabel> parts(List<Component> in) { List<JLabel> p = new ArrayList<>(); for (Component c : in) if ("ood-stbpart".equals(c.getName()) && c.isShowing()) p.add((JLabel) c); return p; }
     private static String rgb(Color c) { return "rgb(" + c.getRed() + ", " + c.getGreen() + ", " + c.getBlue() + ")"; }
@@ -244,6 +271,8 @@ public class OodJavaPlayer extends Thread {
         if (s.equals(".ood-dlg .ood-c")) return "ctl";                // the dialog's controls, in the order they were added
         if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
         if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
+        if (s.equals(".ood-image img")) return "picture";
+        if (s.equals("button.ood-bmp")) return "picbutton";
         if (s.equals(".ood-ud")) return "ud";
         if (s.equals(".ood-ud button:first-child")) return "udup";
         if (s.equals(".ood-ud button:last-child")) return "uddown";
@@ -269,6 +298,8 @@ public class OodJavaPlayer extends Thread {
                     if (kind.equals("defbutton")) { if (w instanceof RootPaneContainer && c == ((RootPaneContainer) w).getRootPane().getDefaultButton()) hit.add(c); continue; }
                     if (kind.equals("roedit")) { if (c instanceof JTextField && !((JTextField) c).isEditable()) hit.add(c); continue; }
                     if (kind.equals("childedit")) { if (c instanceof JTextField && childShows(c, within)) hit.add(c); continue; }
+                    if (kind.equals("picture")) { if (c instanceof JLabel && ((JLabel) c).getIcon() != null) hit.add(c); continue; }
+                    if (kind.equals("picbutton")) { if ("ood-bmp".equals(c.getName())) hit.add(c); continue; }
                     boolean is = kind.startsWith("edit") ? (kind.equals("edit1") ? c instanceof JTextField : kind.equals("editm") ? c instanceof JTextArea || c instanceof JEditorPane : true) && c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
                                : kind.equals("ud") ? "ood-ud".equals(c.getName())
@@ -357,6 +388,15 @@ public class OodJavaPlayer extends Thread {
                 if (verb.equals("click") && sel.equals(".ood-lv th") && text != null) { if (!listView(text, 0)) { say("RESULT STEPFAILED line " + n + " no such header: " + line); closeAll(6000); return; } Thread.sleep(200); continue; }
                 { Matcher lc = Pattern.compile("^\\.ood-lv tr:nth-child\\((\\d+)\\) \\.ood-lvchk$").matcher(rest);
                   if (verb.equals("click") && lc.matches()) { if (!listView(null, Integer.parseInt(lc.group(1)))) { say("RESULT STEPFAILED line " + n + " no such row: " + line); closeAll(6000); return; } Thread.sleep(200); continue; } }
+                if (verb.equals("clearseen")) { seen.clear(); continue; }
+                if (verb.equals("watchpixel")) {         // watchpixel SELECTOR @ X Y: record the pure drawing colours shown there
+                    Matcher wm = Pattern.compile("^\\.ood-dlg \\.ood-c >> nth=0 @ (\\d+) (\\d+)$").matcher(rest);
+                    if (!wm.matches()) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    final int wx = Integer.parseInt(wm.group(1)), wy = Integer.parseInt(wm.group(2)); seen.clear();
+                    final String before = edt(() -> firstControlPixel(wx, wy));
+                    watcher = new Thread(() -> { while (true) { try { String c = edt(() -> firstControlPixel(wx, wy)); if (!c.equals(before) && c.contains(",")) seen.add(c); Thread.sleep(10); } catch (Exception e) { return; } } });
+                    watcher.setDaemon(true); watcher.start(); continue;
+                }
                 if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
                 if (verb.equals("shot")) { shot(rest.replaceAll("[^A-Za-z0-9_.-]", "_") + ".png"); continue; }
                 if (verb.equals("press")) { if (!press(rest)) { say("RESULT UNSUPPORTED line " + n + ": " + line); return; } Thread.sleep(150); continue; }
@@ -380,6 +420,8 @@ public class OodJavaPlayer extends Thread {
                     if (cut < 0 && rest.endsWith(" ==>")) { cut = rest.length() - 4; rest = rest + " "; }
                     String left = cut < 0 ? rest : rest.substring(0, cut).trim(); String what = left.split("\\s+")[0];
                     String argOf = left.startsWith(what) ? left.substring(what.length()).trim() : "";
+                    if (left.equals("document.querySelector('button.ood-bmp').style.backgroundImage.startsWith('url(\"data:image/bmp;base64,')")) what = "bmpButton";
+                    if (left.equals("document.querySelector('.ood-image img').naturalWidth > 0")) what = "imageShown";
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
                     if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
@@ -388,7 +430,7 @@ public class OodJavaPlayer extends Thread {
                     if (left.equals("document.querySelector('.ood-dlg input[readonly]').value")) { what = "value"; left = "value .ood-dlg input[readonly]"; }
                     Matcher has = Pattern.compile("^document\\.querySelector\\('\\.ood-dlg'\\)\\.innerText\\.includes\\('(.*)'\\)$").matcher(left);
                     final boolean includes = has.matches(); if (includes) what = "dlgHas";
-                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("bmpButton|imageShown|gdiPixels|seenColors|text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim();
                     if (what.matches("text|value") && left.startsWith(what + " ")) argOf = left.substring(what.length()).trim();
                     if (includes) argOf = has.group(1);
