@@ -146,6 +146,7 @@ noMarkdown:
   self~tabAt = 1
   self~drawTabs
   self~applyMode
+  self~canvasUnits                          -- (v0.94: a screen for Android is drawn to fit)
 
 /* ---- the strip ---- */
 ::method drawTabs unguarded                 -- every tab's label again, the shown one chosen
@@ -306,6 +307,7 @@ noMarkdown:
   if kept == .nil then kept = .array~of(self~formFile(e), e~dirty)
   self~path = kept[1]
   self~setDirtyQuietly(kept[2])
+  self~canvasUnits
   self~canvas~setModel(self~bridge~canvasModel)
   self~showProperties("form")
   self~fillTree
@@ -322,6 +324,24 @@ noMarkdown:
 ::method newFormTab unguarded               -- a new form in the project, on a tab of its own
   e = self~project~newForm
   return self~openTab("FORM", e, "DESIGN")
+::method newAndroidTab unguarded            -- (v0.94) a new screen for Android: a phone's size in dp, less the app's bars
+  e = self~project~newForm
+  d = e~design
+  d~setProp("form", "target", "android")
+  d~setProp("form", "w", 360); d~setProp("form", "h", 568)
+  d~setProp("form", "title", "My screen")
+  return self~openTab("FORM", e, "DESIGN")
+::method canvasUnits unguarded              -- a screen is drawn a dp to a pixel, smaller if it must be to fit; a dialog in dialog units
+  c = self~canvas
+  if self~design~getProp("form", "target") == "android" then do
+    k = 1
+    if c~link \== .nil then do
+      z = c~link~size
+      if z[2] > 80 then k = min(1, max(0.4, (z[2] - 56) / self~design~getProp("form", "h")), max(0.4, (z[1] - 24) / self~design~getProp("form", "w")))
+    end
+    c~unitX = k; c~unitY = k
+  end
+  else do; c~unitX = 1.5; c~unitY = 1.625; end
 ::method formTabFor unguarded               -- a design read from a file: its form (a new one, or the one already open), on a tab
   use strict arg d, path
   do e over self~project~forms
@@ -342,6 +362,7 @@ noMarkdown:
   if e \== .nil then e~replaceDesign(d)
   self~closeCode
   self~design = d; self~bridge~design = d
+  self~canvasUnits
   self~canvas~setModel(self~bridge~canvasModel)
   self~showProperties("form")
   self~fillTree

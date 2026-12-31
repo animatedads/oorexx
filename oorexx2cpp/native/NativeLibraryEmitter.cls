@@ -368,6 +368,10 @@
   routineDefs = ''
   routineEntries = ''
   routineNameList = ''
+  framedRoutines = .set~new     /* the routines that run in a Rexx frame when interpreted code calls them */
+  if arg(6, 'E') then if routines~implementation \= .nil then do method over routines~implementation~methods
+    if self~needsRexxFrame(method) then framedRoutines~put(method~selector~upper)
+  end
   if arg(6, 'E') then do
     do routineName over routines~names
       self~identifier(.RxQuote~identifier(routineName), 'routine')
@@ -390,9 +394,10 @@
                   packageName || ' ' || entryName || '"' || '0a'x
       symbol = 'rx_native_routine_' || .RxQuote~identifier(routineName~lower)
       if routineDefs == '' then routineDefs = '#define RX2CPP_HAS_ROUTINES 1' || '0a'x || ,
-        'static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name);' || '0a'x
+        'static RexxObjectPtr rx2cpp_routine_entry(RexxCallContext *context, RexxArrayObject args, const char *name, bool framed);' || '0a'x
       routineDefs = routineDefs || 'RexxRoutine1(RexxObjectPtr, ' || symbol || ', ARGLIST, args)' || '0a'x
-      routineDefs = routineDefs || '{ return rx2cpp_routine_entry(context, args, ' || .RxQuote~cpp(routineName) || '); }' || '0a'x
+      routineDefs = routineDefs || '{ return rx2cpp_routine_entry(context, args, ' || .RxQuote~cpp(routineName) || ', ' || ,
+        self~cppBool(framedRoutines~hasIndex(routineName~upper) & routineName \== 'RX2CPP_MAIN') || '); }' || '0a'x
       routineNameList = routineNameList || '    ' || .RxQuote~cpp(routineName) || ',' || '0a'x
       /* REXX_TYPED_ROUTINE written out: the exported name is a string, not an identifier (it may hold dots). */
       routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, ' || .RxQuote~cpp(entryName) || ', (void *)' || symbol || ', 0, 0 },' || '0a'x
@@ -475,11 +480,21 @@
   /* the compiled routines' names: routine~CALL of one of them runs natively (template: routineCallImpl) */
   if routineNameList \== '' then
     routineDefs = routineDefs || 'static const char *const rx2cppRoutineNames[] = {' || '0a'x || routineNameList || '    nullptr };' || '0a'x
+  /* The Rexx frame of a routine that interpreted code calls, as a method's stub above: a condition of the interpreter
+     while the routine runs stops there (template: rx2cpp_routine_entry, which calls it) */
+  if routineNameList \== '' then do
+    source = source || '::routine RX2CPP_ENTER private external "LIBRARY ' || packageName || ' RX2CPP_ENTER"' || '0a'x
+    source = source || '::routine RX2CPP_FRAME private' || '0a'x
+    source = source || '  return RX2CPP_ENTER()' || '0a'x
+    routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_ENTER", (void *)rx2cpp_enter, 0, 0 },' || '0a'x
+  end
   /* The caller's context (RexxCallContext GetCallerContext): what a helper routine asks for its own .CONTEXT without
      the environment-symbol lookup a security manager would be asked about (rxobj::callerContextRoutine). */
   source = source || '::routine RX2CPP_CALLER_CONTEXT private external "LIBRARY ' || packageName || ' RX2CPP_CALLER_CONTEXT"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_CALLER_CONTEXT", (void *)rx2cpp_caller_context, 0, 0 },' || '0a'x
   /* RX2CPP_TAKE(key[, keep]): an entry compiled code left in .local for INTERPRET's code, without a .LOCAL lookup */
+  source = source || '::routine RX2CPP_CONTEXT private external "LIBRARY ' || packageName || ' RX2CPP_CONTEXT"' || '0a'x
+  routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_CONTEXT", (void *)rx2cpp_context, 0, 0 },' || '0a'x
   source = source || '::routine RX2CPP_TAKE private external "LIBRARY ' || packageName || ' RX2CPP_TAKE"' || '0a'x
   routineEntries = routineEntries || '    { ROUTINE_TYPED_STYLE, 0, "RX2CPP_TAKE", (void *)rx2cpp_take, 0, 0 },' || '0a'x
   /* the built-in functions of an INTERPRET string that work on the level's streams, clock and seed (rx::interpretStateBif) */
@@ -568,7 +583,8 @@
     /* (Operators on values, rx::sendBinary / sendUnary, are arithmetic and comparison: not a reason.) */
     do probe over .array~of('sendMessage', 'messageValue', 'messageInstruction', 'selfSend', 'forwardMessage', 'interpreter', -
                             'envClass', 'dispatchBif', 'Class(', 'libraryContext', 'selfObject', 'say(', 'argumentArray', -
-                            'callInstruction', 'stemArg', 'useStemArgument', 'interpretInActivation')
+                            'callInstruction', 'stemArg', 'useStemArgument', 'interpretInActivation', -
+                            '->invokeValues(')   /* (a routine: its code can) */
       if line~pos(probe) > 0 then return .true
     end
   end

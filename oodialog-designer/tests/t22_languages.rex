@@ -43,7 +43,7 @@
 checks = 0
 fails = 0
 L = .OodLanguages
-call check "four languages registered from the start", L~names~makeString("L", " ") == "json markdown rexx xml"
+call check "the languages registered from the start", L~names~makeString("L", " ") == "c cobol css java javascript jcl json markdown python rexx sql xml"
 call check "file types: rexx", L~forFile("calc.rex") == "rexx" & L~forFile("C:\x\OodStudio.CLS") == "rexx"
 call check "file types: json and xml (Muse's)", L~forFile("data/people.json") == "json" & L~forFile("plugin.xml") == "xml" & L~forFile("pic.svg") == "xml"
 call check "file types: markdown (Muse's)", L~forFile("README.md") == "markdown"

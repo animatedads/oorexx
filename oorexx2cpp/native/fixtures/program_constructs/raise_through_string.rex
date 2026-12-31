@@ -3,6 +3,7 @@ parse arg n .
 o = .t~new
 e = ''
 signal on any
+if n = 1 then interpret e'x = work(); say "x" x'
 if n = 2 then interpret e'call work2; say "x" result'
 if n = 3 then interpret e'call work3; say "back"'
 if n = 4 then interpret e'x = o~lines4; say "x" x'

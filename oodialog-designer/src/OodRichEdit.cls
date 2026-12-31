@@ -110,6 +110,9 @@
   self~bind("70+S+C", "findInFiles");    self~bind("115", "nextResult");   self~bind("115+S", "previousResult")
   self~bind("123", "definition");        self~bind("123+S", "uses");       self~bind("84+C", "names")
   self~bind("37+A", "goBack")
+  self~bind("122", "fullScreen")
+  self~bind("45", "toggleOverwrite")
+  self~bind("187+C", "zoomIn");          self~bind("189+C", "zoomOut");    self~bind("48+C", "zoomNormal")
   self~bind("82+C+A", "recordMacro");    self~bind("80+C+A", "playMacro")
 ::method spec                           -- the map's key for a press
   use strict arg code, shift = .false, control = .false, alt = .false
@@ -233,6 +236,12 @@
 ::method tab                             -- spaces to the next stop of two; Tab also accepts a proposal
   use arg ed
   if ed~proposal \== .nil then do; self~acceptAssist(ed); return; end
+  if ed~nextPlace(1) then return
+  if ed~sel~isEmpty & ed~templates \== .nil then do   -- a template's name alone on its line: the template
+    p = ed~buffer~posOf(ed~sel~caret)
+    w = ed~buffer~line(p[1])~left(p[2] - 1)~strip("B", " ")
+    if w \== "" & w~words = 1 & ed~buffer~line(p[1])~substr(p[2])~strip == "" then if ed~expandTemplate(w, ed~sel~caret - w~length) then return
+  end
   if \ed~sel~isEmpty then if ed~selectedText~pos("0a"x) > 0 then do; self~indentLines(ed); return; end
   p = ed~buffer~posOf(ed~sel~start)
   n = 2 - (p[2] - 1) // 2
@@ -247,6 +256,7 @@
   if ed~proxy \== .nil then ed~proxy~focus
 ::method untab                           -- up to two spaces off the start of the line (of each line selected)
   use arg ed
+  if ed~nextPlace(-1) then return
   if \ed~sel~isEmpty then if ed~selectedText~pos("0a"x) > 0 then do; self~outdentLines(ed); return; end
   p = ed~buffer~posOf(ed~sel~caret)
   text = ed~buffer~line(p[1])
@@ -323,7 +333,7 @@
    control), or .nil for none.  proxy: the input proxy (setText, selectAll,
    getText, focus), or .nil. */
 ::class OodEditor public
-::constant module_version "0.4.0"
+::constant module_version "0.5.0"
 ::attribute buffer get
 ::attribute sel get
 ::attribute undoStack get
@@ -367,30 +377,26 @@
 ::attribute bookmarks get                -- line numbers, in order
 ::attribute macro                        -- an OodEditMacro: the one recorded last, or .nil
 ::attribute recording get
-::attribute listener                     -- told editorNote(editor, what): COLUMN, MACRO, BOOKMARK, SCROLL, TEXT (it changed); or .nil
+::attribute overwrite get                -- what is typed replaces what stands there (Insert)
+::attribute showBlanks                   -- a dot for a blank, a line for a tab
+::attribute rightMargin                  -- a line after this column; 0: none
+::attribute lineMark                     -- the caret's line has a colour of its own
+::attribute markSame                     -- the word at the caret marked wherever it stands
+::attribute sameWord get                 -- that word, or ""
+::attribute templates                    -- an OodTemplates, or .nil
+::attribute places get                   -- the places of a template being filled in: .array~of(number, start, length)
+::attribute listener                     -- told editorNote(editor, what): COLUMN, MACRO, BOOKMARK, SCROLL, CARET, OVERWRITE, ZOOM, COPY, TEXT (it changed); or .nil
 ::method init
-  expose extra block columnMode folds rowMap decor showFolds bookmarks macro recording listener quiet each playing gotoText foldsMoved textMoved -
-         dropHandlers dropMark dragging pendingDrag draggingSel downX downY focused keepView bracketPair searchEnabled searcher search findField findBar findStatus findAnchor prevPending barKeys hovers tip tipX tipY tipKey buffer sel undoStack lang states styles guards field broker keyMap commands view proxy findings proposal proposals proposalAt lastProxy proxyBase pastePending holdsSel readOnly dirtyFrom dirtyTo
+  expose focused keepView searchEnabled search findField findBar findStatus findAnchor prevPending barKeys keyMap commands lastProxy proxyBase pastePending holdsSel -
+         dragging draggingSel dropMark pendingDrag downX downY tip tipX tipY tipKey styles view proxy listener playing recording macro gotoText each quiet foldsMoved textMoved -
+         dirtyFrom dirtyTo showFolds overwrite showBlanks rightMargin lineMark markSame sameWord templates caretWas bracketPair
   use strict arg surface = .nil, proxy = .nil
-  buffer = .OodTextBuffer~new("")
-  sel = .OodSelection~new(1)
-  undoStack = .OodUndoStack~new
-  lang = .OodPlainLanguage~new
-  states = .OodLineStates~new(lang)
   styles = .OodEditStyles~new
-  guards = .OodGuardChain~new
-  field = .OodFieldContext~new
-  broker = .OodAssistBroker~new(guards, field)
-  broker~add(.OodWordProvider~new)
   keyMap = .OodEditKeyMap~new
   commands = .OodEditCommands~new
-  findings = .array~new
-  proposal = .nil; proposals = .array~new; proposalAt = 0
   focused = .true; keepView = .false; bracketPair = .nil
-  dropHandlers = .array~of(.OodTextDrop~new, .OodObjectDrop~new, .OodFileDrop~new)
   dropMark = 0; dragging = .false; pendingDrag = .false; draggingSel = .false; downX = 0; downY = 0
   searchEnabled = .true
-  searcher = .OodRexxSearch~new
   search = .OodSearchOptions~new
   findField = ""; findBar = ""; findStatus = ""; findAnchor = 1; prevPending = .false
   barKeys = .OodEditKeyMap~empty
@@ -398,19 +404,69 @@
   barKeys~bind("65+A", "replaceAll"); barKeys~bind("82+A", "toggleRegex"); barKeys~bind("67+A", "toggleCase")
   barKeys~bind("87+A", "toggleWord"); barKeys~bind("9", "switchField"); barKeys~bind("70+C", "find")
   barKeys~bind("72+C", "replace"); barKeys~bind("76+A", "foldMatches"); barKeys~bind("75+A", "toggleAsCode")
-  hovers = .OodHoverBroker~new
-  hovers~add(.OodFindingHover~new)
   tip = .nil; tipX = 0; tipY = 0; tipKey = ""
   lastProxy = ""; proxyBase = 1; pastePending = .false; holdsSel = .false
-  readOnly = .false
   dirtyFrom = 0; dirtyTo = 0
-  extra = .array~new; block = .nil; columnMode = .false; rowMap = .nil; decor = .nil; showFolds = .false
-  bookmarks = .array~new; macro = .nil; recording = .false; listener = .nil
-  quiet = .false; each = .false; playing = .false; gotoText = ""; foldsMoved = .false; textMoved = .false
+  showFolds = .false; macro = .nil; recording = .false; listener = .nil
+  overwrite = .false; showBlanks = .false; rightMargin = 0; lineMark = .false; markSame = .false; sameWord = ""; templates = .nil
+  quiet = .false; each = .false; playing = .false; gotoText = ""; foldsMoved = .false; textMoved = .false; caretWas = 0
+  view = .nil
+  self~freshText
+  if surface \== .nil then view = .OodEditView~new(self, surface)
+/* What belongs to one text: the text, its undo steps, its language with what
+   goes with that, folds, marks, carets.  An editor window has one editor and
+   many texts: detach takes one text's things out, attach puts others in. */
+::method freshText private
+  expose buffer sel undoStack lang states guards field broker hovers dropHandlers searcher findings proposal proposals proposalAt readOnly extra block columnMode -
+         rowMap decor bookmarks folds places
+  buffer = .OodTextBuffer~new("")
+  sel = .OodSelection~new(1)
+  undoStack = .OodUndoStack~new
+  lang = .OodPlainLanguage~new
+  states = .OodLineStates~new(lang)
+  guards = .OodGuardChain~new
+  field = .OodFieldContext~new
+  broker = .OodAssistBroker~new(guards, field)
+  broker~add(.OodWordProvider~new)
+  broker~add(.OodTemplateProvider~new(self))
+  findings = .array~new
+  proposal = .nil; proposals = .array~new; proposalAt = 0
+  dropHandlers = .array~of(.OodTextDrop~new, .OodObjectDrop~new, .OodFileDrop~new)
+  searcher = .OodRexxSearch~new
+  hovers = .OodHoverBroker~new
+  hovers~add(.OodFindingHover~new)
+  readOnly = .false
+  extra = .array~new; block = .nil; columnMode = .false; rowMap = .nil; decor = .nil
+  bookmarks = .array~new; places = .array~new
   folds = .OodEditFolds~new(self)
   buffer~addListener(self)
-  view = .nil
-  if surface \== .nil then view = .OodEditView~new(self, surface)
+::method detach                          -- this text's things as a directory; the editor has an empty text then
+  expose buffer sel undoStack lang states guards field broker hovers dropHandlers searcher readOnly extra block columnMode rowMap decor bookmarks folds places view
+  self~dropProposal(.false); self~hideTip
+  d = .directory~new
+  d["BUFFER"] = buffer; d["SEL"] = sel; d["UNDO"] = undoStack; d["LANG"] = lang; d["STATES"] = states
+  d["GUARDS"] = guards; d["FIELD"] = field; d["BROKER"] = broker; d["HOVERS"] = hovers; d["DROPS"] = dropHandlers
+  d["SEARCHER"] = searcher; d["READONLY"] = readOnly; d["EXTRA"] = extra; d["BLOCK"] = block; d["COLUMNS"] = columnMode
+  d["ROWMAP"] = rowMap; d["DECOR"] = decor; d["MARKS"] = bookmarks; d["FOLDS"] = folds; d["PLACES"] = places
+  d["TOP"] = 1; d["LEFT"] = 1
+  if view \== .nil then do; d["TOP"] = view~topRow; d["LEFT"] = view~leftCol; end
+  self~freshText
+  return d
+::method attach                          -- what detach gave, put back
+  expose buffer sel undoStack lang states guards field broker hovers dropHandlers searcher readOnly extra block columnMode rowMap decor bookmarks folds places view -
+         bracketPair textMoved foldsMoved keepView sameWord caretWas
+  use strict arg d
+  buffer = d["BUFFER"]; sel = d["SEL"]; undoStack = d["UNDO"]; lang = d["LANG"]; states = d["STATES"]
+  guards = d["GUARDS"]; field = d["FIELD"]; broker = d["BROKER"]; hovers = d["HOVERS"]; dropHandlers = d["DROPS"]
+  searcher = d["SEARCHER"]; readOnly = d["READONLY"]; extra = d["EXTRA"]; block = d["BLOCK"]; columnMode = d["COLUMNS"]
+  rowMap = d["ROWMAP"]; decor = d["DECOR"]; bookmarks = d["MARKS"]; folds = d["FOLDS"]; places = d["PLACES"]
+  bracketPair = .nil; textMoved = .false; foldsMoved = .false; sameWord = ""; caretWas = 0
+  self~refreshFindings
+  if view \== .nil then view~setTop(d["TOP"], d["LEFT"])
+  self~invalidateAll
+  keepView = .true
+  self~after(.false)
+  self~syncProxy(.true)
 -- the language: a new one resets the line states
 ::method "LANG="
   expose lang states
@@ -449,6 +505,7 @@
   expose states folds bookmarks extra block textMoved
   use arg buf
   textMoved = .true
+  self~dropPlaces
   states~invalidateFrom(1)
   folds~reset
   bookmarks~empty; extra~empty; block = .nil
@@ -456,6 +513,7 @@
   expose states dirtyFrom dirtyTo folds bookmarks textMoved rowMap
   use arg buf, change, firstLine, removedLines, addedLines
   textMoved = .true
+  self~movePlaces(change)
   if rowMap \== .nil then self~invalidateAll   -- (another comparison, other rows)
   folds~textChanged(firstLine, removedLines, addedLines)
   if bookmarks~items > 0 & removedLines \= addedLines then do
@@ -586,6 +644,11 @@
   expose broker buffer sel proposal undoStack
   if proposal == .nil then return
   p = proposal
+  if p~kind == "TEMPLATE" then do
+    self~dropProposal
+    self~expandTemplate(p~text, p~replaceStart)
+    return
+  end
   before = sel~copy
   self~dropProposal
   c = broker~accept(buffer, p)
@@ -990,12 +1053,17 @@
   return all~items
 -- input: a key press (returns .true if a command ran), the proxy's text, the mouse
 ::method key
-  expose keyMap commands sel lastProxy pastePending escapeUsed
+  expose keyMap commands sel lastProxy pastePending escapeUsed tabDone
   use strict arg code, shift = .false, control = .false, alt = .false
   escapeUsed = .false
+  if code = 9 & \shift then if var("TABDONE") then do      -- the tab that came before its key
+    was = tabDone; drop tabDone
+    if time("F") - was < 1000000 then return .true
+  end
   if code = 27 then escapeUsed = self~escapeWanted
   -- Ctrl+V and Shift+Insert: the next change of the proxy is a paste
   if (code = 86 & control) | (code = 45 & shift) then pastePending = .true
+  if (code = 67 | code = 88) & control & \shift & \alt then if self~selectedText \== "" then self~note("COPY")   -- (the proxy does it; the host may keep it)
   if self~findField \== "" then return self~barKey(code, shift, control, alt)
   name = keyMap~commandFor(code, shift, control, alt)
   if name == .nil then return .false
@@ -1064,7 +1132,7 @@
   if self~applyProxy(now) then self~after(.true)
   else self~after(.false)
 ::method applyProxy private               -- answers .true if the proxy must be reset
-  expose lastProxy proxyBase sel pastePending holdsSel
+  expose lastProxy proxyBase sel pastePending holdsSel tabDone
   use strict arg now
   now = now~changeStr("0d0a"x, "0a"x)
   if now == lastProxy then return .false  -- the echo of our own setText, or nothing new
@@ -1095,9 +1163,19 @@
     sel~set(a, b)
     wasSel = \sel~isEmpty
     if text == "0a"x then self~commandOnly("newline")
-    else self~commandOnly("tab")
-    if wasSel & \sel~isEmpty then return .true   -- (lines indented: still selected)
+    else do; self~commandOnly("tab"); tabDone = time("F"); end   -- (typing ran ahead: its key is still to come)
+    if \sel~isEmpty then return .true   -- (lines indented: still selected)
     proxyBase = sel~caret - lastProxy~length   -- the proxy's end is the caret again
+    return .false
+  end
+  if text~right(1) == "09"x & text~length < 20 & text~countStr("09"x) = 1 & text~pos("0a"x) = 0 & pastePending \== .true & a = b then do
+    -- letters and the Tab typed after them in one change: the letters, then the command
+    p9 = text~left(text~length - 1)
+    self~recordTyping(p9, 0, .false)
+    self~edit(a, b, p9, "USER", .true)
+    self~commandOnly("tab"); tabDone = time("F")
+    if \sel~isEmpty then return .true
+    proxyBase = sel~caret - lastProxy~length
     return .false
   end
   if text~pos("0a"x) > 0 & pastePending \== .true & a = sel~start & b = sel~end then do
@@ -1131,6 +1209,10 @@
   pastePending = .false
   hadList = (self~proposal \== .nil)
   self~recordTyping(text, b - a, \sel~isEmpty)
+  if self~overwrite & a = b & origin == "USER" & text \== "" & text~pos("0a"x) = 0 then do   -- over what stands there, to the line's end at most
+    p9 = self~buffer~posOf(a)
+    b = min(a + text~length, self~buffer~offsetOf(p9[1], 1) + self~buffer~line(p9[1])~length)
+  end
   self~edit(a, b, text, origin, origin == "USER")
   if origin == "USER" & text \== "" then self~afterTyping(text, hadList)
   else if hadList & text == "" then self~openAssist(.true)   -- Backspace with the list open: it follows
@@ -1154,13 +1236,18 @@
   end
   commands~send(name, self)
 ::method after                            -- after anything: scroll to the caret, repaint what changed, the proxy
-  expose view dirtyFrom dirtyTo keepView bracketPair buffer rowMap foldsMoved textMoved listener
+  expose view dirtyFrom dirtyTo keepView bracketPair buffer rowMap foldsMoved textMoved listener markSame sameWord sel caretWas places
   use strict arg resetProxy = .true
   if rowMap \== .nil & keepView \== .true then if rowMap == self~folds then self~folds~reveal(buffer~posOf(self~sel~caret)[1])
+  if markSame then do
+    w = self~wordToMark
+    if w \== sameWord then do; sameWord = w; dirtyFrom = -1; end
+  end
   if view \== .nil & foldsMoved then do; view~clampTop; foldsMoved = .false; end
   if view \== .nil then do
     r = view~overlayLines                 -- the overlays as drawn and as they are now
     if r \== .nil then self~dirty(r[1], r[2])
+    if places~items > 0 then if self~placeHere = 0 then self~dropPlaces   -- (the caret has left the template)
     old = bracketPair                     -- the brackets marked before and now: their lines repainted
     bracketPair = self~matchBracket
     do pair over .array~of(old, bracketPair)
@@ -1180,6 +1267,8 @@
   if resetProxy then self~syncProxy
   if listener == .nil then return
   if textMoved then do; textMoved = .false; listener~editorNote(self, "TEXT"); end
+  at = sel~caret"/"sel~anchor
+  if at \== caretWas then do; caretWas = at; listener~editorNote(self, "CARET"); end
   if view \== .nil then if scrolled then listener~editorNote(self, "SCROLL")
 -- Type-ahead.  A command that writes the proxy (the find bar opened or
 -- closed, its field changed) would wipe typing already in it whose CHANGE
@@ -1189,6 +1278,129 @@
 -- (The one place the proxy is read ahead; the CHANGEs that follow then find
 -- nothing new.)  A line end or tab in it is left out: their keys are
 -- commands of their own.
+::method wordToMark private              -- the word selected, or the one at the caret
+  expose sel buffer lang
+  if self~block \== .nil then return ""
+  if sel~isEmpty then do
+    p = buffer~posOf(sel~caret); l = buffer~line(p[1])
+    a = p[2]; b = p[2]
+    do while a > 1; if \lang~isWordChar(l~substr(a - 1, 1)) then leave; a -= 1; end
+    do while b <= l~length; if \lang~isWordChar(l~substr(b, 1)) then leave; b += 1; end
+    w = l~substr(a, b - a)~strip("T", ".")
+  end
+  else do
+    if sel~end - sel~start > 80 then return ""
+    w = self~selectedText
+    if w~verify(lang~wordChars) > 0 then return ""
+  end
+  if w~length < 2 | w~dataType("W") then return ""
+  return w
+-- a template put in at the caret, its places to fill in: Tab goes to the next
+::method expandTemplate                  -- from: where its name starts (it is replaced)
+  expose buffer sel templates places
+  use strict arg name, from = (sel~start)
+  if templates == .nil then return .false
+  t = templates~named(name, self~lang~name)
+  if t == .nil then return .false
+  p = buffer~posOf(from)
+  line = buffer~line(p[1])
+  indent = line~left(max(0, line~verify(" ") - 1))
+  if line~strip == "" then indent = line
+  made = t~filled(indent~left(min(indent~length, p[2] - 1)))
+  self~dropPlaces
+  if self~edit(from, sel~end, made[1]) == .nil then return .false
+  self~dirty(p[1], buffer~posOf(sel~caret)[1])
+  do q over made[2]; places~append(.array~of(q[1], from + q[2] - 1, q[3])); end
+  if places~items > 0 then self~toPlace(1)
+  return .true
+::method toPlace                         -- the place with this rank in the order they are filled in
+  expose places placeAt sel placed
+  use strict arg n
+  placed = .true
+  order = self~placeOrder
+  if n < 1 then n = 1
+  if n > order~items then do; self~dropPlaces; return; end
+  placeAt = order[n]
+  do q over places
+    if q[1] \== placeAt then iterate
+    self~select(q[2], q[2] + q[3])
+    leave
+  end
+  if placeAt = 0 then self~dropPlaces     -- the last one: done
+::method placeOrder private              -- the numbers there are: 1, 2 ... and 0 last
+  expose places
+  seen = .set~new; out = .array~new
+  do n = 1 to 99
+    do q over places; if q[1] = n then if \seen~hasItem(n) then do; seen~put(n); out~append(n); end; end
+  end
+  do q over places; if q[1] = 0 then do; out~append(0); leave; end; end
+  return out
+::method nextPlace                       -- by: 1 on, -1 back; .false: no template is being filled in
+  expose places placeAt buffer
+  use strict arg by = 1
+  if places~items = 0 then return .false
+  -- a place with the same number says the same
+  first = .nil
+  do q over places; if q[1] = placeAt then do; if self~sel~caret >= q[2] & self~sel~caret <= q[2] + q[3] then first = q; end; end
+  if first \== .nil then do
+    text = buffer~substr(first[2], first[2] + first[3])
+    do i = 1 to places~items
+      if i > places~items then leave
+      q = places[i]
+      if q[1] \== placeAt | q == first then iterate
+      if buffer~substr(q[2], q[2] + q[3]) == text then iterate
+      copied = q
+      keep = places; places = .array~new  -- (moved by hand: this change is in one of them)
+      self~edit(q[2], q[2] + q[3], text, "USER", .false, .true)
+      places = keep
+      d = text~length - copied[3]
+      do x over places; if x \== copied & x[2] > copied[2] then x[2] = x[2] + d; end
+      copied[3] = text~length
+    end
+    self~invalidateAll
+  end
+  self~toPlace(self~placeOrder~index(placeAt) + by)
+  return .true
+::method placeHere private               -- which place the caret is in; 0: none
+  expose places sel
+  do i = 1 to places~items
+    q = places[i]
+    if sel~caret >= q[2] & sel~caret <= q[2] + q[3] then return i
+  end
+  return 0
+::method dropPlaces
+  expose places
+  if places~items = 0 then return
+  places = .array~new
+  self~invalidateAll
+::method movePlaces private              -- the text changed: the places move with it; the one being filled in grows
+  expose places placeAt
+  use strict arg change
+  if places~items = 0 then return
+  a = change~at; b = a + change~removed~length; d = change~inserted~length - change~removed~length
+  into = .nil
+  do q over places; if q[1] == placeAt & a >= q[2] & b <= q[2] + q[3] then into = q; end
+  do q over places
+    select
+      when q == into then q[3] = q[3] + d
+      when q[2] >= b then q[2] = q[2] + d
+      when q[2] + q[3] <= a then nop
+      otherwise do; self~dropPlaces; return; end
+    end
+  end
+::method toggleOverwrite
+  expose overwrite
+  overwrite = \overwrite
+  self~note("OVERWRITE")
+::method zoom                            -- the letters larger (1), smaller (-1), as they were (0)
+  expose view
+  use strict arg by
+  if view == .nil then return
+  if by = 0 then view~fontSize = 10
+  else view~fontSize = view~fontSize + by
+  view~clampTop
+  self~invalidateAll
+  self~note("ZOOM")
 ::method typeAhead private
   expose proxy lastProxy
   if proxy == .nil then return ""
@@ -1233,7 +1445,7 @@
   if \some then return ""
   return out~makeString("L", "0a"x)
 ::method syncProxy                        -- the proxy after a command: moved if it can be, else written
-  expose proxy lastProxy proxyBase sel holdsSel findField
+  expose proxy lastProxy proxyBase sel holdsSel findField placed
   use strict arg force = .false
   if findField \== "" then do            -- the bar has the keys: the proxy holds its field, caret at the end
     t = self~fieldText(findField)
@@ -1259,6 +1471,19 @@
     end
     if \sel~isEmpty & holdsSel == .true & proxyBase = sel~start & lastProxy == self~selectedText then return
   end
+  -- a template's place selected: what was typed while it was put in is still in
+  -- the proxy, and belongs in that place
+  ahead = ""
+  if var("PLACED") then do
+    drop placed
+    if proxy \== .nil then do
+      now = proxy~getText~changeStr("0d0a"x, "0a"x)
+      if now~startsWith(lastProxy) then ahead = now~substr(lastProxy~length + 1)
+      ahead = ahead~strip("L", "09"x)     -- (the Tab itself)
+      if ahead~verify(xrange("00"x, "1F"x), "M") > 0 then ahead = ahead~left(ahead~verify(xrange("00"x, "1F"x), "M") - 1)
+    end
+  end
+  if ahead \== "" then self~edit(sel~start, sel~end, ahead, "USER", .true)
   t = self~selectedText
   lastProxy = t
   proxyBase = sel~start
@@ -1266,6 +1491,7 @@
   if proxy == .nil then return
   proxy~setText(t~changeStr("0a"x, "0d0a"x))
   proxy~selectAll
+  if ahead \== "" then do; proxyBase = sel~caret - t~length; self~invalidateAll; self~after(.false); end
 ::method mouseDown
   expose view sel dragging pendingDrag draggingSel downX downY
   use strict arg x, y, shift = .false, control = .false
@@ -1799,6 +2025,14 @@
   topRow = 1; leftCol = 1
   fonts = .nil; brushes = .directory~new; pens = .directory~new
   cellW = 0; cellH = 0; painted = 0
+::attribute fontSize get
+::method "FONTSIZE="
+  expose fontSize fonts
+  use strict arg n
+  fontSize = max(6, min(n, 32)); fonts = .nil
+::method setTop                           -- where it is scrolled to, not painted
+  expose topRow leftCol
+  use strict arg topRow, leftCol
 ::method measure private                 -- the font and the cell, once
   expose surface fonts cellW cellH fontName fontSize
   if fonts \== .nil then return
@@ -2186,7 +2420,7 @@
   last = min(b, topRow + self~rows - 1) - topRow + 1
   if last >= first then self~paintRows(first, last)
 ::method paintRows private
-  expose ed surface topRow painted
+  expose ed surface topRow painted cellH
   use strict arg r0, r1
   self~measure
   dc = surface~getDC
@@ -2196,6 +2430,14 @@
   do row = r0 to r1
     self~paintRow(dc, row, topRow + row - 1)
     painted += 1
+  end
+  if r1 >= self~rows then do               -- the part of a row left at the bottom
+    y = self~rows * cellH; z = self~size
+    if y < z[2] then do
+      R = surface~clientRect~class
+      surface~fillRect(dc, R~new(0, y, self~gutterW, z[2]), self~brush(self~rgb(240, 240, 240)))
+      surface~fillRect(dc, R~new(self~gutterW, y, z[1], z[2]), self~brush(self~rgb(255, 255, 255)))
+    end
   end
   self~paintOverlays(dc)                   -- over the lines, always last
   surface~freeDC(dc)
@@ -2217,6 +2459,7 @@
     colour = white
     if ed~decor \== .nil & mapRow <= self~rowCount then colour = ed~decor~gapColour(mapRow)
     surface~fillRect(dc, R~new(gw, y, width, y + cellH), self~brush(colour))
+    self~marginLine(dc, y, tx, gw, width)
     return
   end
   surface~fontToDC(dc, fonts["NORMAL"])
@@ -2233,10 +2476,24 @@
   text = ed~buffer~line(line)
   lineStart = ed~buffer~offsetOf(line, 1)
   base = white; marks = .array~new
+  if ed~lineMark & ed~decor == .nil & ed~sel~isEmpty then if ed~buffer~posOf(ed~sel~caret)[1] = line then base = self~rgb(255, 250, 225)
   if ed~decor \== .nil then do
     c = ed~decor~lineColour(line)
     if c \== .nil then base = c
     do p over ed~decor~parts(line); marks~append(.array~of(p[1], p[1] + p[2], p[3])); end
+  end
+  if ed~sameWord \== "" then do           -- the word at the caret, wherever it stands
+    w = ed~sameWord; at = text~caselessPos(w)
+    do while at > 0
+      whole = \ed~lang~isWordChar(text~substr(at + w~length, 1)) | text~substr(at + w~length, 1) == "."
+      if at > 1 & whole then whole = \ed~lang~isWordChar(text~substr(at - 1, 1)) | text~substr(at - 1, 1) == "."
+      if whole then marks~append(.array~of(at, at + w~length, self~rgb(219, 238, 208)))
+      at = text~caselessPos(w, at + w~length)
+    end
+  end
+  do q over ed~places                      -- a template's places
+    if q[2] + q[3] < lineStart | q[2] > lineStart + text~length then iterate
+    marks~append(.array~of(max(1, q[2] - lineStart + 1), min(text~length, q[2] + q[3] - lineStart) + 1, self~rgb(255, 224, 178)))
   end
   blue = self~rgb(173, 214, 255)
   k = ed~block
@@ -2266,6 +2523,16 @@
     fills = cut
   end
   do f over fills; surface~fillRect(dc, R~new(f[1], y, f[2], y + cellH), self~brush(f[3])); end
+  self~marginLine(dc, y, tx, gw, width)
+  if ed~showBlanks then do                 -- what is seen of blanks and tabs
+    grey = self~brush(self~rgb(170, 170, 170))
+    do c = leftCol to min(text~length, leftCol + self~cols)
+      ch = text~substr(c, 1)
+      x = trunc(tx + (c - leftCol) * cellW); m = y + cellH % 2
+      if ch == " " then surface~fillRect(dc, R~new(trunc(x + cellW / 2) - 1, m, trunc(x + cellW / 2) + 1, m + 2), grey)
+      else if ch == "09"x then surface~fillRect(dc, R~new(x + 1, m, trunc(x + cellW) - 1, m + 2), grey)
+    end
+  end
   -- the text: each run in its style, from the first column shown
   runs = ed~states~runs(ed~buffer, line)
   col = 1
@@ -2347,6 +2614,13 @@
     surface~objectToDC(dc, self~pen(0, 2))
     surface~drawLine(dc, cx, y + 1, cx, y + cellH - 1)
   end
+::method marginLine private                -- the line at the right margin
+  expose ed surface cellW cellH leftCol
+  use strict arg dc, y, tx, gw, width
+  if ed~rightMargin < 1 then return
+  x = trunc(tx + (ed~rightMargin + 1 - leftCol) * cellW)
+  if x <= gw | x >= width then return
+  surface~fillRect(dc, surface~clientRect~class~new(x, y, x + 1, y + cellH), self~brush(self~rgb(205, 205, 205)))
 ::method run private                       -- one run of text in a style, clipped to the columns shown
   expose ed surface fonts cellW leftCol
   use strict arg dc, y, text, col, len, style
@@ -2367,3 +2641,4 @@
 ::requires "OodEditSearch.cls"
 ::requires "OodEditDrop.cls"
 ::requires "OodEditTools.cls"
+::requires "OodTemplates.cls"

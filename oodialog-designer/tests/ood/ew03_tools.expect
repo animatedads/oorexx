@@ -1,0 +1,5 @@
+ew03/main.rex: call hail 'Tom'|call greet 'Ann'|::requires 'lib.cls'
+ew03/notes.txt: -a|-b|c
+session: 1 1 1
+macros: == macro 1|type 2D|down|home|
+ew03 ended

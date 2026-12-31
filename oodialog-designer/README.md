@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.92.0
+# ooDialog Designer — v0.95.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,54 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-30, v0.92.0)
+## State (2026-12-31, v0.95.0)
+
+v0.95: **The emulated phone under the Android app's own class, and five more views.** The emulated
+phone now emulates the layer under `android.cls` (its two routines `AndroidBatch` and `AndroidEvent`),
+so a screen runs on the `oorexx_android` package's own `.Android`, `.AndroidTabs` and `.AndroidTree`,
+unchanged, on Windows, Linux and in the browser. A screen can have a **tab strip** with views on its
+pages, a **list view** (a table), a **tree**, a **date**, entries in the **app's menu**, and labels
+centred or to the right. `docs/ANDROID.md`. Code: Claude (Fable 5.2).
+
+- Tried with `oorexx_android` 0.1-dev24: its four native samples run on the emulated phone as they are.
+- `android.cls` is read from that package (`ANDROID_CLS`, or the estate); it is not copied into this one.
+  Without it the studio runs the v0.94 stand-in, which has no tabs, tree, table, date or menu.
+- **Mended:** Tools, Make an Android application wrote a failed command's trace into the output where
+  there is no shell (the browser). A box with one button on the emulated phone was the system's, not the phone's.
+- Not run on a phone.
+- Tests: t54_androidwire, an02_android_views.
+
+### v0.94.0
+
+v0.94: **Screens for Android.** A form whose target is `android` is a screen for the ooRexx app on
+a phone (`oorexx_android`, its `.Android` class): designed by drag and drop in dp, written as a
+program of native views, laid out again by its anchors when the phone is turned or its keyboard
+comes. Run shows it on an **emulated phone** (turned, with a keyboard, in five sizes) on Windows,
+Linux and in the browser; in the studio on a phone it runs on the phone itself. Tools makes the
+`.rxa` application. `docs/ANDROID.md`. Code: Claude (Fable 5.2).
+
+- Not run on a phone yet: the emulated phone is the test here; the phone is the next one.
+- Tests: t53_android, an01_android.
+
+### v0.93.0
+
+v0.93: **The editor as a place to work in.** A window of its own on the whole screen:
+many texts on tabs, each with its own undo, marks and folds; a side pane with the
+files, the names in the text, bookmarks, what was found, what was copied, macros,
+templates and the files used last, each narrowed by typing; a map of the text; a
+status line. From the studio with **Editor, Edit on the full screen** (F11), where
+the project's code and documents are its files; or alone, `rexx oodedit.rex files`.
+`docs/EDITOR.md`. Code: Claude (Opus 5.6).
+
+- **Templates**: a name and Tab, then Tab from place to place; a person's own in a text file.
+- Typing over (Insert), blanks shown, a line at column 80, the caret's line, the
+  same word marked wherever it stands, larger and smaller letters.
+- Macros are kept, and the files open the last time with their bookmarks.
+- **Colours and names** for C and C++, Java, JavaScript, CSS, SQL, COBOL, JCL and Python.
+- **Mended:** a Tab typed right after letters could count twice, when typing ran ahead of the screen.
+- Tests: t52_editor, ew01_window, ew02_studio.
+
+### v0.92.0
 
 v0.92: **Compared as code, found as code.** A comparison can read both texts as
 code: how lines are broken and indented, blanks, and what else a language says

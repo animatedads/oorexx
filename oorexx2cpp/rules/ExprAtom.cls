@@ -132,7 +132,7 @@
     otherwise s~fail('expected expression atom')
   end
 /* .CONTEXT in a compiled method or routine of a native library: .CONTEXT~PACKAGE is the library's package; any other
-   use is a snapshot of the activation (rx::activationContext), with its variables unless only another method follows. */
+   use is the activation's (rx::activationContext, for the message that follows it; rx::liveContext as a value). */
 /* .CONTEXT~PACKAGE in a combined library: a view of the library's package named after the source file this code came
    from (RX2CPP.SOURCEMAP, the combine markers), when that is not the library's own name. */
 /* Is SELF a variable here (RxHybridCompiler~selfIsVariable): in a routine, or in a method that uses it as one? */
@@ -175,6 +175,8 @@
   classSide = .false
   if method~hasMethod('OPTIONS') then if method~options \== .nil then classSide = method~options~isClass
   name = .RxQuote~cpp(method~selector)
+  /* (a compiled program's main code: the program, as PARSE SOURCE has it) */
+  if isRoutine & method~selector == 'RX2CPP_MAIN' & ctx~hasMethod('SOURCENAME') then if ctx~sourceName \== '' then name = .RxQuote~cpp(ctx~sourceName)
   /* an internal routine's context is named by its label (getCallname) */
   if method~hasMethod('HASINTERNALCALLS') then if method~hasInternalCalls then do
     labels = method~labels
@@ -186,9 +188,11 @@
   end
   line = .local['RX2CPP.CLAUSELINE']
   if line == .nil then line = 0
-  withVariables = word('true false', 1 + (following \== '' & following \== 'VARIABLES'))
-  return 'rx::activationContext(vars, arguments, ' || line || ', ' || name || ', ' || .RxQuote~cpp(scope) || ', ' || -
-         .RxQuote~cpp(method~selector) || ', ' || word('false true', 1 + classSide) || ', ' || withVariables || ')'
+  /* (as a value it is the activation's one context object, which answers until the activation ends) */
+  maker = 'activationContext'
+  if following == '' then maker = 'liveContext'
+  return 'rx::' || maker || '(vars, arguments, ' || line || ', ' || name || ', ' || .RxQuote~cpp(scope) || ', ' || -
+         .RxQuote~cpp(method~selector) || ', ' || word('false true', 1 + classSide) || ')'
 ::requires 'core/RxQuote.cls'
 
 ::requires 'rules/CompoundSymbols.cls'
