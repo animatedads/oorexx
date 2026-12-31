@@ -1,10 +1,10 @@
 # Option words: the page and the Qt6 renderer
 
-Made 31 December 2026 by Claude (Sonnet 5.6) for renderer v0.42.0. Architecture: Tom Dyer. Compared: `src/oodialog-web.js` of oodialog-wasm (main, e3dcbab) with `native/oodqt.cpp`.
+Made 31 December 2026 by Claude (Sonnet 5.6) for renderer v0.42.0; brought up to v0.43.0 the same day by Claude (Opus 5.6). Architecture: Tom Dyer. Compared: `src/oodialog-web.js` of oodialog-wasm (main, e3dcbab) with `native/oodqt.cpp`.
 
-"Yes" means the code tests the word for that kind of control. It does not mean each row was tried on screen: only the rows marked fixed have a new test (`tests/qt/t60_options`). Option words that neither side reads are not listed.
+"Yes" means the code tests the word for that kind of control. It does not mean each row was tried on screen: only the rows marked fixed have a new test (`tests/qt/t60_options`, `t61_leftovers`). Option words that neither side reads are not listed.
 
-90 rows. 6 fixed in this release (three changes: sorting, case and alignment). 2 left. 4 are honoured here and not by the page.
+90 rows. 6 fixed in v0.42.0 (sorting, case and alignment) and 2 in v0.43.0. None left here. 5 are honoured here and not by the page.
 
 | Control | Option | Page | Qt6 | Note |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Made 31 December 2026 by Claude (Sonnet 5.6) for renderer v0.42.0. Architecture:
 | Edit, MULTILINE | LOWER | yes | yes (fixed) | fixed in v0.42.0 |
 | Edit, MULTILINE | CENTER | yes | yes (fixed) | fixed in v0.42.0 |
 | Edit, MULTILINE | RIGHT | yes | yes (fixed) | fixed in v0.42.0 |
-| Edit, MULTILINE | NUMBER | yes | no | not done: the page drops anything but digits as you type; three fixes was the limit for this round |
+| Edit, MULTILINE | NUMBER | yes | yes (fixed) | fixed in v0.43.0 |
 | List box | MULTI | yes | yes |  |
 | List box | KEYINPUT | yes | yes |  |
 | List box | SORT | yes | yes (fixed) | fixed in v0.42.0: capitals came first |
@@ -69,9 +69,9 @@ Made 31 December 2026 by Claude (Sonnet 5.6) for renderer v0.42.0. Architecture:
 | Tree view | EDIT | yes | yes |  |
 | Tree item | EXPANDED | yes | yes |  |
 | Tree item | BOLD | yes | yes |  |
-| Tree item | NOTBOLD | yes | yes |  |
+| Tree item | NOTBOLD | no | yes | the page tests BOLD first, which NOTBOLD contains, so it cannot take bold away |
 | Tree item | NOTEXPANDED | yes | yes |  |
-| Tree item | SORT | yes | partly | not done: both sort, but this renderer's order follows the machine's locale, so under the C locale capitals come first |
+| Tree item | SORT | yes | yes (fixed) | fixed in v0.43.0 (`sortChildren`): capitals and small letters alike in any locale. On `insert` the word never arrives: see below |
 | Scroll bar | VERTICAL | yes | yes |  |
 | Track bar | VERTICAL | yes | yes |  |
 | Month calendar | NOTODAY | yes | yes |  |
@@ -99,8 +99,8 @@ Made 31 December 2026 by Claude (Sonnet 5.6) for renderer v0.42.0. Architecture:
 | Track bar | AUTOTICKS | no | yes | Qt only: information for the page |
 | Track bar | ENABLESELRANGE | no | yes | Qt only: information for the page |
 
-## Seen on the way (not an option word)
+## Seen on the way (not option words)
 
-A MULTILINE edit does not set its modified flag when the user types (`EM_GETMODIFY` answers 0); a one-line edit and the page do. Not changed in this release.
-
-A background picture given neither TILE nor STRETCH is drawn once by the page and repeated by this renderer. Not changed in this release.
+- A MULTILINE edit did not set its modified flag when the user typed (EM_GETMODIFY). Fixed in v0.43.0.
+- `backgroundBitmap` with no option: Windows fills the dialog with the picture (`drawBackgroundBmp`, oodDeviceGraphics.cpp). The page and this renderer repeated it. Fixed here in v0.43.0; the page still repeats it. (The first version of this file said that the page draws it once. That was wrong.)
+- A tree's `insert` with SORT or FIRST adds the item last, on the page and here: the layer (`tv_insert` in oodWeb.cls) tests `after~wordPos("FIRST LAST SORT ROOT")`, which has the two strings the wrong way round. Reported to the layer's chat.
