@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t60_options (Qt only): typing into the UPPER and LOWER edits; the caret stays where it was in the middle of a word
+wait .ood-dlg >> text=OK
+click .ood-dlg textarea >> nth=0
+type ab
+press ArrowLeft
+type cd
+sleep 200
+click .ood-dlg textarea >> nth=1
+type MiXed
+sleep 300
+shot t60_options
+click .ood-dlg button >> text=OK

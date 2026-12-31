@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.41.0)
+# ooDialog on Linux: Qt6 renderer (v0.42.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,17 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.42.0 (31 Dec 2026): option words the page honoured and this renderer did not
+
+Coding: Claude (Sonnet 5.6).  On top of v0.41.0.  `OPTIONS_AUDIT.md` lists 90 pairs of control and option word, comparing the code of the two renderers.
+
+- **SORT** on a combo box did not sort added items; on a list box capitals came before small letters.
+- **UPPER and LOWER** on a MULTILINE edit did nothing.
+- **CENTER and RIGHT** on a MULTILINE edit did nothing.
+- Left: NUMBER on a MULTILINE edit; tree items' SORT follows the machine's locale.
+- New test `tests/qt/t60_options`.
+- **Checks:** the whole suite, on main `e3dcbab` with the ooPaint branch `oopaint-v0.12` merged locally: 132 of 132 offscreen and 132 of 132 on xcb.
 
 ## v0.41.0 (31 Dec 2026): a qualification round is one tool with a running log
 
