@@ -2387,14 +2387,15 @@
 
 
 ::class HostImageReader public
-/* JPEG, PNG, GIF and WebP, decoded by the platform rather than in ooRexx: in
-   the browser the worker's createImageBitmap does it (through JsKernels), with
+/* JPEG, PNG, GIF and WebP, decoded by the platform rather than in ooRexx: on
+   the Qt6 renderer QImage does it (PaintKernels~decode asks the renderer's
+   imagePPM); in the browser the worker's createImageBitmap does it (through JsKernels), with
    the picture's own orientation and colour space, drawn on white so that a
    transparent PNG is not black, and fitted within 1200 x 800 (the tracer can
    use no more).  The result is a binary PPM, read by PnmImageReader.  Where
-   the kernels have no decoder (RexxKernels: Windows, Qt) the reader says so. */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-24"
+   there is no decoder (Windows) the reader says so. */
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-30"
 ::constant MAX_WIDTH 1200
 ::constant MAX_HEIGHT 800
 ::method kind class                -- the format of these bytes, or ""
@@ -2415,8 +2416,8 @@
   k = .PaintKernels~best
   ppm = k~decode(bytes, self~MAX_WIDTH, self~MAX_HEIGHT)
   if ppm~left(2) == "P6" then return .PnmImageReader~read(ppm, kind)
-  if ppm \== "" then return "a" kind "picture the browser could not decode ("ppm")"
-  return "a" kind "picture: ooPaint has" kind "decoded by the browser, and the" k~name "kernels here have no decoder; save it as BMP"
+  if ppm \== "" then return "a" kind "picture that could not be decoded ("ppm")"
+  return "a" kind "picture, and there is no decoder for it here (the browser and the Qt6 renderer have one); save it as BMP"
 
 ::class PnmImageReader public
 /* Netpbm pictures in binary form: P5 (grey) and P6 (colour), 8 bits. */
@@ -2493,8 +2494,8 @@
    floating point and one counting in Rexx decimals cannot disagree.
    .PaintKernels~best is the first registered provider that loads here
    (.PaintRegistry~registerKernels; JavaScript first, ooRexx last). */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-12"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-30"
 ::method best class                -- the fastest provider this platform has, chosen once
   expose best
   if var("BEST") then return best
@@ -2517,6 +2518,20 @@
 ::method paper abstract            -- paper(greys, cols, rows, block, percent, threshold): one byte a block, its percent-th grey, 0 where that is darker than threshold (no paper)
 ::method grow abstract             -- grow(ink, w, h): the ink and every cell touching it (8 ways), the border kept empty
 ::method decode                    -- decode(bytes, maxWidth, maxHeight): a JPEG, PNG, GIF or WebP file as binary PPM (P6) on white, fitted within the size; "" where the platform has no decoder
+/* A provider with no decoder of its own asks the renderer: the Qt6 renderer
+   answers imagePPM (from v0.38.0) with QImage, on white, turned by the EXIF
+   orientation, in sRGB, fitted within the size, or a line "error: ...".  It is
+   reached through js.cls as .js~page["__ood"]; on the page that object has no
+   imagePPM (typeof answers "undefined"), and on Windows js.cls does not load:
+   both answer "".  JsKernels has its own decoder, the worker's. */
+  use strict arg bytes, maxWidth, maxHeight
+  signal on syntax name none
+  signal on novalue name none
+  if .context~package~loadPackage("js.cls") == .nil then return ""
+  r = .js~page["__ood"]
+  if r~typeof("imagePPM") \== "function" then return ""
+  return r~imagePPM(bytes, maxWidth, maxHeight)
+none:
   return ""
 ::method flatten abstract          -- flatten(greys, cols, rows, block, levels): greys divided by the paper's level, levels (no 0) spread by a box of radius block
 ::method inkMask abstract          -- inkMask(greys, cols, x1, y1, x2, y2, threshold): ink, (x2-x1+3) x (y2-y1+3), border 0

@@ -39,8 +39,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.9.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_version "0.10.0"
+::constant module_lastChanged "2026-12-30"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -914,7 +914,7 @@ return 0
    4000 pixels each way: smaller is no room to paint; larger takes a grid of
    1.8 million cells a layer and slow repaints. */
 ::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_lastChanged "2026-12-30"
 ::constant MIN 200
 ::constant MAX 4000
 ::attribute size get
