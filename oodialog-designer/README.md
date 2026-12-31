@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.95.0
+# ooDialog Designer — v0.96.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,24 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-31, v0.95.0)
+## State (2026-12-31, v0.96.0)
+
+v0.96: **The studio in a narrow window (a phone held upright).** Below 640 pixels of width the studio
+shows one pane at a time, chosen by a row of buttons: Add, Design, Props, Editor, Output, More. It goes
+to the pane the work needs (to Design to place a kind, to Editor from the outline, to Output at Run).
+**Editor is the place to type**: it always has code open, a list over it chooses the event or method,
+and the code is in a plain entry field, so that a phone's own keyboard, selection and paste work; Run it
+is beside the list. The palette's rows are finger-sized, the properties' names readable. `docs/STUDIO.md`, last section.
+Code: Claude (Fable 5.2).
+
+- Reported by Tom Dyer from his phone (about 400 wide, 1200 high): the layout of panes side by side
+  could not be used there. In a 400-pixel window the form and the code had no room.
+- `OodSplitter~solo`; `OodStudioNarrow.cls`. The wide layout is unchanged.
+- **Mended:** the property grid set its names' column once, from the width of its first paint.
+- Not tried on a phone. The menu bar's width and the keyboard are the renderer's and the host's.
+- Tests: nw01_narrow (Qt6 and the three browsers), t17 (solo).
+
+### v0.95.0
 
 v0.95: **The emulated phone under the Android app's own class, and five more views.** The emulated
 phone now emulates the layer under `android.cls` (its two routines `AndroidBatch` and `AndroidEvent`),

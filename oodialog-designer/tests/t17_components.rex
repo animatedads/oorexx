@@ -95,6 +95,15 @@ lis = .Listener~new
 sp2~listener = lis
 bar~dragBy(40)
 call check "a bar dragged by 40: the top part 140, the listener told", inner~position = 140 & pl~at(e) == "156 0 300 140" & lis~said == "split 302"
+sp2~solo = "bottom"                          -- (v0.96) one pane has the whole area; the others have none; the splits keep their places
+sp2~layoutClient(456, 330)
+call check "solo: the pane named has the whole area, the others none", pl~at(f) == "0 0 456 300" & pl~at(e)~word(3) = 0 & pl~at(e)~word(4) = 0 & inner~position = 140
+sp2~solo = "nobody"
+sp2~layoutClient(456, 330)
+call check "  a name that is no pane: laid out as ever", pl~at(e) == "156 0 300 140"
+sp2~solo = .nil
+sp2~layoutClient(456, 330)
+call check "  solo off: every pane where it was", pl~at(e) == "156 0 300 140" & inner~position = 140
 bar~mouseDown(3, 2)
 bar~mouseMove(3, -18, "", .true)              -- 20 pixels up
 bar~mouseUp(3, -18)

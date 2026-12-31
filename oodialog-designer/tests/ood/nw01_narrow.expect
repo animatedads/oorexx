@@ -1,0 +1,12 @@
+1 1 DESIGN: canvas
+1 1 ADD: palette
+1 1 DESIGN: canvas
+1 1 PROPS: grid
+1 1 CODE: code
+Editor opened: EVENT btn1 CLICKED ; in the list: btn1: Click ; choices: 1
+1 1 OUTPUT: output
+1 0 OUTPUT: several panes
+1 1 OUTPUT: output
+the code typed in the plain field ran: yes
+kept in the design: .local~nw01 = 'yes'
+nw01 ended

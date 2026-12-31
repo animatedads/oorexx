@@ -1,0 +1,37 @@
+wait .ood-dlg >> text=[ Design ]
+sleep 600
+shot nw01_design
+click .ood-dlg >> button:text-is("Add")
+sleep 400
+shot nw01_add
+select .ood-dlg >> select[size] => Push button
+sleep 500
+mouse down .ood-dlg >> button:text-is("canvas") @ 60 60
+sleep 200
+mouse up .ood-dlg >> button:text-is("canvas") @ 60 60
+sleep 500
+shot nw01_placed
+click .ood-dlg >> button:text-is("Props")
+sleep 500
+shot nw01_props
+click .ood-dlg >> button:text-is("Editor")
+sleep 500
+shot nw01_code
+click .ood-dlg >> button:text-is("Run it")
+wait .ood-dlg >> nth=1 >> text=Button
+sleep 400
+click .ood-dlg >> nth=1 >> text=Button
+sleep 300
+press Escape
+wait .ood-dlg >> text=MyDialog.rex ended
+sleep 300
+shot nw01_output
+click .ood-menubar >> text=Code
+click .ood-menu >> text=All panes
+sleep 500
+shot nw01_all
+click .ood-menubar >> text=Code
+click .ood-menu >> text=One pane at a time (phone)
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

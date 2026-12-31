@@ -255,3 +255,41 @@ covers it. See `PORTABLE.md`.
 - Copy and paste.
 - Tab order.
 - Menu items and timers are added but not listed anywhere yet.
+
+## A narrow window: one pane at a time (v0.96)
+
+The studio's panes stand side by side. In a window 400 pixels wide (a phone held upright) the form and the
+code have no room at all: the test `tests/ood/nw01_narrow` shows it. So below 640 pixels of width the
+studio shows **one pane at a time**, and a row of buttons under the tabs chooses it:
+
+| Button | Pane |
+|---|---|
+| Add | the palette, its rows large enough for a finger. Touch a kind: the studio goes to Design, and the next touch on the form places it |
+| Design | the form (on a documentation tab the document, on a plugin's tab its view) |
+| Props | the properties of what is selected; the names keep 45 % of the width |
+| Editor | where code is typed. See below |
+| Output | what the program said; the trace's slider and step buttons are here. Run goes here |
+| More | the outline, the graph, the findings, the classes, the agent box, the documentation, the plugin view. From the outline, an event or a method opens in Editor |
+
+**Editor, the place to type.** It always has code open: what was open, else the first event of the
+selected control (one that has code before one that has none), else the form's. Over the code a list
+names every event of the form and its controls and every method; those with code have a star. Choosing
+one opens it, and what was typed before is kept first. Beside the list is **Run it**.
+The code stands in a plain multi-line entry field, not in the studio's drawn editor: on a phone the
+on-screen keyboard, the selection handles and paste belong to real entry fields, and a drawn editor has
+none of them. What is typed goes to the design when another view, another event, Run or Save is chosen,
+as one edit (Undo takes it back). More → *Editor: with colours* shows the drawn editor in its place.
+
+The chosen button's text is in brackets. The status line has the whole width and two lines.
+Nothing of the wide layout is lost: its splits keep their places and come back when the window is wider.
+
+- Code → *One pane at a time when the window is narrow* (the rule above), *One pane at a time (phone)*, *All panes*.
+- `OOD_STUDIO_LAYOUT=phone` (or `wide`) in the environment fixes it at the start.
+- A host that knows its screen can set `studio~startSize = .array~of(width, height)` before `execute`.
+
+How it is made: `OodSplitter~solo` names a pane; that pane is laid out in the whole area and the others, with
+the split bars, are put away. `OodStudioNarrow.cls` is the studio's part.
+
+**Not in the designer's hands:** the menu bar of ooDialog/WASM does not wrap, and its ten menus need about
+410 pixels; the on-screen keyboard and how the window is resized for it are the host's. Both are reported to
+their lanes. Not tried on a phone.

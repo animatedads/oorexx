@@ -294,9 +294,11 @@
 ::attribute listener
 ::attribute area get                      -- .array(x, y, w, h) of the last layout
 ::attribute host                          -- told surfacesMoved after each layout (OodSplitterHost: redraws)
+::attribute solo                          -- .nil, or a pane's name: that pane has the whole area and the others are put away (a narrow window). The splits keep their places.
 ::method init unguarded
   expose root area
   use strict arg root
+  self~solo = .nil
   self~margins = "0 0 0 0"
   self~placer = .OodSplitPlacer~new
   self~listener = .nil; self~host = .nil
@@ -322,7 +324,18 @@
   expose root area
   use strict arg x, y, w, h
   area = .array~of(x, y, w, h)
-  root~layout(x, y, w, h, self~placer)
+  one = .nil
+  if self~solo \== .nil then one = self~pane(self~solo)
+  if one == .nil then root~layout(x, y, w, h, self~placer)
+  else do
+    do p over root~panes
+      if p \== one then p~layout(x, y, 0, 0, self~placer)
+    end
+    do s over self~splits
+      if s~bar \== .nil then self~placer~place(s~bar, -40, -40, 1, 1)
+    end
+    one~layout(x, y, w, h, self~placer)
+  end
   if self~host \== .nil then self~host~surfacesMoved     -- owner-drawn surfaces are not repainted after a move or a resize
 ::method layoutClient unguarded                     -- the client area (w, h) less the margins
   use strict arg w, h

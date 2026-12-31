@@ -281,6 +281,7 @@ noMarkdown:
       call oodSplitSet ds, 1, 120, 0
     end
   end
+  if self~narrow == .true then self~splitter~solo = self~narrowPane   -- (v0.96: a narrow window shows this tab's own pane)
   self~splitter~relayout                   -- (laid out first: the editor measures what it is shown in)
   self~bindDoc(doc)
   if kind == "PLUGIN" then do

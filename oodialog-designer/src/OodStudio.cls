@@ -88,11 +88,12 @@
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
 ::requires "OodFindDlg.cls"
+::requires "OodStudioNarrow.cls"            -- a narrow window: one pane at a time (v0.96)
 ::requires "OodAndroidWire.cls"             -- the emulated phone under the app's android.cls (v0.95)
 ::requires "OodEditWindow.cls"               -- finding (v0.91)
 
 /* ---- the main window ---- */
-::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
+::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs OodStudioNarrow
 ::method module_version class
   return "0.12.0"
 ::method module_lastChanged class
@@ -236,6 +237,7 @@ unread:
   self~createListBox(self~IDALOG, 0, 0, 10, 10, "VSCROLL")
   self~createPushButton(self~IDAPPLY, 0, 0, 10, 10, "", .OodUi~text("studio.agent.apply"), "onAgentApply")
   self~createPushButton(self~IDSHOW, 0, 0, 10, 10, "", .OodUi~text("studio.agent.show"), "onAgentShow")
+  self~narrowDefine                        -- (v0.96) a narrow window: one pane at a time
 ::method initDialog
   self~buildMenu
   self~kinds = self~paletteEntries
@@ -313,6 +315,7 @@ noDialogLib:
   self~splitter~placer = .OodStudioPlacer~new(self)   -- a pane put away is hidden (v0.60)
   self~splitter~margins = "2 28 2 22"            -- (the tabs along the top, v0.60)
   self~attachSplitter(self~splitter)
+  self~narrowStart                         -- (v0.96) the layout for this window's width
   self~connectResize("onStudioResize")
   self~connectTrackBarEvent(self~IDSLIDE, "ENDTRACK", "onSlider")
   self~connectListBoxEvent(self~IDFIND, "DBLCLK", "onFinding")
@@ -336,6 +339,18 @@ noDialogLib:
   r = self~clientRect
   tc = self~newTab(self~IDTABS)
   if tc \== .nil then do; tc~moveTo(2, 2); tc~resizeTo(r~right - 4, 24); end
+  if self~narrow == .true then do          -- (v0.96) narrow: the status line has the width, two lines; the trace's row over it on Output only
+    s = self~newStatic(self~IDSTAT); s~moveTo(4, r~bottom - 34); s~resizeTo(r~right - 8, 32)
+    t = self~newTrackBar(self~IDSLIDE); p = self~newPushButton(self~IDPREV); n = self~newPushButton(self~IDNEXT)
+    if self~narrowView == "OUTPUT" then do
+      y = r~bottom - 36 - 30; bw = 72
+      t~moveTo(2, y + 3); t~resizeTo(max(40, r~right - 2 * (bw + 4) - 6), 24)
+      p~moveTo(r~right - 2 * (bw + 4), y); p~resizeTo(bw, 28)
+      n~moveTo(r~right - (bw + 4), y); n~resizeTo(bw, 28)
+    end
+    else do c over .array~of(t, p, n); c~moveTo(-80, -80); c~resizeTo(1, 1); end
+    return
+  end
   bw = 64
   sw = 120                                -- the trace's step slider, left of the step buttons
   s = self~newStatic(self~IDSTAT)
@@ -344,6 +359,7 @@ noDialogLib:
   b = self~newPushButton(self~IDPREV); b~moveTo(r~right - 2 * (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
   b = self~newPushButton(self~IDNEXT); b~moveTo(r~right - (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
 ::method onStudioResize unguarded
+  self~narrowDecide                        -- (v0.96) narrow or wide, by the width now
   self~placeStatus
   if self~design~getProp("form", "target") == "android" then do; self~canvasUnits; self~canvas~redraw; end   -- (a screen is drawn to fit)
   return 0
@@ -411,7 +427,11 @@ noDialogLib:
   m~addSeparator(369)
   m~addItem(366, T~text("studio.viewCode"), "", "onViewCode")
   m~addItem(367, T~text("studio.viewGraph"), "", "onViewGraph")
-  m~addItem(368, T~text("studio.viewBoth"), "CHECKED END", "onViewBoth")
+  m~addItem(368, T~text("studio.viewBoth"), "CHECKED", "onViewBoth")
+  m~addSeparator(486)
+  m~addItem(487, T~text("narrow.menu.auto"), "", "onNarrowAuto")   -- (v0.96) one pane at a time, for a narrow window
+  m~addItem(488, T~text("narrow.menu.on"), "", "onNarrowOn")
+  m~addItem(489, T~text("narrow.menu.off"), "END", "onNarrowOff")
   m~addPopup(309, T~text("tabs.menu.view"))  -- the tabs and their modes (v0.60)
   m~addItem(400, T~text("tabs.modeDesign"), "CHECKED", "onModeDesign")
   m~addItem(401, T~text("tabs.modeCode"), "", "onModeCode")
@@ -506,6 +526,7 @@ skip:
   if t~left(10) == "COMPONENT:" then do     -- a component: its members are placed where the form is clicked (v0.57)
     self~canvas~placeKind = t
     self~status(.OodUi~text("studio.place", self~paletteLabel(t)))
+    self~narrowShow("DESIGN")              -- (v0.96, a narrow window: to the form, where the next touch places it)
     return 0
   end
   if .OodCatalog~kind(t)~nonvisual then do  -- a menu item or a timer: no place on the form
@@ -514,6 +535,7 @@ skip:
   end
   self~canvas~placeKind = t
   self~status(.OodUi~text("studio.place", self~bridge~kindLabel(t)))
+  self~narrowShow("DESIGN")
   return 0
 ::method onPaletteDouble unguarded         -- added at the form's top left, below the last one
   i = self~newListBox(self~IDPAL)~selectedIndex
@@ -753,8 +775,12 @@ unmarked:
       it = self~canvas~model~item(w[2])
       if it \== .nil then self~canvas~select(it)
       self~openCode(.array~of("EVENT", w[2], w[3]))
+      if self~narrowView == "tree" then self~narrowShow("CODE")   -- (v0.96, a narrow window: from the outline to the code)
     end
-    when w[1] == "METHOD" then self~openCode(.array~of("METHOD", w[2]))
+    when w[1] == "METHOD" then do
+      self~openCode(.array~of("METHOD", w[2]))
+      if self~narrowView == "tree" then self~narrowShow("CODE")
+    end
     when w[1] == "OWNER" then do            -- its events shown, and it selected on the form
       self~newTreeView(self~IDTREE)~expand(new)
       if w[2]~caselessEquals("form") then self~canvas~select(.nil)
@@ -800,9 +826,11 @@ refused:
   self~showFlow
   self~checkCode                           -- the plugins' findings on it (v0.54)
   self~status(head)
+  self~narrowLoad                          -- (v0.96, a narrow window: its plain field shows the same)
 ::method commitCode unguarded             -- what the editor holds, kept in the design: .true if kept
   t = self~codeTarget
   if t == .nil then return .true
+  self~narrowTyped                         -- (v0.96, a narrow window: what was typed in its plain field)
   code = self~editor~text
   d = self~design
   signal on syntax name refused
@@ -1902,6 +1930,7 @@ noHost:
   self~startRun(.true)
 ::method startRun unguarded private        -- the program generated and run here, on a thread of its own
   use strict arg traced
+  self~narrowShow("OUTPUT")                -- (v0.96, a narrow window: what the program says)
   if self~running then do; self~status(.OodUi~text("studio.runGoing")); return; end
   if \self~commitCode then return
   d = self~design
@@ -2608,9 +2637,15 @@ refused:
 ::method init
   expose dlg
   use arg dlg
+::method hideAll                            -- (v0.96) put away whole: a narrow window shows one pane at a time
+  expose dlg
+  all = .array~of(dlg~newComboBox(dlg~IDAGENT), dlg~newEdit(dlg~IDTASK), dlg~newListBox(dlg~IDALOG))
+  do id over .array~of(dlg~IDASKCODE, dlg~IDASKDOC, dlg~IDASKQ, dlg~IDSTOP, dlg~IDAPPLY, dlg~IDSHOW); all~append(dlg~newPushButton(id)); end
+  call oodPark dlg, all
 ::method placeAt
   expose dlg
   use arg x, y, w, h
+  if w < 6 | h < 6 then do; self~hideAll; return; end
   row = 22
   c = dlg~newComboBox(dlg~IDAGENT); c~moveTo(x, y); c~resizeTo(w, 160)
   e = dlg~newEdit(dlg~IDTASK); e~moveTo(x, y + row + 3); e~resizeTo(w, 36)

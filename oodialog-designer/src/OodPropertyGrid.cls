@@ -374,11 +374,16 @@ noBar:
 
 /* ---- painting ---- */
 ::method paint unguarded
-  expose properties topRow divider rowH lastW lastH selected editing message
+  expose properties topRow divider rowH lastW lastH selected editing message lastDivW
   use strict arg g, w, h
   lastW = w; lastH = h
   rowH = g~textSize("Mg")[2] + 6
-  if divider == .nil then divider = trunc(w * 0.45)
+  if divider == .nil | lastDivW \== w then do   -- (v0.96) the names keep their share when the grid's width changes (it was set once, for the width of the first paint)
+    if divider == .nil | \var("LASTDIVW") then divider = trunc(w * 0.45)
+    else if lastDivW < 80 then divider = trunc(w * 0.45)   -- (it was put away, or too small to mean a share)
+    else divider = trunc(divider * w / max(lastDivW, 1))
+    lastDivW = w
+  end
   divider = max(30, min(divider, w - 30))
   white = .OodGfx~rgb(255, 255, 255); grid = .OodGfx~rgb(220, 220, 220)
   black = 0; grey = .OodGfx~rgb(128, 128, 128)
