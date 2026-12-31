@@ -74,9 +74,9 @@ call ok "  anchors: stretched, moved, kept to the middle", text~contains("self~t
 d2 = .OodDesign~fromSource(text)
 call ok "read again: the same design, the same program", d2~getProp("form", "target") d2~controls~items (d2~generate == text), "android 8 1"
 call ok "  its code with it", d2~getEventCode("trk1", "DRAG")~makeArray(nl)[2], "self~lbl2~text = 'at' value"
-t = d~addControl("TREEVIEW", 10, 10)
+t = d~addControl("UPDOWN", 10, 10)
 g = .OodAndroidGen~new(d)
-call ok "a control Android has not: said, and left out", g~problems~items d~generate~contains("-- NOT ON ANDROID: tv1"), "1 1"
+call ok "a control Android has not: said, and left out", g~problems~items d~generate~contains("-- NOT ON ANDROID:" t), "1 1"
 d~removeControl(t)
 plain = .OodDesign~new("Plain"); x = plain~addControl("PUSHBUTTON", 5, 5)
 call ok "a dialog is still a dialog", plain~generate~contains("subclass UserDialog") plain~control(x)~w, "1 50"

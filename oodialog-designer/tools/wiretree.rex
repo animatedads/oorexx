@@ -70,6 +70,17 @@ do f over .array~of("LibraryProviders.cls", "ObjectEditor.cls", "OxUi.cls")   --
   if \SysFileExists(from) then do; say "wiretree: no" f "(Tools, Libraries will say so)"; iterate; end
   if SysFileCopy(from, dst"/"f) = 0 then n += 1
 end
+call SysFileTree estate"/oorexx_android_v*", "a.", "DO"   -- (v0.95) the Android app's own android.cls, the newest: the emulated
+best = ""; bestN = -1                              -- phone runs it on OodAndroidWire.cls.  Copied into the built tree only.
+do i = 1 to a.0
+  parse value a.i~substr(a.i~lastPos("-dev") + 4) with v "-" .
+  if v~dataType("W") then if v > bestN then if SysFileExists(a.i"/assets/rexx/android.cls") then do; best = a.i; bestN = v; end
+end
+if best == "" then say "wiretree: no oorexx_android in the estate (a screen for Android runs on the designer's own .Android of 0.1-dev14)"
+else if SysFileCopy(best"/assets/rexx/android.cls", dst"/android.cls") = 0 then do
+  n += 1
+  say "wiretree: android.cls from" best~substr(best~lastPos("/") + 1)
+end
 call SysMkDir dst"/examples"                      -- the components' example screens (v0.57)
 call SysMkDir dst"/examples/components"
 call SysFileTree root"/site/examples/*.rex", "f.", "FO"   -- File, Open an example (v0.81: before, none could be opened)

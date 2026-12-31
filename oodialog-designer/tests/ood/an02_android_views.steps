@@ -1,0 +1,72 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+shot an02_design
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=Turn
+sleep 800
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 139
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 139
+sleep 500
+shot an02_table
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 108 56
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 108 56
+sleep 500
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 93
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 93
+sleep 500
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 151
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 151
+sleep 500
+shot an02_tree
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 180 56
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 180 56
+sleep 500
+shot an02_order
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 58 117
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 58 117
+sleep 500
+wait .ood-dlg >> nth=2 >> text=OK
+sleep 300
+click .ood-dlg >> nth=2 >> text=OK
+sleep 600
+shot an02_date
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 204 29
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 204 29
+sleep 500
+wait .ood-dlg >> nth=2 >> text=OK
+sleep 300
+shot an02_menu
+click .ood-dlg >> nth=2 >> text=OK
+wait .ood-dlg >> nth=2 >> text=A shop.
+sleep 300
+click .ood-dlg >> nth=2 >> text=OK
+sleep 600
+click .ood-dlg >> nth=1 >> text=Turn
+sleep 600
+shot an02_turned
+click .ood-dlg >> nth=1 >> text=Turn
+sleep 500
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 204 29
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 204 29
+sleep 500
+wait .ood-dlg >> nth=2 >> text=OK
+sleep 300
+select .ood-dlg >> nth=2 >> select[size] => Close
+sleep 300
+click .ood-dlg >> nth=2 >> text=OK
+wait .ood-dlg >> text=Shop.rex ended
+sleep 400
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Make an Android application (.rxa)
+sleep 1200
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -39,8 +39,23 @@ for the ooRexx app on a phone: the same designer, palette, properties, code edit
 | Drawing area | canvas | Draw: touch ("down x y", "move ...", "up x y") |
 | Group box | panel | |
 
-Every other control (list view, tree, tab strip, date picker, menu, timer, components) is not on a phone
-yet: the program says `-- NOT ON ANDROID` for it and leaves it out, and Run names it.
+| List view (v0.95) | table: `columns` (title:width in dp), rows with `self~lv1~rows = .array~of(.array~of(...), ...)` | Item selected: select (the row's number) |
+| Tab strip (v0.95) | `.AndroidTabs`: a strip of buttons, a panel for each tab | Selection changed: select (the tabs, the tab's number) |
+| Tree view (v0.95) | `.AndroidTree`, on a list; `nodes` gives its first nodes | Selection changed: select (the tree, the node: `node~text`) |
+| Date picker (v0.95) | a button with the date on it (yyyy-mm-dd); a touch opens Android's date picker | Date changed: (the view, the date) |
+| Menu item (v0.95) | an entry of the app's menu, the three dots; a separator is left out | Click |
+
+A text with the option CENTER or RIGHT is a label with that `gravity` (v0.95).
+
+**A view on a tab's page.** Give the view the property `page` (`tab1:2`), as on a dialog. On a screen the
+tab strip's rectangle is the whole of it: the strip of 44 dp and the page under it. The view is made in
+the page and placed in it; when the tab strip is anchored to both sides, the page grows with the screen
+and the view's own anchors hold in it.
+
+The five rows marked v0.95 need `android.cls` of `oorexx_android` 0.1-dev21 or later.
+
+Every other control (up-down, month calendar, timer, components) is not on a phone yet: the program says
+`-- NOT ON ANDROID` for it and leaves it out, and Run names it.
 
 An event's code is a method of the screen's class. `use arg view, extra` gives what `.Android` hands over.
 Every view is an attribute: `self~lbl1~text = self~txt1~text`. `self~close` ends the program. The form's
@@ -48,32 +63,55 @@ INIT code runs when the screen is up.
 
 ## The emulated phone
 
-`OodAndroidPreview.cls` is `.Android`, `.AndroidView` and `.AndroidEvent` with the messages of `android.cls`,
-drawn in an ooDialog window (`OodAndroidPhone.cls`). The studio puts it in the place of `android.cls` when
-it runs a screen anywhere but on a phone. **Turn** turns it, **Keyboard** shows and hides its keyboard
-(tapping an entry field shows it too), and the list has five sizes from a small phone to a tablet. A real
-keyboard types into the field that was tapped. `OOD_PHONE_SCALE=0.6` in the environment sets its size.
+Since v0.95 the emulated phone stands **under** the app's own `android.cls`, not in its place. That class
+sends every operation through two routines of the app, `AndroidBatch` and `AndroidEvent` (the wire: records
+apart by 1E, fields by 1F). `OodAndroidWire.cls` has two routines of those names. They keep the views in
+`OodPhoneModel.cls`, and `OodAndroidPhone.cls` draws them in an ooDialog window. So the program runs on
+the same `.Android`, `.AndroidTabs` and `.AndroidTree` as on the phone, and what the Android package adds
+to its class is here the day it is added, as long as the wire's operation is known. An operation that is
+not known here does nothing and is named once in the output.
+
+The studio does this at Run: it reads `android.cls`, leaves out its two last lines (the external
+routines), requires `OodAndroidWire.cls` in their place, and writes the result to a temporary file that
+the program requires. Their file is not changed and is not in this package. It is looked for:
+
+1. in the file named by `ANDROID_CLS`;
+2. beside the designer's classes (the studio's page and the demo bundle have it there: their build takes
+   the newest `oorexx_android` from the estate);
+3. in the newest `oorexx_android_v*` under `ESTATE_PACKAGES`.
+
+When it is nowhere, the studio falls back to `OodAndroidPreview.cls`: `.Android` with the messages it had
+at 0.1-dev14. A screen with a v0.95 row of the table above is then not run; the status line says what to do.
+
+The window runs on a thread of its own and the program's `pump` goes on beside it, as on the phone.
+**Turn** turns it, **Keyboard** shows and hides its keyboard (tapping an entry field shows it too), and
+the list has five sizes from a small phone to a tablet. A real keyboard types into the field that was
+tapped. The three dots in the title open the program's menu. A date is asked for as a line of text.
+Closing the window stops the program. `OOD_PHONE_SCALE=0.6` in the environment sets its size.
 
 It emulates what a program sees, not Android. A view is drawn to look like a phone's; how a real phone
-draws it is the phone's. Not in it: `post`, `ask` and the wire, `nextEvent` (use `pump`), a canvas's
-`savePicture` and `pixel`, pictures in image views, scrolling in a list or a scroll view. Density is 1.
+draws it is the phone's. Not in it: a canvas's `savePicture` and `pixel`, pictures (image views,
+`.Android~image`), scrolling in a list or a scroll view, `compact`, `lines`, `toBack` and `toFront`
+(taken, without effect). Density is 1. ooDialog's own native renderer (`oodnative.cls`) was not tried on it.
 
 ## How it was checked
 
+- `tests/t54_androidwire.rex` (v0.95), 31 checks: the wire record by record (answers, errors, events asked
+  for and not, a table, a panel, the menu, a box, a date, the phone turned); then `oorexx_android`
+  0.1-dev24's own `android.cls` on it: its `nativehello`, `nativekit`, `nativepaint` and `nativeapp` with a
+  finger on every view, unchanged; and a screen made here with a tab strip, a list view, a tree, a date
+  and a menu: written, read back, run, every event seen.
 - `tests/t53_android.rex`, 23 checks: the program written, read back to the same design, and run on the
-  emulated phone without a window: typing, a list, a check, a slider, the keyboard, the phone turned and a
-  larger phone. The android package's own `nativehello.rex` runs on the emulated phone unchanged, and its
-  `tools/rxa.rex check` passes the application made here.
-- By hand, 31 Dec 2026, against `oorexx_android` 0.1-dev14: its `nativekit.rex` (every kind of view, the
-  message box, the file picker) and `nativepaint.rex` run on the emulated phone with only the `::requires`
-  line changed; a scripted finger worked every view, no error.
-- `tests/ood/an01_android`: in the studio on Qt6 and in Chromium, Firefox and WebKit: run, a name typed,
-  greeted, turned, closed; a new screen made.
-- **Not run: a phone.** The program was written to `android.cls` as its text and its samples say; whether a
-  screen made here looks right on Android is for the phone to say.
+  fallback (`OodAndroidPreview.cls`) without a window; the package's `tools/rxa.rex check` passes the
+  application made here.
+- `tests/ood/an01_android` and `an02_android_views` (v0.95): in the studio on Qt6 and in Chromium, Firefox
+  and WebKit, on the wire: run, typed, greeted, turned, closed; the tabs, a row, the tree opened, the date,
+  the menu, a box, the application made from the Tools menu.
+- **Not run: a phone.** Whether a screen made here looks right on Android is for the phone to say.
 
 ## Not yet
 
-A view inside a panel (the design is flat); a phone's look on the design canvas (it shows the designer's
-own boxes, at the phone's proportions); a label's alignment and fonts as properties; menus, tabs, tables;
-a second screen and the way between them.
+A view inside a group box (only a tab's pages are parents); a phone's look on the design canvas (it shows
+the designer's own boxes, at the phone's proportions, and a tab strip as the dialog's); fonts and colours
+as properties; a list view's rows as a property; a second screen and the way between them; an ooDialog
+form shown through the app's `oodnative.cls` on the emulated phone.
