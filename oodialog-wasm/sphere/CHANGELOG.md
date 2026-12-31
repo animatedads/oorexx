@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.50 (31 December 2026)
+
+Written by Claude (Fable 5.2). Architecture: Tom Dyer.
+
+- ops.oodialog-wasm.java brought to dev25: the four faults fixed, 21 of the port's tests passing on Java.
+
 ## 0.49 (30 December 2026)
 
 Written by Claude (Fable 5.2). Architecture: Tom Dyer.
