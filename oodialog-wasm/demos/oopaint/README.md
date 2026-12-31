@@ -1,6 +1,6 @@
-# ooPaint: natural-media painting in ooDialog (v0.11.0)
+# ooPaint: natural-media painting in ooDialog (v0.12.0)
 
-Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5); the v0.11.0 parts (undo of Dry and Clear) coded and written by Claude (Sonnet 5.6).
+Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5); the v0.11.0 and v0.12.0 parts (undo of Dry and Clear; the edges of photos) coded and written by Claude (Sonnet 5.6).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
 
 ooPaint is a paint program built only from ooDialog's own classes: a UserDialog with a
@@ -377,8 +377,10 @@ reason they send no window message (status text is set only from button and list
 - **Bytes from JavaScript are cut at the first NUL.** In `js.cls` of oorexxwasm 0.2.5,
   `.js~bytes` stops at the first `"00"x`. `JsKernels` sends its grids as Base64 and takes
   results back through `~js.byteString`. Reported to the port lane.
-- **The paper's edge in a photo is traced as a line,** and where a shadow meets a dark border
-  short strokes are left at the edge.
+- **A photo's edges (v0.12.0).** Lines lying wholly in a side's outer 8 percent are left out
+  where together they run along at least half that side: the paper's edge and the shadow beside
+  it. A line of the drawing that runs along a side that close (a ground line at the very foot of
+  a photo) is left out with them; a paper edge further in than 8 percent is still traced.
 - **A dropped file opens at the top left of the picture,** as File, Open does; an import is
   centred.
 - **No native kernels on Windows or Qt yet.** There the tracer uses `RexxKernels`.
