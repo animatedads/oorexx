@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.40.0)
+# ooDialog on Linux: Qt6 renderer (v0.41.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,19 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.41.0 (31 Dec 2026): a qualification round is one tool with a running log
+
+Coding: Claude (Sonnet 5.6).  On top of v0.40.0; qualified on animatedads/oorexx main `e3dcbab` (designer v0.95) with the ooPaint chat's PR #57 (branch `oopaint-v0.10`, `1556005`) merged into it locally.
+
+- **`tools/oodqt_round.rex`** runs the whole suite twice, offscreen and then on xcb under `xvfb-run`, and says each test as it finishes, counted, so a run of 20 minutes or more is not a black box. It takes the options of `oodqt_suite.rex` but `--platform`, and `--logs DIR` for the two full logs (`--timeout SECONDS`, 3000, for each run). It ends with both "suite on" lines, every FAIL line and the stale-dialect line, and exits 0 only if both runs ran to their end and passed everything. It logs through `oorexx_logging` (`ToolProgress`), as the suite does.
+
+```
+rexx tools/oodqt_round.rex --logs /tmp/round --wasm ../oodialog-wasm --samples /path/to/samples/windows/oodialog
+```
+
+- No change in the renderer's code but its version.
+- **Checks:** the tool's own run: 131 of 131 offscreen and 131 of 131 on xcb, the numbers `suite.sh` gave the same day before the tool. Tried also with a failing test (named in both runs, exit 1), a 3 s timeout ("NO RESULT", exit 1) and a missing `--logs` (usage, exit 2). Licence check: 0 of 141 files without the header.
 
 ## v0.40.0 (30 Dec 2026): ooPaint v0.10.0 opens JPEG and PNG on Linux
 
