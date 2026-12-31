@@ -81,7 +81,7 @@
     path = .RxExprAtom~filePath
     if path == '' then path = 'nullptr'
     else path = .RxQuote~cpp(path)
-    table = table || 'const auto _rxIQ = [&]() -> rx::Value { return RX_ENV_SPECIAL("CONTEXT", ' || .RxExprAtom~contextOf(ctx, 'NAME') || '); }; ' || -
+    table = table || 'const auto _rxIQ = [&]() -> rx::Value { return RX_ENV_SPECIAL("CONTEXT", ' || .RxExprAtom~contextOf(ctx, 'STRING') || '); }; ' || -
             'const rx::InterpretSite _rxIW(_rxIQ, &rx::sourceLineBif, &rx2cpp::sourceLines, ' || .RxHybridFunctionCall~sourceFileId(ctx~sourceName) || ', ' || path || '); '
     labelArg = labelArg || ', nullptr, &_rxIW'
   end

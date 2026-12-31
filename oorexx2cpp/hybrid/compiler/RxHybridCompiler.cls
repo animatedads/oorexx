@@ -857,7 +857,7 @@
     if current~hasInternalCalls then do
       if current~selector == 'INIT' then current~addRaw('return rx::Value::string(std::string());')
       current~addRaw('};')
-      if current~clauses~items > 0 then current~instructions[tableSlot] = current~clauseTable
+      if current~clauses~items > 0 then current~instructions[tableSlot] = current~clauseTable(className, className == 'RX2CPP_ROUTINE_IMPL' & current~selector == 'RX2CPP_MAIN')
       current~addRaw('try { return _rxBody(0, arguments, vars, false); }')
       current~addRaw('catch (const rx::MethodExit &_rxExit) { if (_rxExit.value) return *_rxExit.value; return rx::noResult(); }')
     end

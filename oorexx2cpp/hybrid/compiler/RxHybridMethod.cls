@@ -56,12 +56,41 @@
   if \var('CLAUSES') then clauses = .array~new
   return clauses
 ::method clauseTable
+  use arg className = '', programMain = .false
   text = ''
   do c over self~clauses
     if text \== '' then text = text || ', '
     text = text || c
   end
-  return 'static const rx::ClauseInfo _rxCT[] = {' || text || '}; rx::CodeFrame _rxCF(_rxCT); (void)_rxCF;'
+  /* element -1: whose body it is (rx::ClauseInfo) */
+  isRoutine = className == 'RX2CPP_ROUTINE_IMPL'
+  classSide = 0
+  scope = ''
+  kind = 'rx::BodyRoutine'
+  if programMain then kind = 'rx::BodyProgram'
+  if \isRoutine then do
+    kind = 'rx::BodyMethod'
+    scope = className
+    if self~options \== .nil then classSide = self~options~isClass
+  end
+  who = '{' || classSide || 'u, ' || kind || ', ' || .RxQuote~cpp(self~selector) || ' "\0" ' || .RxQuote~cpp(scope) || '}'
+  labelled = ''
+  if self~hasInternalCalls then do
+    names = .array~new
+    labels = self~labels
+    do name over labels~allIndexes
+      names[labels[name] + 1] = name
+    end
+    list = ''
+    do i = 1 to names~size
+      if i > 1 then list = list || ', '
+      if names~hasIndex(i) then list = list || .RxQuote~cpp(names[i])
+      else list = list || '""'
+    end
+    if names~size > 0 then labelled = ' static const char *const _rxCN[] = {' || list || '}; if (_rxInternal) _rxCF.label = _rxCN[_rxEntry];'
+  end
+  return 'static const rx::ClauseInfo _rxCW[] = {' || who || ', ' || text || '}; static const rx::ClauseInfo *const _rxCT = _rxCW + 1; ' || -
+         'rx::CodeFrame _rxCF(_rxCT); (void)_rxCF; _rxCF.args = &arguments;' || labelled
 ::method setTraced
   expose traced
   use arg traced

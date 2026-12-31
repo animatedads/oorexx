@@ -1444,6 +1444,48 @@ struct LibraryContext final : ObjectDispatch {
 // was put right where the error first met compiled code) is left alone.
 // Few questions go to the interpreter, since errors can be frequent: the lines of TRACEBACK say which frames are native and
 // name them; helper: the first frame is known to be a helper's (rxobj::conditionObject).
+// STACKFRAMES of compiled code: StackFrame and RexxContext have no NEW for a program, nor for a subclass of theirs. So
+// compiled activations have stand-ins, of classes of a helper's that answer the same messages (CLASS and ISA as the
+// built-in ones). Not known: INVOCATION, and a frame's CONTEXT (.nil).
+} namespace rxobj {
+struct StandIns { RexxObjectPtr frame = NULLOBJECT, context = NULLOBJECT; };
+inline const StandIns &standIns(RexxThreadContext *t) {
+    static StandIns made;
+    static bool tried = false;
+    if (tried || libraryPackage() == NULLOBJECT) return made;
+    tried = true;
+    static const char *source =
+        "use arg rx2cppAsk\n.StackFrame~ask(rx2cppAsk); .RexxContext~ask(rx2cppAsk)\nreturn .array~of(.StackFrame, .RexxContext)\n"
+        "::class 'StackFrame'\n::method ask class\n  expose ask\n  use arg ask\n::method asked class\n  expose ask\n  return ask\n"
+        "::method class\n  return rexx:StackFrame\n::method isA\n  use strict arg class\n  return rexx:StackFrame~isSubclassOf(class)\n"
+        "::method isInstanceOf\n  use strict arg class\n  return rexx:StackFrame~isSubclassOf(class)\n"
+        "::method init\n  expose type name executable target arguments line traceLine\n  use arg type, name, executable, target, arguments, line, traceLine\n"
+        "::attribute type get\n::attribute name get\n::attribute target get\n::attribute arguments get\n::attribute line get\n::attribute traceLine get\n"
+        "::method executable\n  expose executable\n  return self~class:super~asked~call(executable, 'EXECUTABLE')\n"
+        "::method context\n  return .nil\n::method invocation\n  return .nil\n"
+        "::method string\n  expose traceLine\n  return traceLine\n::method makeString\n  expose traceLine\n  return traceLine\n"
+        "::class 'RexxContext'\n::method ask class\n  expose ask\n  use arg ask\n::method asked class\n  expose ask\n  return ask\n"
+        "::method class\n  return rexx:RexxContext\n::method isA\n  use strict arg class\n  return rexx:RexxContext~isSubclassOf(class)\n"
+        "::method isInstanceOf\n  use strict arg class\n  return rexx:RexxContext~isSubclassOf(class)\n"
+        "::method init\n  expose id\n  use arg id\n";
+    std::string text(source);
+    for (const char *m : {"args", "condition", "copy", "digits", "executable", "form", "fuzz", "interpreter", "invocation", "line", "name",
+                          "package", "rs", "stackFrames", "thread", "variables"})
+        text += std::string("::method ") + m + "\n  expose id\n  use strict arg\n  return self~class:super~asked~call(id, '" + m + "')\n";
+    RexxDirectoryObject all = t->GetPackageRoutines((RexxPackageObject)libraryPackage());
+    RexxObjectPtr ask = all != NULLOBJECT ? t->DirectoryAt(all, "RX2CPP_CONTEXT") : NULLOBJECT;
+    if (ask == NULLOBJECT) { if (t->CheckCondition()) t->ClearCondition(); return made; }
+    RexxRoutineObject r = helperRoutine(t, t->NewRoutine("rx2cpp_context", text.c_str(), text.size()));
+    RexxObjectPtr classes = r != NULLOBJECT ? t->CallRoutine(r, t->ArrayOfOne(ask)) : NULLOBJECT;
+    if (classes == NULLOBJECT || t->CheckCondition()) { if (t->CheckCondition()) t->ClearCondition(); return made; }
+    made.frame = pinRef(t, t->ArrayAt((RexxArrayObject)classes, 1));
+    made.context = pinRef(t, t->ArrayAt((RexxArrayObject)classes, 2));
+    return made;
+}
+inline bool isStandIn(RexxThreadContext *t, RexxObjectPtr o, RexxObjectPtr cls) {
+    return cls != NULLOBJECT && o != NULLOBJECT && t->IsInstanceOf(o, (RexxClassObject)cls);
+}
+} namespace rx {
 // The clause of a loop that runs in the interpreter (rx::rollLoop), from the helper's line of a traceback: INTERPRET's
 // carries its entry (RX2CPP_ROLL's third argument), the DO its counter's name; any other is the source's, found by line
 // and text. The compiled frame, and the line SIGL gets, are then at that clause.
@@ -1473,6 +1515,21 @@ inline void rolledClause(TraceFrame &f, const std::string &line) {
     for (CodeFrame *live = threadState().frames; live; live = live->up)
         if (live->rolled == f.rolled) { live->at = at; if (live->rolledLine) *live->rolledLine = f.table[at].line; break; }
 }
+// The frame of a clause that rx2cpp changed, with the clause as it was written.
+inline RexxObjectPtr rewrittenStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, RexxObjectPtr frame, const std::string &line, const std::string &name) {
+    rxobj::LocalRefs temps(t);
+    RexxArrayObject a = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(7));
+    std::size_t i = 0;
+    for (const char *what : {"TYPE", "NAME", "", "TARGET", "ARGUMENTS", "LINE"}) {
+        ++i;
+        RexxObjectPtr v = i == 2 && !name.empty() ? temps((RexxObjectPtr)t->NewString(name.data(), name.size())) : *what ? temps(t->SendMessage0(frame, what)) : (RexxObjectPtr)t->NullString();
+        t->ArrayPut(a, v != NULLOBJECT ? v : t->Nil(), i);
+    }
+    t->ArrayPut(a, temps((RexxObjectPtr)t->NewString(line.data(), line.size())), 7);
+    return t->SendMessage(standIn, "NEW", a);
+}
+// The stand-in for a frame of compiled code (RexxActivation::createStackFrame): line is its line of the traceback.
+RexxObjectPtr compiledStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, const TraceFrame &f, const std::string &line, const std::string &program);
 inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<TraceFrames> &raisedIn, bool helper) {
     RexxThreadContext *t = rxobj::need();
     if (object == NULLOBJECT || !t->IsDirectory(object)) return;
@@ -1491,8 +1548,14 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
     const std::size_t lineCount = t->ArraySize((RexxArrayObject)allLines);
     auto text = [&](RexxObjectPtr o) -> std::string { return o != NULLOBJECT && o != t->Nil() ? std::string(t->ObjectToStringValue(o)) : std::string(); };
     auto starts = [](const std::string &s, const char *p) { return s.compare(0, std::strlen(p), p) == 0; };
-    std::vector<std::pair<std::string, RexxObjectPtr>> out;   // a line, and the interpreter's frame when it is its own
-    std::string program, position;
+    struct Shown {   // a line, and the interpreter's frame when it is its own; or a compiled one
+        std::string first; RexxObjectPtr second; const TraceFrame *own = nullptr;
+        bool compile = false;     // (a string's translation error: its frame has the program's name)
+        bool rewritten = false;   // (a clause of an INTERPRET string that interpretStateCalls changed: its frame has the changed text)
+        Shown(std::string l, RexxObjectPtr f, const TraceFrame *o = nullptr) : first(std::move(l)), second(f), own(o) {}
+    };
+    std::vector<Shown> out;
+    std::string program, position, mainName;
     std::size_t next = 0;
     std::unordered_set<std::size_t> ownStrings;   // (all of them: clauses of the program)
     std::vector<std::size_t> stringLines;   // (the lines of out that are clauses of the string being read)
@@ -1505,12 +1568,17 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
         RexxObjectPtr p = e != NULLOBJECT && e != t->Nil() ? temps(t->SendMessage0(e, "PACKAGE")) : NULLOBJECT;
         return p != NULLOBJECT && p != t->Nil() ? text(temps(t->SendMessage0(p, "NAME"))) : std::string();
     };
-    for (std::size_t i = 1; i <= n && n == lineCount; ++i) {
+    // (an object that has been put right already has stand-ins for compiled frames)
+    const RexxObjectPtr standIn = rxobj::standIns(t).frame;
+    bool done = n != lineCount;
+    for (std::size_t i = 1; i <= n && !done; ++i) done = rxobj::isStandIn(t, temps(t->ArrayAt((RexxArrayObject)all, i)), standIn);
+    for (std::size_t i = 1; i <= n && !done; ++i) {
         if (helper && i == 1) { drop(); continue; }
         RexxObjectPtr f = temps(t->ArrayAt((RexxArrayObject)all, i));
         std::string line = text(temps(t->ArrayAt((RexxArrayObject)allLines, i)));
         // "       *-* Compiled method "NAME" with scope "SCOPE"." (NativeActivation::createStackFrame); a clause has a number
         const bool native = starts(line, "       *-* Compiled ");
+        const std::size_t asItWas = line.size();
         if (!native) for (std::size_t at; (at = line.find("rx2cpp_1_context('")) != std::string::npos;) {
             const std::size_t end = line.find("')", at + 18);
             if (end != std::string::npos) line.erase(end, 2);
@@ -1560,20 +1628,20 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
         if (native && name == "SENDWITH" && next < ours->size() && (*ours)[next].forwards) { drop(); continue; }   // (a FORWARD's)
         if (native) {
             // the entry's name: a routine's or method's own, or RX2CPP_N_LIBRARY:CLASS:METHOD behind an interpreted stub
-            // (RX2CPP_M_...: with a native method in front of the stub)
+            // (RX2CPP_M_...: with a native method in front of the stub; RX2CPP_ENTER: a routine's, with the routine in front)
             std::size_t k = next;
             while (k < ours->size() && !(*ours)[k].entry) ++k;
             if (k < ours->size()) {
                 const std::string entry = (*ours)[k].entry;
-                const bool raising = starts(name, "RX2CPP_M_"), stub = raising || starts(name, "RX2CPP_N_");
-                if (name == entry || (stub && name.size() > entry.size() && name.compare(name.size() - entry.size() - 1, std::string::npos, ":" + entry) == 0)) {
+                const bool framed = name == "RX2CPP_ENTER", raising = framed || starts(name, "RX2CPP_M_"), stub = raising || starts(name, "RX2CPP_N_");
+                if (name == entry || framed || (stub && name.size() > entry.size() && name.compare(name.size() - entry.size() - 1, std::string::npos, ":" + entry) == 0)) {
                     drop();
                     for (; next < k; ++next) {
                         const TraceFrame &c = (*ours)[next];
                         const int indent = std::min(20, std::max(0, c.indent));
                         if (position.empty()) position = std::to_string(c.clause->line);
                         clauseSeen = true;
-                        out.emplace_back(traceLineNumber(c.clause->line) + " *-* " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + c.clause->text, (RexxObjectPtr)nullptr);
+                        out.emplace_back(traceLineNumber(c.clause->line) + " *-* " + std::string(static_cast<std::size_t>(indent) * 2, ' ') + c.clause->text, (RexxObjectPtr)nullptr, &c);
                     }
                     ++next;
                     // what called the entry: the method's stub, or the program's launcher (CALLWITH, its code)
@@ -1582,8 +1650,10 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
                     const std::size_t skip = raising ? 2 : stub ? 1 : name == "RX2CPP_MAIN" ? 2 : 0;
                     for (std::size_t s = 0; s < skip && i < n; ++s) {
                         ++i;
-                        if (!program.empty() || s + 1 < skip) continue;
-                        program = packageOf(temps(t->ArrayAt((RexxArrayObject)all, i)));
+                        if (s + 1 < skip || (!program.empty() && name != "RX2CPP_MAIN")) continue;
+                        const std::string from = packageOf(temps(t->ArrayAt((RexxArrayObject)all, i)));
+                        if (name == "RX2CPP_MAIN") mainName = from;
+                        if (program.empty()) program = from;
                     }
                     continue;
                 }
@@ -1598,6 +1668,9 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
         if (!native && packageName == "INTERPRET") { stringLines.push_back(out.size()); ownStrings.insert(out.size()); }
         viaHelper = native && (name == "SEND" || name == "CALLWITH" || name == "SENDWITH");
         out.emplace_back(line, f);
+        // (a string's: its frame has no executable, and the helper's name)
+        out.back().compile = !native && packageName.empty() && text(temps(t->SendMessage0(f, "TYPE"))) == "COMPILE" && text(temps(t->SendMessage0(f, "NAME"))) == "INTERPRET";
+        out.back().rewritten = out.back().compile || (!native && line.size() != asItWas);
     }
     if (t->CheckCondition()) { t->ClearCondition(); return; }
     if (!changed) {
@@ -1607,7 +1680,7 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
             for (const TraceFrame &c : *ours) if (!c.entry) { t->DirectoryPut(d, temps((RexxObjectPtr)t->String(std::to_string(c.clause->line).c_str())), "POSITION"); break; }
             return;
         }
-        if (lineCount == n) return;
+        if (!done) return;
         for (std::size_t i = 1; i <= lineCount; ++i) {   // (a native method's line has no number)
             const std::string first = text(temps(t->ArrayAt((RexxArrayObject)allLines, i)));
             const std::size_t from = first.find_first_not_of(' ');
@@ -1629,7 +1702,9 @@ inline void compiledTracebackLines(RexxObjectPtr object, const std::shared_ptr<T
     temps(t->SendMessage0(kept, "EMPTY"));
     for (const auto &l : out) {
         temps(t->SendMessage1(lines, "APPEND", temps((RexxObjectPtr)t->NewString(l.first.data(), l.first.size()))));
-        if (l.second != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", l.second));
+        if (l.rewritten && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(rewrittenStackFrame(t, standIn, l.second, l.first, l.compile ? program : std::string()))));
+        else if (l.second != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", l.second));
+        else if (l.own && standIn != NULLOBJECT) temps(t->SendMessage1(kept, "APPEND", temps(compiledStackFrame(t, standIn, *l.own, l.first, l.own->table[-1].depth == BodyCompile ? program : mainName))));
     }
     if (t->CheckCondition()) { t->ClearCondition(); return; }
     // PROPAGATED: did it leave interpreted code before it came to this activation? (A built-in function's or native method's
@@ -3221,64 +3296,122 @@ inline Value packageTable(PackageTable &kept, const char *selector, const char *
 inline Value packageMethodsSpecial() { static PackageTable k; return packageTable(k, "DEFINEDMETHODS", ".METHODS"); }
 inline Value packageRoutinesSpecial() { static PackageTable k; return packageTable(k, "ROUTINES", ".ROUTINES"); }
 inline Value packageResourcesSpecial() { static PackageTable k; return packageTable(k, "RESOURCES", ".RESOURCES"); }
-// .CONTEXT of a compiled activation (RexxContext, ContextClass.cpp): taken where .CONTEXT is evaluated - the NUMERIC
-// settings, arguments, condition, clause line, name and (unless only another method follows) the variables.
-struct ActivationContext final : ObjectDispatch {
-    ActivationNumeric numeric;
-    std::vector<std::optional<Value>> args;
-    Value condition = nil();
-    Value line = nil();
+// .CONTEXT of a compiled activation (RexxContext, ContextClass.cpp): its NUMERIC settings, arguments, condition, clause
+// line, name and variables, read from the activation when they are asked for. As a value (liveContext) it is one object for
+// each level, and answers until the level ends (98.981 then). Interpreted code gets a stand-in of the class
+// rxobj::standIns makes, whose methods ask this object (RX2CPP_CONTEXT). Claude (Opus 5.6), 2026-12-30.
+inline Value activationExecutable(bool method, const std::string &scopeClass, const std::string &selector, bool classSide) {
+    RexxThreadContext *t = rxobj::need();
+    if (method) {
+        void *cls = rxobj::findClass(scopeClass);
+        if (!cls) return nil();
+        Value c = EnvObject::adopt(cls);
+        // (a class method: the class object's own, ObjectClass::instanceMethod)
+        MessageResult found = c.object->sendMessage(classSide ? "INSTANCEMETHOD" : "METHOD", {Value::string(selector)});
+        return found ? *found : nil();
+    }
+    if (rxobj::libraryPackage() == NULLOBJECT) return nil();
+    Value pkg = Value::fromObject(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, rxobj::libraryPackage())));
+    MessageResult found = pkg.object->sendMessage("FINDROUTINE", {Value::string(selector)});
+    return found ? *found : nil();
+}
+inline RexxObjectPtr compiledStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, const TraceFrame &f, const std::string &line, const std::string &program) {
+    const ClauseInfo &who = f.table[-1];
+    const std::string body = who.text, scope = body.size() ? std::string(who.text + body.size() + 1) : std::string();
+    const char *type = f.label ? "INTERNALCALL" : who.depth == BodyMethod ? "METHOD" : who.depth == BodyProgram ? "PROGRAM" : who.depth == BodyCompile ? "COMPILE" : "ROUTINE";
+    const std::string name = f.label ? std::string(f.label) : (who.depth == BodyProgram || who.depth == BodyCompile) && !program.empty() ? program : body;
+    const std::string executable = std::string(who.depth != BodyMethod ? "R" : who.line ? "C" : "M") + " " + scope + " " + body;
+    rxobj::LocalRefs temps(t);
+    auto text = [&](const std::string &s) { return temps((RexxObjectPtr)t->NewString(s.data(), s.size())); };
+    std::vector<rxobj::Arg> conv;
+    if (f.self && instanceValueHook()) EnvObject::convert({instanceValueHook()(f.self)}, conv);
+    static const std::vector<std::optional<Value>> none;
+    const Value given = argumentArray(f.args ? *f.args : none);
+    EnvObject *list = given.isObject() ? envOf(given.object.get()) : nullptr;
+    RexxArrayObject a = (RexxArrayObject)temps((RexxObjectPtr)t->NewArray(7));
+    t->ArrayPut(a, text(type), 1);
+    t->ArrayPut(a, text(name), 2);
+    t->ArrayPut(a, text(executable), 3);
+    t->ArrayPut(a, !conv.empty() && conv[0].obj ? (RexxObjectPtr)conv[0].obj : t->Nil(), 4);
+    t->ArrayPut(a, list ? (RexxObjectPtr)list->handle : temps((RexxObjectPtr)t->NewArray(0)), 5);
+    t->ArrayPut(a, temps(t->WholeNumber(f.clause->line)), 6);
+    t->ArrayPut(a, text(line), 7);
+    return t->SendMessage(standIn, "NEW", a);
+}
+Value activationStackFrames();
+struct ActivationContext final : ObjectDispatch, std::enable_shared_from_this<ActivationContext> {
+    Variables *vars = nullptr;
+    const std::vector<std::optional<Value>> *args = nullptr;
+    const CodeFrame *frame = nullptr;
+    MethodTraps *traps = nullptr;
+    std::optional<int> *returnStatus = nullptr;
+    std::size_t line = 0;
     std::string name;
     std::string scopeClass;          // the method's class ('' for a routine)
     std::string selector;            // the method / routine whose executable this is
     bool method = false, classSide = false;
     Value self = nil();
-    bool hasVariables = false;
-    std::vector<std::pair<std::string, Value>> variables;
-    std::optional<Value> returnStatus;
-    MessageResult sendMessage(const std::string &s, const std::vector<Value> &a) override {
-        if (s == "DIGITS") return Value::number(std::to_string(numeric.digits));
-        if (s == "FUZZ") return Value::number(std::to_string(numeric.fuzz));
-        if (s == "FORM") return Value::string(numeric.engineering ? "ENGINEERING" : "SCIENTIFIC");
-        if (s == "ARGS") return argumentArray(args);
-        if (s == "CONDITION") {
-            if (!condition.isObject() || dynamic_cast<NilObject *>(condition.object.get())) return nil();
-            MessageResult copy = condition.object->sendMessage("COPY", {});
-            return copy ? *copy : condition;
-        }
-        if (s == "LINE") return line;
-        if (s == "NAME") return Value::string(name);
-        if (s == "RS") return returnStatus ? *returnStatus : nil();
-        if (s == "PACKAGE") return libraryContext().object->sendMessage("PACKAGE", {});
-        if (s == "EXECUTABLE") return executable();
-        if (s == "VARIABLES") return variableDirectory();
+    bool live = false, ended = false;
+    long id = 0;
+    std::shared_ptr<EnvObject> standIn;
+    std::shared_ptr<EnvObject> helper;   // the context of the INTERPRET string that asked: its settings, while it runs
+    static std::mutex &guard() { static std::mutex m; return m; }
+    static std::unordered_map<long, std::weak_ptr<ActivationContext>> &all() { static std::unordered_map<long, std::weak_ptr<ActivationContext>> m; return m; }
+    ~ActivationContext() override { if (id) { std::lock_guard<std::mutex> l(guard()); all().erase(id); } }
+    EnvObject *asEnv() override;
+    std::string display() const override { return "a RexxContext"; }
+    MessageResult sendMessage(const std::string &given, const std::vector<Value> &a) override {
+        std::string s = given;
+        for (char &c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        static const std::unordered_set<std::string> asked = {"DIGITS", "FUZZ", "FORM", "ARGS", "CONDITION", "LINE", "NAME", "RS", "PACKAGE",
+            "EXECUTABLE", "VARIABLES", "COPY", "STACKFRAMES", "INVOCATION", "THREAD", "INTERPRETER"};
+        if (!asked.count(s) || !a.empty()) return asEnv()->sendMessage(given, a);
         if (s == "COPY") {
             SyntaxCondition e("93.970", "COPY method is not supported for object a RexxContext", false);
             e.substitutions.push_back(Value::string("a RexxContext"));
             throw e;
         }
-        if (s == "STACKFRAMES" || s == "INVOCATION" || s == "THREAD" || s == "INTERPRETER")
-            throw SyntaxCondition("98.900", ".CONTEXT~" + s + " is not available in compiled code", false);
-        return ObjectDispatch::sendMessage(s, a);
-    }
-    // the method object of the class (what SELF~CLASS~METHOD finds), or the package's routine
-    Value executable() {
-        RexxThreadContext *t = rxobj::need();
-        if (method) {
-            void *cls = rxobj::findClass(scopeClass);
-            if (!cls) return nil();
-            Value c = EnvObject::adopt(cls);
-            // (a class method: the class object's own, ObjectClass::instanceMethod)
-            MessageResult found = c.object->sendMessage(classSide ? "INSTANCEMETHOD" : "METHOD", {Value::string(selector)});
-            return found ? *found : nil();
+        if (ended) throw SyntaxCondition("98.981", "Target RexxContext is no longer active", false);
+        if (helper && (s == "DIGITS" || s == "FUZZ" || s == "FORM" || s == "LINE" || s == "VARIABLES" || s == "RS")) {
+            std::shared_ptr<EnvObject> h = std::move(helper);
+            helper.reset();
+            try { MessageResult r = h->sendMessage(s, {}); helper = std::move(h); return r; }
+            catch (const SyntaxCondition &) {}   // (the string has ended)
         }
-        if (rxobj::libraryPackage() == NULLOBJECT) return nil();
-        Value pkg = Value::fromObject(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, rxobj::libraryPackage())));
-        MessageResult found = pkg.object->sendMessage("FINDROUTINE", {Value::string(selector)});
-        return found ? *found : nil();
+        if (s == "DIGITS") return Value::number(std::to_string(vars->numeric.digits));
+        if (s == "FUZZ") return Value::number(std::to_string(vars->numeric.fuzz));
+        if (s == "FORM") return Value::string(vars->numeric.engineering ? "ENGINEERING" : "SCIENTIFIC");
+        if (s == "ARGS") return argumentArray(*args);
+        if (s == "CONDITION") {
+            if (!traps || !traps->has || !traps->object || traps->object->isNilObject()) return nil();
+            MessageResult copy = traps->object->sendMessage("COPY", {});
+            return copy ? *copy : Value::fromObject(traps->object);
+        }
+        if (s == "LINE") return Value::number(std::to_string(live && frame ? frame->table[frame->at].line : line));
+        if (s == "NAME") return Value::string(name);
+        if (s == "RS") return returnStatus && *returnStatus ? Value::number(std::to_string(**returnStatus)) : nil();
+        if (s == "PACKAGE") return libraryContext().object->sendMessage("PACKAGE", {});
+        if (s == "EXECUTABLE") return activationExecutable(method, scopeClass, selector, classSide);
+        if (s == "VARIABLES") return variableDirectory();
+        if (s == "STACKFRAMES") return activationStackFrames();
+        throw SyntaxCondition("98.900", ".CONTEXT~" + s + " is not available in compiled code", false);
     }
     // RexxActivation::getAllLocalVariables: a Directory of the variables (a stem by its Stem object), SELF and SUPER
     Value variableDirectory() {
+        std::vector<std::pair<std::string, Value>> variables;
+        std::unordered_set<std::string> stems;
+        forEachVariable(*vars, [&](const std::string &n, const Value &value) {
+            const std::size_t dot = n.find('.');
+            if (dot == std::string::npos) variables.emplace_back(n, value);
+            else stems.insert(n.substr(0, dot + 1));
+        });
+        vars->exposed.any([&](const char *e, std::size_t len) {
+            const std::string n(e, len);
+            if (!n.empty() && n.back() == '.') stems.insert(n);
+            else if (const Value *v = lookup(*vars, n)) variables.emplace_back(n, *v);
+            return false;
+        });
+        for (const std::string &st : stems) variables.emplace_back(st, stemArg(*vars, st));
         MessageResult d = envClass("DIRECTORY").object->sendMessage("NEW", {});
         if (!d) throw std::runtime_error("cannot create a directory");
         for (const auto &entry : variables) d->object->sendMessage("PUT", {entry.second, Value::string(entry.first)});
@@ -3293,38 +3426,93 @@ struct ActivationContext final : ObjectDispatch {
     }
 };
 inline Value activationContext(Variables &vars, const std::vector<std::optional<Value>> &arguments, std::size_t line,
-                               const std::string &name, const char *scopeClass, const char *selector, bool classSide,
-                               bool withVariables) {
+                               const std::string &name, const char *scopeClass, const char *selector, bool classSide) {
     auto c = std::make_shared<ActivationContext>();
-    c->numeric = vars.numeric;
-    c->args = arguments;
+    c->vars = &vars;
+    c->args = &arguments;
     if (ActivationScope *a = ActivationScope::current()) {
-        if (a->traps && a->traps->has) c->condition = Value::fromObject(a->traps->object);
-        if (a->returnStatus) c->returnStatus = Value::number(std::to_string(*a->returnStatus));
+        c->traps = a->traps;
+        c->returnStatus = &a->returnStatus;
     }
-    c->line = Value::number(std::to_string(line));
+    const CodeFrame *f = threadState().frames;
+    while (f && f->entry) f = f->up;   // (asked from a string: RX2CPP_1_CONTEXT's own)
+    c->frame = f;
+    c->line = line;
     c->name = name;
     c->scopeClass = scopeClass;
     c->selector = selector;
     c->method = *scopeClass != '\0';
     c->classSide = classSide;
     if (c->method) c->self = selfObject();
-    if (withVariables) {
-        std::unordered_set<std::string> stems;
-        forEachVariable(vars, [&](const std::string &name, const Value &value) {
-            const std::size_t dot = name.find('.');
-            if (dot == std::string::npos) c->variables.emplace_back(name, value);
-            else stems.insert(name.substr(0, dot + 1));
-        });
-        vars.exposed.any([&](const char *e, std::size_t len) {
-            const std::string n(e, len);
-            if (!n.empty() && n.back() == '.') stems.insert(n);
-            else if (const Value *v = lookup(vars, n)) c->variables.emplace_back(n, *v);
-            return false;
-        });
-        for (const std::string &st : stems) c->variables.emplace_back(st, stemArg(vars, st));
-    }
     return Value::fromObject(c);
+}
+// The level's context as a value: one object, whatever asks for it. fresh: made for this level just now.
+inline Value keptContext(const Value &fresh) {
+    auto c = std::dynamic_pointer_cast<ActivationContext>(fresh.object);
+    if (!c || !c->frame) return fresh;
+    CodeFrame *f = const_cast<CodeFrame *>(c->frame);
+    if (f->context) return Value::fromObject(*f->context);
+    c->live = true;
+    f->context = new std::shared_ptr<ObjectDispatch>(c);
+    return fresh;
+}
+inline Value liveContext(Variables &vars, const std::vector<std::optional<Value>> &arguments, std::size_t line,
+                         const std::string &name, const char *scopeClass, const char *selector, bool classSide) {
+    return keptContext(activationContext(vars, arguments, line, name, scopeClass, selector, classSide));
+}
+inline void CodeFrame::contextEnds(CodeFrame *f) {
+    std::shared_ptr<ObjectDispatch> *kept = std::exchange(f->context, nullptr);
+    if (auto *c = dynamic_cast<ActivationContext *>(kept->get())) {
+        c->ended = true;
+        c->vars = nullptr; c->args = nullptr; c->frame = nullptr; c->traps = nullptr; c->returnStatus = nullptr;
+        c->self = nil(); c->helper.reset();
+    }
+    delete kept;
+}
+inline EnvObject *ActivationContext::asEnv() {
+    if (standIn) return standIn.get();
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    const rxobj::StandIns &c = rxobj::standIns(t);
+    if (c.context == NULLOBJECT) throw std::runtime_error("no RexxContext for interpreted code");
+    static std::atomic<long> last{0};
+    id = ++last;
+    { std::lock_guard<std::mutex> l(guard()); all()[id] = shared_from_this(); }
+    RexxObjectPtr made = temps(t->SendMessage1(c.context, "NEW", temps(t->WholeNumber(id))));
+    if (made == NULLOBJECT) { t->ClearCondition(); throw std::runtime_error("no RexxContext for interpreted code"); }
+    standIn = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, made));
+    return standIn.get();
+}
+// The stack frames of the running code, whichever level's context is asked (Activity::generateStackFrames): as a condition
+// object made here has them (compiledTraceback).
+inline Value activationStackFrames() {
+    auto now = std::make_shared<EnvObject>(rxobj::conditionObject("93.900", {}));
+    compiledTraceback((RexxObjectPtr)now->handle, nullptr, true);
+    RexxThreadContext *t = rxobj::need();
+    rxobj::LocalRefs temps(t);
+    RexxObjectPtr list = temps(t->DirectoryAt((RexxDirectoryObject)now->handle, "STACKFRAMES"));
+    RexxObjectPtr all = list != NULLOBJECT ? temps(t->SendMessage0(list, "ALLITEMS")) : NULLOBJECT;
+    if (all == NULLOBJECT || !t->IsArray(all)) { t->ClearCondition(); return nil(); }
+    return Value::fromObject(std::make_shared<EnvObject>((void *)rxobj::pinRef(t, all)));
+}
+// RX2CPP_CONTEXT(what, message): a stand-in asks. what: a context's number, or the executable of a stack frame
+// (M, C or R for a method, class method or routine, a blank, the class, a blank, the name).
+inline Value standInAnswer(const std::string &what, const std::string &message) {
+    if (!what.empty() && std::isdigit(static_cast<unsigned char>(what[0]))) {
+        std::shared_ptr<ActivationContext> c;
+        {
+            std::lock_guard<std::mutex> l(ActivationContext::guard());
+            auto it = ActivationContext::all().find(std::strtol(what.c_str(), nullptr, 10));
+            if (it != ActivationContext::all().end()) c = it->second.lock();
+        }
+        if (!c) throw SyntaxCondition("98.981", "Target RexxContext is no longer active", false);
+        MessageResult r = c->sendMessage(message, {});
+        return r ? *r : nil();
+    }
+    if (what.size() < 3) return nil();
+    const std::size_t blank = what.find(' ', 2);
+    if (blank == std::string::npos) return nil();
+    return activationExecutable(what[0] != 'R', what.substr(2, blank - 2), what.substr(blank + 1), what[0] == 'C');
 }
 // The method's own argument list as an interpreter array (omitted arguments stay empty slots): FORWARD's default ARGUMENTS.
 inline Value argumentArray(const std::vector<std::optional<Value>> &args) {
@@ -5243,7 +5431,8 @@ inline std::atomic<unsigned long> &interpretCounter() { static std::atomic<unsig
 // (the clause at fault, first in the traceback at the INTERPRET's line; kept for good: an error's text, once per clause)
 inline const ClauseInfo *interpretFaultClause(std::string_view src, std::size_t from, std::size_t line) {
     static std::mutex lock;
-    static std::map<std::pair<std::size_t, std::string>, ClauseInfo> *known = new std::map<std::pair<std::size_t, std::string>, ClauseInfo>;
+    using Table = std::array<ClauseInfo, 2>;   // (whose it is, then the clause)
+    static std::map<std::pair<std::size_t, std::string>, Table> *known = new std::map<std::pair<std::size_t, std::string>, Table>;
     std::size_t to = from;
     char quote = 0;
     for (; to < src.size() && src[to] != '\n'; ++to) {
@@ -5253,8 +5442,8 @@ inline const ClauseInfo *interpretFaultClause(std::string_view src, std::size_t 
     }
     std::lock_guard<std::mutex> g(lock);
     auto it = known->try_emplace({line, std::string(src.substr(from, to - from))}).first;
-    it->second = ClauseInfo{static_cast<unsigned>(line), 0, it->first.second.c_str()};
-    return &it->second;
+    it->second = {ClauseInfo{0u, BodyCompile, "\0"}, ClauseInfo{static_cast<unsigned>(line), 0, it->first.second.c_str()}};
+    return &it->second[1];
 }
 struct InterpretFault {   // (its frame: without indentation, the INTERPRET's clause keeps its own)
     ThreadState &t = threadState();
@@ -5530,13 +5719,19 @@ inline std::optional<std::string> interpretStateCalls(std::string_view src, cons
         if (named) continue;
         if (!trapping && verb.size() && word == "ON" && (called || verb == "SIGNAL")) return interpretStateCalls(src, labels, true);
         if (!called && !(i < n && src[i] == '(') && (word == "THEN" || word == "ELSE")) { start = true; stamped = command = false; verb.clear(); continue; }
-        if (word == ".CONTEXT" && !command && next == '~' && after != '~') {
+        if (word == ".CONTEXT" && !command && (next != '~' || after == '~')) {   // (a value: the level's own context)
+            out.append(src.substr(copied, from - copied));
+            out += "rx2cpp_1_context('"; out.append(src.substr(from, i - from)); out += "')";
+            copied = i;
+            continue;
+        }
+        if (word == ".CONTEXT" && !command) {
             std::size_t e = k + 1;
             while (e < n && (src[e] == ' ' || src[e] == '\t')) ++e;
             const std::size_t m = e;
             while (e < n && symbolChar(src[e])) ++e;
             const std::string what = upper(src.substr(m, e - m));
-            if ((what == "NAME" || what == "PACKAGE" || what == "EXECUTABLE" || what == "CONDITION") && !(e < n && src[e] == '(')) {
+            if ((what == "STACKFRAMES" || what == "NAME" || what == "PACKAGE" || what == "EXECUTABLE" || what == "CONDITION") && !(e < n && src[e] == '(')) {
                 out.append(src.substr(copied, from - copied));
                 out += "rx2cpp_1_context('"; out.append(src.substr(from, e - from)); out += "')";
                 copied = i = e;
@@ -7490,7 +7685,14 @@ inline RexxObjectPtr interpretStateBif(RexxCallContext *context, const char *nam
     const Value v = bif == "SOURCELINE" ? site->sourceLine(site->lines(site->id), args)
                   : bif == "CONTEXT" ? [&]() -> Value {
                         std::string what = args.empty() || !args[0] ? std::string() : args[0]->bytes.str();   // (.context~name, as written)
-                        what.erase(0, what.find('~') + 1);
+                        const std::size_t tilde = what.find('~');
+                        if (tilde == std::string::npos) {
+                            const Value kept = keptContext(site->make(site->maker));
+                            if (auto *c = dynamic_cast<ActivationContext *>(kept.object.get()))
+                                c->helper = std::make_shared<EnvObject>((void *)rxobj::pinRef(t, (RexxObjectPtr)context->GetCallerContext()));
+                            return kept;
+                        }
+                        what.erase(0, tilde + 1);
                         what.erase(0, what.find_first_not_of(" \t"));
                         for (char &c : what) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
                         const Value context = what == "PACKAGE" && site->file ? libraryContext(site->file) : site->make(site->maker);
