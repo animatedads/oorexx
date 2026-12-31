@@ -52,6 +52,7 @@ public class OodJavaPlayer extends Thread {
         if (c instanceof JList) { ListModel<?> m = ((JList<?>) c).getModel(); for (int i = 0; i < Math.min(m.getSize(), 500); i++) t.add(String.valueOf(m.getElementAt(i))); }
         if (c instanceof JComboBox) { Object o = ((JComboBox<?>) c).getSelectedItem(); if (o != null) t.add(o.toString()); }
         if (c instanceof JTable) { JTable tb = (JTable) c; for (int r = 0; r < Math.min(tb.getRowCount(), 200); r++) for (int k = 0; k < tb.getColumnCount(); k++) t.add(String.valueOf(tb.getValueAt(r, k))); }
+        if (c instanceof JTree) { JTree tr = (JTree) c; for (int i = 0; i < tr.getRowCount(); i++) t.add(String.valueOf(tr.getPathForRow(i).getLastPathComponent())); }
         List<String> out = new ArrayList<>(); for (String s : t) if (s != null) out.add(plain(s)); return out;
     }
     private static boolean match(String have, String want) {
@@ -80,15 +81,29 @@ public class OodJavaPlayer extends Thread {
         }
         return false;
     }
+    private static void mouse(Component c, int x, int y) {      // press, release, click at a point of a component
+        long t = System.currentTimeMillis();
+        for (int id : new int[] { MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED })
+            c.dispatchEvent(new MouseEvent(c, id, t, id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0, x, y, 1, false, MouseEvent.BUTTON1));
+    }
+    /** the front list view: its header by text, or the check box of its row R (from 1) */
+    private boolean listView(String header, int row) throws Exception {
+        return edt(() -> {
+            List<Window> ws = windows(); Collections.reverse(ws);
+            for (Window w : ws) { List<Component> all = new ArrayList<>(); walk(w, all);
+                for (Component c : all) if (c instanceof JTable && c.isShowing()) { JTable t = (JTable) c;
+                    if (header == null) { if (row > t.getRowCount()) return false; Rectangle r = t.getCellRect(row - 1, 0, true); mouse(t, r.x + 8, r.y + r.height / 2); return true; }
+                    for (int k = 0; k < t.getColumnCount(); k++) if (match(plain(String.valueOf(t.getColumnModel().getColumn(k).getHeaderValue())), header)) { Rectangle r = t.getTableHeader().getHeaderRect(k); mouse(t.getTableHeader(), r.x + r.width / 2, r.y + r.height / 2); return true; } } }
+            return false; });
+    }
     private void click(Component c, String want) throws Exception {
         edt(() -> {
             if (c instanceof AbstractButton) { ((AbstractButton) c).doClick(60); return null; }
             if (c instanceof JTextComponent) c.requestFocusInWindow();   // a click in an edit control moves the focus there
             if (c instanceof JTabbedPane) { JTabbedPane p = (JTabbedPane) c; for (int i = 0; i < p.getTabCount(); i++) if (match(plain(p.getTitleAt(i)), want)) { p.setSelectedIndex(i); return null; } }
+            if (c instanceof JTree) { JTree tr = (JTree) c; for (int i = 0; i < tr.getRowCount(); i++) if (match(plain(String.valueOf(tr.getPathForRow(i).getLastPathComponent())), want)) { Rectangle r = tr.getRowBounds(i); mouse(tr, r.x + r.width / 2, r.y + r.height / 2); return null; } }
             if (c instanceof JList) { JList<?> l = (JList<?>) c; for (int i = 0; i < l.getModel().getSize(); i++) if (match(plain(String.valueOf(l.getModel().getElementAt(i))), want)) { l.setSelectedIndex(i); return null; } }
-            Point p = new Point(c.getWidth() / 2, c.getHeight() / 2); long t = System.currentTimeMillis();
-            for (int id : new int[] { MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED, MouseEvent.MOUSE_CLICKED })
-                c.dispatchEvent(new MouseEvent(c, id, t, id == MouseEvent.MOUSE_PRESSED ? InputEvent.BUTTON1_DOWN_MASK : 0, p.x, p.y, 1, false, MouseEvent.BUTTON1));
+            mouse(c, c.getWidth() / 2, c.getHeight() / 2);
             return null;
         });
     }
@@ -166,6 +181,9 @@ public class OodJavaPlayer extends Thread {
                     for (int r = 0; r < t.getRowCount(); r++) { List<String> cells = new ArrayList<>(); for (int k = 0; k < (what.equals("lvRows") ? t.getColumnCount() : 1); k++) cells.add(plain(String.valueOf(t.getValueAt(r, k)))); v.add(String.join("/", cells)); }
                     return String.join(" ", v); }
                 return "no list-view";
+            case "listItems":                            // the items of the top dialog's first list box
+                for (Component c : top) if (c instanceof JList && c.isShowing()) { ListModel<?> m = ((JList<?>) c).getModel(); for (int i = 0; i < m.getSize(); i++) v.add(plain(String.valueOf(m.getElementAt(i)))); return String.join(",", v); }
+                return "no list box";
             case "stbDocked": case "tbDocked": {        // the bar lies along the bottom (top) of its dialog's client area, full width
                 boolean stb = what.equals("stbDocked"); Component bar = named(top, stb ? "ood-stb" : "ood-tb");
                 if (bar == null) return "no bar";
@@ -220,6 +238,10 @@ public class OodJavaPlayer extends Thread {
         String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
         if (s.matches("\\.ood-child:has-text\\(\".*\"\\) input")) return "childedit";   // the edit in the child dialog showing that text
         if (s.matches("\\.ood-(dlg|child) (input|input\\.ood-edit)")) return "edit1";      // a one-line edit control
+        if (s.equals(".ood-dlg input:not([readonly])")) return "edit1";
+        if (s.equals(".ood-dlg input[readonly]")) return "roedit";
+        if (s.equals(".ood-dlg button.ood-def")) return "defbutton";
+        if (s.equals(".ood-dlg .ood-c")) return "ctl";                // the dialog's controls, in the order they were added
         if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
         if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
         if (s.equals(".ood-ud")) return "ud";
@@ -243,6 +265,9 @@ public class OodJavaPlayer extends Thread {
                 List<Component> all = new ArrayList<>(), hit = new ArrayList<>(); walk(w, all);
                 for (Component c : all) {
                     if (c instanceof Window || !c.isShowing()) continue;
+                    if (kind.equals("ctl")) { if (w instanceof RootPaneContainer && c.getParent() == ((RootPaneContainer) w).getContentPane()) hit.add(c); continue; }
+                    if (kind.equals("defbutton")) { if (w instanceof RootPaneContainer && c == ((RootPaneContainer) w).getRootPane().getDefaultButton()) hit.add(c); continue; }
+                    if (kind.equals("roedit")) { if (c instanceof JTextField && !((JTextField) c).isEditable()) hit.add(c); continue; }
                     if (kind.equals("childedit")) { if (c instanceof JTextField && childShows(c, within)) hit.add(c); continue; }
                     boolean is = kind.startsWith("edit") ? (kind.equals("edit1") ? c instanceof JTextField : kind.equals("editm") ? c instanceof JTextArea || c instanceof JEditorPane : true) && c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
@@ -329,6 +354,9 @@ public class OodJavaPlayer extends Thread {
                   if (ti.matches()) { text = "/^" + Pattern.quote(ti.group(2)) + "$/"; rest = ti.group(1) + " button"; at = -1; } }
                 String sel = (at >= 0 ? rest.substring(0, at) : rest).trim();
                 boolean plainSel = (sel.matches("\\.ood-(dlg|msgbox|menubar|menu|tabbtn)( button(\\.ood-def)?)?") || (text != null && sel.matches("\\.ood-(child|lv|tb|tv)"))) ;
+                if (verb.equals("click") && sel.equals(".ood-lv th") && text != null) { if (!listView(text, 0)) { say("RESULT STEPFAILED line " + n + " no such header: " + line); closeAll(6000); return; } Thread.sleep(200); continue; }
+                { Matcher lc = Pattern.compile("^\\.ood-lv tr:nth-child\\((\\d+)\\) \\.ood-lvchk$").matcher(rest);
+                  if (verb.equals("click") && lc.matches()) { if (!listView(null, Integer.parseInt(lc.group(1)))) { say("RESULT STEPFAILED line " + n + " no such row: " + line); closeAll(6000); return; } Thread.sleep(200); continue; } }
                 if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
                 if (verb.equals("shot")) { shot(rest.replaceAll("[^A-Za-z0-9_.-]", "_") + ".png"); continue; }
                 if (verb.equals("press")) { if (!press(rest)) { say("RESULT UNSUPPORTED line " + n + ": " + line); return; } Thread.sleep(150); continue; }
@@ -351,18 +379,29 @@ public class OodJavaPlayer extends Thread {
                     int cut = rest.indexOf(" ==> ");
                     if (cut < 0 && rest.endsWith(" ==>")) { cut = rest.length() - 4; rest = rest + " "; }
                     String left = cut < 0 ? rest : rest.substring(0, cut).trim(); String what = left.split("\\s+")[0];
-                    final String parg = left.substring(what.length()).trim();
+                    String argOf = left.startsWith(what) ? left.substring(what.length()).trim() : "";
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
                     if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
-                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
-                    value = rest.substring(Math.min(rest.length(), cut + 5)).trim(); target = parg;
+                    if (left.equals("document.querySelector('.ood-static:not(:empty)').textContent")) { what = "text"; left = "text .ood-static:not(:empty)"; }
+                    if (left.equals("[...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join(',')")) what = "listItems";
+                    if (left.equals("document.querySelector('.ood-dlg input[readonly]').value")) { what = "value"; left = "value .ood-dlg input[readonly]"; }
+                    Matcher has = Pattern.compile("^document\\.querySelector\\('\\.ood-dlg'\\)\\.innerText\\.includes\\('(.*)'\\)$").matcher(left);
+                    final boolean includes = has.matches(); if (includes) what = "dlgHas";
+                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    value = rest.substring(Math.min(rest.length(), cut + 5)).trim();
+                    if (what.matches("text|value") && left.startsWith(what + " ")) argOf = left.substring(what.length()).trim();
+                    if (includes) argOf = has.group(1);
+                    final String parg = argOf; target = parg;
+                    if (what.matches("fontFamily|size") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     if (what.matches("text|value") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     long end = System.currentTimeMillis() + 5000; String got = null; final String w = what;
                     while (System.currentTimeMillis() < end) {
                         if (what.equals("title")) { List<Window> ws = edt(OodJavaPlayer::windows); got = ws.isEmpty() ? null : texts(ws.get(ws.size() - 1)).stream().findFirst().orElse(""); }
                         else if (what.matches("text|value")) { Component c = control(target); got = c == null ? null : edt(() -> String.join(" ", texts(c))); }
+                        else if (what.matches("fontFamily|size")) { Component c = control(target); got = c == null ? null : edt(() -> w.equals("size") ? c.getWidth() + " " + c.getHeight() : c.getFont().getName()); }
                         else got = edt(() -> probe(w, parg));
+                        if (got != null) got = got.replace(System.getProperty("user.dir"), "/home/rexx");   // the test folder, as the runner maps it in the output
                         if (value.equals(got)) break;
                         Thread.sleep(100);
                     }

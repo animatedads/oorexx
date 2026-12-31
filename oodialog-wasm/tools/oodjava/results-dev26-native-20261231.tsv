@@ -1,6 +1,6 @@
 t01_simple	PLAY	0	same	played		
 t02_timed	PLAY	0	-	played		
-t03_views	PLAY	0	differs	UNSUPPORTED line 3: click .ood-lv th >> text=Role		
+t03_views	PLAY	0	same	played		
 t04_menu	PLAY	0	same	played		
 t05_misc	PLAY	0	differs	UNSUPPORTED line 6: click .ood-dtp .ood-dtp-f >> nth=0		
 t06_resdialog	PLAY	0	same	played		
@@ -12,7 +12,7 @@ t11_controldialog	PLAY	0	same	played
 t12_tips	PROBE	0	same	closed	window "Tips and image lists" 315x158 components 19; 	
 t13_resize	PROBE	0	differs	closed	window "Resize me" 280x140 components 16; 	
 t14_owned	PLAY	0	same	played		
-t15_shell	PLAY	0	differs	UNSUPPORTED line 5: expect [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join(',') ==> [..],b.cls		
+t15_shell	PLAY	0	same	played		
 t16_winnames	PLAY	0	same	played		
 t17_srcdir	PLAY	0	same	played		
 t18_pagedtab	PROBE	0	same	closed	window "Paged tab" 385x228 components 28; 	
@@ -41,11 +41,11 @@ t42_oopaint	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 9
 t43_oopaint_tools	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
 t44_gdibatch	PLAY	0	-	UNSUPPORTED line 9: expect gdiPixels 9,3 3,3 100,155 ==> 255,0,0 0,0,255 0,0,0		
 t45_dropfiles	PROBE	0	differs	closed	window "Drop files here" 385x210 components 17; 	
-t46_scaledrect	PLAY	0	same	UNSUPPORTED line 10: expect size .ood-dlg .ood-c >> nth=0 ==> 700 263		
+t46_scaledrect	PLAY	0	same	played		
 t47_onepaint	PLAY	0	same	UNSUPPORTED line 10: watchpixel .ood-dlg .ood-c >> nth=0 @ 5 5		
 t48_catdlg	PROBE	0	differs	closed	window "Category test" 455x263 components 32; 	
 t49_testhooks	PLAY	0	same	played		
-t50_messages	PLAY	0	differs	UNSUPPORTED line 10: expect fontFamily .ood-dlg input >> nth=0 ==> Courier New		
+t50_messages	PLAY	0	same	played		
 t51_events	PROBE	0	differs	closed	window "Events" 560x368 components 103; 	
 t52_barevents	PROBE	0	differs	closed	window "Bar events" 560x333 components 71; 	
 t53_clipboard	PLAY	0	same	played		

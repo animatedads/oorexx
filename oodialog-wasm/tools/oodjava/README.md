@@ -43,6 +43,18 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev26 (31 December 2026, Claude (Sonnet 5.6))
+
+62 tests on native ooRexx 5.3 with BSF4ooRexx: 28 play to the end with the expected output, 26 of 26 probed tests
+show a window and end, 7 stop at a step the player does not know (t05, t07, t31, t35, t38, t44, t47), and 1 has
+no expected output (`results-dev26-native-20261231.tsv`). A probe is not a pass. The seven new passes (t03, t15,
+t22, t23, t32, t46, t50) also pass on rexxj (`results-dev26-rexxj-newpasses-20261231.tsv`); the other 55 were
+last run on rexxj at dev25.
+
+New in the player: the status bar and tool bar probes, `childInTab`, `fontFamily`, `size`, list box items, a list
+view's header and row check box, tree rows, and the edit control of a named child dialog. In a compared value the
+test's folder reads `/home/rexx`, as in the output.
+
 ## Results at dev25 (30 December 2026, fourth pass)
 
 62 tests on native ooRexx 5.3 with BSF4ooRexx: 19 play to the end with the expected output, 26 of 26 probed
