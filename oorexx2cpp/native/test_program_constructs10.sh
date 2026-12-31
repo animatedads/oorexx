@@ -33,5 +33,6 @@ check context_source_oneline "$OUT/src/context_source_oneline.rex"
 checkCases hunt_parse "$OUT/src/hunt_parse.rex" 1 2 3 4 5 6 7 8 9
 checkCases hunt_strings "$OUT/src/hunt_strings.rex" 1 2 3 4 5 6 7 8 9 10
 checkCases hunt_stems "$OUT/src/hunt_stems.rex" 1 2 3 4 5 6 7 8
+check context_source_identity "$OUT/src/context_source_identity.rex"
 # (new lines above this one)
 echo "PASS program constructs (10): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

@@ -1029,7 +1029,7 @@ inline MessageResult (*&routineCallHook())(void *routine, const std::string &sel
     static MessageResult (*hook)(void *, const std::string &, const std::vector<Value> &, bool &) = nullptr;
     return hook;
 }
-struct EnvObject final : ObjectDispatch {
+struct EnvObject : ObjectDispatch {   // (SourcedExecutable below is one too: the same object, one message apart)
     void *handle;
     explicit EnvObject(void *h) : handle(h) {}
     EnvObject *asEnv() override { return this; }
@@ -3316,18 +3316,16 @@ inline Value realExecutable(bool method, const std::string &scopeClass, const st
     return found ? *found : nil();
 }
 // The interpreter's Method or Routine of a compiled body with the body's source lines, which the compiled object does
-// not have: SOURCE answers them, every other message goes on to the real object (also what interpreted code gets).
-struct SourcedExecutable final : ObjectDispatch {
-    Value real;
+// not have: SOURCE answers them. It is the same interpreter object (its own reference to it), so it is identical to the
+// method found by any other way, and every other message, and interpreted code, meet the object itself.
+struct SourcedExecutable final : EnvObject {
     const std::vector<std::string> *file;
     BodyLocation *at;
-    SourcedExecutable(Value r, const std::vector<std::string> *f, BodyLocation *a) : real(std::move(r)), file(f), at(a) {}
-    EnvObject *asEnv() override { return real.object->asEnv(); }
-    std::string display() const override { return real.object->display(); }
+    SourcedExecutable(void *h, const std::vector<std::string> *f, BodyLocation *a) : EnvObject(h), file(f), at(a) {}
     MessageResult sendMessage(const std::string &given, const std::vector<Value> &a) override {
         std::string s = given;
         for (char &c : s) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (s != "SOURCE" || !a.empty()) return real.object->sendMessage(given, a);
+        if (s != "SOURCE" || !a.empty()) return EnvObject::sendMessage(given, a);
         MessageResult made = envClass("ARRAY").object->sendMessage("NEW", {});
         if (!made) throw std::runtime_error("cannot create an array");
         static std::mutex guard;   // (the location changes: one taking at a time)
@@ -3345,7 +3343,8 @@ inline Value activationExecutable(bool method, const std::string &scopeClass, co
     const std::vector<std::string> *file = nullptr;
     BodyLocation *at = nullptr;
     if (!bodySourceHook()(key, file, at)) return real;
-    return Value::fromObject(std::make_shared<SourcedExecutable>(std::move(real), file, at));
+    void *own = (void *)rxobj::pinRef(rxobj::need(), (RexxObjectPtr)real.object->asEnv()->handle);
+    return Value::fromObject(std::make_shared<SourcedExecutable>(own, file, at));
 }
 inline RexxObjectPtr compiledStackFrame(RexxThreadContext *t, RexxObjectPtr standIn, const TraceFrame &f, const std::string &line, const std::string &program) {
     const ClauseInfo &who = f.table[-1];
