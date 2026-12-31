@@ -416,3 +416,8 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 ## Multi-line edits and wrapping (added 29 Dec 2026, v0.38.0)
 
 - A MULTILINE edit wraps at its width unless its options hold HSCROLL or AUTOSCROLLH, as Windows and the page. A horizontal scroll bar shows only with HSCROLL.
+
+## SORT, UPPER, LOWER, CENTER and RIGHT (added 31 Dec 2026, v0.42.0)
+
+- A list box or combo box with SORT places an item given by `add` after the last item not above it, capitals and small letters apart (CBS_SORT, LBS_SORT, and the page). `insert` puts it where it is told.
+- A MULTILINE edit with UPPER or LOWER turns its text after the user changes it, a character for a character, so the caret stays; `setText` keeps the program's case. CENTER and RIGHT align its lines.

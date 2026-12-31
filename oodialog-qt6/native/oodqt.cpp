@@ -353,6 +353,30 @@ QApplication *app = nullptr;
 
 bool has(const QString &opts, const char *word) { return opts.contains(QLatin1String(word), Qt::CaseInsensitive); }
 
+// v0.42.0: a multi-line edit with UPPER or LOWER (ES_UPPERCASE, ES_LOWERCASE): the text turned after the user changed it, as
+// the page's input handler does.  A character for a character (so the caret stays put), in the same undo step as the typing.
+void editCase(QPlainTextEdit *t, bool up) {
+    if (t->property("oodByProgram").toBool()) return;          // setText keeps the program's own case
+    const QString was = t->toPlainText();
+    QString now = was;
+    for (QChar &ch : now) ch = up ? ch.toUpper() : ch.toLower();
+    if (now == was) return;
+    const int anchor = t->textCursor().anchor(), at = t->textCursor().position();
+    const int top = t->verticalScrollBar()->value(), left = t->horizontalScrollBar()->value();
+    QSignalBlocker hush(t);
+    QTextCursor all(t->document());
+    all.joinPreviousEditBlock();
+    all.select(QTextCursor::Document);
+    all.insertText(now);
+    all.endEditBlock();
+    QTextCursor back = t->textCursor();
+    back.setPosition(anchor);
+    back.setPosition(at, QTextCursor::KeepAnchor);
+    t->setTextCursor(back);
+    t->verticalScrollBar()->setValue(top);
+    t->horizontalScrollBar()->setValue(left);
+}
+
 QString plain(const QString &text) {             // "&Name" -> "Name", "&&" -> "&"
     QString out;
     for (int i = 0; i < text.size(); ++i) {
@@ -3364,6 +3388,15 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
             if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
             if (has(c.opts, "HSCROLL") || has(c.opts, "AUTOSCROLLH")) { t->setLineWrapMode(QPlainTextEdit::NoWrap); if (!has(c.opts, "HSCROLL")) t->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); }   // (a bar only with HSCROLL) v0.38.0: no wrapping, as Windows (WS_HSCROLL, ES_AUTOHSCROLL) and the page; the designer chat, REQ-00016905
             if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
+            if (has(c.opts, "CENTER") || has(c.opts, "RIGHT")) {            // v0.42.0, ES_CENTER and ES_RIGHT: as the one-line edit
+                QTextOption o = t->document()->defaultTextOption();
+                o.setAlignment(has(c.opts, "CENTER") ? Qt::AlignHCenter : Qt::AlignRight);
+                t->document()->setDefaultTextOption(o);
+            }
+            if (has(c.opts, "UPPER") || has(c.opts, "LOWER")) {              // connected before the notices, which then read the turned text
+                const bool up = has(c.opts, "UPPER");
+                QObject::connect(t, &QPlainTextEdit::textChanged, t, [t, up] { editCase(t, up); });
+            }
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
         } else {
@@ -3386,7 +3419,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
     } else if (c.kind == "LIST") {
         auto *l = new QListWidget(parent);
         if (has(c.opts, "MULTI")) l->setSelectionMode(has(c.opts, "EXTSEL") ? QAbstractItemView::ExtendedSelection : QAbstractItemView::MultiSelection);
-        if (has(c.opts, "SORT")) l->setSortingEnabled(true);
+        if (has(c.opts, "SORT")) l->setProperty("oodSort", true);      // v0.42.0: placed by "add" (LB_INSERTSTRING does not sort)
         QObject::connect(l, &QListWidget::currentRowChanged, [d, id, l] { if (!l->property("oodByProgram").toBool()) cmd(d, d->ctrls[id], 1); });   // LBN_SELCHANGE: the user's change only (v0.21.0)
         QObject::connect(l, &QListWidget::itemDoubleClicked, [d, id] { cmd(d, d->ctrls[id], 2); });
         c.el = c.main = l;
@@ -3394,7 +3427,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         auto *b = new QComboBox(parent);
         const bool droplist = has(c.opts, "LIST") && !has(c.opts, "SIMPLE");
         b->setEditable(!droplist);
-        if (has(c.opts, "SORT")) b->setInsertPolicy(QComboBox::InsertAlphabetically);
+        if (has(c.opts, "SORT")) { b->setProperty("oodSort", true); b->setInsertPolicy(QComboBox::InsertAlphabetically); }
         if (!droplist) {
             b->setInsertPolicy(QComboBox::NoInsert);     // Enter in the edit adds no item, as on Windows
             b->installEventFilter(new SelectOnFocus(b));  // and taking the focus selects the edit's text
@@ -5288,7 +5321,7 @@ QString call(const QString &name, const QString &payload) {
             if (!c) { d->win->setWindowTitle(oa); return "1"; }
             if (c->stb) { c->stb->parts[0].text = oa; stbRender(*c->stb); return "1"; }   // (WM_SETTEXT of a status bar: its first part)
             if (auto *e = qobject_cast<QLineEdit *>(m)) { e->setText(oa); return "1"; }
-            if (auto *t = qobject_cast<QPlainTextEdit *>(m)) { t->setPlainText(QString(oa).replace("\r\n", "\n")); return "1"; }
+            if (auto *t = qobject_cast<QPlainTextEdit *>(m)) { t->setProperty("oodByProgram", true); t->setPlainText(QString(oa).replace("\r\n", "\n")); t->setProperty("oodByProgram", QVariant()); return "1"; }
             if (auto *cb = qobject_cast<QComboBox *>(m)) { if (cb->isEditable()) cb->setEditText(oa); return "1"; }
             c->rawText = oa;
             if (auto *l = qobject_cast<QLabel *>(m)) l->setText(plain(oa));
@@ -5506,8 +5539,14 @@ QString call(const QString &name, const QString &payload) {
         auto *cb = qobject_cast<QComboBox *>(m);
         if (op == "add" || op == "insert") {
             const QString text = op == "add" ? oa : ob;
-            const int at = op == "add" ? -1 : oa.toInt();
-            if (lw) { if (at < 0 || at >= lw->count()) { lw->addItem(text); return QString::number(lw->row(lw->findItems(text, Qt::MatchExactly).value(0))); } lw->insertItem(at, text); return QString::number(at); }
+            int at = op == "add" ? -1 : oa.toInt();
+            const bool sorted = op == "add" && m->property("oodSort").toBool();
+            if (sorted && (lw || cb)) {                   // v0.42.0, CBS_SORT and LBS_SORT: after the last item not above it, case apart, as the page
+                const int n = lw ? lw->count() : cb->count();
+                const QString key = text.toCaseFolded();
+                for (at = 0; at < n && QString::localeAwareCompare((lw ? lw->item(at)->text() : cb->itemText(at)).toCaseFolded(), key) <= 0; ++at) {}
+            }
+            if (lw) { if (at < 0 || at >= lw->count()) { lw->addItem(text); return QString::number(sorted ? lw->count() - 1 : lw->row(lw->findItems(text, Qt::MatchExactly).value(0))); } lw->insertItem(at, text); return QString::number(at); }
             if (cb) {
                 // Qt makes the first item added the current one.  Windows leaves an editable combo's edit as it
                 // was, and so does the page's datalist input; a drop-down list keeps Qt's way, as the page's <select> does.
@@ -5515,7 +5554,7 @@ QString call(const QString &name, const QString &payload) {
                 const QString edit = cb->currentText();
                 QSignalBlocker hush(cb);
                 int r;
-                if (at < 0 || at >= cb->count()) { cb->addItem(text); r = cb->findText(text); } else { cb->insertItem(at, text); r = at; }
+                if (at < 0 || at >= cb->count()) { cb->addItem(text); r = sorted ? cb->count() - 1 : cb->findText(text); } else { cb->insertItem(at, text); r = at; }
                 if (was < 0 && cb->isEditable()) { cb->setCurrentIndex(-1); cb->setEditText(edit); }
                 return QString::number(r);
             }
@@ -7934,7 +7973,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.41.0",
+    "0.42.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
