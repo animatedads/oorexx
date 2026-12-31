@@ -1,7 +1,7 @@
-ooPaint test release (ooPaint v0.10.0, ooDialog for ooRexx/WASM v0.43.2)
+ooPaint test release (ooPaint v0.11.0, ooDialog for ooRexx/WASM v0.43.2)
 ========================================================================
 
-Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  This note written by Claude (Opus 5.5).
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  This note written by Claude (Opus 5.5).  v0.11.0 by Claude (Sonnet 5.6).
 ooRexx/WASM runtime: Josep Maria Blasco (oorexxwasm 0.2.5).  ooDialog: Rexx Language Association.
 
 ooPaint is a natural-media paint program (oil, watercolour, chalk, pencil, palette knife;

@@ -1,6 +1,6 @@
-# ooPaint: natural-media painting in ooDialog (v0.10.0)
+# ooPaint: natural-media painting in ooDialog (v0.11.0)
 
-Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
+Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5); the v0.11.0 parts (undo of Dry and Clear) coded and written by Claude (Sonnet 5.6).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
 
 ooPaint is a paint program built only from ooDialog's own classes: a UserDialog with a
@@ -229,11 +229,18 @@ thickness and wet flag before the cell's first change (`PigmentGrid~startJournal
 `stopJournal`); the layer's drying clock and its command count are kept with it. Undoing that
 stroke, when it is the last command on its layer, puts the cells back
 (`PaintDocument~undoInPlace`) and only draws: the layer is not dirty, it is the lowest that
-changed. Anything else (a stroke from a loaded file, a Dry, a Clear, a journal no longer kept)
-is undone by the rebuild, as before. Journals are kept for the last 16 strokes made with the
-pointer. `undotest` (below) checks that after two strokes, oil and eraser, are undone in place
+changed. Anything else (a stroke from a loaded file, a journal no longer kept) is undone by the
+rebuild, as before. Journals are kept for the last 16 commands (a stroke is one; Dry all layers
+is one per layer).
+
+**Dry and Clear (v0.11.0).** Undoing Dry all layers used to leave the layers dry: the step left
+the record but nothing put the water back. Each layer's Dry now keeps a journal of the cells it
+dries, and the undo restores them; no colour changes, so nothing is drawn. Clear throws the grid
+away, so it keeps a snapshot of the whole grid (`PigmentGrid~snapshot`, `restoreSnapshot`); its
+undo puts the grid back and draws, without working the layer again (0.68 s in Chromium for the
+demo's paint layer, one run). `undotest` (below) checks that after two strokes, oil and eraser, are undone in place
 every cell's colour, wetness and thickness, the wet cells and the drying clocks are as in a
-picture that never had them.
+picture that never had them, and the same after Dry all layers and after Clear are undone.
 
 Undo of a stroke on the demo picture (t42), measured on this machine: 2.29 s on v0.8.0, 0.67 s
 on v0.9.0 in Chromium, 0.74 s in Firefox 155 and in WebKit 26.6; what is left is the drawing of
@@ -325,7 +332,7 @@ Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest
 `sketch_photo.bmp`, the same drawing made dim, uneven and faint, is, and traces to at least
 half its lines; every provider gives the same record) and `rexx tests/undotest.rex` (undo in
 place leaves every grid as a picture without the strokes; with the restore switched off it
-fails: 7,510 wet cells against 7,198).
+fails: 7,510 wet cells against 7,198, and 0 against 75,205 and 7,198 for Dry and Clear).
 
 **A test bundle for someone else.** `bundle/` holds the page, the local servers and the start
 scripts of a zip that runs ooPaint in a browser with nothing installed: `start-windows.bat`
