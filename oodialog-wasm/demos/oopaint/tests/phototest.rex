@@ -1,5 +1,5 @@
 /* phototest.rex: a photo of a pencil sketch on paper is taken as a photo and
-   flattened; the same drawing clean is not; every kernel provider traces the
+   flattened, and the shadow down its side is not traced; the same drawing clean is not; every kernel provider traces the
    photo to the same record.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
    Run from demos/oopaint: rexx tests/phototest.rex */
@@ -17,6 +17,8 @@ do entry over .PaintRegistry~kernelProviders
   if \r[1] then fails = fails + 1
   if r[2] * 2 < clean[2] then fails = fails + 1           -- at least half the clean drawing's lines
   records~append(r[4])
+  say "  strokes wholly in the left edge strip:" r[5]
+  if r[5] \== 0 then fails = fails + 1
 end
 same = 1
 do i = 2 to records~items
@@ -41,5 +43,15 @@ trace: procedure
   text = s~charin(1, s~chars)
   s~close
   call SysFileDelete "phototest.oop"
-  return .array~of(t~photo, t~lines, t~hatches, text)
+  parse value t~area with ax ay aw ah                    -- the shadow down the photo's left side must not be traced
+  edge = ax + aw * 6 / 100
+  inEdge = 0
+  doc~replay(.NullRenderer~new)                          -- a stroke knows its box only once it has run
+  L = doc~layer(doc~layers~items)
+  do cmd over L~commands
+    if cmd~bbox == .nil then iterate
+    parse value cmd~bbox with x1 y1 x2 y2
+    if x2 <= edge then inEdge = inEdge + 1
+  end
+  return .array~of(t~photo, t~lines, t~hatches, text, inEdge)
 ::requires "ooPaint.cls"
