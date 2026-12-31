@@ -83,6 +83,7 @@ public class OodJavaPlayer extends Thread {
     private void click(Component c, String want) throws Exception {
         edt(() -> {
             if (c instanceof AbstractButton) { ((AbstractButton) c).doClick(60); return null; }
+            if (c instanceof JTextComponent) c.requestFocusInWindow();   // a click in an edit control moves the focus there
             if (c instanceof JTabbedPane) { JTabbedPane p = (JTabbedPane) c; for (int i = 0; i < p.getTabCount(); i++) if (match(plain(p.getTitleAt(i)), want)) { p.setSelectedIndex(i); return null; } }
             if (c instanceof JList) { JList<?> l = (JList<?>) c; for (int i = 0; i < l.getModel().getSize(); i++) if (match(plain(String.valueOf(l.getModel().getElementAt(i))), want)) { l.setSelectedIndex(i); return null; } }
             Point p = new Point(c.getWidth() / 2, c.getHeight() / 2); long t = System.currentTimeMillis();
@@ -129,6 +130,22 @@ public class OodJavaPlayer extends Thread {
         List<String> v = new ArrayList<>();
         switch (what) {
             case "dlgCount": return String.valueOf(ws.size());
+            case "tabCur":                               // the current tab of the first tab control
+                for (Component c : top) if (c instanceof JTabbedPane && c.isShowing()) { JTabbedPane p = (JTabbedPane) c; return p.getSelectedIndex() < 0 ? "" : plain(p.getTitleAt(p.getSelectedIndex())); }
+                return "no tab control";
+            case "gbTitle":                              // the first group box: its title and where it sits
+                for (Component c : top) if (c instanceof JComponent && c.isShowing() && ((JComponent) c).getBorder() instanceof javax.swing.border.TitledBorder) { javax.swing.border.TitledBorder b = (javax.swing.border.TitledBorder) ((JComponent) c).getBorder(); int j = b.getTitleJustification();
+                    return plain(b.getTitle()) + " " + (j == javax.swing.border.TitledBorder.RIGHT || j == javax.swing.border.TitledBorder.TRAILING ? "right" : j == javax.swing.border.TitledBorder.CENTER ? "center" : "left"); }
+                return "";
+            case "lvHead":                               // lvHead N: the first list view's header N, its text and alignment
+                for (Component c : top) if (c instanceof JTable && c.isShowing()) { JTable t = (JTable) c; int k = Integer.parseInt(arg.trim()); if (k >= t.getColumnCount()) return "no column";
+                    javax.swing.table.TableColumn col = t.getColumnModel().getColumn(k); javax.swing.table.TableCellRenderer r = col.getHeaderRenderer() != null ? col.getHeaderRenderer() : t.getTableHeader().getDefaultRenderer();
+                    Component h = r.getTableCellRendererComponent(t, col.getHeaderValue(), false, false, -1, k); int a = h instanceof JLabel ? ((JLabel) h).getHorizontalAlignment() : SwingConstants.LEFT;
+                    String txt = h instanceof JLabel ? plain(((JLabel) h).getText()) : plain(String.valueOf(col.getHeaderValue()));
+                    return txt + " " + (a == SwingConstants.RIGHT || a == SwingConstants.TRAILING ? "right" : a == SwingConstants.CENTER ? "center" : "left"); }
+                return "no list-view";
+            case "stbAll": {                             // every status bar part's text, run together
+                StringBuilder b = new StringBuilder(); for (Component c : top) if ("ood-stbpart".equals(c.getName()) && c.isShowing()) b.append(plain(((JLabel) c).getText())); return b.toString(); }
             case "childCount": case "childShown": {     // the child dialogs shown (the renderer names them ood-child): their number, or the first static text of each, sorted, joined by |
                 int count = 0;
                 for (Component c : top) if ("ood-child".equals(c.getName()) && c.isShowing()) { count++; List<Component> in = new ArrayList<>(); walk(c, in); for (Component k : in) if (k instanceof JLabel && !"ood-child".equals(k.getName())) { v.add(plain(((JLabel) k).getText())); break; } }
@@ -151,7 +168,10 @@ public class OodJavaPlayer extends Thread {
     /** the kind a selector names: edit, check, static, sbar; null when the player does not know it */
     private static String kindOf(String sel) {
         String s = sel.replaceAll(">>\\s*nth=\\d+", "").replaceAll(":not\\(:empty\\)", "").trim();
-        if (s.matches("\\.ood-dlg (input|input\\.ood-edit|\\.ood-edit|textarea)")) return "edit";
+        if (s.matches("\\.ood-(dlg|child) (input|input\\.ood-edit|\\.ood-edit|textarea)")) return "edit";
+        if (s.equals(".ood-ud")) return "ud";
+        if (s.equals(".ood-ud button:first-child")) return "udup";
+        if (s.equals(".ood-ud button:last-child")) return "uddown";
         if (s.matches("(\\.ood-(dlg|child) )?\\.ood-check( input)?")) return "check";
         if (s.equals(".ood-dlg > .ood-client > button")) return "ownbutton";
         if (s.matches("(\\.ood-dlg )?\\.ood-static")) return "static";
@@ -171,6 +191,9 @@ public class OodJavaPlayer extends Thread {
                     if (c instanceof Window || !c.isShowing()) continue;
                     boolean is = kind.equals("edit") ? c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
+                               : kind.equals("ud") ? "ood-ud".equals(c.getName())
+                               : kind.equals("udup") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(0) == c
+                               : kind.equals("uddown") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(c.getParent().getComponentCount() - 1) == c
                                : kind.equals("ownbutton") ? c instanceof JButton && !inChild(c)
                                : kind.equals("sbar") ? c instanceof JScrollBar && !(c.getParent() instanceof JScrollPane)
                                : c instanceof JLabel || (c instanceof JTextComponent && !((JTextComponent) c).isEditable());
@@ -270,8 +293,9 @@ public class OodJavaPlayer extends Thread {
                     String left = cut < 0 ? rest : rest.substring(0, cut).trim(); String what = left.split("\\s+")[0];
                     final String parg = left.substring(what.length()).trim();
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
+                    if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
-                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim(); target = parg;
                     if (what.matches("text|value") && kindOf(target) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     long end = System.currentTimeMillis() + 5000; String got = null; final String w = what;
@@ -282,7 +306,7 @@ public class OodJavaPlayer extends Thread {
                         if (value.equals(got)) break;
                         Thread.sleep(100);
                     }
-                    if (!value.equals(got)) { say("RESULT STEPFAILED line " + n + ": " + line + " | got: " + got); closeAll(6000); return; }
+                    if (!value.equals(got)) { say("RESULT STEPFAILED line " + n + ": " + line + " | got: " + got + " | " + describe()); closeAll(6000); return; }
                     continue;
                 }
                 if (verb.equals("focus") && sel.equals(".ood-dlg") && text != null) {

@@ -21,6 +21,20 @@ program end without an error when its windows are closed. A probe is not a pass 
 Most steps files are written for the browser page (`eval`, `expect`); playing them needs Java
 dialects, as the Qt6 renderer has.
 
+## Results at dev25 (30 December 2026, fourth pass)
+
+62 tests on native ooRexx 5.3 with BSF4ooRexx: 19 play to the end with the expected output, 26 of 26 probed
+tests show a window and end, 17 stop at a step the player does not know. That run was made before the message
+box fix below; in it t02_timed failed (the fault the fix is for). After the fix t02_timed played 30 times of 30
+on native ooRexx and 3 of 3 on rexxj; it has no expected output, so it is not counted as a pass.
+The three new passes (t10_propsheet, t28_scattered, t30_usermsg) also pass on rexxj. The whole set was not
+rerun on rexxj, and not rerun on native ooRexx after the message box fix.
+
+Playing the tests found four faults of the renderer, fixed in dev25 (see `oodialog-java/README.md`).
+
+New in the player: `expect tabCur|gbTitle|lvHead N|stbAll`, the up-down control and its two buttons, an edit
+control in a child dialog, and a click in an edit control moves the focus there.
+
 ## Results at dev24 (30 December 2026, third pass)
 
 62 tests on native ooRexx 5.3 with BSF4ooRexx: 16 play to the end with the expected output, 26 of 26 probed

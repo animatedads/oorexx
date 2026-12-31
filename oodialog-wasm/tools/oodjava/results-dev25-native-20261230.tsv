@@ -1,0 +1,62 @@
+t01_simple	PLAY	0	same	played		
+t02_timed	PLAY	0	-	STEPFAILED line 1: wait .ood-msgbox >> text=Proceed? | showing: window "Information" 262x90 components 14; 		
+t03_views	PLAY	0	differs	UNSUPPORTED line 3: click .ood-lv th >> text=Role		
+t04_menu	PLAY	0	same	played		
+t05_misc	PLAY	0	differs	UNSUPPORTED line 6: click .ood-dtp .ood-dtp-f >> nth=0		
+t06_resdialog	PLAY	0	same	played		
+t07_bitmaps	PLAY	0	differs	UNSUPPORTED line 1: wait .ood-image img		
+t08_keys	PLAY	0	same	played		
+t09_filedialog	PROBE	0	differs	closed	window "Pick a text file" 455x308 components 25; 	
+t10_propsheet	PLAY	0	same	played		
+t11_controldialog	PLAY	0	same	played		
+t12_tips	PROBE	0	differs	closed	window "Tips and image lists" 315x158 components 19; 	
+t13_resize	PROBE	0	differs	closed	window "Resize me" 280x140 components 16; 	
+t14_owned	PLAY	0	same	played		
+t15_shell	PLAY	0	differs	UNSUPPORTED line 5: expect [...document.querySelectorAll('.ood-dlg select[size] option')].map(o => o.textContent).join(',') ==> [..],b.cls		
+t16_winnames	PLAY	0	same	played		
+t17_srcdir	PLAY	0	same	played		
+t18_pagedtab	PROBE	0	same	closed	window "Paged tab" 385x228 components 28; 	
+t20_lvrows	PLAY	0	same	played		
+t21_natives	PLAY	124	differs	TIMEOUT UNSUPPORTED line 12: press F6		
+t22_statusbar	PLAY	0	differs	UNSUPPORTED line 6: expect stbDocked ==> True		
+t23_toolbar	PLAY	0	differs	UNSUPPORTED line 6: expect tbDocked ==> True		
+t24_fit	PROBE	0	same	closed	window "Far away" 350x210 components 7; 	
+t25_rebar	PROBE	0	differs	closed	window "Re-bar" 455x228 components 27; 	
+t26_scrollbar	PROBE	0	differs	closed	window "Scroll bar" 420x193 components 20; 	
+t27_sheetpages	PLAY	0	same	played		
+t28_scattered	PLAY	0	same	played		
+t29_sheetpopup	PLAY	0	same	played		
+t30_usermsg	PLAY	0	same	played		
+t31_kdeimages	PLAY	0	same	UNSUPPORTED line 7: expect svgImages ==> 2		
+t32_tabowner	PLAY	0	differs	UNSUPPORTED line 11: expect childInTab Page Beta ==> True		
+t33_customize	PROBE	0	differs	closed	window "Custom open" 455x595 components 39; 	
+t34_gridinfo	PLAY	0	differs	UNSUPPORTED line 2: click .ood-dlg >> button:text-is("Run")		
+t35_imagelists	PLAY	0	differs	UNSUPPORTED line 10: expect lvMask ==> masked 96x32 corner 0,0,0,0 middle 200,0,0,255		
+t37_lvtvevents	PROBE	0	differs	closed	window "List and tree events" 578x350 components 54; 	
+t38_dtpevents	PLAY	0	differs	UNSUPPORTED line 9: expect dtpTexts ==> Q1 quarter, from Mar 15, 2026 at 09:30 | 7/4/2026 | 1/31/2026		
+t39_dlgevents	PROBE	0	differs	closed	window "Main" 350x193 components 9; 	
+t40_ilmore	PROBE	0	differs	closed	window "More image lists" 385x228 components 25; 	
+t41_udaccel	PROBE	0	differs	closed	window "Acceleration" 280x140 components 12; 	
+t42_oopaint	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t43_oopaint_tools	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t44_gdibatch	PLAY	0	-	UNSUPPORTED line 8: expect dlgHas last pixel 16711680 ==> True		
+t45_dropfiles	PROBE	0	differs	closed	window "Drop files here" 385x210 components 17; 	
+t46_scaledrect	PLAY	0	same	UNSUPPORTED line 10: expect size .ood-dlg .ood-c >> nth=0 ==> 700 263		
+t47_onepaint	PLAY	0	same	UNSUPPORTED line 10: watchpixel .ood-dlg .ood-c >> nth=0 @ 5 5		
+t48_catdlg	PROBE	0	differs	closed	window "Category test" 455x263 components 32; 	
+t49_testhooks	PLAY	0	same	played		
+t50_messages	PLAY	0	differs	UNSUPPORTED line 10: expect fontFamily .ood-dlg input >> nth=0 ==> Courier New		
+t51_events	PROBE	0	differs	closed	window "Events" 560x368 components 103; 	
+t52_barevents	PROBE	0	differs	closed	window "Bar events" 560x333 components 71; 	
+t53_clipboard	PLAY	0	same	played		
+t53_multifile	PROBE	0	differs	closed	window "Pick two files" 455x308 components 25; 	
+t53_oopaint_view	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t54_oopaint_sketch	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t54_sysini	NOSTEPS	0	same			
+t55_fastdrag	PROBE	0	differs	closed	window "t55 fast drag" 315x158 components 8; 	
+t55_oopaint_drop	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t56_lastmove	PROBE	0	differs	closed	window "t56 last move" 315x158 components 8; 	
+t56_oopaint_new	PROBE	0	same	closed	window "ooPaint - untitled" 784x501 components 98; 	
+t57_sbarend	PLAY	0	same	played		
+t58_sizingmin	PROBE	0	same	closed	window "t58: a title long enough to keep the dialog wide" 455x210 components 7; 	
+t59_trackbarsel	PLAY	0	same	played		

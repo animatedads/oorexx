@@ -279,7 +279,10 @@ public final class SwingRenderer implements AutoCloseable {
             case "BUTTON" -> c.main=new Gdi.BitmapButton(label(c.text));
             case "CHECK" -> c.main=has(c.opts,"3STATE")?new StandardControls.TriCheck(label(c.text)):new JCheckBox(label(c.text));
             case "RADIO" -> {JRadioButton b=new JRadioButton(label(c.text)); d.group.add(b);c.main=b;}
-            case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;}
+            case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;
+                // dev25: SS_NOTIFY: a click is STN_CLICKED (0), a double click STN_DBLCLK (1), as the page sends them
+                if(c.kind.equals("STATIC")&&has(c.opts,"NOTIFY"))l.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){
+                    if(e.getButton()==MouseEvent.BUTTON1&&l.isEnabled()&&dialogs.containsKey(d.key))fire(d.key,"CMD",c.id,e.getClickCount()==2?"1":"0","");}});}
             case "GROUP" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createTitledBorder(label(c.text)));c.main=p;}
             case "FRAME" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createLineBorder(Color.GRAY));c.main=p;}
             case "EDIT" -> {JTextComponent t=has(c.opts,"MULTILINE")?new JTextArea(c.text):new StandardControls.EditField(c.text,has(c.opts,"PASSWORD"));
@@ -347,6 +350,22 @@ public final class SwingRenderer implements AutoCloseable {
         c.main.setFont(d.font);c.view.setFont(d.font);if(has(c.opts,"NOTAB"))c.main.setFocusable(false);c.main.setEnabled(!has(c.opts,"DISABLED"));c.view.setVisible(!has(c.opts,"HIDDEN"));
         if(c.main instanceof AbstractButton b){if((c.kind.equals("CHECK")||c.kind.equals("RADIO"))&&has(c.opts,"LTEXT"))b.setHorizontalTextPosition(SwingConstants.LEFT);b.addMouseListener(new MouseAdapter(){public void mouseEntered(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","1");}public void mouseExited(MouseEvent e){SwingRenderer.this.notify(d,c,"HOTITEM","0");}});b.addActionListener(e->{if(has(c.opts,"3STATE")){setCheckState(c,b,(c.state+1)%3);}cmd(d,c,0,true);});if(has(c.opts,"DEFAULT"))d.def=c.id;}
         c.main.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,6,false);else if(c.kind.equals("EDIT"))cmd(d,c,0x100,false);}public void focusLost(FocusEvent e){if(c.main instanceof AbstractButton)cmd(d,c,7,false);else if(c.kind.equals("EDIT")){if(c.textLimit!=null)c.textLimit.typing=false;cmd(d,c,0x200,false);}}});
+        /* dev25: the notifications every control has (connectNotifyEvent), sent only when connected, as the page:
+           NM_CLICK, NM_DBLCLK (after its two clicks), NM_RCLICK, NM_SETFOCUS, NM_KILLFOCUS, NM_RETURN.
+           A date-time picker sends its own focus notices. */
+        {
+            Component inner=c.main instanceof JScrollPane sp&&sp.getViewport().getView()!=null?sp.getViewport().getView():c.main;
+            MouseAdapter nm=new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){
+                if(e.getButton()==MouseEvent.BUTTON1){SwingRenderer.this.notify(d,c,"NM_CLICK","");if(e.getClickCount()==2)SwingRenderer.this.notify(d,c,"NM_DBLCLK","");}
+                else if(e.getButton()==MouseEvent.BUTTON3)SwingRenderer.this.notify(d,c,"NM_RCLICK","");}};
+            inner.addMouseListener(nm);if(inner!=c.main)c.main.addMouseListener(nm);
+            FocusAdapter nf=new FocusAdapter(){
+                boolean within(FocusEvent e){Component o=e.getOppositeComponent();return o!=null&&(o==c.view||SwingUtilities.isDescendingFrom(o,c.view));}
+                @Override public void focusGained(FocusEvent e){if(!within(e)&&!c.kind.equals("DATETIMEPICKER"))SwingRenderer.this.notify(d,c,"NM_SETFOCUS","");}
+                @Override public void focusLost(FocusEvent e){if(!within(e)&&!c.kind.equals("DATETIMEPICKER"))SwingRenderer.this.notify(d,c,"NM_KILLFOCUS","");}};
+            inner.addFocusListener(nf);
+            inner.addKeyListener(new KeyAdapter(){@Override public void keyPressed(KeyEvent e){if(e.getKeyCode()==KeyEvent.VK_ENTER)SwingRenderer.this.notify(d,c,"NM_RETURN","");}});
+        }
         c.view.setBounds(round(num(get(r,"x"))*d.fx),round(num(get(r,"y"))*d.fy),Math.max(1,round(num(get(r,"cx"))*d.fx)),Math.max(1,round((c.kind.equals("COMBO")&&!has(c.opts,"SIMPLE")?12:num(get(r,"cy")))*d.fy)));
         d.panel.add(c.view);if(has(c.opts,"OWNER"))d.panel.setComponentZOrder(c.view,0);d.all.add(c);if(!c.id.equals("-1"))d.controls.put(c.id,c);
         if(c.advanced instanceof CommonControls.UpDown ud&&ud.buddy!=0&&(has(c.opts,"LEFT")||has(c.opts,"RIGHT"))){
@@ -835,7 +854,13 @@ public final class SwingRenderer implements AutoCloseable {
             default:names=new String[]{"OK"};ids=new int[]{1};
         }
         int icon=switch(at(a,4).toUpperCase(Locale.ROOT)){case "ERROR","HAND","STOP"->JOptionPane.ERROR_MESSAGE;case "WARNING","EXCLAMATION"->JOptionPane.WARNING_MESSAGE;case "QUESTION"->JOptionPane.QUESTION_MESSAGE;case "INFORMATION","ASTERISK"->JOptionPane.INFORMATION_MESSAGE;default->JOptionPane.PLAIN_MESSAGE;};
-        SwingUtilities.invokeLater(()->{int n=JOptionPane.showOptionDialog(KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),at(a,1),at(a,2),JOptionPane.DEFAULT_OPTION,icon,messageIcon(icon),names,names[0]);int answer=n>=0?ids[n]:Arrays.stream(ids).anyMatch(i->i==2)?2:ids[0];fire("-"+token,"MSGBOX",token,s(answer),"");});
+        /* dev25: a box whose owner is disposed is disposed with it by Swing, and then answered as if closed (Yes, for a
+           Yes/No box).  Seen about 1 run in 10 with TimedMessage followed by askDialog (t02_timed): the box was owned by
+           the timed dialog as it ended.  A box closed that way is shown again without an owner; a window that is no
+           longer displayable is not taken as owner. */
+        SwingUtilities.invokeLater(()->{Window owner=KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();if(owner!=null&&(!owner.isDisplayable()||!owner.isShowing()))owner=null;
+            int n;while(true){n=JOptionPane.showOptionDialog(owner,at(a,1),at(a,2),JOptionPane.DEFAULT_OPTION,icon,messageIcon(icon),names,names[0]);if(n<0&&owner!=null&&!owner.isDisplayable()&&!closed){owner=null;continue;}break;}
+            int answer=n>=0?ids[n]:Arrays.stream(ids).anyMatch(i->i==2)?2:ids[0];fire("-"+token,"MSGBOX",token,s(answer),"");});
         return "1";
     }
     private static String text(Control c){
@@ -940,7 +965,8 @@ public final class SwingRenderer implements AutoCloseable {
             case "lineOf":case "lineStart":case "lineLen":{JTextComponent t=StandardControls.edit(m);if(t==null)break;int i=a.isEmpty()?-1:num(a);return s(name.equals("lineOf")?StandardControls.lineOf(t,i):name.equals("lineStart")?StandardControls.lineStart(t,i):StandardControls.lineLen(t,i));}
             case "tabSize":if(StandardControls.edit(m) instanceof JTextArea area){area.setTabSize(Math.max(1,num(a)));return "1";}if(StandardControls.edit(m)!=null)return "1";break;
             case "pointFont":{Font fnt=font(a,b).deriveFont((z.contains("B")?Font.BOLD:0)|(z.contains("I")?Font.ITALIC:0));m.setFont(fnt);v.setFont(fnt);if(c==null)d.font=fnt;v.revalidate();v.repaint();return "1";}
-            case "childAt":for(int i=d.all.size()-1;i>=0;i--){Control k=d.all.get(i);if(!k.id.equals("-1")&&k.view.isVisible()&&k.view.getBounds().contains(num(a),num(b)))return k.id;}return "0";
+            case "childAt":if(!new Rectangle(0,0,d.panel.getWidth(),d.panel.getHeight()).contains(num(a),num(b)))return "";   // dev25: outside the dialog: no window (the layer answers 0)
+                for(int i=d.all.size()-1;i>=0;i--){Control k=d.all.get(i);if(!k.id.equals("-1")&&k.view.isVisible()&&k.view.getBounds().contains(num(a),num(b)))return k.id;}return "0";
             case "sel":{JTextComponent t=StandardControls.edit(m);if(t!=null)return (t.getSelectionStart()+1)+" "+(t.getSelectionEnd()+1);break;}
             case "replaceSel":{JTextComponent t=StandardControls.edit(m);if(t!=null){t.replaceSelection(a);return "1";}break;}
             case "line":if(m instanceof JTextComponent t){String[] lines=t.getText().split("\n",-1);int n=num(a)-1;return valid(n,lines.length)?lines[n]:"";}break;
