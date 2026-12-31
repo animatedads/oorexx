@@ -223,7 +223,7 @@ final class CommonControls {
         final JButton prev=new JButton("‹"),next=new JButton("›"),footer=new JButton();
         final JLabel title=new JLabel("",SwingConstants.CENTER);final JButton[] cells=new JButton[42];
         Month(String opts,Views.Notice note){
-            super(new BorderLayout());this.note=note;noToday=has(opts,"NOTODAY");dayState=has(opts,"DAYSTATE");
+            super(new BorderLayout());title.setName("ood-mc-title");grid.setName("ood-mc-grid");this.note=note;noToday=has(opts,"NOTODAY");dayState=has(opts,"DAYSTATE");
             prev.setMargin(new Insets(0,2,0,2));next.setMargin(new Insets(0,2,0,2));header.add(prev,BorderLayout.WEST);header.add(title);header.add(next,BorderLayout.EAST);
             add(header,BorderLayout.NORTH);add(grid);if(!noToday)add(footer,BorderLayout.SOUTH);releaseOn(this);releaseOn(header);releaseOn(title);releaseOn(grid);releaseOn(prev);releaseOn(next);releaseOn(footer);
             title.addMouseListener(new MouseAdapter(){public void mouseClicked(MouseEvent e){if(SwingUtilities.isLeftMouseButton(e)&&isEnabled()&&!mode.equals("century"))setMode(MODES.get(MODES.indexOf(mode)+1));}});
@@ -322,10 +322,14 @@ final class CommonControls {
         JPopupMenu popup;boolean mute;String low="",high="";
         DateTime(String opts,Views.Notice note){
             super(new BorderLayout());this.note=note;time=has(opts,"TIME");canParse=has(opts,"CANPARSE");defaultJavaFormat=regionalPattern(locale,time,has(opts,"LONG"));defaultFormat=windowsPattern(defaultJavaFormat);
-            spinner=new JSpinner(new SpinnerDateModel());spinner.setLocale(locale);check=has(opts,"SHOWNONE")?new JCheckBox("",true):null;
+            /* dev28: the arrows step the selected field, as Windows' up-down does */
+            spinner=new JSpinner(new SpinnerDateModel(){
+                @Override public Object getNextValue(){return stepped(1);}
+                @Override public Object getPreviousValue(){return stepped(-1);}
+            });setName("ood-dtp");spinner.setLocale(locale);check=has(opts,"SHOWNONE")?new JCheckBox("",true):null;if(check!=null)check.addFocusListener(focus);
             add(spinner);if(check!=null){add(check,BorderLayout.WEST);check.addActionListener(e->{enableChildren(isEnabled());changed();});}
             drop=time||has(opts,"UPDOWN")?null:new JButton("▾");
-            if(drop!=null){drop.setMargin(new Insets(0,2,0,2));add(drop,BorderLayout.EAST);drop.addActionListener(e->open());}
+            if(drop!=null){drop.setName("ood-dtp-drop");drop.addFocusListener(focus);drop.setMargin(new Insets(0,2,0,2));add(drop,BorderLayout.EAST);drop.addActionListener(e->open());}
             format("");spinner.addChangeListener(e->{if(!mute){if(check!=null)check.setSelected(true);enableChildren(isEnabled());changed();refreshFields();ask();}});
         }
         static LocalDateTime local(Date d){return LocalDateTime.ofInstant(d.toInstant(),ZoneId.systemDefault());}
@@ -370,14 +374,47 @@ final class CommonControls {
             tokens=tokenize(f.isEmpty()?defaultFormat:f);List<Integer> ix=new ArrayList<>();Set<String> names=new LinkedHashSet<>();
             for(int i=0;i<tokens.size();i++){Token t=tokens.get(i);if(t.field&&!t.text.startsWith("g"))ix.add(i);if(t.field&&t.text.startsWith("X"))names.add(t.text);}
             fields=List.copyOf(ix);callbacks=List.copyOf(names);selected=fields.isEmpty()?-1:fields.get(0);
-            if(f.isEmpty()||callbacks.isEmpty()&&tokens.stream().noneMatch(t->t.field&&t.text.startsWith("g"))){
-                fieldView=null;JSpinner.DateEditor editor=new JSpinner.DateEditor(spinner,f.isEmpty()?defaultJavaFormat:pattern(f));editor.getFormat().setDateFormatSymbols(java.text.DateFormatSymbols.getInstance(locale));editor.getFormat().setLenient(false);spinner.setEditor(editor);
-            }else{
-                fieldView=new JPanel();fieldView.setLayout(new BoxLayout(fieldView,BoxLayout.X_AXIS));fieldView.setFocusable(true);fieldView.setBackground(UIManager.getColor("TextField.background"));
-                fieldView.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){refreshFields();}public void focusLost(FocusEvent e){refreshFields();}});
-                spinner.setEditor(fieldView);refreshFields();
+            /* dev28: every format is shown field by field, as Windows' picker is edited.  Ruling of the clarify
+               chat, Claude (Opus 5.6), 31 Dec 2026, REQ-00018001.  Until dev27 a format without callback
+               fields used Swing's text editor. */
+            if(fieldView==null){
+                fieldView=new JPanel();fieldView.setName("ood-dtp-view");fieldView.setLayout(new BoxLayout(fieldView,BoxLayout.X_AXIS));fieldView.setFocusable(true);fieldView.setBackground(UIManager.getColor("TextField.background"));
+                fieldView.addFocusListener(focus);fieldView.addFocusListener(new FocusAdapter(){public void focusGained(FocusEvent e){refreshFields();}public void focusLost(FocusEvent e){typed="";refreshFields();}});
             }
+            if(spinner.getEditor()!=fieldView)spinner.setEditor(fieldView);refreshFields();
             enableChildren(isEnabled());ask();
+        }
+        /** the text a person sees */
+        String shownText(){
+            if(parse!=null)return parse.getText();StringBuilder b=new StringBuilder();for(Token t:tokens)b.append(tokenText(t));return b.toString();
+        }
+        /** the date with field f changed by delta; a field wraps inside itself */
+        LocalDateTime step(String f,LocalDateTime d,int delta){
+            return switch(f.charAt(0)){
+                case 'd'->f.length()>=3?d.plusDays(delta):d.withDayOfMonth(1+Math.floorMod(d.getDayOfMonth()-1+delta,d.toLocalDate().lengthOfMonth()));
+                case 'M'->d.withMonth(1+Math.floorMod(d.getMonthValue()-1+delta,12));case 'y'->d.withYear(Math.max(1601,Math.min(9999,d.getYear()+delta)));
+                case 'h','H'->d.withHour(Math.floorMod(d.getHour()+delta,24));case 'm'->d.withMinute(Math.floorMod(d.getMinute()+delta,60));case 's'->d.withSecond(Math.floorMod(d.getSecond()+delta,60));case 't'->d.withHour((d.getHour()+12)%24);default->d;};
+        }
+        /** the arrows' next value, held inside the range as the Up and Down keys are; null for a callback field */
+        private Date stepped(int delta){
+            typed="";if(selected<0||tokens.get(selected).text.startsWith("X"))return null;
+            Date d=date(step(tokens.get(selected).text,local((Date)spinner.getValue()),delta).format(ISO));
+            return clamp(d);
+        }
+        /* dev28: the picker's own focus notices.  Its parts (field view, F2 box, check box, drop button and
+           calendar) are one control, so the question is asked after the focus has settled. */
+        boolean focused;
+        final FocusListener focus=new FocusAdapter(){public void focusGained(FocusEvent e){settle();}public void focusLost(FocusEvent e){settle();}};
+        private javax.swing.Timer settling;
+        private void settle(){
+            if(settling==null){
+                settling=new javax.swing.Timer(50,e->{
+                    Component o=KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+                    boolean now=popup!=null&&popup.isVisible()||o!=null&&SwingUtilities.isDescendingFrom(o,this);   // the open calendar is the picker too
+                    if(now!=focused){focused=now;note.send(now?"NM_SETFOCUS":"NM_KILLFOCUS","");}
+                });settling.setRepeats(false);
+            }
+            settling.restart();
         }
         void ask(){
             if(callbacks.isEmpty())return;String names=String.join(" ",callbacks);
@@ -394,7 +431,9 @@ final class CommonControls {
             for(int i=0;i<tokens.size();i++){
                 Token t=tokens.get(i);JLabel label=new JLabel(tokenText(t));label.putClientProperty("html.disable",true);label.setText(tokenText(t));label.setFont(getFont());label.setEnabled(spinner.isEnabled());
                 int w=cbSize.getOrDefault(t.text,0);if(t.field&&t.text.startsWith("X")&&w>0){Dimension pref=label.getPreferredSize();label.setPreferredSize(new Dimension(Math.max(w,pref.width),pref.height));}
-                if(t.field&&fields.contains(i)){final int index=i;label.addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){if(!spinner.isEnabled())return;selected=index;typed="";fieldView.requestFocusInWindow();refreshFields();}});
+                if(t.field&&fields.contains(i)){label.setName("ood-dtp-f");                          // dev28: named for tests
+                    if(t.text.startsWith("X")){label.putClientProperty("data-cb",t.text);if(w>0)label.putClientProperty("min-width",w);}
+                    final int index=i;label.addMouseListener(new MouseAdapter(){public void mousePressed(MouseEvent e){if(!spinner.isEnabled())return;selected=index;typed="";fieldView.requestFocusInWindow();refreshFields();}});
                     if(i==selected&&fieldView.isFocusOwner()){label.setOpaque(true);label.setBackground(UIManager.getColor("TextField.selectionBackground"));label.setForeground(UIManager.getColor("TextField.selectionForeground"));}
                 }fieldView.add(label);
             }fieldView.revalidate();fieldView.repaint();
@@ -406,7 +445,7 @@ final class CommonControls {
             if(parse!=null&&e.getComponent()==parse){if(vk==13||vk==27){endParse(vk==13);return true;}return false;}
             if(!spinner.isEnabled())return false;
             if(vk==113&&canParse&&(e.getComponent()==fieldView||e.getComponent() instanceof JFormattedTextField)){
-                StringBuilder text=new StringBuilder();for(Token t:tokens)text.append(tokenText(t));savedEditor=spinner.getEditor();parse=new JTextField(text.toString());parse.addFocusListener(new FocusAdapter(){public void focusLost(FocusEvent e){endParse(true);}});spinner.setEditor(parse);parse.requestFocusInWindow();parse.selectAll();return true;
+                StringBuilder text=new StringBuilder();for(Token t:tokens)text.append(tokenText(t));savedEditor=spinner.getEditor();parse=new JTextField(text.toString());parse.setName("ood-dtp-parse");parse.addFocusListener(focus);parse.addFocusListener(new FocusAdapter(){public void focusLost(FocusEvent e){endParse(true);}});spinner.setEditor(parse);parse.requestFocusInWindow();parse.selectAll();return true;
             }
             if(fieldView==null||e.getComponent()!=fieldView)return false;
             if(vk==9)return false;
@@ -417,10 +456,7 @@ final class CommonControls {
             if(vk==32&&check!=null){check.doClick(0);return true;}
             if(selected<0)return false;String f=tokens.get(selected).text;
             if(f.startsWith("X")){note.send("WMKEYDOWN",f+FS+get()+FS+vk);return true;}
-            if(vk==38||vk==40){typed="";int delta=vk==38?1:-1;LocalDateTime d=local((Date)spinner.getValue());d=switch(f.charAt(0)){
-                case 'd'->f.length()>=3?d.plusDays(delta):d.withDayOfMonth(1+Math.floorMod(d.getDayOfMonth()-1+delta,d.toLocalDate().lengthOfMonth()));
-                case 'M'->d.withMonth(1+Math.floorMod(d.getMonthValue()-1+delta,12));case 'y'->d.withYear(Math.max(1601,Math.min(9999,d.getYear()+delta)));
-                case 'h','H'->d.withHour(Math.floorMod(d.getHour()+delta,24));case 'm'->d.withMinute(Math.floorMod(d.getMinute()+delta,60));case 's'->d.withSecond(Math.floorMod(d.getSecond()+delta,60));case 't'->d.withHour((d.getHour()+12)%24);default->d;};set(d.format(ISO),true);return true;}
+            if(vk==38||vk==40){typed="";set(step(f,local((Date)spinner.getValue()),vk==38?1:-1).format(ISO),true);return true;}
             if(vk>=48&&vk<=57&&"dMyhHms".indexOf(f.charAt(0))>=0&&!(f.startsWith("d")&&f.length()>2)){
                 LocalDateTime d=local((Date)spinner.getValue());char k=f.charAt(0);int max=switch(k){case 'd'->d.toLocalDate().lengthOfMonth();case 'M','h'->12;case 'y'->9999;case 'H'->23;default->59;};
                 String digit=Character.toString((char)vk),candidate=typed+digit;if(candidate.length()>(k=='y'?4:2)||Integer.parseInt(candidate)>max)candidate=digit;typed=candidate;int v=Integer.parseInt(typed);
@@ -433,20 +469,20 @@ final class CommonControls {
         void open(){
             if(popup!=null&&popup.isVisible()){popup.setVisible(false);return;}
             if(!isShowing())return;
-            Month calendar=new Month("",(code,value)->{if(code.equals("SELECT")){set(value.substring(0,10)+get().substring(10),true);popup.setVisible(false);}});
-            calendar.op("set",get(),"","");calendar.op("range",low,high,"");popup=new JPopupMenu();popup.add(calendar);
-            popup.addPopupMenuListener(new PopupMenuListener(){public void popupMenuWillBecomeVisible(PopupMenuEvent e){note.send("DROPDOWN","");}public void popupMenuWillBecomeInvisible(PopupMenuEvent e){note.send("CLOSEUP","");}public void popupMenuCanceled(PopupMenuEvent e){}});
+            Month calendar=new Month("",(code,value)->{if(code.equals("SELECT")){popup.setVisible(false);if(fieldView!=null)fieldView.requestFocusInWindow();set(value.substring(0,10)+get().substring(10),true);/* closed first, as the page: CLOSEUP, then the change */}});
+            calendar.op("set",get(),"","");calendar.op("range",low,high,"");popup=new JPopupMenu();popup.setName("ood-dtp-pop");popup.add(calendar);
+            popup.addPopupMenuListener(new PopupMenuListener(){public void popupMenuWillBecomeVisible(PopupMenuEvent e){note.send("DROPDOWN","");}public void popupMenuWillBecomeInvisible(PopupMenuEvent e){note.send("CLOSEUP","");settle();}public void popupMenuCanceled(PopupMenuEvent e){}});
             popup.show(drop,0,drop.getHeight());
         }
         @Override void enableChildren(boolean enabled){if(spinner!=null){spinner.setEnabled(enabled&&(check==null||check.isSelected()));if(check!=null)check.setEnabled(enabled);if(drop!=null)drop.setEnabled(enabled);if(fieldView!=null){fieldView.setEnabled(spinner.isEnabled());refreshFields();}}}
-        @Override public void dispose(){if(popup!=null)popup.setVisible(false);}
+        @Override public void dispose(){if(popup!=null)popup.setVisible(false);if(settling!=null)settling.stop();}
         public String msg(int m,int w,int l){return switch(m){case 0x1009->{mcFont=w;yield "0";}case 0x100A->s(mcFont);default->super.msg(m,w,l);};}
         public String op(String name,String a,String b,String z){
             switch(name){
-                case "get":return get();case "set":set(a,false);return "1";
+                case "get":return get();case "set":typed="";set(a,false);return "1";
                 case "valid":return yes(check==null||check.isSelected());
                 case "none":if(check!=null){check.setSelected(false);enableChildren(isEnabled());}return "1";
-                case "setUser":if(a.equals("NONE")){if(check!=null){check.setSelected(false);enableChildren(isEnabled());changed();}}else set(a,true);return "1";
+                case "setUser":typed="";if(a.equals("NONE")){if(check!=null){check.setSelected(false);enableChildren(isEnabled());changed();}}else set(a,true);return "1";
                 case "range":{
                     Date min=a.isEmpty()?null:date(a),max=b.isEmpty()?null:date(b,true);if(min!=null&&max!=null&&min.after(max))return "0";
                     low=a;high=b;mute=true;try{SpinnerDateModel model=(SpinnerDateModel)spinner.getModel();model.setStart(min);model.setEnd(max);spinner.setValue(clamp((Date)spinner.getValue()));}finally{mute=false;}refreshFields();ask();return "1";

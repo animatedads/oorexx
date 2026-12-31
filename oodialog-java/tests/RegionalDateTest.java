@@ -8,7 +8,7 @@ import static org.alchemy.oodialog.RendererTest.*;
 public final class RegionalDateTest {
     static int checks;
     static void same(Object got,Object want){checks++;if(!Objects.equals(got,want))throw new AssertionError("expected "+want+" got "+got);}
-    static String text(CommonControls.DateTime d){return ((JSpinner.DateEditor)d.spinner.getEditor()).getTextField().getText();}
+    static String text(CommonControls.DateTime d){return d.shownText();}   // dev28: the text shown (REQ-00018001)
     static String op1(SwingRenderer r,String id,String name,String... a){return op(r,"1",id,name,a);}
     static void run(Locale locale,String shortDate,String longDate,String timeText,int first,String weekday,String month)throws Exception{
         Locale.setDefault(Locale.Category.FORMAT,locale);

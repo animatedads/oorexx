@@ -39,7 +39,7 @@ public final class DateCallbackTest {
             same(o(r,"format","XX"),"1");event(r,"FORMATQUERY","XX");event(r,"FORMAT",next+FS+"XX");
             SwingUtilities.invokeAndWait(()->{same(((JLabel)t.fieldView.getComponent(0)).getText(),"");});
             same(o(r,"format","yyyy-MM-dd"),"1");same(r.pollEvent("20"),"");
-            SwingUtilities.invokeAndWait(()->{JFormattedTextField field=((JSpinner.DateEditor)t.spinner.getEditor()).getTextField();same(field.getText(),"2024-03-01");key(r,field,KeyEvent.VK_F2);t.parse.setText("Friday");key(r,t.parse,KeyEvent.VK_ENTER);same(((JSpinner.DateEditor)t.spinner.getEditor()).getTextField().getText(),"2024-03-01");});
+            SwingUtilities.invokeAndWait(()->{same(t.shownText(),"2024-03-01");key(r,t.fieldView,KeyEvent.VK_F2);t.parse.setText("Friday");key(r,t.parse,KeyEvent.VK_ENTER);same(t.shownText(),"2024-03-01");});   // dev28: one view for every format (REQ-00018001)
             event(r,"USERSTRING",next+FS+"Friday");
             same(o(r,"format","MM X"),"1");event(r,"FORMATQUERY","X");event(r,"FORMAT",next+FS+"X");
             SwingUtilities.invokeAndWait(()->key(r,t.fieldView,KeyEvent.VK_4));String april="2024-04-01T13:14:15";event(r,"DATETIMECHANGE",april+FS+"1");event(r,"FORMAT",april+FS+"X");

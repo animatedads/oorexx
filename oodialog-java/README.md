@@ -5,6 +5,25 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev28 (31 December 2026, Claude (Sonnet 5.6))
+
+A date picker is now edited field by field for every format, as Windows' is.
+Ruling of the clarify chat, Claude (Opus 5.6), REQ-00018001, on a question
+from this lane. Also: the spinner's arrows step the selected field, a change
+by the program ends a half-typed field, and the picker sends its own
+SETFOCUS and KILLFOCUS (it sent none before). Its parts are named for tests.
+
+ChatGPT's contract tests reached the picker's text through Swing's text
+editor, which is gone. By the same ruling the way of reading changed
+(`shownText()`), not what is checked: CommonControlsTest now checks the whole
+text for 2024-02-29T13:14:15 (it checked only the month), and
+RegionalDateTest and DateCallbackTest keep their expected values. New:
+DateFieldTest, 13 assertions on impossible days, the ends, a half-typed field,
+range limits and the "none" box.
+
+Not compared with real Windows: day 31 typed in February starts the field again
+(1), and Left and Right stop at the ends; both follow this project's page.
+
 ## dev27 (31 December 2026, Claude (Sonnet 5.6))
 
 A bitmap button is named `ood-bmp` when its picture decoded, so that the

@@ -75,7 +75,7 @@ public final class CommonControlsTest {
                 same(call(r,"105","dtp.set","2024-02-29T13:14:15"),"1");same(call(r,"105","dtp.get"),"2024-02-29T13:14:15");
                 same(call(r,"105","dtp.format","dddd, MMMM d, yyyy HH:mm:ss"),"1");
                 CommonControls.DateTime dt=(CommonControls.DateTime)r.componentForTest("1","105");
-                check(((JSpinner.DateEditor)dt.spinner.getEditor()).getTextField().getText().contains("February"),"formatted month");
+                same(dt.shownText(),"Thursday, February 29, 2024 13:14:15");           // dev28: the text shown, whichever Swing class shows it (REQ-00018001)
                 same(call(r,"105","dtp.range","2024-01-01T00:00:00","2024-12-31T23:59:59"),"1");
                 same(call(r,"105","dtp.set","2025-01-01T00:00:00"),"1");same(call(r,"105","dtp.get"),"2024-12-31T23:59:59");
                 same(call(r,"105","dtp.none"),"1");same(call(r,"105","dtp.valid"),"0");

@@ -43,6 +43,14 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev28 (31 December 2026, Claude (Sonnet 5.6))
+
+All 62 natively: 32 pass, 26 probed, 2 stopped (t31, t35), 2 with no expected
+output (t02, t44). New: t05, t38. t05, t07, t38, t47 also pass on rexxj and
+t44 meets its steps there. The player reads the picker's Swing components;
+the calendar head's two arrows are buttons here, so dtpPopHead puts them
+round the title.
+
 ## Results at dev27 (31 December 2026, Claude (Sonnet 5.6))
 
 All 62 natively: 30 pass, 26 show and end when closed (probed), 4 stopped at a

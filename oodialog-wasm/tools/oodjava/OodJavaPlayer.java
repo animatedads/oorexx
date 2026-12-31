@@ -239,6 +239,17 @@ public class OodJavaPlayer extends Thread {
                     if (i != null && i.getIconWidth() > 0) return "True";
                 }
                 return "False"; }
+            case "dtpTexts": { for (Component d : byName(top, "ood-dtp")) v.add(dtpText(d)); return String.join(" | ", v); }
+            case "dtpText": case "dtpOff": {
+                List<Component> ds = byName(top, "ood-dtp"); int k = Integer.parseInt(arg.trim()); if (k >= ds.size()) return "no picker " + arg;
+                if (what.equals("dtpText")) return dtpText(ds.get(k));
+                List<Component> f = within(ds.get(k), "ood-dtp-f"); return f.isEmpty() || f.get(0).isEnabled() ? "on" : "off"; }
+            case "dtpCbWidth": { for (Component c : top) if (c instanceof JComponent && arg.trim().equals(((JComponent) c).getClientProperty("data-cb"))) return ((JComponent) c).getClientProperty("min-width") + "px"; return "no field " + arg; }
+            case "dtpPops": { int k = 0; for (Component c : top) if ("ood-dtp-pop".equals(c.getName()) && c.isShowing()) k++; return String.valueOf(k); }
+            case "dtpPopHead": {                        // the page's head is the two arrows round the title; here they are two buttons
+                for (Component c : top) if ("ood-mc-title".equals(c.getName()) && c.isShowing()) return "\u25C2" + plain(((JLabel) c).getText()) + "\u25B8";
+                return "no calendar"; }
+            case "fontWeight": { for (Component c : top) if (c instanceof JLabel && c.isShowing() && !inPicker(c) && !((JLabel) c).getText().isEmpty()) return c.getFont().isBold() ? "700" : "400"; return "no text"; }
             case "seenColors": { List<String> l = new ArrayList<>(seen); Collections.sort(l); return String.join(" ", l); }
             default: return null;
         }
@@ -254,6 +265,44 @@ public class OodJavaPlayer extends Thread {
         Point p = SwingUtilities.convertPoint(c, x, y, pane);
         if (p.x < 0 || p.y < 0 || p.x >= img.getWidth() || p.y >= img.getHeight()) return "outside";
         Color col = new Color(img.getRGB(p.x, p.y)); return col.getRed() + "," + col.getGreen() + "," + col.getBlue();
+    }
+    private static boolean inPicker(Component c) { for (Component p = c.getParent(); p != null; p = p.getParent()) if ("ood-dtp".equals(p.getName())) return true; return false; }
+    private static List<Component> byName(List<Component> in, String name) { List<Component> out = new ArrayList<>(); for (Component c : in) if (name.equals(c.getName()) && c.isShowing()) out.add(c); return out; }
+    private static List<Component> within(Component d, String name) { List<Component> all = new ArrayList<>(); walk(d, all); return byName(all, name); }
+    /** what a date picker shows: the parse box if it is up, else the texts of the field view */
+    private static String dtpText(Component d) {
+        List<Component> p = within(d, "ood-dtp-parse"); if (!p.isEmpty()) return ((JTextField) p.get(0)).getText();
+        StringBuilder b = new StringBuilder(); for (Component view : within(d, "ood-dtp-view")) for (Component k : ((Container) view).getComponents()) if (k instanceof JLabel) b.append(((JLabel) k).getText());
+        return b.toString();
+    }
+    /** a date picker selector of the steps (.ood-dtp >> nth=N >> part), in the front window */
+    private Component dtpPart(String sel) throws Exception {
+        String[] path = sel.split("\\s*>>\\s*"); int[] at = { 0 };
+        return edt(() -> {
+            List<Window> ws = windows(); if (ws.isEmpty()) return null; List<Component> top = new ArrayList<>(); walk(ws.get(ws.size() - 1), top);
+            if (sel.equals(".ood-dtp-parse") || sel.equals(".ood-dtp-pop")) { List<Component> h = byName(top, sel.substring(1)); return h.isEmpty() ? null : h.get(0); }
+            if (path[0].equals(".ood-dtp-grid")) {      // the calendar day with exactly this number, in the month shown
+                Matcher day = Pattern.compile("^text=\"(\\d+)\"$").matcher(path[1]); if (!day.matches()) return null;
+                for (Component g : byName(top, "ood-mc-grid")) for (Component c : ((Container) g).getComponents())
+                    if (c instanceof JButton && c.isEnabled() && ((JButton) c).getText().equals(day.group(1)) && !Color.GRAY.equals(c.getForeground())) return c;
+                return null; }
+            int i = 1, n = 0; if (i < path.length && path[i].startsWith("nth=")) { n = Integer.parseInt(path[i].substring(4)); i++; }
+            List<Component> pickers = byName(top, "ood-dtp"); if (path[0].equals(".ood-dtp .ood-dtp-f")) pickers = null;
+            if (pickers == null) { List<Component> f = byName(top, "ood-dtp-f"); return n < f.size() ? f.get(n) : null; }
+            if (n >= pickers.size()) return null; Component d = pickers.get(n);
+            if (i >= path.length) { List<Component> f = within(d, "ood-dtp-f"); return f.isEmpty() ? null : f.get(0); }
+            String part = path[i]; int m = 0; if (i + 1 < path.length && path[i + 1].startsWith("nth=")) m = Integer.parseInt(path[i + 1].substring(4));
+            List<Component> all = new ArrayList<>(), hit = new ArrayList<>(); walk(d, all);
+            for (Component c : all) {
+                if (!c.isShowing()) continue;
+                if (part.equals(".ood-dtp-f") && "ood-dtp-f".equals(c.getName())) hit.add(c);
+                if (part.startsWith("[data-cb=") && c instanceof JComponent && part.equals("[data-cb=\"" + ((JComponent) c).getClientProperty("data-cb") + "\"]")) hit.add(c);
+                if (part.equals(".ood-dtp-check") && c instanceof JCheckBox) hit.add(c);
+                if (part.equals(".ood-dtp-spin span") && c instanceof JButton && c.getParent() instanceof JSpinner) hit.add(c);
+            }
+            if (part.equals(".ood-dtp-spin span")) hit.sort(Comparator.comparingInt(Component::getY));   // the up arrow first, as on the page
+            return m < hit.size() ? hit.get(m) : null;
+        });
     }
     private static final Set<String> seen = Collections.synchronizedSet(new LinkedHashSet<>());
     private static volatile Thread watcher;
@@ -300,6 +349,7 @@ public class OodJavaPlayer extends Thread {
                     if (kind.equals("childedit")) { if (c instanceof JTextField && childShows(c, within)) hit.add(c); continue; }
                     if (kind.equals("picture")) { if (c instanceof JLabel && ((JLabel) c).getIcon() != null) hit.add(c); continue; }
                     if (kind.equals("picbutton")) { if ("ood-bmp".equals(c.getName())) hit.add(c); continue; }
+                    if (inPicker(c)) continue;
                     boolean is = kind.startsWith("edit") ? (kind.equals("edit1") ? c instanceof JTextField : kind.equals("editm") ? c instanceof JTextArea || c instanceof JEditorPane : true) && c instanceof JTextComponent && ((JTextComponent) c).isEditable() && !(c.getParent() instanceof JComboBox) && !(SwingUtilities.getAncestorOfClass(JSpinner.class, c) != null)
                                : kind.equals("check") ? c instanceof JCheckBox
                                : kind.equals("ud") ? "ood-ud".equals(c.getName())
@@ -388,6 +438,12 @@ public class OodJavaPlayer extends Thread {
                 if (verb.equals("click") && sel.equals(".ood-lv th") && text != null) { if (!listView(text, 0)) { say("RESULT STEPFAILED line " + n + " no such header: " + line); closeAll(6000); return; } Thread.sleep(200); continue; }
                 { Matcher lc = Pattern.compile("^\\.ood-lv tr:nth-child\\((\\d+)\\) \\.ood-lvchk$").matcher(rest);
                   if (verb.equals("click") && lc.matches()) { if (!listView(null, Integer.parseInt(lc.group(1)))) { say("RESULT STEPFAILED line " + n + " no such row: " + line); closeAll(6000); return; } Thread.sleep(200); continue; } }
+                if ((verb.equals("click") || verb.equals("wait")) && rest.startsWith(".ood-dtp")) {
+                    Component c = null; long end = System.currentTimeMillis() + 10000;
+                    while (c == null && System.currentTimeMillis() < end) { c = dtpPart(rest); if (c == null) Thread.sleep(100); }
+                    if (c == null) { say("RESULT STEPFAILED line " + n + ": " + line + " | showing: " + describe()); closeAll(6000); return; }
+                    if (verb.equals("click")) click(c, ""); Thread.sleep(200); continue;
+                }
                 if (verb.equals("clearseen")) { seen.clear(); continue; }
                 if (verb.equals("watchpixel")) {         // watchpixel SELECTOR @ X Y: record the pure drawing colours shown there
                     Matcher wm = Pattern.compile("^\\.ood-dlg \\.ood-c >> nth=0 @ (\\d+) (\\d+)$").matcher(rest);
@@ -422,6 +478,9 @@ public class OodJavaPlayer extends Thread {
                     String argOf = left.startsWith(what) ? left.substring(what.length()).trim() : "";
                     if (left.equals("document.querySelector('button.ood-bmp').style.backgroundImage.startsWith('url(\"data:image/bmp;base64,')")) what = "bmpButton";
                     if (left.equals("document.querySelector('.ood-image img').naturalWidth > 0")) what = "imageShown";
+                    if (left.equals("document.querySelector('.ood-dtp .ood-dtp-view').textContent")) { what = "dtpText"; argOf = "0"; }
+                    if (left.equals("document.querySelector('.ood-dlg input.ood-edit').value")) { what = "value"; left = "value .ood-dlg input.ood-edit"; }
+                    if (left.equals("getComputedStyle(document.querySelector('.ood-static')).fontWeight")) what = "fontWeight";
                     if (left.equals("document.querySelectorAll('.ood-dlg').length")) what = "dlgCount";
                     if (left.equals("document.querySelector('.ood-tabbtn.ood-cur').textContent")) what = "tabCur";
                     if (left.equals("[...document.querySelectorAll('.ood-child')].filter(e => e.style.visibility !== 'hidden').length")) what = "childCount";
@@ -430,7 +489,7 @@ public class OodJavaPlayer extends Thread {
                     if (left.equals("document.querySelector('.ood-dlg input[readonly]').value")) { what = "value"; left = "value .ood-dlg input[readonly]"; }
                     Matcher has = Pattern.compile("^document\\.querySelector\\('\\.ood-dlg'\\)\\.innerText\\.includes\\('(.*)'\\)$").matcher(left);
                     final boolean includes = has.matches(); if (includes) what = "dlgHas";
-                    if (cut < 0 || !what.matches("bmpButton|imageShown|gdiPixels|seenColors|text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("dtpTexts|dtpText|dtpOff|dtpCbWidth|dtpPops|dtpPopHead|fontWeight|bmpButton|imageShown|gdiPixels|seenColors|text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim();
                     if (what.matches("text|value") && left.startsWith(what + " ")) argOf = left.substring(what.length()).trim();
                     if (includes) argOf = has.group(1);
