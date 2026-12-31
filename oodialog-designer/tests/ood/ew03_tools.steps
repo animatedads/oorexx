@@ -1,0 +1,101 @@
+wait .ood-dlg >> text=Line 1 of 1
+sleep 600
+press Escape
+sleep 600
+click .ood-menubar >> text=File
+click .ood-menu >> text=Open a folder...
+wait .ood-dlg >> text=Folder
+sleep 300
+press Control+a
+type ew03
+press Enter
+wait .ood-dlg >> text=files in ew03
+click .ood-dlg >> text=notes.txt
+sleep 200
+press Enter
+wait .ood-dlg >> text=Line 1 of 3
+sleep 300
+mouse down .ood-dlg >> button:text-is("text") @ 60 8
+mouse up .ood-dlg >> button:text-is("text") @ 60 8
+sleep 200
+press Home
+sleep 200
+click .ood-menubar >> text=Macros
+click .ood-menu >> text=Record a macro, or stop
+wait .ood-dlg >> text=Recording.
+type -
+sleep 300
+press ArrowDown
+sleep 200
+press Home
+sleep 200
+click .ood-menubar >> text=Macros
+click .ood-menu >> text=Record a macro, or stop
+wait .ood-dlg >> text=Kept as "macro 1".
+click .ood-menubar >> text=Macros
+click .ood-menu >> text=Play the macro
+sleep 300
+click .ood-menubar >> text=View
+click .ood-menu >> text=Larger
+wait .ood-dlg >> text=Letters: 11 points
+click .ood-menubar >> text=View
+click .ood-menu >> text=Larger
+wait .ood-dlg >> text=Letters: 12 points
+click .ood-menubar >> text=View
+click .ood-menu >> text=Margin at 80
+sleep 200
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+wait .ood-dlg >> text=Saved:
+click .ood-dlg >> text=main.rex
+sleep 200
+press Enter
+wait .ood-dlg >> text=Line 1 of 3, column 1
+sleep 300
+press ArrowRight
+press ArrowRight
+press ArrowRight
+press ArrowRight
+press ArrowRight
+press ArrowRight
+sleep 300
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Go to the definition
+wait .ood-dlg >> text=5 selected
+sleep 300
+shot ew03_definition
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Back
+wait .ood-dlg >> text=Line 1 of 3, column 7
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Find and replace in files...
+wait .ood-dlg >> text=Whole words
+sleep 300
+type greet
+press Tab
+type hail
+click .ood-dlg >> nth=1 >> button:text-is("Find")
+wait .ood-dlg >> text=Found: 3. Texts: 2.
+click .ood-dlg >> nth=1 >> text=Replace this one
+wait .ood-dlg >> text=Replaced: 1. Texts: 1.
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 500
+shot ew03_found
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 400
+click .ood-menubar >> text=View
+click .ood-menu >> text=Language...
+wait .ood-dlg >> text=Cancel
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("Cancel")
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+# the next time: the same files
+wait .ood-dlg >> text=main.rex
+wait .ood-dlg >> text=notes.txt
+sleep 500
+shot ew03_again
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

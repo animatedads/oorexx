@@ -87,7 +87,8 @@
 ::requires "OodStudioTabs.cls"            -- the tabs: forms, code, documentation, overview (v0.60)
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
-::requires "OodFindDlg.cls"               -- finding (v0.91)
+::requires "OodFindDlg.cls"
+::requires "OodEditWindow.cls"               -- finding (v0.91)
 
 /* ---- the main window ---- */
 ::class OodStudio public subclass UserDialog inherit OodSurfaceHost OodSplitterHost OodPropertyGridHost OodRichEditHost OodFlowChartHost OodStudioTabs
@@ -343,6 +344,7 @@ noDialogLib:
   b = self~newPushButton(self~IDNEXT); b~moveTo(r~right - (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
 ::method onStudioResize unguarded
   self~placeStatus
+  if self~design~getProp("form", "target") == "android" then do; self~canvasUnits; self~canvas~redraw; end   -- (a screen is drawn to fit)
   return 0
 ::method buildMenu private
   T = .OodMenuLabels~new                   -- (it records each item's key, so the designer's language can relabel them, v0.55)
@@ -350,6 +352,7 @@ noDialogLib:
   m~labels = T
   m~addPopup(301, T~text("studio.menu.file"))
   m~addItem(310, T~text("studio.new"), "", "onNew")
+  m~addItem(480, T~text("studio.newAndroid"), "", "onNewAndroid")
   m~addItem(311, T~text("studio.open"), "", "onOpen")
   m~addItem(312, T~text("studio.save"), "", "onSave")
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
@@ -436,6 +439,7 @@ noDialogLib:
   m~addItem(376, T~text("studio.dataMap"), "END", "onDataMap")
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(387, T~text("studio.compare"), "", "onCompare")       -- (v0.90)
+  m~addItem(481, T~text("studio.androidApp.menu"), "", "onAndroidApp")   -- (v0.94)
   m~addItem(388, T~text("studio.compareSaved"), "", "onCompareSaved")
   m~addSeparator(389)
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
@@ -1564,11 +1568,13 @@ notDesign:
     .array~of("ed.column", "columnMode"), .array~of("ed.numbers", "insertNumbers"), .array~of("ed.nextSame", "selectNextSame"), -
     .array~of("ed.allSame", "selectAllSame"), .array~of("-"), .array~of("ed.fold", "toggleFold"), .array~of("ed.foldAll", "foldAll"), -
     .array~of("ed.unfoldAll", "unfoldAll"), .array~of("ed.matches", "foldMatches"), .array~of("-"), .array~of("ed.mark", "toggleBookmark"), -
-    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"))
+    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"), -
+    .array~of("-"), .array~of("ed.full", "FULL"))
 ::method onEditorCommand unguarded        -- on the editor the person was in last
   use arg id
   c = self~editorCommands[id - 429]
   if c[2] == "FILE" then return self~editFile
+  if c[2] == "FULL" then return self~editFull
   ed = self~editor
   if self~lastEditor == "DOC" then ed = self~docEditor
   ed~proxy~focus
@@ -1592,6 +1598,7 @@ notDesign:
     when what == "USES" then self~showUses(ed)
     when what == "NAMES" then self~showNames
     when what == "BACK" then self~goBack
+    when what == "FULLSCREEN" then self~editFull
     otherwise nop
   end
 /* finding (v0.91): in the project or a folder, a name's definition and uses */
@@ -1726,6 +1733,18 @@ unread:
   do x over .OodSymbolIndex~new(oodProjectPlaces(self~project))~symbols; hits~append(x~hit); heads~append(x~string); end
   d = .OodHitsDlg~new(.OodUi~text("studio.names"), hits, heads)
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method editFull unguarded                -- (v0.93) the project's texts in the editor's own window; what is shown here is shown there
+  self~commitCode
+  places = oodProjectPlaces(self~project)
+  here = self~herePlace; start = .array~new; caret = 1
+  if here \== .nil then do p over places
+    if here[1] == "DOC" & p~kind == "DOC" then if p~doc == here[2] then do; start~append(p); caret = here[4]; end
+    if here[1] == "CODE" & p~kind == "CODE" then if p~form == here[2] & p~target~makeString("L", " ") == here[3]~makeString("L", " ") then do; start~append(p); caret = here[4]; end
+  end
+  w = .OodEditWindow~new(self~project~name, places, start, caret, .OodEditDesk~keptFolder)
+  w~execute("SHOWTOP")
+  if w~savedSome then self~codeReplaced
+  return 0
 ::method editFile unguarded
   f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD", .OodUi~text("studio.whichFile"))
   if f == "" | f == 0 then return 0
@@ -1905,9 +1924,17 @@ noHost:
   signal on syntax name refused
   if traced then src = d~generate(.OodTraceFilter~new)
   else src = d~generate(.OodStopFilter~new)   -- Stop can end it, even in a loop (v0.52)
+  if d~getProp("form", "target") == "android" then do   -- (v0.94) on the phone its own views; anywhere else an emulated phone
+    why = .OodAndroidGen~new(d)~problems
+    if why~items > 0 then self~newEdit(self~IDOUT)~setText(why~makeString("L", "0d0a"x))
+    if \self~isAndroidHere then do
+      src = src~changeStr('::requires "android.cls"', '::requires "OodAndroidPreview.cls"')
+      .context~package~loadPackage("OodAndroidPreview.cls")~findClass("Android")~reset
+    end
+  end
   .local["OOD.STOP"] = 0
   self~running = .true
-  self~newEdit(self~IDOUT)~setText("")
+  if d~getProp("form", "target") \== "android" then self~newEdit(self~IDOUT)~setText("")
   self~traceEnd
   self~sink~restart
   if traced then .local["OOD.TRACE"] = self~sink
@@ -2103,6 +2130,39 @@ gone:
   self~newFormTab
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
+::method onNewAndroid unguarded             -- (v0.94) a screen for the oorexx_android app
+  self~newAndroidTab
+  self~showTitle
+  self~status(.OodUi~text("studio.newAndroidDone"))
+::method isAndroidHere unguarded            -- is this the phone itself?
+  signal on syntax name no
+  return .rexxinfo~platform~upper~pos("ANDROID") > 0
+no:
+  return .false
+::method onAndroidApp unguarded             -- the screen as an application for the phone: Name.rxa beside the form, or its folder when there is no zip
+  self~commitCode
+  d = self~design
+  if d~getProp("form", "target") \== "android" then do; self~status(.OodUi~text("studio.notAndroid")); return 0; end
+  nm = d~getProp("form", "name")
+  dir = "."; if self~path \== "" then dir = filespec("location", self~path)~strip("T", .File~separator)
+  if dir == "" then dir = "."
+  root = dir || .File~separator || nm".rxa.d"
+  signal on syntax name unwritten
+  signal on notready name unwritten
+  do f over .OodAndroidGen~new(d)~rxaFiles
+    p = root || .File~separator || f[1]~changeStr("/", .File~separator)
+    .File~new(filespec("location", p))~makeDirs
+    s = .stream~new(p); s~open("WRITE REPLACE"); s~charOut(f[2]); s~close
+  end
+  out = .File~new(dir || .File~separator || nm".rxa")~absolutePath
+  call SysFileDelete out
+  address system 'cd "'root'" && zip -q -r "'out'" RXA-INF "'nm'.rex"' with output stem o. error stem e.
+  if rc = 0 & SysIsFile(out) then self~status(.OodUi~text("studio.androidApp", out))
+  else self~status(.OodUi~text("studio.androidFolder", root))
+  return 0
+unwritten:
+  self~status(.OodUi~text("cmp.notWritten", root))
+  return 0
 ::method onOpen unguarded
   f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return

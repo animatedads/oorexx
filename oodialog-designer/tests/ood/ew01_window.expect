@@ -1,0 +1,21 @@
+|/* a shop */
+|::class Shop public
+|::method init
+|  expose items
+|  items = .array~new
+|::method add
+|  expose items
+|  use strict arg item, price
+|  items~append(.array~of(item, price))
+|::method total
+|  expose items
+|  sum = 0
+|  do i over items
+|    sum = sum + i[2]
+|  end
+|  return sum
+|  do n = 1 to 3
+|    say n
+|  end
+|create table till (id integer, price decimal(7, 2)); -- one row a sale
+ew01 ended

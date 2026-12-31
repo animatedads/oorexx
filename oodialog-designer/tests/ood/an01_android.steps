@@ -1,0 +1,50 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+shot an01_design
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=Turn
+sleep 700
+shot an01_phone
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 120 86
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 120 86
+sleep 500
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 120 86
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 120 86
+sleep 500
+type Tom
+sleep 400
+shot an01_keyboard
+click .ood-dlg >> nth=1 >> text=Keyboard
+sleep 400
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 216
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 216
+sleep 300
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 156
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 156
+sleep 300
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 122
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 60 122
+sleep 400
+shot an01_greeted
+click .ood-dlg >> nth=1 >> text=Turn
+sleep 500
+shot an01_turned
+click .ood-dlg >> nth=1 >> text=Turn
+sleep 400
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 170 122
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 170 122
+wait .ood-dlg >> text=Greeter.rex ended
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=New Android screen
+wait .ood-dlg >> text=A new screen for Android
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

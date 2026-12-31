@@ -52,8 +52,9 @@
                      editor is then plain)
    .OodLanguages~names               the registered names, sorted
    Registered from the start: rexx (OodEditRexx.cls), json (OodEditJson.cls),
-   xml (OodEditXml.cls) and markdown (OodEditMarkdown.cls); the last three
-   are Muse's.                        */
+   xml (OodEditXml.cls) and markdown (OodEditMarkdown.cls), these three
+   Muse's; c, java, javascript, css, sql, cobol, jcl and python
+   (OodEditCode.cls, v0.93).             */
 
 ::class OodLanguages public
 ::method init class
@@ -62,8 +63,16 @@
   byType = .directory~new                  -- type -> name
   self~register("rexx", "OodEditRexx.cls", "oodUseRexx", "rex rexx cls rxj orx")
   self~register("json", "OodEditJson.cls", "oodUseJson", "json")
-  self~register("xml",  "OodEditXml.cls",  "oodUseXml",  "xml xsd xsl xslt svg xhtml rss")
+  self~register("xml",  "OodEditXml.cls",  "oodUseXml",  "xml xsd xsl xslt svg xhtml rss html htm")
   self~register("markdown", "OodEditMarkdown.cls", "oodUseMarkdown", "md markdown mkd")
+  self~register("c", "OodEditCode.cls", "oodUseC", "c h cc cpp cxx hpp hxx inl")
+  self~register("java", "OodEditCode.cls", "oodUseJava", "java")
+  self~register("javascript", "OodEditCode.cls", "oodUseJavaScript", "js mjs cjs ts jsx tsx")
+  self~register("css", "OodEditCode.cls", "oodUseCss", "css scss less")
+  self~register("sql", "OodEditCode.cls", "oodUseSql", "sql ddl db2")
+  self~register("cobol", "OodEditCode.cls", "oodUseCobol", "cbl cob cpy cobol cblle")
+  self~register("jcl", "OodEditCode.cls", "oodUseJcl", "jcl proc prc")
+  self~register("python", "OodEditCode.cls", "oodUsePython", "py pyw")
 ::method register class
   expose byName byType
   use strict arg name, file, routine, types

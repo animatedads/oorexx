@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.92.0"
+  return "0.94.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.92.0"
+  return "0.94.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -339,6 +339,7 @@
   form["H"] = 120
   form["STYLE"] = "CENTER"
   form["RESIZABLE"] = 0
+  form["TARGET"] = ""                      -- "": an ooDialog dialog; android: a screen for .Android (v0.94)
   form["OBJECT"] = ""; form["OBJECTFILE"] = ""; form["OBJECTKEY"] = ""; form["DATABASES"] = ""
   form["RESIDENCY"] = "ANY"                -- where the program's data may go (v0.57: components' endpoints)
   controls = .array~new
@@ -455,6 +456,10 @@
   end
   w = k~w
   h = k~h
+  if oodAt(self~form, "TARGET") == "android" then do   -- (v0.94) a view's size for a finger, in dp
+    z = .OodAndroidGen~sizes[k~type]
+    if z \== .nil then parse var z w h
+  end
   if k~nonvisual then do
     w = 0
     h = 0
@@ -574,7 +579,7 @@
 -- The property names of a control, its kind's props plus the geometry.
 ::method propNames
   use strict arg name
-  if name~caselessEquals("form") then return "name title w h resizable residency object objectfile objectkey databases"
+  if name~caselessEquals("form") then return "name title w h resizable target residency object objectfile objectkey databases"
   c = self~control(name)
   if c~kind~nonvisual then return ("name" c~kind~props)~space
   names = "name x y w h" c~kind~props
@@ -646,6 +651,12 @@
       end
       -- resizable: the class inherits ResizingAdmin and the controls follow
       -- the form's edges by their anchors (defineSizing)
+      when key == "target" then do          -- (v0.94) what the program is written for
+        value = value~strip~lower
+        if value == "oodialog" then value = ""
+        if value \== "" & value \== "android" then call oodRefuse "target: android, or nothing for an ooDialog dialog; not" value
+        form["TARGET"] = value
+      end
       when key == "resizable" then do
         if value \== 0 & value \== 1 then call oodRefuse oodT("err.bool", key)
         form["RESIZABLE"] = value + 0
@@ -1701,6 +1712,7 @@ refused:
   out~append("designer version="self~module_version)
   line = "form name="oodQ(form["NAME"]) "title="oodQ(form["TITLE"]) "w="form["W"] "h="form["H"] "style="oodQ(form["STYLE"])
   if form["RESIZABLE"] = 1 then line = line "resizable=1"
+  if oodAt(form, "TARGET") \== "" then line = line "target="form["TARGET"]
   out~append(line)
   if self~isBound then out~append("binding object="oodQ(form["OBJECT"]) "file="oodQ(form["OBJECTFILE"]) "key="oodQ(form["OBJECTKEY"]) "databases="oodQ(form["DATABASES"]))
   if oodAt(form, "RESIDENCY") \== "", form["RESIDENCY"] \== "ANY" then out~append("residency value="form["RESIDENCY"])
@@ -1797,6 +1809,7 @@ refused:
         d~setProp("form", "h", f["H"])
         d~form["STYLE"] = oodAt(f, "STYLE")
         if oodAt(f, "RESIZABLE") == 1 then d~setProp("form", "resizable", 1)
+        if oodAt(f, "TARGET") \== "" then d~setProp("form", "target", f["TARGET"])
       end
       when f["*"] == "var" then d~setVar(f["NAME"], oodAt(f, "VALUE"))
       when f["*"] == "binding" then do
@@ -1877,6 +1890,7 @@ refused:
 ::method generate
   expose form controls vars events methods requires shared languages
   use strict arg filter = .nil
+  if oodAt(form, "TARGET") == "android" then return .OodAndroidGen~new(self)~generate(filter)   -- (v0.94, OodAndroidGen.cls)
   nm = form["NAME"]
   nls = self~isNls
   out = .array~new
@@ -3496,3 +3510,4 @@ reserved windowrect windowtitle wm_nextdlgctl wm_setfont
 reserved wm_user_interruptscroll write writedirect writetobutton writetocontrol
 reserved writetowindow \= \== ||
 ::END
+::requires "OodAndroidGen.cls"

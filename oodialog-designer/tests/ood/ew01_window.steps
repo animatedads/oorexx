@@ -1,0 +1,48 @@
+wait .ood-dlg >> text=Line 1 of 16
+sleep 800
+shot ew01_open
+mouse down .ood-dlg >> button:text-is("text") @ 200 60
+mouse up .ood-dlg >> button:text-is("text") @ 200 60
+sleep 300
+press Control+End
+press Enter
+type do
+press Tab
+wait .ood-dlg >> text=1 selected
+sleep 300
+shot ew01_template
+type n
+sleep 200
+press Tab
+sleep 200
+type 3
+sleep 200
+press Tab
+sleep 200
+type say n
+sleep 400
+wait .ood-dlg >> text=*shop.rex
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Bookmark on or off
+click .ood-menubar >> text=View
+sleep 200
+shot ew01_menu
+click .ood-menu >> text=Show blanks
+sleep 300
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Go to a name...
+sleep 400
+shot ew01_names
+click .ood-dlg >> text=total
+press Enter
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+wait .ood-dlg >> text=Saved: ew01/shop.rex
+click .ood-menubar >> text=View
+click .ood-menu >> text=Next text
+wait .ood-dlg >> text=Line 1 of 1, column 1
+sleep 300
+shot ew01_sql
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
