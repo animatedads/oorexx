@@ -92,6 +92,7 @@ do f over .array~of(oodDist"/oodfiles.js", oodDist"/../site/oodfiles.js")
 end
 call copy "src" || sep || "OodDesigner.cls", "site" || sep || "OodDesigner.cls"
 call copy "src/OodGraph.cls", "site/OodGraph.cls"
+call copy "src/OodAndroidGen.cls", "site/OodAndroidGen.cls"   -- (v0.94: OodDesigner.cls requires it)
 call copy "src/OodComponent.cls", "site/OodComponent.cls"
 call copy "src/OodComponents.cls", "site/OodComponents.cls"
 call copy "src/OodBoundGraph.cls", "site/OodBoundGraph.cls"

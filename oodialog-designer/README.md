@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.93.0
+# ooDialog Designer — v0.94.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,19 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-31, v0.93.0)
+## State (2026-12-31, v0.94.0)
+
+v0.94: **Screens for Android.** A form whose target is `android` is a screen for the ooRexx app on
+a phone (`oorexx_android`, its `.Android` class): designed by drag and drop in dp, written as a
+program of native views, laid out again by its anchors when the phone is turned or its keyboard
+comes. Run shows it on an **emulated phone** (turned, with a keyboard, in five sizes) on Windows,
+Linux and in the browser; in the studio on a phone it runs on the phone itself. Tools makes the
+`.rxa` application. `docs/ANDROID.md`. Code: Claude (Fable 5.2).
+
+- Not run on a phone yet: the emulated phone is the test here; the phone is the next one.
+- Tests: t53_android, an01_android.
+
+### v0.93.0
 
 v0.93: **The editor as a place to work in.** A window of its own on the whole screen:
 many texts on tabs, each with its own undo, marks and folds; a side pane with the

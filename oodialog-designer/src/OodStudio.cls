@@ -344,6 +344,7 @@ noDialogLib:
   b = self~newPushButton(self~IDNEXT); b~moveTo(r~right - (bw + 4), r~bottom - 20); b~resizeTo(bw, 18)
 ::method onStudioResize unguarded
   self~placeStatus
+  if self~design~getProp("form", "target") == "android" then do; self~canvasUnits; self~canvas~redraw; end   -- (a screen is drawn to fit)
   return 0
 ::method buildMenu private
   T = .OodMenuLabels~new                   -- (it records each item's key, so the designer's language can relabel them, v0.55)
@@ -351,6 +352,7 @@ noDialogLib:
   m~labels = T
   m~addPopup(301, T~text("studio.menu.file"))
   m~addItem(310, T~text("studio.new"), "", "onNew")
+  m~addItem(480, T~text("studio.newAndroid"), "", "onNewAndroid")
   m~addItem(311, T~text("studio.open"), "", "onOpen")
   m~addItem(312, T~text("studio.save"), "", "onSave")
   m~addItem(313, T~text("studio.saveAs"), "", "onSaveAs")
@@ -437,6 +439,7 @@ noDialogLib:
   m~addItem(376, T~text("studio.dataMap"), "END", "onDataMap")
   m~addPopup(308, T~text("studio.menu.tools"))
   m~addItem(387, T~text("studio.compare"), "", "onCompare")       -- (v0.90)
+  m~addItem(481, T~text("studio.androidApp.menu"), "", "onAndroidApp")   -- (v0.94)
   m~addItem(388, T~text("studio.compareSaved"), "", "onCompareSaved")
   m~addSeparator(389)
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
@@ -1921,9 +1924,17 @@ noHost:
   signal on syntax name refused
   if traced then src = d~generate(.OodTraceFilter~new)
   else src = d~generate(.OodStopFilter~new)   -- Stop can end it, even in a loop (v0.52)
+  if d~getProp("form", "target") == "android" then do   -- (v0.94) on the phone its own views; anywhere else an emulated phone
+    why = .OodAndroidGen~new(d)~problems
+    if why~items > 0 then self~newEdit(self~IDOUT)~setText(why~makeString("L", "0d0a"x))
+    if \self~isAndroidHere then do
+      src = src~changeStr('::requires "android.cls"', '::requires "OodAndroidPreview.cls"')
+      .context~package~loadPackage("OodAndroidPreview.cls")~findClass("Android")~reset
+    end
+  end
   .local["OOD.STOP"] = 0
   self~running = .true
-  self~newEdit(self~IDOUT)~setText("")
+  if d~getProp("form", "target") \== "android" then self~newEdit(self~IDOUT)~setText("")
   self~traceEnd
   self~sink~restart
   if traced then .local["OOD.TRACE"] = self~sink
@@ -2119,6 +2130,39 @@ gone:
   self~newFormTab
   self~showTitle
   self~status(.OodUi~text("studio.newDone"))
+::method onNewAndroid unguarded             -- (v0.94) a screen for the oorexx_android app
+  self~newAndroidTab
+  self~showTitle
+  self~status(.OodUi~text("studio.newAndroidDone"))
+::method isAndroidHere unguarded            -- is this the phone itself?
+  signal on syntax name no
+  return .rexxinfo~platform~upper~pos("ANDROID") > 0
+no:
+  return .false
+::method onAndroidApp unguarded             -- the screen as an application for the phone: Name.rxa beside the form, or its folder when there is no zip
+  self~commitCode
+  d = self~design
+  if d~getProp("form", "target") \== "android" then do; self~status(.OodUi~text("studio.notAndroid")); return 0; end
+  nm = d~getProp("form", "name")
+  dir = "."; if self~path \== "" then dir = filespec("location", self~path)~strip("T", .File~separator)
+  if dir == "" then dir = "."
+  root = dir || .File~separator || nm".rxa.d"
+  signal on syntax name unwritten
+  signal on notready name unwritten
+  do f over .OodAndroidGen~new(d)~rxaFiles
+    p = root || .File~separator || f[1]~changeStr("/", .File~separator)
+    .File~new(filespec("location", p))~makeDirs
+    s = .stream~new(p); s~open("WRITE REPLACE"); s~charOut(f[2]); s~close
+  end
+  out = .File~new(dir || .File~separator || nm".rxa")~absolutePath
+  call SysFileDelete out
+  address system 'cd "'root'" && zip -q -r "'out'" RXA-INF "'nm'.rex"' with output stem o. error stem e.
+  if rc = 0 & SysIsFile(out) then self~status(.OodUi~text("studio.androidApp", out))
+  else self~status(.OodUi~text("studio.androidFolder", root))
+  return 0
+unwritten:
+  self~status(.OodUi~text("cmp.notWritten", root))
+  return 0
 ::method onOpen unguarded
   f = fileNameDialog("*.rex", self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x"All files"'0'x"*.*"'0'x, "LOAD")
   if f == "" | f == 0 then return
