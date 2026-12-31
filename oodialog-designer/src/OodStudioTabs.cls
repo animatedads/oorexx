@@ -182,6 +182,7 @@ noMarkdown:
   if was \== .nil then if was~kind == "PLUGIN" then was~item~inputText = self~newEdit(self~IDPLI)~getText   -- (each view its own input)
   if self~viewGraphShown then self~leaveViewGraph
   self~pluginDocShown = .false
+  if was \== .nil then self~narrowLeaveTab(was)   -- (v0.97, a narrow window: a view per tab)
   self~tabAt = i
   t = self~tabs[i]
   if t~kind == "FORM" then self~bindForm(t~item)
@@ -193,6 +194,7 @@ noMarkdown:
   said = .OodUi~text("tabs.shown", t~label~strip("L", "*"))
   if t~kind == "PLUGIN" then said = said t~item~inputCue        -- (what its input line is for)
   self~status(said~strip)
+  if was \== .nil then self~narrowEnterTab(t)
   if t~kind == "PLUGIN" then self~focusPluginInput
 ::method openTab unguarded                  -- a tab onto an item in a mode: the one there is, else a new one; shown
   use strict arg kind, item, mode = ""

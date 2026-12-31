@@ -328,8 +328,12 @@ noDialogLib:
   self~status(.OodUi~text("studio.ready"))
   if self~path \== "" then do              -- unsaved work newer than the design, kept from before (v0.56)
     r = self~recoveryFile
-    if SysFileExists(r) then if .File~new(r)~lastModified > .File~new(self~path)~lastModified then
-      self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
+    newer = .false                         -- (v0.97: the design's file may be gone; then what was kept is all there is)
+    if SysFileExists(r) then do
+      if \SysFileExists(self~path) then newer = .true
+      else newer = .File~new(r)~lastModified > .File~new(self~path)~lastModified
+    end
+    if newer then self~status(.OodUi~text("studio.recoveryNewer", .File~new(r)~lastModified~string~left(19), r))
   end
   else do                                  -- a form never saved: the same, when it was left unsaved (v0.81)
     r = self~recoveryFile
@@ -857,6 +861,7 @@ refused:
   self~codeTarget = .nil
   self~editor~setText("")
   self~editor~after
+  self~narrowLoad                          -- (v0.97: the narrow window's plain field is emptied with it)
   self~flow = .nil
   self~chart~setGraph(.OodFlowGraph~new)
   self~traceAt = 0
@@ -2351,7 +2356,10 @@ skip:
   open = .false
   if t \== .nil then do
     signal on syntax name noTarget         -- its control or method may be gone
-    if t[1] == "EVENT" then open = t[2]~caselessEquals("form") | d~control(t[2]) \== .nil
+    if t[1] == "EVENT" then do             -- (| would ask for the control "form", which refuses: fixed in v0.97)
+      if t[2]~caselessEquals("form") then open = .true
+      else open = d~control(t[2]) \== .nil
+    end
     else open = (" "d~methodNames" ")~caselessPos(" "t[2]" ") > 0
   end
 noTarget:

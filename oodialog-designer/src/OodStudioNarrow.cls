@@ -51,7 +51,8 @@
    given back when it is wider; View can fix it either way.
    Nothing of the wide layout is changed: its splits keep their places
    (OodSplitter's solo).
-   Design: docs/STUDIO.md.  Architecture: Tom Dyer.  Code: Claude (Fable 5.2). */
+   Design: docs/STUDIO.md.  Architecture: Tom Dyer.  Code: Claude (Fable 5.2);
+   v0.97 keys, Undo, Save, moving row, view per tab: Claude (Sonnet 5.6). */
 
 ::class OodStudioNarrow mixinclass Object public
 ::constant IDNARROW 490                    -- 490..495: the six buttons
@@ -63,6 +64,10 @@
 ::constant IDNTARGET 496                   -- Editor's list: what to edit
 ::constant IDNPLAIN 497                    -- Editor's plain entry field
 ::constant IDNRUN 498                      -- Editor's Run button
+::constant IDNUNDO 499                     -- Editor's Undo
+::constant IDNSAVE 500                     -- Editor's Save
+::constant IDNKEY 501                      -- 501..511: the keys a phone's keyboard hides
+::constant IDNMOVE 512                     -- 512..520: Design's arrows, sizes and Del, for a finger
 ::attribute narrowPlain                    -- Editor is the plain entry field (.true), or the drawn editor
 ::attribute narrowTargets                  -- the list's targets, in its order
 ::attribute startSize                      -- .nil, or .array(w, h): the window's size at its start, in pixels (a host that knows its screen; tests)
@@ -72,6 +77,14 @@
   self~createComboBox(self~IDNTARGET, 0, 0, 10, 120, "LIST VSCROLL")
   self~createEdit(self~IDNPLAIN, 0, 0, 10, 10, "MULTILINE WANTRETURN VSCROLL AUTOSCROLLV")
   self~createPushButton(self~IDNRUN, 0, 0, 10, 10, "", "", "onRun")
+  self~createPushButton(self~IDNUNDO, 0, 0, 10, 10, "", "", "onUndo")
+  self~createPushButton(self~IDNSAVE, 0, 0, 10, 10, "", "", "onSave")
+  do i = 1 to 11
+    self~createPushButton(self~IDNKEY + i - 1, 0, 0, 10, 10, "", "", "onNarrowKey" || i)
+  end
+  do i = 1 to 9
+    self~createPushButton(self~IDNMOVE + i - 1, 0, 0, 10, 10, "", "", "onNarrowMove" || i)
+  end
   if \self~startSize~isA(.Array) then self~startSize = .nil
   keys = "add design props code output more"
   do i = 1 to 6
@@ -103,8 +116,9 @@ noFont:
 ::method narrowMargins                     -- the splitter's margins for the layout in force
   if self~narrow then return "0" (28 + self~NARROWROW + 2) "0" self~narrowBottom
   return "2 28 2 22"
-::method narrowBottom private              -- status of two lines; the trace's slider and steps in a row over it, on Output
+::method narrowBottom private              -- status of two lines; over it the trace's slider and steps on Output, the moving row on Design
   if self~narrowView == "OUTPUT" then return 36 + 30
+  if self~narrowDesigning then return 36 + self~NARROWROW
   return 36
 ::method narrowPane                        -- the pane the chosen view shows
   v = self~narrowView
@@ -151,10 +165,13 @@ none:
       b~moveTo(-80, -80); b~resizeTo(1, 1)
       if b~getText \== "" then b~setText("")
     end
-    b = self~newPushButton(self~IDNRUN); if b~getText \== "" then b~setText("")
+    do id over .array~of(self~IDNRUN, self~IDNUNDO, self~IDNSAVE)
+      b = self~newPushButton(id); if b~getText \== "" then b~setText("")
+    end
   end
   self~splitter~margins = self~narrowMargins
   self~splitter~layoutClient(w, h)
+  self~narrowMoves
   self~narrowEditor
   self~narrowMark
 ::method narrowFont private                -- the palette's rows for a finger (narrow), or as they were
@@ -173,27 +190,105 @@ none:
   else lb~setFont(smallFont)
 asItIs:
   return
+/* ---- Design: moving and sizing without a keyboard ---- */
+::method narrowDesigning private            -- is the form's canvas shown as Design, in the narrow layout?
+  if self~narrow \== .true then return .false
+  return self~narrowView == "DESIGN" & self~narrowPane == "canvas"
+::method narrowMoves private                -- the row under the canvas, or put away
+  buttons = .array~new
+  do i = 1 to 9; buttons~append(self~newPushButton(self~IDNMOVE + i - 1)); end
+  if \self~narrowDesigning then do
+    self~narrowKeysAway(buttons)
+    return
+  end
+  a = self~splitter~area; x = a[1]; y = a[2] + a[4] + 2; w = a[3]
+  labels = .array~of("←", "↑", "↓", "→", "W-", "W+", "H-", "H+", .OodUi~text("narrow.del"))
+  bw = w % 9
+  do i = 1 to 9
+    b = buttons[i]
+    b~moveTo(x + (i - 1) * bw, y); b~resizeTo(bw + (i = 9) * (w - 9 * bw), self~NARROWROW - 4)
+    if b~getText \== labels[i] then b~setText(labels[i])
+  end
+::method narrowMove unguarded               -- a button of the row: the canvas's own key, a grid step
+  use strict arg n
+  if \self~narrowDesigning then return 0
+  code = word("37 38 40 39 37 39 38 40 46", n)
+  self~canvas~key(code, n >= 5 & n <= 8, .true)
+  return 0
+::method onNarrowMove1 unguarded; return self~narrowMove(1)
+::method onNarrowMove2 unguarded; return self~narrowMove(2)
+::method onNarrowMove3 unguarded; return self~narrowMove(3)
+::method onNarrowMove4 unguarded; return self~narrowMove(4)
+::method onNarrowMove5 unguarded; return self~narrowMove(5)
+::method onNarrowMove6 unguarded; return self~narrowMove(6)
+::method onNarrowMove7 unguarded; return self~narrowMove(7)
+::method onNarrowMove8 unguarded; return self~narrowMove(8)
+::method onNarrowMove9 unguarded; return self~narrowMove(9)
 /* ---- Editor: what to edit, and a field to type in ---- */
 ::method narrowEditing private             -- is Editor shown, in the narrow layout?
   if self~narrow \== .true then return .false
   return self~narrowView == "CODE" & self~narrowPane == "code"
 ::method narrowEditor private              -- Editor's list and field placed, or put away
   list = self~newComboBox(self~IDNTARGET); plain = self~newEdit(self~IDNPLAIN); run = self~newPushButton(self~IDNRUN)
+  undo = self~newPushButton(self~IDNUNDO); save = self~newPushButton(self~IDNSAVE)
+  keys = .array~new
+  do i = 1 to 11; keys~append(self~newPushButton(self~IDNKEY + i - 1)); end
   if \self~narrowEditing then do
-    call oodPark self, .array~of(list, plain, run)
+    call oodPark self, .array~of(list, plain, run, undo, save)
+    self~narrowKeysAway(keys)
     return
   end
-  a = self~splitter~area; x = a[1]; y = a[2]; w = a[3]; h = a[4]; row = 34; rw = 76
-  list~moveTo(x + 2, y + 4); list~resizeTo(w - rw - 8, 240)
+  a = self~splitter~area; x = a[1]; y = a[2]; w = a[3]; h = a[4]; row = 34; rw = 76; bw = 56
+  list~moveTo(x + 2, y + 4); list~resizeTo(w - rw - 2 * bw - 12, 240)
+  undo~moveTo(x + w - rw - 2 * bw - 6, y + 1); undo~resizeTo(bw, row - 4)
+  save~moveTo(x + w - rw - bw - 4, y + 1); save~resizeTo(bw, row - 4)
   run~moveTo(x + w - rw - 2, y + 1); run~resizeTo(rw, row - 4)
   if self~narrowPlain then do
+    kw = w % 11; labels = self~narrowKeyLabels
+    do i = 1 to 11                          -- (over the field: the phone's keyboard covers what is under it)
+      k = keys[i]
+      k~moveTo(x + (i - 1) * kw, y + row); k~resizeTo(kw + (i = 11) * (w - 11 * kw), row - 2)
+      if k~getText \== labels[i] then k~setText(labels[i])
+    end
     call oodPark self, .array~of(self~newPushButton(self~IDCODE), self~newScrollBar(152), self~newScrollBar(153))
-    plain~moveTo(x + 2, y + row); plain~resizeTo(w - 4, max(20, h - row - 2))
+    plain~moveTo(x + 2, y + 2 * row); plain~resizeTo(w - 4, max(20, h - 2 * row - 2))
   end
   else do
     call oodPark self, .array~of(plain)
+    self~narrowKeysAway(keys)
     self~splitter~pane("code")~items[1][1]~placeAt(x, y + row, w, max(40, h - row))   -- (the pane's own box: the editor and its bars)
   end
+::method narrowKeyLabels private
+  return .array~of("~", ".", "::", '"', "'", "(", ")", "=", "||", "--", .OodUi~text("narrow.tab"))
+::method narrowKeysAway private             -- the keys put away, with no text (test steps and hands find one button a name)
+  use strict arg keys
+  call oodPark self, keys
+  do k over keys
+    if k~getText \== "" then k~setText("")
+  end
+::method narrowKey private                  -- a key's text goes into the plain field at its caret
+  use strict arg n
+  if \self~narrowEditing | \self~narrowPlain then return 0
+  t = .array~of("~", ".", "::", '"', "'", "(", ")", "=", "||", "--", "  ")[n]
+  plain = self~newEdit(self~IDNPLAIN)
+  before = plain~getText
+  plain~replaceSelText(t)
+  if plain~getText == before then plain~setText(before || t)   -- (the Qt6 renderer v0.39 replaces in one-line fields only: at the end there)
+  signal on syntax name noFocus             -- (back to the field: a phone's keyboard stays up)
+  self~focusControl(self~IDNPLAIN)
+noFocus:
+  return 0
+::method onNarrowKey1 unguarded; return self~narrowKey(1)
+::method onNarrowKey2 unguarded; return self~narrowKey(2)
+::method onNarrowKey3 unguarded; return self~narrowKey(3)
+::method onNarrowKey4 unguarded; return self~narrowKey(4)
+::method onNarrowKey5 unguarded; return self~narrowKey(5)
+::method onNarrowKey6 unguarded; return self~narrowKey(6)
+::method onNarrowKey7 unguarded; return self~narrowKey(7)
+::method onNarrowKey8 unguarded; return self~narrowKey(8)
+::method onNarrowKey9 unguarded; return self~narrowKey(9)
+::method onNarrowKey10 unguarded; return self~narrowKey(10)
+::method onNarrowKey11 unguarded; return self~narrowKey(11)
 ::method narrowOpen private                -- Editor chosen: code is open (what was, else the selected control's first event, else the form's), the list says what
   if \self~codeTarget~isA(.Array) then do    -- (never set, it is not .nil either)
     d = self~design; owner = "form"
@@ -259,8 +354,11 @@ asItIs:
   if \self~narrow then return
   keys = "add design props code output more"; views = "ADD DESIGN PROPS CODE OUTPUT"
   at = views~wordPos(self~narrowView); if at = 0 then at = 6
-  b = self~newPushButton(self~IDNRUN)
-  if b~getText \== .OodUi~text("narrow.run") then b~setText(.OodUi~text("narrow.run"))
+  ids = .array~of(self~IDNRUN, self~IDNUNDO, self~IDNSAVE); names = "run undo save"
+  do i = 1 to 3
+    b = self~newPushButton(ids[i]); t = .OodUi~text("narrow."names~word(i))
+    if b~getText \== t then b~setText(t)
+  end
   do i = 1 to 6
     t = .OodUi~text("narrow."keys~word(i))
     if i = at then t = "[" t "]"
@@ -272,12 +370,32 @@ asItIs:
   if \self~narrow then return
   if view == self~narrowView then return
   if self~narrowView == "CODE" then self~commitCode   -- (leaving Editor: what was typed is kept)
+  if self~narrowView == "PROPS" then do      -- (v0.97: a value typed and not entered is kept; one refused is dropped)
+    if \self~grid~commitEdit then self~grid~cancelEdit
+  end
   self~narrowView = view
   if view == "CODE" then self~narrowOpen
   if view == "ADD" then self~newListBox(self~IDPAL)~selectIndex(0)   -- (nothing chosen: a touch on any kind, the first too, is a choice)
   self~placeStatus
   self~narrowPlace
   if view == "CODE" then self~narrowLoad   -- (placed now: the field is Editor's)
+::method narrowLeaveTab                     -- (v0.97, showTab) the tab being left keeps the view chosen on it
+  expose tabViews
+  use strict arg t
+  if self~narrow \== .true | t == .nil then return
+  if \var("TABVIEWS") then tabViews = .IdentityTable~new
+  if self~narrowView == "PROPS" then do
+    if \self~grid~commitEdit then self~grid~cancelEdit
+  end
+  tabViews[t] = self~narrowView
+::method narrowEnterTab unguarded           -- (v0.97) the view last chosen on the tab now shown; Design on a new one
+  expose tabViews
+  use strict arg t
+  if self~narrow \== .true | t == .nil then return
+  want = "DESIGN"
+  if var("TABVIEWS") then if tabViews~hasIndex(t) then want = tabViews[t]
+  self~narrowView = ""                      -- (so that it is laid out and opened anew for this tab's form)
+  self~narrowShow(want)
 ::method onNarrow1 unguarded;  self~narrowShow("ADD");    return 0
 ::method onNarrow2 unguarded;  self~narrowShow("DESIGN"); return 0
 ::method onNarrow3 unguarded;  self~narrowShow("PROPS");  return 0

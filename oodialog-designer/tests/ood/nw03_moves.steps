@@ -1,0 +1,23 @@
+wait .ood-dlg >> text=[ Design ]
+sleep 600
+click .ood-dlg >> button:text-is("Add")
+sleep 400
+select .ood-dlg >> select[size] => Push button
+sleep 500
+mouse down .ood-dlg >> button:text-is("canvas") @ 80 80
+sleep 200
+mouse up .ood-dlg >> button:text-is("canvas") @ 80 80
+sleep 500
+click .ood-dlg >> button:text-is("→")
+sleep 300
+click .ood-dlg >> button:text-is("↓")
+sleep 300
+click .ood-dlg >> button:text-is("W+")
+sleep 300
+click .ood-dlg >> button:text-is("H+")
+sleep 300
+shot nw03_moved
+click .ood-dlg >> button:text-is("Del")
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

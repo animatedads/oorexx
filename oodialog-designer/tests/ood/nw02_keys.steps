@@ -1,0 +1,24 @@
+wait .ood-dlg >> text=[ Design ]
+sleep 600
+click .ood-dlg >> button:text-is("Editor")
+sleep 500
+click .ood-dlg >> button:text-is("~")
+sleep 200
+click .ood-dlg >> button:text-is("::")
+sleep 200
+click .ood-dlg >> button:text-is("(")
+sleep 400
+shot nw02_keys
+click .ood-dlg >> button:text-is("Design")
+sleep 500
+click .ood-dlg >> button:text-is("Editor")
+sleep 500
+click .ood-dlg >> button:text-is("Undo")
+sleep 500
+click .ood-dlg >> button:text-is("--")
+sleep 300
+click .ood-dlg >> button:text-is("Save")
+sleep 600
+shot nw02_saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

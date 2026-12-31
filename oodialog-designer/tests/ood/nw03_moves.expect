@@ -1,0 +1,6 @@
+touch 4: x y w h changed by 1 0 0 0 grid steps
+touch 3: x y w h changed by 0 1 0 0 grid steps
+touch 6: x y w h changed by 0 0 1 0 grid steps
+touch 8: x y w h changed by 0 0 0 1 grid steps
+touch 9: no control left
+nw03 ended

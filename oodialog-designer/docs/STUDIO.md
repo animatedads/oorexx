@@ -265,8 +265,8 @@ studio shows **one pane at a time**, and a row of buttons under the tabs chooses
 | Button | Pane |
 |---|---|
 | Add | the palette, its rows large enough for a finger. Touch a kind: the studio goes to Design, and the next touch on the form places it |
-| Design | the form (on a documentation tab the document, on a plugin's tab its view) |
-| Props | the properties of what is selected; the names keep 45 % of the width |
+| Design | the form (on a documentation tab the document, on a plugin's tab its view). Under a form a row moves the selection by a grid step (arrows), sizes it (W-, W+, H-, H+) and deletes it (v0.97) |
+| Props | the properties of what is selected; the names keep 45 % of the width. A value typed and not entered is kept when another view is chosen (v0.97) |
 | Editor | where code is typed. See below |
 | Output | what the program said; the trace's slider and step buttons are here. Run goes here |
 | More | the outline, the graph, the findings, the classes, the agent box, the documentation, the plugin view. From the outline, an event or a method opens in Editor |
@@ -279,6 +279,12 @@ The code stands in a plain multi-line entry field, not in the studio's drawn edi
 on-screen keyboard, the selection handles and paste belong to real entry fields, and a drawn editor has
 none of them. What is typed goes to the design when another view, another event, Run or Save is chosen,
 as one edit (Undo takes it back). More → *Editor: with colours* shows the drawn editor in its place.
+
+Beside the list are also **Undo** and **Save** (v0.97). Over the field is a row of the keys a phone
+keyboard hides: `~` `.` `::` `"` `'` `(` `)` `=` `||` `--` and Tab (two blanks). On ooDialog/WASM the text
+goes in at the caret; the Qt6 renderer (v0.39) replaces in one-line fields only, so there it goes at the end.
+
+Each tab keeps the view last chosen on it (v0.97).
 
 The chosen button's text is in brackets. The status line has the whole width and two lines.
 Nothing of the wide layout is lost: its splits keep their places and come back when the window is wider.

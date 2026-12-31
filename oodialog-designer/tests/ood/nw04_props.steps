@@ -1,0 +1,27 @@
+wait .ood-dlg >> text=[ Design ]
+sleep 600
+click .ood-dlg >> button:text-is("Add")
+sleep 400
+select .ood-dlg >> select[size] => Push button
+sleep 500
+mouse down .ood-dlg >> button:text-is("canvas") @ 80 80
+sleep 200
+mouse up .ood-dlg >> button:text-is("canvas") @ 80 80
+sleep 500
+click .ood-dlg >> button:text-is("Props")
+sleep 500
+mouse down .ood-dlg >> button:text-is("grid") @ 20 4
+mouse up .ood-dlg >> button:text-is("grid") @ 20 4
+sleep 500
+mouse down .ood-dlg >> button:text-is("grid") @ 300 4
+mouse up .ood-dlg >> button:text-is("grid") @ 300 4
+sleep 800
+shot nw04_editing
+press Control+a
+type okbtn
+sleep 300
+click .ood-dlg >> button:text-is("Design")
+sleep 600
+shot nw04_design
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -1,0 +1,18 @@
+wait .ood-dlg >> text=[ Design ]
+sleep 600
+click .ood-dlg >> button:text-is("Editor")
+sleep 500
+click .ood-menubar >> text=Project
+click .ood-menu >> text=New form
+sleep 700
+click .ood-dlg >> button:text-is("Props")
+sleep 500
+click .ood-menubar >> text=View
+click .ood-menu >> text=Previous tab
+sleep 700
+shot nw05_tab1
+click .ood-menubar >> text=View
+click .ood-menu >> text=Next tab
+sleep 700
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
