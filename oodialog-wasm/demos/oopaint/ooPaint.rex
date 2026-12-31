@@ -39,7 +39,7 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.11.0"
+::constant module_version "0.12.0"
 ::constant module_lastChanged "2026-12-31"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800

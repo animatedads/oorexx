@@ -3036,16 +3036,23 @@ syntax:
       are dropped; each line is simplified (Ramer, Douglas and Peucker) and
       becomes one stroke.
    6. Areas of solid ink (seven cells across or more) are hatched at 45 degrees.
+   7. In a photo, the paper's edge and the shadow beside it trace as lines
+      along the picture's side.  Where the lines lying wholly in a side's outer
+      EDGE_BAND percent together run along EDGE_COVER percent of that side or
+      more, they are left out, with the hatching there.  Lines that merely
+      reach a side are kept: they do not run along it.
    The raster work (sampling, histogram, crop, ink mask, solid areas, thinning)
    is done by .PaintKernels~best: JavaScript where the platform has it, else
    ooRexx; both give the same bytes.  The strokes are ordinary StrokeCommands
    with the Pencil medium in the picture's own ink colour: the record needs no
    picture afterwards. */
-::constant module_version "0.4.0"
-::constant module_lastChanged "2026-12-22"
+::constant module_version "0.5.0"
+::constant module_lastChanged "2026-12-31"
 ::constant STEP 2
 ::constant PHOTO_SPREAD 16
 ::constant PHOTO_PAPER 200
+::constant EDGE_BAND 8
+::constant EDGE_COVER 50
 ::attribute photo get              -- after trace: whether the picture was taken as a photo of paper
 ::attribute area get               -- after trace: "x y w h", where in the document the drawing was placed
 ::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
@@ -3173,16 +3180,29 @@ syntax:
   bx = ox + (cx1 - 1) * step + step / 2                    -- document x of the grid's column 0 (the border)
   by = oy + (cy1 - 1) * step + step / 2
   lines = 0
+  found = .array~new
   do p over paths
     pts = self~simplify(p, w, 0.8)
-    if pts~items < 2 then iterate
+    if pts~items >= 2 then found~append(pts)
+  end
+  fill = self~hatch(solid, w, h)
+  if photo then do                                         -- the paper's edge, not the drawing
+    sides = self~edgeSides(found, w, h)
+    if sides \== "" then do
+      before = found~items + fill~items
+      found = self~within(found, sides, w, h)
+      fill = self~within(fill, sides, w, h)
+      self~note(before - found~items - fill~items "strokes along the picture's edge left out (sides:" sides~strip || ")")
+    end
+  end
+  do pts over found
     seed = seed + 1
     pairs~append(.array~of(layer, self~stroke(pts, w, bx, by, step, colour, seed, t)))
     lines = lines + 1
     t = t + 50
   end
   hatches = 0
-  do p over self~hatch(solid, w, h)
+  do p over fill
     seed = seed + 1
     pairs~append(.array~of(layer, self~stroke(p, w, bx, by, step, colour, seed, t)))
     hatches = hatches + 1
@@ -3191,6 +3211,54 @@ syntax:
   self~note(lines "lines and" hatches "hatching strokes on layer" name)
   if pairs~items > 0 then doc~record(pairs)
   return pairs
+::method edgeSides private         -- which sides of the grid have lines running along them: any of L R T B
+  use strict arg paths, w, h
+  sides = ""
+  do side over .array~of("L", "R", "T", "B")
+    if side == "L" | side == "R" then len = h
+    else len = w
+    covered = .set~new                                     -- the places along the side that its strip's lines cover
+    do pts over paths
+      if \self~inStrip(pts, side, w, h) then iterate
+      lo = len
+      hi = 0
+      do q over pts
+        if side == "L" | side == "R" then v = (q - 1) % w
+        else v = (q - 1) // w
+        lo = min(lo, v)
+        hi = max(hi, v)
+      end
+      do v = lo to hi
+        covered~put(v)
+      end
+    end
+    if covered~items * 100 >= len * self~EDGE_COVER then sides = sides side
+  end
+  return sides
+::method inStrip private           -- whether every point of a stroke lies in the outer strip of that side
+  use strict arg pts, side, w, h
+  do q over pts
+    x = (q - 1) // w
+    y = (q - 1) % w
+    select case side
+      when "L" then if x > w * self~EDGE_BAND % 100 then return .false
+      when "R" then if w - 1 - x > w * self~EDGE_BAND % 100 then return .false
+      when "T" then if y > h * self~EDGE_BAND % 100 then return .false
+      otherwise if h - 1 - y > h * self~EDGE_BAND % 100 then return .false
+    end
+  end
+  return .true
+::method within private            -- the strokes that are not in any of those sides' strips
+  use strict arg paths, sides, w, h
+  keep = .array~new
+  do pts over paths
+    inside = .false
+    do side over sides~makeArray(" ")
+      if side \== "" then if self~inStrip(pts, side, w, h) then inside = .true
+    end
+    if \inside then keep~append(pts)
+  end
+  return keep
 ::method stroke                    -- a pencil stroke through grid cells, drawn at a steady pace
   use strict arg cells, w, bx, by, step, colour, seed, t0
   cmd = .StrokeCommand~new("Round", 12, "Pencil", "KM", colour, seed, .false, t0)
