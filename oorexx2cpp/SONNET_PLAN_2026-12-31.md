@@ -38,7 +38,7 @@ All in `/home/claude/cc/kit` (copies in `tools/kit`).
 | `bash gate.sh start s1 COMMIT` | the whole gate of a pushed commit, 4 to 5 hours | `RUNNING` |
 | `bash gate.sh wait s1` | waits up to 9 minutes, prints the status; call it again and again | `GATE ENDED: PASS` |
 | `bash gate.sh resume s1` | goes on after a stop or restart, keeps what passed | `RUNNING` |
-| `bash newref.sh COMMIT` | builds a newer ooRexx, about 40 minutes | `NEWREF BUILT` |
+| `bash newref.sh COMMIT` | builds a newer ooRexx, a few minutes (not needed in these three days) | `NEWREF BUILT` |
 
 - In a difference, lines with `<` are the interpreter's (right) and lines with `>` are the compiled program's (wrong).
 - Give shell calls that wait a timeout of 600000 ms.
@@ -58,16 +58,11 @@ bash hunt.sh work/day1
 Finish line: `KIT OK`; the branch is level with origin and has no changes; `1 same, 0 different, 0 not compiled`.
 If it says `KIT NOT OK`: stop, report the MISSING lines to Tom and do nothing else. Do not rebuild the kit.
 
-**T1. Newer reference interpreter** (40 minutes, mostly waiting)
-```
-cd /home/claude/cc/kit
-nohup setsid bash newref.sh f9dfcc33 > newref.log 2>&1 &
-```
-When `newref.log` ends with `NEWREF BUILT r14504`, change the one setting in `kit.env` to `REF=14504`, then run
-`bash check.sh` and `bash hunt.sh work/day1` again. Copy `kit.env` to `/home/claude/oorexx/oorexx2cpp/tools/kit/`.
-Finish line: the same good answers as in T0, now with 14504.
-Opus has read the list of changed files from r14482 to r14504: all are in the interpreter's own code, so nothing
-should need porting. The gate in T5 is the proof. If newref fails, keep 14482 and note it.
+**T1. Newer reference interpreter: done by Opus.** The kit uses ooRexx trunk r14504 (`kit.env`). All files changed since
+r14482 are in the interpreter's own code, so nothing should need porting. No whole gate has run against r14504 yet: yours in
+T5 is the first. If something fails there that you did not touch, put `REF=14482` into `kit.env` and run that one
+program with `cmp.sh` again: SAME now means that the interpreter changed. Write that into FOUND.md, set `REF=14504`
+back and leave the repair to Opus. Do not move to a newer trunk during the three days.
 
 **T2. Hunt, first round** (the rest of day 1)
 Write 10 small programs into `work/day1`, one for each line below, in the way of `example_do_by.rex`: a first line
@@ -140,7 +135,7 @@ Everything else stays in FOUND.md for Opus. One difference, one commit. Two atte
    `native/fixtures/program_constructs/`, with a name that says what they test.
 2. Add a line for each to `native/test_program_constructs10.sh`, above the marked comment. One case:
    `check NAME "$OUT/src/NAME.rex"`. With cases: `checkCases NAME "$OUT/src/NAME.rex" 1 2 3`. Never add a program that is DIFFERENT.
-3. Run that script, and the two that catch most mistakes (env14482.sh instead, if T1 failed):
+3. Run that script, and the two that catch most mistakes:
 ```
 . /home/claude/cc/jm/env14504.sh
 cd /home/claude/oorexx/oorexx2cpp

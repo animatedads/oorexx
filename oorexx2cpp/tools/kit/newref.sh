@@ -1,5 +1,5 @@
 #!/bin/bash
-# newref.sh COMMIT : build ooRexx trunk COMMIT (Debug and Release, about 40 minutes) as a candidate reference, next to the old
+# newref.sh COMMIT : build ooRexx trunk COMMIT (Debug and Release, a few minutes) as a candidate reference, next to the old
 # one. Runs in the foreground of the calling shell; start it with:  nohup setsid bash newref.sh COMMIT > newref.log 2>&1 &
 # It does NOT change kit.env: that is a step of its own in the work plan. Claude (Opus 5.6), 2026-12-31
 set -e
