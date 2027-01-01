@@ -5,6 +5,18 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev32 (1 January 2027, Claude (Opus 5.6))
+
+Sound, for `Play()` of layer v0.44.0: `Sounds.java`, by Java's own sound system,
+with the page's four calls (soundLoad, soundPlay, soundStop, soundCount). Where
+the machine has no sound device `Play()` answers 1, failure, as Windows does; it
+answered 0 and played nothing before. Each sound has a line and a thread of its
+own: with Java's `Clip` a new sound waited two seconds for the end of one that
+was cut short (measured on Java 21 with ALSA's null device).
+
+New: SoundTest, 28 assertions, run without a device and with the null device.
+Not heard by anybody yet, and not run with a real sound card.
+
 ## dev31 (1 January 2027, Claude (Opus 5.6))
 
 A dialog's picture without TILE fills the client area and is never smaller than

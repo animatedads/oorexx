@@ -15,7 +15,7 @@ public final class SoundTest {
     }
     public static void main(String[] args)throws Exception{
         AudioFormat f=new AudioFormat(22050,16,2,true,false);
-        boolean device;try{Clip c=(Clip)AudioSystem.getLine(new DataLine.Info(Clip.class,f));c.open(f,new byte[400],0,400);c.close();device=true;}catch(Exception e){device=false;}
+        boolean device;try{SourceDataLine c=(SourceDataLine)AudioSystem.getLine(new DataLine.Info(SourceDataLine.class,f));c.open(f);c.close();device=true;}catch(Exception e){device=false;}
         try(SwingRenderer r=new SwingRenderer(true)){
             same(act(r,"soundLoad","a",wav(f,11025)),"500");same(act(r,"soundLoad","b",wav(new AudioFormat(8000,8,1,false,false),8000)),"1000");
             for(String bad:new String[]{"","data:audio/wav;base64,","data:audio/wav;base64,UklGRnh4eHhXQVZF","data:audio/wav;base64,***"})same(act(r,"soundLoad","c",bad),"0");
@@ -25,6 +25,9 @@ public final class SoundTest {
             same(act(r,"soundCount","a"),device?"2":"0");Thread.sleep(700);same(act(r,"soundCount","a"),device?"2":"0");
             same(act(r,"soundStop","a"),"1");same(act(r,"soundCount","a"),"0");
             for(int i=0;i<40&&!act(r,"soundCount","b").equals("0");i++)Thread.sleep(50);same(act(r,"soundCount","b"),"0");
+            // a new sound must not wait for the end of the one before
+            long t=System.nanoTime();for(int i=0;i<5;i++){same(act(r,"soundPlay","b","1","0","0"),yes);same(act(r,"soundStop","b"),"1");}
+            same((System.nanoTime()-t)/1_000_000<1000,true);
             same(act(r,"soundStop",""),"1");
         }
         System.out.println("PASS "+checks+" sound assertions ("+(device?"with":"without")+" a sound device)");

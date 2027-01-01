@@ -10,7 +10,7 @@ import java.util.*;
 final class Sounds {
     private record Sound(AudioFormat format,byte[] data){}
     private final Map<String,Sound> sounds=new HashMap<>();
-    private final Map<Clip,String> sounding=new LinkedHashMap<>();
+    private final Set<Playing> sounding=new LinkedHashSet<>();
 
     /** a WAV file as a data URL; its length in milliseconds, or "0" if it cannot be played */
     synchronized String load(String name,String url){
@@ -21,27 +21,43 @@ final class Sounds {
             sounds.put(name,new Sound(f,data));return Long.toString(Math.max(1,Math.round(frames*1000.0/f.getFrameRate())));
         }catch(Exception e){return "0";}
     }
-    synchronized String play(String name,double volume,double pan,boolean loop){
-        Sound s=sounds.get(name);if(s==null)return "0";Clip clip=null;
-        try{
-            clip=(Clip)AudioSystem.getLine(new DataLine.Info(Clip.class,s.format));clip.open(s.format,s.data,0,s.data.length);
-            if(clip.isControlSupported(FloatControl.Type.MASTER_GAIN)){
-                FloatControl g=(FloatControl)clip.getControl(FloatControl.Type.MASTER_GAIN);double v=Math.max(0,Math.min(1,volume));
+    /** One sounding sound: a line of its own, fed by a thread of its own.  Not a Clip: closing one that is not looping while
+        it sounds holds Java's whole sound system for two seconds (measured, Java 21), and the next sound with it. */
+    private final class Playing implements Runnable {
+        final String name;final Sound sound;final boolean loop;final SourceDataLine line;volatile boolean ended;
+        Playing(String name,Sound sound,double volume,double pan,boolean loop)throws LineUnavailableException{
+            this.name=name;this.sound=sound;this.loop=loop;AudioFormat f=sound.format;
+            line=(SourceDataLine)AudioSystem.getLine(new DataLine.Info(SourceDataLine.class,f));
+            line.open(f,Math.max(1,(int)(f.getFrameRate()/10))*f.getFrameSize());              // a tenth of a second ahead
+            if(line.isControlSupported(FloatControl.Type.MASTER_GAIN)){
+                FloatControl g=(FloatControl)line.getControl(FloatControl.Type.MASTER_GAIN);double v=Math.max(0,Math.min(1,volume));
                 g.setValue((float)Math.max(g.getMinimum(),Math.min(g.getMaximum(),v<=0?g.getMinimum():20*Math.log10(v))));
             }
             if(pan!=0)for(FloatControl.Type t:new FloatControl.Type[]{FloatControl.Type.PAN,FloatControl.Type.BALANCE})
-                if(clip.isControlSupported(t)){((FloatControl)clip.getControl(t)).setValue((float)Math.max(-1,Math.min(1,pan)));break;}
-            final Clip c=clip;
-            // a sound that ends gives its line back; not on the sound system's own thread, which close() may wait for
-            clip.addLineListener(e->{if(e.getType()==LineEvent.Type.STOP){boolean mine;synchronized(this){mine=sounding.remove(c)!=null;}if(mine)closeLater(c);}});
-            sounding.put(clip,name);if(loop)clip.loop(Clip.LOOP_CONTINUOUSLY);else clip.start();return "1";
-        }catch(LineUnavailableException|IllegalArgumentException|IllegalStateException|SecurityException e){if(clip!=null){sounding.remove(clip);closeLater(clip);}return "0";}
+                if(line.isControlSupported(t)){((FloatControl)line.getControl(t)).setValue((float)Math.max(-1,Math.min(1,pan)));break;}
+            line.start();
+        }
+        @Override public void run(){
+            long began=System.nanoTime();int frame=sound.format.getFrameSize(),whole=sound.data.length/frame*frame,piece=Math.max(1,(int)(sound.format.getFrameRate()/50))*frame;
+            try{
+                do for(int at=0;at<whole&&!ended;at+=piece)line.write(sound.data,at,Math.min(piece,whole-at));while(loop&&!ended);
+                long until=began+(long)(whole/frame*1e9/sound.format.getFrameRate())+150_000_000L;     // the end is still in the line
+                while(!ended&&System.nanoTime()<until)Thread.sleep(10);
+            }catch(InterruptedException|RuntimeException ignored){
+            }finally{synchronized(Sounds.this){sounding.remove(this);}try{line.stop();line.flush();line.close();}catch(RuntimeException ignored){}}
+        }
     }
-    private static void closeLater(Clip c){Thread t=new Thread(()->{try{c.close();}catch(RuntimeException ignored){}},"ooDialog sound end");t.setDaemon(true);t.start();}
+    synchronized String play(String name,double volume,double pan,boolean loop){
+        Sound s=sounds.get(name);if(s==null)return "0";
+        try{
+            Playing p=new Playing(name,s,volume,pan,loop);sounding.add(p);
+            Thread t=new Thread(p,"ooDialog sound");t.setDaemon(true);t.start();return "1";
+        }catch(LineUnavailableException|IllegalArgumentException|IllegalStateException|SecurityException e){return "0";}
+    }
     /** ends every sound of that name; "" ends them all */
     synchronized String stop(String name){
-        for(Clip c:new ArrayList<>(sounding.keySet()))if(name.isEmpty()||name.equals(sounding.get(c))){sounding.remove(c);closeLater(c);}
+        for(Playing p:new ArrayList<>(sounding))if(name.isEmpty()||name.equals(p.name)){p.ended=true;sounding.remove(p);}
         return "1";
     }
-    synchronized String count(String name){return Long.toString(sounding.values().stream().filter(name::equals).count());}
+    synchronized String count(String name){return Long.toString(sounding.stream().filter(p->name.equals(p.name)).count());}
 }
