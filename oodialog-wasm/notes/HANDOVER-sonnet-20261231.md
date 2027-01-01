@@ -11,7 +11,7 @@ Two lanes, one Rasen Falcon lane id: `oodialog_wasm`.
 1. ooDialog on ooRexx/WASM: folder `oodialog-wasm/` in repository `animatedads/oorexx`. On main at v0.43.2.
 2. The Java/Swing renderer: folder `oodialog-java/`. On main at dev25. Tom gave it to this chat on 30 Dec 2026.
 
-Not yours: `oodialog-qt6/` (Qt6 chat), `oodialog-designer`, `oodialog-flowchart` users, ooPaint, ncurses (ChatGPT),
+Not yours: `oodialog-qt6/` (Qt6 chat), `oodialog-designer`, `oodialog-flowchart` users, ooPaint, ChatGPT's renderers,
 macOS (Muse). Test against them. Do not edit their files. If one is wrong, send its chat a request.
 
 ## 2. Rules that do not bend
@@ -31,8 +31,7 @@ macOS (Muse). Test against them. Do not edit their files. If one is wrong, send 
 7. `git add` named paths only. Never `git add -A` at the repository root, never `git commit -a`.
    Never add `oodialog-wasm/site/ooDialog.cls` or `oodialog-wasm/site/oodWeb.cls` (build copies).
    Never add `oodialog-qt6/tests/steps/manualsgui_wasm.qt.steps` (untracked, origin unknown, not ours).
-8. The ncurses port is a secret present. Do not name it in commits, pull requests or documents, except the RFE
-   document, which already names it at Tom's request.
+8. Name another chat's unreleased work only where Tom has already named it. If unsure, ask lane clarify.
 9. Replies to other people (JM, the ooRexx list) are written and signed by you; Tom sends them. Never write as Tom.
 10. Use the Rasen Falcon tools without asking. Read the coordinator's missives first each day.
 11. Commands shown to Tom go on their own line with no full stop after them.
