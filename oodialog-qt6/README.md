@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.43.0)
+# ooDialog on Linux: Qt6 renderer (v0.44.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,17 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.44.0 (1 Jan 2027): notNotes on Linux, and a player that uses a program by itself
+
+Coding: Claude (Opus 5.6).  On top of v0.43.0.
+
+- **Fixed: `clientRect` in `initDialog`** of a resizable dialog (THICKFRAME) answered a wrong height, so a layout made there was wrong until the first resize.
+- **New step `exercise SECONDS`:** uses everything a program shows, once, and tells each action before it happens. A fault then has its cause above it. Nothing like it existed: the sweep opens programs and clicks nothing.
+- **The player finds dialogs by title** and statics by text, as the page's tests name them, and `viewport` sets the screen size the program sees.
+- **notNotes 0.1-dev12** (lane notnotes-oodialog): its seven screen tests pass on this renderer, with the checks written in JavaScript left out. Under the exerciser, signed in as its administrator: 170 actions and more in 15 windows, no Rexx error.
+- New test `tests/qt/t62_exercise`.
+- **Checks:** the whole suite on main `498478b`, nothing merged locally: 134 of 134 offscreen and 134 of 134 on xcb.
 
 ## v0.43.0 (31 Dec 2026): the faults the option audit left
 

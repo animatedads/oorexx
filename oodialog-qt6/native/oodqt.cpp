@@ -149,6 +149,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <condition_variable>
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <algorithm>
@@ -345,6 +346,7 @@ QSize iconSize(const IconLists *il, const QString &which) {      // the size of 
     return QSize(16, 16);
 }
 Qt::MouseButtons playerButtons;                         // the buttons the steps player holds down
+std::atomic<int> idleWaits{0};          // v0.44.0: how often the program waited for an event in vain: it has then done all that was asked
 std::deque<QString> events;           // guarded by eventsLock: a second Rexx thread may wait in oodqt_next
 std::mutex eventsLock;
 std::condition_variable eventsReady;
@@ -4086,7 +4088,7 @@ public:
         if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonRelease || t == QEvent::MouseButtonDblClick || t == QEvent::MouseMove) {
             auto *me = static_cast<QMouseEvent *>(e);
             global = me->globalPosition(); stamp = me->timestamp();
-            state = mouseState(me->buttons(), me->modifiers());
+            state = mouseState(me->buttons() | playerButtons, me->modifiers());   // (the player's: moving the pointer makes Qt send a move of its own, with no button)
             name = t == QEvent::MouseMove ? "MOUSEMOVE" : button(me->button()) + (t == QEvent::MouseButtonPress ? "BUTTONDOWN" : t == QEvent::MouseButtonRelease ? "BUTTONUP" : "BUTTONDBLCLK");
         } else if (t == QEvent::Wheel) {
             auto *we = static_cast<QWheelEvent *>(e);
@@ -4612,6 +4614,7 @@ QString call(const QString &name, const QString &payload) {
             d->client->setMinimumSize(w, h);
             d->win->adjustSize();
             d->client->setMinimumSize(60, 30);
+            d->client->resize(w, h);                      // v0.44.0: its size at once, for a clientRect in initDialog; the layout sets it only when the window is shown
             d->client->installEventFilter(new SizeWatch(d, QSize(w, h), d->client));
         }
         d->modal = !host && spec["modeless"].isEmpty();
@@ -4764,7 +4767,7 @@ QString call(const QString &name, const QString &payload) {
     }
     if (name == "deliver") return deliver(arg(0), arg(1), arg(2), arg(3));
     if (name == "screen") {
-        const QRect s = QGuiApplication::primaryScreen()->geometry();
+        const QRect s = reachArea.isValid() ? reachArea : QGuiApplication::primaryScreen()->geometry();   // (v0.44.0: the player's screen, when it has set one)
         return QString::number(s.width()) + " " + QString::number(s.height());
     }
     if (name == "measure") {
@@ -5678,6 +5681,22 @@ QObject *find(const QString &selector, QString *why) {
         for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) if (it->second->win->isVisible() && it->second->win->isWindow()) return it->second->win;
         *why = "no shown dialog or message box"; return nullptr;
     }
+    // v0.44.0: a dialog by its title, as the page's tests name it: .ood-title >> text=X, and .ood-dlg:has(.ood-title:has-text("X")) [>>] REST
+    QString title, inTitled;
+    if (sel.startsWith(".ood-title >> text=")) title = sel.mid(19).trimmed();
+    else if (QRegularExpressionMatch m = QRegularExpression(R"re(^\.ood-dlg:has\(\.ood-title:has-text\("([^"]*)"\)\)\s*(.*)$)re").match(sel); m.hasMatch()) { title = m.captured(1); inTitled = m.captured(2).trimmed(); }
+    if (!title.isNull()) {
+        for (auto it = dialogs.rbegin(); it != dialogs.rend(); ++it) {
+            QWidget *win = it->second->win;
+            if (!win->isVisible() || !win->isWindow() || !win->windowTitle().contains(title, Qt::CaseInsensitive)) continue;
+            if (inTitled.isEmpty()) return win;
+            scopeRoot = win;
+            QObject *o = find(".ood-dlg " + inTitled, why);
+            scopeRoot = nullptr;
+            return o;
+        }
+        *why = "no shown dialog titled " + title; return nullptr;
+    }
     if (sel.startsWith(".ood-dtp")) {                     // v0.19.0: the date-time picker and its parts, as the page's selectors
         QWidget *top = topDialog();
         if (sel == ".ood-dtp-parse") { for (auto *p : dtpsIn(top)) if (p->edit) return p->edit.data(); *why = "no picker's text is being edited"; return nullptr; }
@@ -5923,7 +5942,8 @@ QObject *find(const QString &selector, QString *why) {
         *why = "no button with exactly " + want; return nullptr;
     }
     if (rest.startsWith(".ood-lv") || rest.startsWith(".ood-tv") || rest.startsWith(".ood-tabbtn")) {
-        const QString want = rest.contains("text=") ? rest.section("text=", 1) : QString();
+        QString want = rest.contains("text=") ? rest.section("text=", 1) : QString();
+        if (want.endsWith(" >> nth=0")) want.chop(9);        // v0.44.0: the first match, which is what is given
         pendingItem = nullptr; pendingTab = -1; pendingCol = -1;
         if (rest.startsWith(".ood-tabbtn")) {
             for (auto *bar : root->findChildren<QTabBar *>("ood-tabstrip")) {
@@ -6034,6 +6054,12 @@ QObject *find(const QString &selector, QString *why) {
     else if (rest.startsWith(".ood-static")) {
         const bool nonEmpty = rest.contains(":not(:empty)");
         for (auto *l : root->findChildren<QLabel *>()) if (l->objectName() != "ood-todo" && (!nonEmpty || !l->text().isEmpty())) cands << l;
+        if (const int t = rest.indexOf(">> text="); t >= 0) {   // v0.44.0: the one with this text (before, the text was not looked at and any static would do)
+            QList<QWidget *> shown;
+            for (QWidget *w : cands) if (w->isVisible()) shown << w;
+            if (QWidget *w = matchText(shown, rest.mid(t + 8), [](QWidget *x) { return widgetText(x); })) return w;
+            *why = "no static text " + rest.mid(t + 8); return nullptr;
+        }
     }
     for (QWidget *w : cands) if (w->isVisible() && candN-- == 0) return w;
     *why = "nothing matches " + rest; return nullptr;
@@ -7367,6 +7393,115 @@ void stepFailed(const QString &line, const QString &why) {
     std::_Exit(3);
 }
 
+/* v0.44.0: exercise SECONDS: use whatever the program shows as a curious person would, each thing once: type in every field, pick in
+ * every list, turn every tab, press every button and menu item, answer every message box, then close.  A window that an action opens
+ * is used and closed before its owner goes on.  Each action is told on stderr before it happens, so that an error or a crash that
+ * follows has its cause above it.  The order is fixed: two runs do the same. */
+struct Exercise {
+    QSet<QString> done;
+    QElapsedTimer all, idle, closing;
+    QPointer<QWidget> closed;
+    int count = 0, stuck = 0, limit = 0;
+    bool started = false;
+    static void say(const QString &what) { fflush(stdout); fprintf(stderr, "oodqt: exercise: %s\n", qPrintable(what.simplified())); fflush(stderr); }
+    static void mouse(QWidget *w, QPoint at, Qt::MouseButton b, bool twice = false) {
+        const QPointF g = w->mapToGlobal(at);
+        QPointer<QWidget> alive(w);
+        auto send = [&](QEvent::Type t, Qt::MouseButtons held) { if (alive) { QMouseEvent e(t, QPointF(at), g, b, held, Qt::NoModifier); QApplication::sendEvent(alive, &e); } };
+        send(QEvent::MouseButtonPress, b); send(QEvent::MouseButtonRelease, Qt::NoButton);
+        if (twice) { send(QEvent::MouseButtonDblClick, b); send(QEvent::MouseButtonRelease, Qt::NoButton); }
+        if (alive && b == Qt::RightButton) { QContextMenuEvent e(QContextMenuEvent::Mouse, at, g.toPoint()); QApplication::sendEvent(alive, &e); }
+    }
+    static void key(QWidget *w, int k, const QString &text = QString()) {
+        QPointer<QWidget> alive(w);
+        w->setFocus(Qt::TabFocusReason);
+        QKeyEvent down(QEvent::KeyPress, k, Qt::NoModifier, text), up(QEvent::KeyRelease, k, Qt::NoModifier, text);
+        if (alive) QApplication::sendEvent(alive, &down);
+        if (alive) QApplication::sendEvent(alive, &up);
+    }
+    // the first time for this thing in this window: say it and answer true
+    bool first(const QString &window, const QString &what) {
+        const QString k = window + "|" + what;
+        if (done.contains(k)) return false;
+        done.insert(k); ++count; idle.restart();
+        say(what + " in \"" + window + "\"");
+        return true;
+    }
+    bool menu(const QString &window, const QList<QAction *> &actions, const QString &path) {
+        for (QAction *a : actions) {
+            if (a->isSeparator() || !a->isVisible() || !a->isEnabled()) continue;
+            const QString name = path + plain(a->text()).section('\t', 0, 0);
+            if (a->menu()) { if (path.count('/') < 5 && menu(window, a->menu()->actions(), name + "/")) return true; }
+            else if (first(window, "menu " + name)) { a->trigger(); return true; }
+        }
+        return false;
+    }
+    bool act(QWidget *top, const QString &window) {
+        QList<QWidget *> kids = top->findChildren<QWidget *>(), buttons;
+        std::map<QString, int> nth;
+        auto name = [&](const QString &kind) { return kind + " " + QString::number(++nth[kind]); };
+        for (QWidget *w : kids) {
+            if (!w->isVisible() || !w->isEnabled() || w->window() != top) continue;
+            if (auto *b = qobject_cast<QAbstractButton *>(w)) { if (!w->objectName().startsWith("qt_")) buttons << b; continue; }
+            if (auto *e = qobject_cast<QLineEdit *>(w)) { const QString n = name("edit"); if (!e->isReadOnly() && first(window, "type 7 in " + n)) { key(e, Qt::Key_7, "7"); return true; } continue; }
+            if (auto *e = qobject_cast<QPlainTextEdit *>(w)) { const QString n = name("multi-line edit"); if (!e->isReadOnly() && first(window, "type a in " + n)) { key(e, Qt::Key_A, "a"); return true; } continue; }
+            if (auto *c = qobject_cast<QComboBox *>(w)) { const QString n = name("combo box"); if (c->count() && first(window, "Down in " + n)) { key(c, Qt::Key_Down); return true; } continue; }
+            if (auto *t = qobject_cast<QTabBar *>(w)) { const QString n = name("tab"); for (int i = 0; i < t->count(); ++i) if (i != t->currentIndex() && first(window, "turn " + n + " to " + t->tabText(i))) { t->setCurrentIndex(i); return true; } continue; }
+            if (auto *v = qobject_cast<QAbstractItemView *>(w); v && v->model() && v->objectName() != "qt_calendar_calendarview") {
+                const QString n = name("list or tree");
+                for (int r = 0; r < qMin(3, v->model()->rowCount(v->rootIndex())); ++r) {
+                    const QRect at = v->visualRect(v->model()->index(r, 0, v->rootIndex()));
+                    if (!at.isValid() || !v->viewport()->rect().contains(at.center())) continue;
+                    const QString row = "item " + QString::number(r + 1) + " of " + n;
+                    if (first(window, "click " + row)) { mouse(v->viewport(), at.center(), Qt::LeftButton); return true; }
+                    if (r == 0 && first(window, "double-click " + row)) { mouse(v->viewport(), at.center(), Qt::LeftButton, true); return true; }
+                    if (r == 0 && first(window, "right-click " + row)) { mouse(v->viewport(), at.center(), Qt::RightButton); return true; }
+                }
+                if (first(window, "Down and F2 in " + n)) { key(v, Qt::Key_Down); key(v, Qt::Key_F2); return true; }
+                if (auto *t = qobject_cast<QTreeWidget *>(v); t && !t->isHeaderHidden()) for (int c = 0; c < qMin(3, t->columnCount()); ++c)
+                    if (first(window, "click header " + QString::number(c + 1) + " of " + n)) { emit t->header()->sectionClicked(c); return true; }
+                continue;
+            }
+            if (qobject_cast<QAbstractSlider *>(w) && !w->objectName().startsWith("qt_") && !qobject_cast<QAbstractScrollArea *>(w->parentWidget()->parentWidget())) { const QString n = name("slider"); if (first(window, "Right in " + n)) { key(w, Qt::Key_Right); return true; } continue; }
+            if (w->objectName() == "ood-dtp") { const QString n = name("date picker"); if (first(window, "Up in " + n)) { key(w, Qt::Key_Up); return true; } continue; }
+        }
+        for (QWidget *w : kids) if (auto *bar = qobject_cast<QMenuBar *>(w)) if (bar->isVisible() && menu(window, bar->actions(), "")) return true;
+        if (first(window, "right-click the window")) { QWidget *at = top->childAt(3, top->height() - 3); mouse(at ? at : top, QPoint(1, 1), Qt::RightButton); return true; }
+        // the buttons last, and of them those that end the dialog very last
+        for (int ending = 0; ending < 2; ++ending) for (QWidget *w : buttons) {
+            auto *b = static_cast<QAbstractButton *>(w);
+            const QString text = plain(b->text()), low = text.toLower();
+            const bool ends = low == "ok" || low == "cancel" || low == "close" || low == "quit" || low == "exit" || low == "done" || low == "abort" || low == "finish" || low.startsWith("sign out") || low.startsWith("log out");
+            if (ends != (ending == 1)) continue;
+            if (first(window, "press " + name(text.isEmpty() ? "picture button" : "button " + text))) { b->click(); return true; }
+        }
+        return false;
+    }
+    // true when there is no more to do
+    bool tick() {
+        if (!started) { started = true; all.start(); idle.start(); }
+        if (all.elapsed() > limit * 1000) { say("time is up after " + QString::number(count) + " actions"); return true; }
+        for (QWidget *w : QApplication::topLevelWidgets()) if (auto *m = qobject_cast<QMenu *>(w); m && m->isVisible()) {
+            if (!menu("context menu", m->actions(), "")) idle.restart();
+            m->hide(); return false;
+        }
+        QWidget *top = topDialog();
+        for (QWidget *w : QApplication::topLevelWidgets()) if (w->isVisible() && w->inherits("QDialog") && w != top && w->isModal() && !qobject_cast<QMessageBox *>(w) && !dynamic_cast<OodDialog *>(w)) { say("close " + w->windowTitle()); static_cast<QDialog *>(w)->reject(); return false; }
+        for (QWidget *w : QApplication::topLevelWidgets()) if (auto *mb = qobject_cast<QMessageBox *>(w); mb && mb->isVisible() && !mb->buttons().isEmpty()) {
+            say("answer message box \"" + mb->windowTitle() + "\": " + mb->text().left(160)); ++count; idle.restart();
+            mb->buttons().first()->click(); return false;
+        }
+        if (!top) { if (idle.elapsed() < 8000) return false; say("no window is left after " + QString::number(count) + " actions"); return true; }
+        const QString window = top->windowTitle();
+        if (act(top, window)) return false;
+        if (closed != top) { closed = top; closing.start(); say("close \"" + window + "\""); idle.restart(); top->close(); return false; }
+        if (closing.elapsed() > 4000) { say("STUCK: \"" + window + "\" does not close; " + QString::number(count) + " actions");
+            for (auto &kv : dialogs) say("  dialog " + QString::number(kv.first) + " \"" + kv.second->win->windowTitle() + "\"" + (kv.second->win->isVisible() ? "" : " hidden") + (kv.second->win->isWindow() ? "" : " child") + (kv.second->win->isEnabled() ? "" : " disabled"));
+            return true; }
+        return false;
+    }
+} *exercise = nullptr;
+
 void stepTick() {
     if (!steps || steps->at >= steps->lines.size()) { if (steps) steps->timer.stop(); return; }
     if (steps->glide.isActive()) return;                  // v0.36.0: a glide in progress; its own timer ends the step
@@ -7384,6 +7519,15 @@ void stepTick() {
     const QString verb = line.section(' ', 0, 0), rest = line.section(' ', 1);
     QString why;
     auto done = [&] { fprintf(stderr, "oodqt: step %d ok: %s\n", steps->at + 1, qPrintable(line)); steps->at++; steps->since.restart(); };
+    if (verb == "exercise") {                             // v0.44.0: exercise SECONDS (30), one action at a time, when the program is idle
+        if (!exercise) { exercise = new Exercise; exercise->limit = rest.toInt() > 0 ? rest.toInt() : 30; steps->since.restart(); }
+        static int seen = 0;                              // only when the program is done with the last thing (or has not been idle for 15 s)
+        if (steps->since.elapsed() < 150 || (idleWaits == seen && steps->since.elapsed() < 15000)) return;
+        seen = idleWaits;
+        steps->since.restart();
+        if (exercise->tick()) { delete exercise; exercise = nullptr; done(); }
+        return;
+    }
     if (verb == "sleep") { steps->sleepUntil = rest.toInt(); steps->since.restart(); return; }
     if (verb == "shot") {
         if (QWidget *w = deliverPanel && deliverPanel->isVisible() ? deliverPanel : topDialog()) if (!steps->shots.isEmpty()) {   // the deliver panel covers the page when shown
@@ -7744,7 +7888,7 @@ void stepTick() {
         }
         done(); return;
     }
-    if (verb == "screenarea") {                           // screenarea W H: the screen's free area is W by H at 0,0 (0 0: the screen's own); the dialogs are kept within it
+    if (verb == "screenarea" || verb == "viewport") {                           // screenarea W H: the screen's free area is W by H at 0,0 (0 0: the screen's own); the dialogs are kept within it
         const QStringList v = rest.split(' ', Qt::SkipEmptyParts);
         reachArea = v.value(0).toInt() > 0 ? QRect(0, 0, v.value(0).toInt(), v.value(1).toInt()) : QRect();
         fitAll();
@@ -7978,7 +8122,7 @@ RexxRoutine1(RexxStringObject, oodqt_next, int, ms)
     {
         std::unique_lock<std::mutex> g(eventsLock);
         eventsReady.wait_for(g, std::chrono::milliseconds(std::max(0, ms)), [] { return !events.empty(); });
-        if (events.empty()) return context->NullString();
+        if (events.empty()) { ++idleWaits; return context->NullString(); }
         out = events.front().toUtf8();
         events.pop_front();
         if (qEnvironmentVariableIsSet("OODQT_DEBUG")) fprintf(stderr, "oodqt: thread %zx takes %s\n", std::hash<std::thread::id>{}(std::this_thread::get_id()) % 0xffff, QByteArray(out).replace('\x1f', '|').constData());
@@ -7999,7 +8143,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.43.0",
+    "0.44.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
