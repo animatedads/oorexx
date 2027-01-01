@@ -408,6 +408,10 @@ public final class SwingRenderer implements AutoCloseable {
             case "dropFree":return drops.free(key);
             case "measure": {FontMetrics f=metrics(font(id,at(a,2)));int w=f.stringWidth(key),h=f.getHeight();return (int)Math.ceil(w/fx(f))+" "+(int)Math.ceil(h/fy(f))+" "+w+" "+h+" "+fx(f)+" "+fy(f);}
             case "screen": {Dimension z=headless?new Dimension(1024,768):Toolkit.getDefaultToolkit().getScreenSize();return z.width+" "+z.height;}
+            case "soundLoad":return sounds.load(key,id);      // dev32
+            case "soundPlay":return sounds.play(key,level(id,1),level(at(a,2),0),at(a,3).equals("1"));
+            case "soundStop":return sounds.stop(key);
+            case "soundCount":return sounds.count(key);
             case "image":images.put(key,id);decodedImages.remove(key);return "1";
             case "gdiShow":return s(publishGdi());
             case "keyDown":return yes(keysDown.contains(num(key)));
@@ -1109,5 +1113,7 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();delivery.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
+    private final Sounds sounds=new Sounds();
+    private static double level(String text,double otherwise){try{double d=Double.parseDouble(text);return Double.isFinite(d)?d:otherwise;}catch(NumberFormatException e){return otherwise;}}
+    @Override public void close(){sounds.stop("");edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();delivery.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

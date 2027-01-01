@@ -98,9 +98,13 @@
 ::method dropFile;   return self~send("dropFile", arg(1, "A"))
 ::method dropFree;   return self~send("dropFree", arg(1, "A"))
 ::method clipboard;  use strict arg op, text = ""; return self~send("clipboard", .array~of(op, text))   -- dev23: for winsystm.cls
+::method soundLoad;  return self~send("soundLoad", arg(1, "A"))    -- dev32: sound, for Play() of layer v0.44.0
+::method soundPlay;  return self~send("soundPlay", arg(1, "A"))
+::method soundStop;  return self~send("soundStop", arg(1, "A"))
+::method soundCount; return self~send("soundCount", arg(1, "A"))
 ::method typeof
   use strict arg name
-  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard"~caselessWordPos(name) > 0 then return "function"
+  if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard soundLoad soundPlay soundStop soundCount"~caselessWordPos(name) > 0 then return "function"
   return "undefined"
 
 ::method send private
