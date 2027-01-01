@@ -35,6 +35,7 @@ comparison.
 
 A browser keeps F11, Ctrl+N, Ctrl+T and some others for itself; the menus always work.
 
+- **Bytes** (v0.105): a file that is no text, or larger than 20 MB, is shown and changed as bytes: `docs/HEX.md`.
 - **Two panes** (v0.101; **View**) show one text twice, side by side or one over the other. What is
   written in one is in the other at once. Carets, selection, folds and the place shown are each
   pane's own; undo steps and bookmarks are shared. Definitions, results and names open in the
@@ -129,8 +130,8 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | A name with its uses: where it is defined, used, renamed | ooRexx (renaming since v0.102), C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL, JCL since v0.103 (`docs/FINDING.md`) | SlickEdit, in some languages |
 | Templates that expand, with places to fill in | yes, since v0.93 | SlickEdit |
 | Spelling in comments, strings and documents | yes, since v0.104, with a Hunspell dictionary | UltraEdit |
-| A hex editor (the comparison shows dumps) | **no** | UltraEdit |
-| Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory | UltraEdit, SlickEdit |
+| A hex editor: also EBCDIC, values, files of gigabytes | yes, since v0.105 (`docs/HEX.md`) | UltraEdit |
+| Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory; more than 20 MB opens as bytes | UltraEdit, SlickEdit |
 | Two texts, blocks and words marked, both edited | yes | UltraCompare, SlickEdit |
 | Leave out case, blanks, empty lines, lines with a text, columns | yes | UltraCompare |
 | Compared as code: line breaks, indenting, how a programmer formats | yes, 11 languages and text, since v0.92 (`docs/COMPARE.md`) | SlickEdit |

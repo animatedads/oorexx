@@ -237,8 +237,9 @@
 ::attribute proxy                         -- the key proxy edit, or .nil
 ::attribute control
 ::method init unguarded
-  expose surface cache proxy mouse
+  expose surface cache proxy mouse hidden
   use strict arg surface, control
+  hidden = .false
   cache = .OodGfxCache~new(surface)
   proxy = .nil; mouse = .nil
   self~control = control
@@ -249,8 +250,10 @@
 ::method redraw unguarded                           -- painted now; while an event is being handled (held), once when it ends (v0.70)
   if self~class~deferred(self) then return
   self~redrawNow
+::attribute hidden unguarded              -- (v0.105) its control is hidden: nothing is painted (it would show on what is there instead)
 ::method redrawNow unguarded
-  expose surface cache
+  expose surface cache hidden
+  if hidden then return
   dc = surface~getDC
   if dc == 0 | dc == .nil then return
   self~paintInto(dc)
@@ -302,8 +305,9 @@
   dirty = .array~new
   do link over todo; call oodSurfacePaint link; end
 ::method paintInto unguarded
-  expose surface cache
+  expose surface cache hidden
   use strict arg dc
+  if hidden then return
   z = self~size
   self~control~paint(.OodGfx~new(surface, dc, cache), z[1], z[2])
 ::method capture unguarded

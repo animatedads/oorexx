@@ -47,8 +47,8 @@
 /* A text that is open.  It is a place too (OodFindFiles.cls), so that finding
    looks at what the person sees, saved or not, and a replace can be undone. */
 ::class OodOpenText public subclass OodPlace
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-31"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2027-01-01"
 ::attribute place get                     -- where it comes from and is saved to; .nil: nowhere yet
 ::attribute parts                         -- its things while another text is in the editor (OodEditor~detach)
 ::attribute saved                         -- the text as it was read or saved last
@@ -97,6 +97,8 @@
   use strict arg n
   if parts == .nil then return desk~editor~buffer~line(n)
   return parts["BUFFER"]~line(n)
+::method isBytes
+  return .false
 ::method bookmarks
   expose desk parts
   if parts == .nil then return desk~editor~bookmarks
@@ -115,7 +117,32 @@
   if self~isChanged then t = "*"t
   return t
 
+/* (v0.105) A file that is open as bytes, in the hex view (OodHexView.cls).  The
+   editor has an empty text while this one is shown. */
+::class OodOpenBytes public subclass OodOpenText
+::attribute doc get                       -- an OodHexDoc: the bytes, the caret, the bookmarks
+::method init
+  expose doc
+  use strict arg desk, place, name
+  self~init:super(desk, place, name, "bytes")
+  doc = .OodHexDoc~new(.OodBytes~ofFile(place~path))
+::method again                            -- as it is in the file now
+  expose doc
+  at = doc~caret
+  doc~bytes~close
+  doc = .OodHexDoc~new(.OodBytes~ofFile(self~place~path))
+  doc~caret = min(at, doc~bytes~length + 1); doc~anchor = doc~caret
+::method isBytes;   return .true
+::method isChanged; return self~doc~bytes~isChanged
+::method text;      return ""             -- (no text: nothing in it is found or replaced)
+::method lineCount; return 1
+::method line;      use strict arg n; return ""
+::method bookmarks; return .array~new     -- (lines; its own are places: doc~marks)
+::method codeKind;  use strict arg text = ""; return ""
+::method put;       use strict arg new; return .OodUi~text("ew.notBytes")
+
 ::class OodEditDesk public
+::constant LARGE 20971520                 -- a file larger than this is opened as bytes: of a text all of it is in memory
 ::attribute editor get
 ::attribute texts get
 ::attribute at get                        -- the number of the text in the editor; 0: none
@@ -155,20 +182,69 @@
   k = self~keyOf(p)
   do t over texts; if self~keyOf(t) == k then return t; end
   return .nil
-::method open                             -- answers the open text; refuses what cannot be read or is no text
+::method open                             -- answers the open text; refuses what cannot be read.  (v0.105) a file that is no text, or large: as bytes
   expose texts editor
-  use strict arg p
+  use strict arg p, asBytes = .false
   t = self~opened(p)
   if t \== .nil then do; self~show(texts~index(t)); return t; end
-  bytes = p~text
-  if bytes == .nil then bytes = ""
-  if oodIsBinary(bytes) then raise syntax 93.900 array("no text:" p~label)
+  file = p~isA(.OodFilePlace)
+  if file & \asBytes then asBytes = self~isLarge(p~path)
+  if \asBytes then do
+    bytes = p~text
+    if bytes == .nil then bytes = ""
+    if oodIsBinary(bytes) then do
+      if \file then raise syntax 93.900 array("no text:" p~label)
+      asBytes = .true
+    end
+  end
   spare = self~current                    -- (an empty text that nobody has used makes room)
-  t = .OodOpenText~new(self, p, p~label)
-  t~crlf = bytes~pos("0d0a"x) > 0
-  self~fill(t, bytes)
+  if asBytes then do
+    t = .OodOpenBytes~new(self, p, p~label)
+    self~fill(t, "")
+  end
+  else do
+    t = .OodOpenText~new(self, p, p~label)
+    t~crlf = bytes~pos("0d0a"x) > 0
+    self~fill(t, bytes)
+  end
   if spare \== .nil then if spare~place == .nil then if spare~lineCount = 1 & spare~line(1) == "" & \spare~parts["UNDO"]~canUndo then self~close(texts~index(spare))
   return t
+::method isLarge
+  use strict arg path
+  f = .File~new(path)
+  return f~exists & f~length > self~LARGE
+::method turn                             -- a saved file's text as bytes, or its bytes as text, in the same place; "" or why not
+  expose texts at editor
+  use strict arg i
+  t = texts[i]; p = t~place
+  if p == .nil then return .OodUi~text("ew.noName")
+  if \p~isA(.OodFilePlace) then return .OodUi~text("hex.onlyFiles")
+  if t~isChanged then return .OodUi~text("hex.saveFirst")
+  if t~isBytes then do
+    if self~isLarge(p~path) then return .OodUi~text("hex.tooLarge", self~LARGE % 1048576)
+    if oodIsBinary(p~text) then return .OodUi~text("hex.noText")
+    place = t~doc~caret
+    before = t~doc~bytes~read(1, place - 1)
+    place -= before~countStr("0d0a"x)
+  end
+  else do
+    self~show(i)
+    place = editor~sel~caret
+    if t~crlf then place += editor~buffer~posOf(place)[1] - 1
+  end
+  was = t~isBytes
+  self~close(i)
+  new = self~open(p, \was)
+  if was then editor~moveTo(min(place, editor~buffer~length + 1))
+  else do; new~doc~caret = min(place, new~doc~bytes~length + 1); new~doc~anchor = new~doc~caret; new~doc~top = max(1, place - 128 - (place - 1) // 16); end
+  j = texts~items                         -- (it is the last now: back to where it was)
+  if i < j then do
+    texts~delete(j)
+    k = i - 1; if k = 0 then k = .nil     -- (.nil: before the first)
+    texts~insert(new, k)
+    at = i
+  end
+  return ""
 ::method newText
   expose news
   use strict arg text = "", name = ""
@@ -200,6 +276,7 @@
   use strict arg i
   t = texts[i]
   if t~place \== .nil then if t~place~isA(.OodFilePlace) then self~remember(.File~new(t~place~path)~absolutePath)
+  if t~isBytes then t~doc~bytes~close
   if i = at then do
     t~parts = editor~detach
     texts~delete(i); at = 0
@@ -241,6 +318,7 @@
 /* ---- saving ---- */
 ::method changedOutside                   -- has somebody else written the file since it was read?
   use strict arg t
+  if t~isBytes then return t~doc~bytes~changedOutside
   if t~place == .nil then return .false
   if \t~place~isA(.OodFilePlace) then return .false
   if \SysFileExists(t~place~path) then return .false
@@ -254,6 +332,11 @@ unread:
   use strict arg i
   t = texts[i]
   if t~place == .nil then return .OodUi~text("ew.noName")
+  if t~isBytes then do
+    why = t~doc~bytes~save
+    if why == "" then self~remember(.File~new(t~place~path)~absolutePath)
+    return why
+  end
   text = t~text
   bytes = text
   if t~crlf then bytes = text~changeStr("0a"x, "0d0a"x)
@@ -273,6 +356,11 @@ unread:
   use strict arg i, path
   t = texts[i]
   was = t~place; name = t~label; lang = t~lang
+  if t~isBytes then do
+    why = t~doc~bytes~saveAs(path)
+    if why == "" then do; t~place = .OodFilePlace~new(path); t~label = path; self~remember(.File~new(path)~absolutePath); end
+    return why
+  end
   t~place = .OodFilePlace~new(path); t~label = path
   why = self~save(i)
   if why \== "" then do; t~place = was; t~label = name; return why; end
@@ -300,10 +388,12 @@ unread:
   use strict arg i
   t = texts[i]
   if t~place == .nil then return
+  if t~isBytes then return t~again
   bytes = t~place~text
   t~crlf = bytes~pos("0d0a"x) > 0
   self~edited(t, bytes)
   t~saved = t~text
+  return
 ::method unsaved                          -- the texts that are changed
   expose texts
   out = .array~new
@@ -340,7 +430,7 @@ unread:
    column, length), ("INSERT", text), ("PLAY", name), ("TEMPLATE", name),
    ("FILE", path) */
 ::method panes class
-  return .array~of("FILES", "NAMES", "MARKS", "FOUND", "CLIPS", "MACROS", "TEMPLATES", "RECENT")
+  return .array~of("FILES", "NAMES", "MARKS", "FOUND", "CLIPS", "MACROS", "TEMPLATES", "RECENT", "VALUES")
 ::method rows
   expose texts places clips macros templates recent hits
   use strict arg pane, filter = "", most = 500
@@ -356,7 +446,18 @@ unread:
     when "NAMES" then if self~current \== .nil then do n over self~names(self~current)
       out~append(.array~of(copies("  ", n[4]) || n[1], n[2]~lower, .array~of("GOTO", self~current, n[3], 1, 0)))
     end
+    when "VALUES" then if self~current \== .nil then if self~current~isBytes then do
+      d = self~current~doc; b = d~bytes~read(min(d~caret, d~anchor), 16)
+      do k over .OodByteValues~kinds
+        v = .OodByteValues~read(k, b)
+        out~append(.array~of(.OodUi~text("hex.k."k~word(1)) || self~sizeText(k), v, .array~of("VALUE", k)))
+      end
+    end
     when "MARKS" then do t over texts
+      if t~isBytes then do
+        do m over t~doc~marks; out~append(.array~of(t~doc~bytes~read(m, 8)~c2x, t~title~strip("L", "*") oodOffset(m), .array~of("BYTE", t, m))); end
+        iterate
+      end
       do l over t~bookmarks; out~append(.array~of(t~line(min(l, t~lineCount))~strip, t~title~strip("L", "*") l, .array~of("GOTO", t, l, 1, 0))); end
     end
     when "FOUND" then do h over hits; out~append(.array~of(h~lineText~strip, filespec("name", h~place~label) h~line, .array~of("GOTO", h~place, h~line, h~column, h~length))); end
@@ -376,9 +477,17 @@ unread:
     if few~items >= most then leave
   end
   return few
+::method sizeText private
+  use strict arg k
+  n = k~word(2)
+  if n = 0 then return ""
+  t = " "n * 8
+  if n > 1 then t = t" " || .OodUi~text("hex.order."k~word(3))
+  return t
 ::method names                            -- a text's outline: .array~of(name, kind, line, depth)
   use strict arg t
   out = .array~new
+  if t~isBytes then return out
   if t~isRexx then do s over .OodSymbolIndex~new(.array~of(t))~symbols
     out~append(.array~of(s~name, s~kind, s~hit~line, s~owner \== "" & s~kind \== "CLASS"))
   end
@@ -509,6 +618,11 @@ none:
     if t~place == .nil then iterate
     if \t~place~isA(.OodFilePlace) then iterate
     if self~ownFile(t) \== "" then iterate
+    if t~isBytes then do
+      now = "bytes"; if i = at then now = now "shown"
+      out~append("open" t~doc~caret t~doc~top "["t~doc~marks~makeString("L", " ")"]" now || "09"x || .File~new(t~place~path)~absolutePath)
+      iterate
+    end
     if i = at then do; caret = editor~sel~caret; top = 1; if editor~view \== .nil then top = editor~view~topRow; end
     else do; caret = t~parts["SEL"]~caret; top = t~parts["TOP"]; end
     now = ""; if i = at then now = "shown"
@@ -529,12 +643,19 @@ none:
         if \withFiles then iterate
         parse var rest caret top "[" marks "]" now "09"x path
         if \SysIsFile(path) then iterate
-        if \self~openQuietly(path) then iterate
+        if \self~openQuietly(path, now~wordPos("bytes") > 0) then iterate
+        if now~wordPos("shown") > 0 then shown = texts[at]
+        if texts[at]~isBytes then do
+          d = texts[at]~doc; n = d~bytes~length
+          if caret~dataType("W") & top~dataType("W") then do; d~caret = max(1, min(caret, n + 1)); d~anchor = d~caret; d~top = max(1, min(top, n + 1)); end
+          do m over marks~space~makeArray(" "); if m~dataType("W") then if m >= 1 & m <= n then d~marks~append(m); end
+          iterate
+        end
+        else if now~wordPos("bytes") > 0 then iterate
         editor~moveTo(min(caret, editor~buffer~length + 1))
         do m over marks~space~makeArray(" "); if m~dataType("W") then if m <= editor~buffer~lineCount then editor~toggleBookmark(m); end
         editor~holdView
         if editor~view \== .nil then editor~view~setTop(top, 1)
-        if now~strip == "shown" then shown = texts[at]
       end
       otherwise nop
     end
@@ -542,9 +663,9 @@ none:
   if shown \== .nil then self~show(texts~index(shown))
   return options
 ::method openQuietly private
-  use strict arg path
+  use strict arg path, asBytes = .false
   signal on syntax name not
-  self~open(.OodFilePlace~new(path))
+  self~open(.OodFilePlace~new(path), asBytes)
   return .true
 not:
   return .false
@@ -556,3 +677,4 @@ not:
 ::requires "OodNameIndex.cls"
 ::requires "OodSpell.cls"
 ::requires "OodLanguages.cls"
+::requires "OodHexView.cls"

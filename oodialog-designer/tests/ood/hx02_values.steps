@@ -1,0 +1,88 @@
+wait .ood-dlg >> text=of 128
+sleep 700
+mouse down .ood-dlg >> button:text-is("bytes") @ 205 25
+mouse up .ood-dlg >> button:text-is("bytes") @ 205 25
+wait .ood-dlg >> text=x15 (21) of 128
+sleep 800
+mouse down .ood-dlg >> button:text-is("bytes") @ 205 25
+mouse move .ood-dlg >> button:text-is("bytes") @ 230 25
+sleep 80
+mouse move .ood-dlg >> button:text-is("bytes") @ 252 25
+sleep 80
+mouse up .ood-dlg >> button:text-is("bytes") @ 252 25
+sleep 300
+wait .ood-dlg >> text=3 selected
+sleep 300
+shot hx02_selected
+click .ood-menubar >> text=Edit
+click .ood-menu >> text=Overwrite
+wait .ood-dlg >> text=INS
+sleep 200
+press Control+x
+wait .ood-dlg >> text=of 125
+sleep 300
+mouse down .ood-dlg >> button:text-is("bytes") @ 160 42
+mouse up .ood-dlg >> button:text-is("bytes") @ 160 42
+sleep 200
+press Tab
+wait .ood-dlg >> text=characters
+sleep 200
+type abc
+wait .ood-dlg >> text=of 128
+sleep 700
+mouse down .ood-dlg >> button:text-is("bytes") @ 160 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 160 8
+sleep 300
+press Control+v
+wait .ood-dlg >> text=of 131
+sleep 300
+press Control+Home
+sleep 200
+click .ood-menubar >> text=Edit
+click .ood-menu >> text=Overwrite
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Insert bytes...
+wait .ood-dlg >> text=How many
+sleep 300
+press Control+a
+type 4 AA
+press Enter
+wait .ood-dlg >> text=4 selected
+sleep 300
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Fill the selection...
+wait .ood-dlg >> text=4 bytes, over and over
+sleep 300
+press Control+a
+type C1C2C3
+press Enter
+sleep 400
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Values at the caret
+sleep 300
+click .ood-dlg >> text=float 32 LE
+sleep 200
+press Enter
+wait .ood-dlg >> text=New value
+sleep 300
+press Control+a
+type -2
+press Enter
+sleep 500
+shot hx02_value
+click .ood-menubar >> text=Compare
+click .ood-menu >> text=Compare with the saved text...
+wait .ood-dlg >> text=the saved file
+sleep 800
+shot hx02_compare
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-dlg >> text=of 135
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

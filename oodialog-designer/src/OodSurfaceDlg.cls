@@ -100,6 +100,21 @@
   do i over t~allIndexes
     if i~left(1) == "S" then t[i]~redraw
   end
+::method surfaceShown unguarded           -- (v0.105) a surface's control shown or hidden
+  use strict arg id, on
+  link = self~oodsfTable["S"id]
+  c = self~newPushButton(id)
+  if on then do
+    if link \== .nil then link~hidden = .false
+    c~show
+    return
+  end
+  if link \== .nil then if \link~hidden then do
+    c~moveTo(0, 0); c~resizeTo(1, 1)      -- (what was drawn is a layer of its own in the browser and in Qt6, which stays over the other controls: made one dot first.  Who shows it again places it)
+    link~redrawNow
+    link~hidden = .true
+  end
+  c~hide
 ::method surfaceToClient unguarded                  -- a point of a surface in the dialog's client pixels: .array(x, y)
   use strict arg surface, x, y
   p = .Point~new(x, y)

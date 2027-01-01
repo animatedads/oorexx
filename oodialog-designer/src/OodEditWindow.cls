@@ -43,9 +43,9 @@
      .OodEditWindow~new("Shop", places, start, caret)~execute("SHOWTOP")
    Design: docs/EDITOR.md.  Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 
-::class OodEditWindow public subclass OodCompareWindow
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-31"
+::class OodEditWindow public subclass OodCompareWindow inherit OodHexHost
+::constant module_version "0.2.0"
+::constant module_lastChanged "2027-01-01"
 ::attribute desk get
 ::attribute savedSome get                 -- something was saved: the host shows its things again
 ::attribute isFull get
@@ -84,7 +84,8 @@
       .array~of("ew.larger", "zoomIn", "Ctrl+="), .array~of("ew.smaller", "zoomOut", "Ctrl+-"), .array~of("ew.normal", "zoomNormal", "Ctrl+0"), .array~of("-"), -
       .array~of("ed.fold", "toggleFold", "Alt+["), .array~of("ed.foldAll", "foldAll", "Alt+Shift+["), .array~of("ed.unfoldAll", "unfoldAll", "Alt+Shift+]"), .array~of("ed.matches", "foldMatches", ""), .array~of("-"), .array~of("ew.language", ".onLanguage", "")), -
     .array~of("ew.m.compare", .array~of("ew.cmpSaved", ".onCompareSaved", ""), .array~of("ew.cmpNext", ".onCompareNext", ""), .array~of("ew.cmpFile", ".onCompareFile", "")), -
-    .array~of("ew.m.tools", .array~of("ew.spelling", ".onSpelling", "F7"), .array~of("-"), .array~of("ed.record", "recordMacro", "Ctrl+Alt+R"), .array~of("ed.play", "playMacro", "Ctrl+Alt+P"), .array~of("ew.macros", ".onMacros", ""), .array~of("ew.templates", ".onTemplates", "")))
+    .array~of("ew.m.tools", .array~of("ew.spelling", ".onSpelling", "F7"), .array~of("-"), .array~of("ed.record", "recordMacro", "Ctrl+Alt+R"), .array~of("ed.play", "playMacro", "Ctrl+Alt+P"), .array~of("ew.macros", ".onMacros", ""), .array~of("ew.templates", ".onTemplates", "")), -
+    .array~of("ew.m.bytes", .array~of("ew.asBytes", ".onAsBytes", "Ctrl+F7"), .array~of("-"), .array~of("ew.values", ".onValues", ""), .array~of("ew.fill", ".onFill", ""), .array~of("ew.insertBytes", ".onInsertBytes", ""), .array~of("-"), .array~of("ew.charset", ".onCharset", ""), .array~of("ew.perRow", ".onPerRow", "")))
 ::constant ITEMS 1100
 ::method buildMenu private
   expose menuBar entries
@@ -119,13 +120,26 @@
   use arg id
   what = entries[id - self~ITEMS][2]
   ed = act
-  ed~proxy~focus
+  self~toText
   if what~left(1) == "." then self~send(what~substr(2))
+  else if self~inBytes then self~hexNow(what)
   else ed~run(what)
   return 0
+::method inBytes unguarded private        -- (v0.105) is the tab shown one of bytes?
+  expose desk
+  if desk == .nil then return .false
+  if desk~current == .nil then return .false
+  return desk~current~isBytes
+::method showsBytes unguarded
+  return self~inBytes
+::method toText unguarded private         -- the keys to what is shown
+  expose act
+  if self~inBytes then self~hexFocus
+  else act~proxy~focus
 /* ---- the window ---- */
 ::method defineDialog
-  self~defineRichEdit(200, 201, 110, 16, 420, 270, "text", 202, 203)   -- (first: the keys are its from the start)
+  self~defineHexView(230, 231, 110, 16, 420, 270, "bytes", 232)   -- (v0.105) bytes: the one of these two that is enabled has the keys from the start
+  self~defineRichEdit(200, 201, 110, 16, 420, 270, "text", 202, 203)   -- (the next: a text)
   self~defineRichEdit(204, 205, 320, 16, 200, 270, "text2", 206, 207)  -- (v0.101) the same text a second time
   self~defineSplitBar(222, "panes")
   self~createTab(100, 0, 0, 10, 10, "")
@@ -137,7 +151,7 @@
   self~createStaticText(190, 4, 300, 300, 10, "", "")
   self~createStaticText(191, 310, 300, 240, 10, "RIGHT", "")
 ::method initDialog
-  expose desk ed places start caret folder session split sp map side pane options sideShown ed2 act inner paneA mirroring
+  expose desk ed places start caret folder session split sp map side pane options sideShown ed2 act inner paneA mirroring hex hexPane hexShown hexTyped
   ed = self~richEdit(200, 201, 202, 203)
   ed~showFolds = .true
   ed~commands = .OodWindowCommands~new
@@ -158,14 +172,22 @@
   lv~insertColumn(0, "", 78); lv~insertColumn(1, "", 48)
   self~connectListViewEvent(112, "ACTIVATE", "onRow")
   self~connectTabEvent(100, "SELCHANGE", "onTab")
-  map = .OodTextMap~new(ed)
-  self~attachSurface(220, map)
-  side = .OodSplitPane~new("side")
+    side = .OodSplitPane~new("side")
   side~designW = 220; side~designH = 400
   side~add(cb, 2, 2, 216, 24, "LTR"); side~add(self~newEdit(111), 2, 28, 216, 22, "LTR"); side~add(lv, 2, 54, 216, 344, "LTRB")
   paneA = self~editorPane("text", ed, 200, 202, 203)
   inner = .OodSplit~new("V", paneA, self~editorPane("text2", ed2, 204, 206, 207), 0.5, 222)
   inner~minFirst = 60; inner~minSecond = 60
+  hex = .OodHexView~new(self)
+  keys = .OodEditKeyMap~new; .OodWindowCommands~bindTo(keys); hex~bindKeys(keys)
+  self~attachHexView(hex, 230, 231, 232)
+  map = .OodTextMap~new(ed, self, hex)
+  self~attachSurface(220, map)
+  hexPane = .OodSplitPane~new("bytes")
+  hexPane~fill(.OodHexBox~new(self, hex, 230, 232), 2)
+  hexShown = .nil                         -- (the first showMode decides)
+  do id over .array~of(230, 231, 232); self~shown(id, .false); end
+  hexTyped = .directory~new; hexTyped["WHAT"] = ""; hexTyped["NEW"] = ""; hexTyped["AS"] = 1
   split = .OodSplit~new("V", side, inner, 220, 221)
   split~keep = "FIRST"; split~minFirst = 120; split~minSecond = 160
   sp = .OodSplitter~new(split)
@@ -174,7 +196,7 @@
   self~connectResize("onSize")
   self~placeRest
   -- as it was left, or as a person who has not chosen gets it
-  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10; options["panes"] = 0
+  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10; options["panes"] = 0; options["charset"] = 1; options["row"] = 16
   kept = desk~keptText("session")
   do o over desk~restore(kept, session); parse var o n v; if options~hasIndex(n) & v~dataType("W") then options[n] = v; end
   self~applyOptions
@@ -187,14 +209,16 @@ unread:
   if desk~at = 0 then desk~newText
   if options["side"] = 0 then self~showSide(.false)
   ed~listener = self; ed2~listener = self
-  self~showPanes(options["panes"])
+  if self~inBytes then nop                -- (showMode leaves the panes as they should be)
+  else self~showPanes(options["panes"])
   ed~after
   if self~openFull then self~onFull
   self~showAll
-  ed~proxy~focus
+  self~toText
   return .false                           -- (the focus is where it should be: not on the first control)
 ::method applyOptions unguarded private
-  expose options ed ed2
+  expose options ed ed2 hex
+  hex~charset = .OodCharSet~of(max(1, min(3, options["charset"]))); hex~perRow = options["row"]; hex~fontSize = options["size"]
   do e over .array~of(ed, ed2)
     e~showBlanks = options["blanks"]; e~rightMargin = options["margin"]; e~lineMark = options["line"]; e~markSame = options["same"]
     e~view~fontSize = options["size"]
@@ -208,9 +232,169 @@ unread:
   use strict arg name, value
   options[name] = value
   self~applyOptions
+  if self~inBytes then do; self~showPlace; return 0; end
   ed~holdView; ed~after
   if options["panes"] > 0 then do; ed2~holdView; ed2~after; end
   return 0
+/* ---- bytes (v0.105, OodHexView.cls) ---- */
+::method showMode unguarded private       -- the editor's panes, or the bytes
+  expose hex hexPane hexShown split sp inner paneA options desk ed ed2
+  on = self~inBytes
+  if on then hex~show(desk~current~doc)
+  else hex~show(.nil)
+  if on = hexShown then do; if on then self~hexSync; return; end
+  hexShown = on
+  if on then split~second = hexPane
+  else if options["panes"] = 0 then split~second = paneA
+  else split~second = inner
+  do id over .array~of(230, 231, 232); self~shown(id, on); end
+  do id over .array~of(200, 201, 202, 203); self~shown(id, \on); end
+  do id over .array~of(204, 205, 206, 207, 222); self~shown(id, \on & options["panes"] > 0); end
+  sp~relayout
+  self~surfacesMoved
+  self~ticked(".onAsBytes", on)
+  if on then self~hexSync
+  else do
+    ed~view~paintAll
+    if options["panes"] > 0 then ed2~view~paintAll
+  end
+::method shown unguarded private
+  use strict arg id, on
+  c = self~newPushButton(id)
+  if id = 222 | id = 230 then self~surfaceShown(id, on)
+  else if on then c~show
+  else c~hide
+  if "201 230 231 232"~wordPos(id) > 0 then do          -- (hidden: it must not be the first that could have the keys)
+    if on then c~enable
+    else c~disable
+  end
+  return
+::method hexEscape unguarded              -- (Escape among the bytes is no way out either)
+  expose escAt
+  escAt = time("F")
+::method hexNow unguarded private         -- a menu's command, for the bytes
+  expose hex
+  use strict arg what
+  hex~command(what)
+::method hexNote unguarded                -- the view tells
+  expose hex desk labels pane map ed
+  use strict arg what
+  if \self~inBytes then return
+  select case what
+    when "CARET", "MODE" then do; self~hexSync; self~showPlace; if pane == "VALUES" then self~fillPane; self~showMap; end
+    when "BYTES" then do
+      self~hexSync
+      if labels[desk~at] \== desk~current~title then self~drawTabs
+      self~showPlace; if pane == "VALUES" then self~fillPane; self~showMap
+    end
+    when "MARKS" then do; self~showMap; if pane == "MARKS" then self~fillPane; end
+    when "ZOOM" then do; self~option("size", hex~fontSize); self~say2(.OodUi~text("ew.size", hex~fontSize)); end
+    when "SAY" then self~say2(hex~said)
+    when "find", "replace", "findNext", "findPrevious" then self~hexFind
+    when "gotoLine" then self~hexGoto
+    when "goBack" then self~goBack
+    when "findInFiles" then self~findInFiles
+    when "nextResult" then self~nextFound(1)
+    when "previousResult" then self~nextFound(-1)
+    when "recordMacro", "playMacro", "assist", "showTip", "cancelAssist" then nop
+    otherwise do
+      if what~left(1) == "." then self~send(what~substr(2))
+      else if \ed~commands~hasMethod(what) then self~notForBytes
+      else if what~left(4) \== "desk" then self~notForBytes
+      else ed~commands~send(what, self)   -- (OodWindowCommands: it answers with tellHost)
+    end
+  end
+::method tellHost unguarded
+  use strict arg what
+  self~hexNote(what)
+::method notForBytes unguarded
+  self~say2(.OodUi~text("ew.notBytes"))
+  return 0
+::method hexFind unguarded private
+  expose hex hexTyped
+  .OodHexFindDlg~new(hex, hexTyped)~execute("SHOWTOP")
+  self~toText
+::method hexGoto unguarded private
+  expose hex
+  d = .OodLineDlg~new(.OodUi~text("hex.goto"), .OodUi~text("hex.gotoAsk"), "")
+  if d~execute("SHOWTOP") = 1 then do
+    at = oodOffsetTyped(d~answer, hex~doc~caret, hex~doc~bytes~length)
+    if at == .nil then self~say2(.OodUi~text("hex.noPlace", d~answer))
+    else hex~moveTo(at)
+  end
+  self~toText
+::method onAsBytes unguarded              -- the tab's file as bytes, or as text again
+  expose desk
+  t = desk~current
+  if t~isChanged then if t~place \== .nil then do
+    if askDialog(.OodUi~text("ew.askSave", t~label)) \= 1 then return 0
+    if \self~saveText(desk~at) then return 0
+  end
+  why = desk~turn(desk~at)
+  if why \== "" then do; self~say2(why); return 0; end
+  self~showAll
+  self~toText
+  return 0
+::method onValues unguarded
+  if \self~inBytes then return self~onlyBytes
+  self~showPane("VALUES")
+  return 0
+::method onlyBytes unguarded private
+  self~say2(.OodUi~text("ew.onlyBytes"))
+  return 0
+::method onFill unguarded
+  expose hex
+  if \self~inBytes then return self~onlyBytes
+  if hex~selected = 0 then do; self~say2(.OodUi~text("hex.selectFirst")); return 0; end
+  d = .OodLineDlg~new(.OodUi~text("hex.fill"), .OodUi~text("hex.fillAsk", hex~selected), "00")
+  if d~execute("SHOWTOP") = 1 then do
+    t = oodHexTyped(d~answer)
+    if t == "" | t~length // 2 = 1 | \t~dataType("X") then self~say2(.OodUi~text("hex.badNew"))
+    else hex~fill(t~x2c)
+  end
+  self~toText
+  return 0
+::method onInsertBytes unguarded
+  expose hex
+  if \self~inBytes then return self~onlyBytes
+  d = .OodLineDlg~new(.OodUi~text("hex.insert"), .OodUi~text("hex.insertAsk"), "16 00")
+  if d~execute("SHOWTOP") = 1 then do
+    parse value d~answer with n t
+    t = oodHexTyped(t); if t == "" then t = "00"
+    if \n~dataType("W") | t~length // 2 = 1 | \t~dataType("X") then self~say2(.OodUi~text("hex.badNew"))
+    else hex~insert(n, t~x2c)
+  end
+  self~toText
+  return 0
+::method onCharset unguarded
+  expose options
+  if \self~inBytes then return self~onlyBytes
+  d = .OodChoiceDlg~new(.OodUi~text("hex.charset"), .OodCharSet~names, options["charset"])
+  if d~execute("SHOWTOP") = 1 then self~option("charset", .OodCharSet~names~index(d~answer))
+  self~toText
+  return 0
+::method onPerRow unguarded
+  expose options
+  if \self~inBytes then return self~onlyBytes
+  n = .array~of("8", "16", "24", "32")
+  d = .OodChoiceDlg~new(.OodUi~text("hex.perRow"), n, n~index(options["row"]~string))
+  if d~execute("SHOWTOP") = 1 then self~option("row", d~answer)
+  self~toText
+  return 0
+::method setValue unguarded private       -- a value of the pane, typed anew
+  expose hex
+  use strict arg kind
+  at = hex~start
+  had = hex~doc~bytes~read(at, 16)
+  if kind~word(1) == "T" then do; self~say2(.OodUi~text("hex.onlyShown")); return; end
+  d = .OodLineDlg~new(.OodUi~text("hex.k."kind~word(1)), .OodUi~text("hex.valueAsk", oodOffset(at)), .OodByteValues~read(kind, had))
+  if d~execute("SHOWTOP") = 1 then do
+    b = .OodByteValues~write(kind, d~answer, had)
+    if b == .nil then self~say2(.OodUi~text("hex.badValue", d~answer))
+    else if b~length > had~length then self~say2(.OodUi~text("hex.pastEnd"))
+    else hex~setBytes(at, b)
+  end
+  self~toText
 /* ---- two panes, one text (v0.101) ---- */
 ::method onBeside unguarded
   expose options
@@ -222,16 +406,18 @@ unread:
   return self~showPanes(2)
 ::method onOtherPane unguarded            -- the keys to the other pane; with one pane, two are made
   expose options act ed ed2
+  if self~inBytes then return self~notForBytes
   if options["panes"] = 0 then self~showPanes(1)
   if act == ed then act = ed2
   else act = ed
-  act~proxy~focus
+  self~toText
   self~showPlace
   return 0
 ::method showPanes unguarded private      -- 0: one; 1: two, side by side; 2: two, one over the other
   expose split sp inner paneA options ed ed2 act seconds
   use strict arg n
   if n \= 1 & n \= 2 then n = 0
+  if self~inBytes then do; self~notForBytes; return 0; end
   options["panes"] = n
   if n = 0 then do
     split~second = paneA
@@ -246,18 +432,16 @@ unread:
     self~shareNow
   end
   do id over .array~of(204, 205, 206, 207, 222)
-    c = self~newPushButton(id)
-    if n = 0 then c~hide
-    else c~show
+    self~shown(id, n > 0)
   end
   sp~relayout
   self~surfacesMoved
   self~option("panes", n)
-  act~proxy~focus
+  self~toText
   return 0
 ::method shareNow unguarded private       -- the second pane shows what the first does: another tab or language, or none yet
   expose desk ed ed2 options seconds
-  if options["panes"] = 0 then return
+  if options["panes"] = 0 | self~inBytes then return
   if ed2~buffer == ed~buffer then return
   t = desk~current
   if t == .nil then return
@@ -316,6 +500,7 @@ unread:
 /* ---- what is shown ---- */
 ::method showAll unguarded private        -- tabs, pane, map, status
   expose pane
+  self~showMode
   self~shareNow
   self~drawTabs
   if pane \== "FILES" then self~fillPane
@@ -344,16 +529,26 @@ unread:
   use strict arg i
   desk~show(i)
   self~showAll
-  ed~proxy~focus
+  self~toText
 ::method showMap unguarded private
   expose map
   map~redraw
 ::method showPlace unguarded private      -- line, column, what is selected, how it is typed and kept
-  expose act desk
+  expose act desk hex
   if desk == .nil then return
   if desk~at = 0 then return
   ed = act                                -- (the pane that has the keys)
   t = desk~current
+  if t~isBytes then do
+    d = t~doc; at = min(d~caret, d~anchor); n = abs(d~caret - d~anchor)
+    s = .OodUi~text("hex.at", oodOffset(at), at - 1, d~bytes~length)
+    if n > 0 then s = s "  " || .OodUi~text("ew.selected", n)
+    if hex~overwrite then s = s "  " || .OodUi~text("ew.OVR")
+    else s = s "  " || .OodUi~text("hex.INS")
+    if hex~side == "TEXT" then s = s "  " || .OodUi~text("hex.chars")
+    self~newStatic(191)~setText(s "  "hex~charset~short)
+    return
+  end
   p = ed~buffer~posOf(ed~sel~caret)
   s = .OodUi~text("ew.at", p[1], p[2], ed~buffer~lineCount)
   n = ed~sel~end - ed~sel~start
@@ -389,19 +584,22 @@ unread:
   self~fillPane
   return 0
 ::method onRow unguarded                  -- a row of the pane: opened, gone to, put in, played
-  expose desk act shownRows
+  expose desk act shownRows hex
   ed = act
   i = self~newListView(112)~selected
   if \i~dataType("W") then return 0
   if i < 0 | i >= shownRows~items then return 0
   w = shownRows[i + 1][3]
+  if self~inBytes & "INSERT TEMPLATE PLAY"~wordPos(w[1]) > 0 then return self~notForBytes
   select case w[1]
     when "OPEN" then self~openPlace(w[2])
     when "FILE" then self~openPlace(.OodFilePlace~new(w[2]))
     when "GOTO" then self~go(w[2], w[3], w[4], w[5])
-    when "INSERT" then do; ed~run("insertText", w[2]); ed~proxy~focus; end
-    when "TEMPLATE" then do; ed~expandTemplate(w[2]); ed~after; ed~proxy~focus; end
-    when "PLAY" then do; ed~macro = desk~macroNamed(w[2]); ed~run("playMacro"); ed~proxy~focus; end
+    when "BYTE" then do; self~openPlace(w[2]); hex~moveTo(w[3]); end
+    when "VALUE" then self~setValue(w[2])
+    when "INSERT" then do; ed~run("insertText", w[2]); self~toText; end
+    when "TEMPLATE" then do; ed~expandTemplate(w[2]); ed~after; self~toText; end
+    when "PLAY" then do; ed~macro = desk~macroNamed(w[2]); ed~run("playMacro"); self~toText; end
     otherwise nop
   end
   return 0
@@ -411,7 +609,7 @@ unread:
   signal on syntax name refused
   desk~open(p)
   self~showAll
-  ed~proxy~focus
+  self~toText
   return .true
 refused:
   c = condition("O"); t = c~message
@@ -422,7 +620,8 @@ refused:
   expose desk ed backs
   use strict arg p, line, column = 1, length = 0
   if desk~at > 0 then do
-    backs~append(.array~of(desk~current, ed~sel~caret))
+    at = ed~sel~caret; if self~inBytes then at = desk~current~doc~caret
+    backs~append(.array~of(desk~current, at))
     if backs~items > 50 then backs~delete(1)
   end
   if desk~opened(p) \== desk~current then if \self~openPlace(p) then return
@@ -430,13 +629,14 @@ refused:
   a = b~offsetOf(min(max(1, line), b~lineCount), max(1, column))
   ed~select(a, min(b~length + 1, a + length))
   ed~after
-  ed~proxy~focus
+  self~toText
 /* ---- the editor tells ---- */
 ::method editorNote unguarded
   expose desk ed map pane labels found ed2 act options mirroring
   use arg e, what
   if desk == .nil then return
   if desk~at = 0 then return
+  if self~inBytes then return             -- (the editor behind the bytes has nothing to tell)
   if options["panes"] > 0 & what == "TEXT" & \mirroring then do   -- (v0.101) the other pane shows it too
     mirroring = .true
     if e == ed then ed2~mirror
@@ -490,7 +690,7 @@ refused:
   expose desk ed
   desk~newText
   self~showAll
-  ed~proxy~focus
+  self~toText
   return 0
 ::method onOpen unguarded
   f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD", .OodUi~text("studio.whichFile"))
@@ -573,7 +773,7 @@ gone:
   desk~close(desk~at)
   if desk~at = 0 then desk~newText
   self~showAll
-  ed~proxy~focus
+  self~toText
   return 0
 ::method onExit unguarded
   self~closing
@@ -710,17 +910,17 @@ gone:
   d~execute("SHOWTOP")
   self~showAll
   if d~goto \== .nil then self~goHit(d~goto)
-  else ed~proxy~focus
+  else self~toText
 ::method goBack unguarded private
-  expose backs desk ed
+  expose backs desk ed hex
   do while backs~items > 0
     b = backs[backs~items]; backs~delete(backs~items)
     i = desk~texts~index(b[1])
     if i == .nil then iterate             -- (closed since)
     if i \= desk~at then do; desk~show(i); self~showAll; end
-    ed~moveTo(min(b[2], ed~buffer~length + 1))
-    ed~after
-    ed~proxy~focus
+    if b[1]~isBytes then hex~moveTo(b[2])
+    else do; ed~moveTo(min(b[2], ed~buffer~length + 1)); ed~after; end
+    self~toText
     return
   end
   self~say2(.OodUi~text("studio.noBack"))
@@ -740,6 +940,7 @@ gone:
   return self~option("same", \ed~markSame)
 ::method onLineEnds unguarded             -- LF or CR LF, when it is saved
   expose desk
+  if self~inBytes then return self~notForBytes
   t = desk~current
   t~crlf = \t~crlf
   self~showPlace
@@ -747,12 +948,13 @@ gone:
   return 0
 ::method onLanguage unguarded
   expose desk ed
+  if self~inBytes then return self~notForBytes
   names = .OodLanguages~names~~append("plain")
   d = .OodChoiceDlg~new(.OodUi~text("ew.languageTitle"), names, names~index(desk~current~lang))
   if d~execute("SHOWTOP") \= 1 then return 0
   desk~setLang(desk~at, d~answer)
   self~showAll
-  ed~proxy~focus
+  self~toText
   return 0
 /* ---- comparing ---- */
 ::method onCompareSaved unguarded
@@ -760,6 +962,7 @@ gone:
   t = desk~current
   if t~place == .nil then do; self~say2(.OodUi~text("ew.noName")); return 0; end
   signal on syntax name gone
+  if t~isBytes then return self~compareBytes(.OodUi~text("cmp.savedFile"), .OodBytes~ofFile(t~place~path))
   self~compareWith(.OodCompareSide~new(.OodUi~text("cmp.savedFile"), t~place~text, , self~compareLang(t)))
   return 0
 gone:
@@ -769,12 +972,26 @@ gone:
   expose desk
   if desk~texts~items < 2 then do; self~say2(.OodUi~text("ew.oneText")); return 0; end
   o = desk~texts[desk~at // desk~texts~items + 1]
+  if o~isBytes then return self~compareBytes(o~label, o~doc~bytes)
+  if self~inBytes then return self~compareBytes(o~label, .OodBytes~new(o~text))
   self~compareWith(.OodCompareSide~new(o~label, o~text, .OodTextKeeper~new(o), self~compareLang(o)))
   return 0
 ::method onCompareFile unguarded
   f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD")
   if f == "" | f == 0 then return 0
+  if self~inBytes then return self~compareBytes(f, .OodBytes~ofFile(f))
   self~compareWith(.OodCompareFile~new(f))
+  return 0
+::method compareBytes unguarded private   -- dumps beside each other, only looked at
+  expose desk
+  use strict arg name, other
+  t = desk~current
+  if t~isBytes then mine = t~doc~bytes
+  else mine = .OodBytes~new(t~text)
+  if max(mine~length, other~length) > 1048576 then do; self~say2(.OodUi~text("hex.compareLarge")); return 0; end
+  o = .OodCompareOptions~new; o~columns = "11-58"
+  call oodCompareSides .OodCompareSide~new(name, oodHexLines(other~text), , "plain"), .OodCompareSide~new(t~label, oodHexLines(mine~text), , "plain"), o
+  self~toText
   return 0
 ::method compareLang unguarded private
   use strict arg t
@@ -785,16 +1002,17 @@ gone:
   t = desk~current
   call oodCompareSides left, .OodCompareSide~new(t~label, t~text, .OodTextKeeper~new(t), self~compareLang(t))
   self~showAll
-  ed~proxy~focus
+  self~toText
 /* ---- spelling (v0.104, OodSpell.cls) ---- */
 ::method onSpelling unguarded
   expose desk ed
+  if self~inBytes then return self~notForBytes
   t = desk~current
   d = .OodSpellDlg~new(t, ed~lang, desk~spelling, desk~folder)
   d~execute("SHOWTOP")
   self~showAll
   if d~goto \== .nil then self~goHit(.OodHit~new(t, d~goto[1], d~goto[2], d~goto[3], 1, ""))
-  else ed~proxy~focus
+  else self~toText
   return 0
 /* ---- macros and templates are texts, changed here like any other ---- */
 ::method onMacros unguarded
@@ -816,7 +1034,7 @@ gone:
 ::class OodWindowCommands public subclass OodEditCommands
 ::method bindTo class
   use strict arg map
-  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane", "118 deskSpelling")
+  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane", "118 deskSpelling", "118+C deskTurn")
     map~bind(b~word(1), b~word(2))
   end
 ::method deskNew;      use arg ed; ed~tellHost(".onNew")
@@ -830,6 +1048,7 @@ gone:
 ::method deskBeside;   use arg ed; ed~tellHost(".onBeside")
 ::method deskOtherPane; use arg ed; ed~tellHost(".onOtherPane")
 ::method deskSpelling; use arg ed; ed~tellHost(".onSpelling")
+::method deskTurn;     use arg ed; ed~tellHost(".onAsBytes")
 ::method deskNext;     use arg ed; ed~tellHost(".onNextText")
 ::method deskPrevious; use arg ed; ed~tellHost(".onPrevText")
 
@@ -846,15 +1065,26 @@ gone:
 /* The map: the text small, bookmarks, what is found, where the window is. */
 ::class OodTextMap public subclass OodSurfaceControl
 ::method init unguarded
-  expose ed
-  use strict arg ed
+  expose ed host hex
+  use strict arg ed, host = .nil, hex = .nil
   self~init:super
+::method inBytes unguarded private
+  expose host
+  if host == .nil then return .false
+  return host~showsBytes
 ::method showsFocus unguarded
   return .false
 ::method paint unguarded
-  expose ed h
+  expose ed h hex
   use strict arg g, w, h
   g~fill(0, 0, w, h, .OodGfx~rgb(248, 248, 248))
+  if self~inBytes then do                 -- (v0.105) where the window and the bookmarks are in the bytes
+    d = hex~doc; n = d~bytes~length + 1
+    do m over d~marks; g~fill(0, (m - 1) * h % n, w, 3, .OodGfx~rgb(60, 120, 255)); end
+    tall = min(h, max(8, hex~rowsShown * hex~perRow * h % n))
+    g~frame(0, min(h - tall, (d~top - 1) * h % n), w, tall, .OodGfx~rgb(110, 110, 110))
+    return
+  end
   v = ed~view
   if v == .nil then return
   n = max(1, v~rowCount); step = 3
@@ -876,8 +1106,9 @@ gone:
   top = (v~topRow - 1) * tall % n
   g~frame(0, top, w, max(5, min(v~rows, n) * tall % n), .OodGfx~rgb(110, 110, 110))
 ::method mouseDown unguarded
-  expose ed h
+  expose ed h hex
   use strict arg x, y, keys
+  if self~inBytes then do; hex~scrollTo(max(0, y * (hex~doc~bytes~length + 1) % max(1, h) % hex~perRow - hex~rowsShown % 2)); self~redraw; return; end
   v = ed~view; n = max(1, v~rowCount); tall = max(1, min(h, n * 3))
   v~scrollBy(max(1, y * n % tall + 1 - v~rows % 2) - v~topRow, 0)
   v~syncBars
@@ -957,6 +1188,7 @@ gone:
 ::requires "OodFindDlg.cls"
 ::requires "OodRenameDlg.cls"
 ::requires "OodSpellDlg.cls"
+::requires "OodHexDlg.cls"
 ::requires "OodCompareDlg.cls"
 
 ::resource OWNTEMPLATE

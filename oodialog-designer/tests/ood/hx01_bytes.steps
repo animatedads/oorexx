@@ -1,0 +1,98 @@
+wait .ood-dlg >> text=of 320
+sleep 700
+shot hx01_open
+type ff01
+sleep 300
+press Tab
+sleep 200
+type Mz
+sleep 300
+shot hx01_typed
+wait .ood-dlg >> text=x4 (4) of 320
+press Tab
+sleep 200
+press Control+f
+wait .ood-dlg >> text=Written as
+sleep 300
+type 00 FF
+press Tab
+sleep 200
+type 1234
+shot hx01_find
+click .ood-dlg >> nth=1 >> button:text-is("Replace all")
+wait .ood-dlg >> text=Replaced: 3.
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 8
+sleep 200
+press Control+g
+wait .ood-dlg >> text=Offset from 0
+sleep 300
+type x30
+press Enter
+wait .ood-dlg >> text=x30 (48) of 320
+sleep 300
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 8
+sleep 200
+press Control+Home
+sleep 200
+press ArrowDown
+press ArrowDown
+press ArrowDown
+sleep 200
+sleep 300
+press Shift+ArrowRight
+press Shift+ArrowRight
+press Shift+ArrowRight
+press Shift+ArrowRight
+wait .ood-dlg >> text=4 selected
+click .ood-menubar >> text=Edit
+click .ood-menu >> text=Overwrite
+sleep 200
+press Delete
+wait .ood-dlg >> text=x30 (48) of 316
+type abc
+sleep 300
+sleep 300
+wait .ood-dlg >> text=of 318
+press Control+z
+sleep 300
+wait .ood-dlg >> text=of 316
+click .ood-menubar >> text=Edit
+click .ood-menu >> text=Overwrite
+sleep 300
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Values at the caret
+sleep 500
+shot hx01_values
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Characters: ISO or EBCDIC...
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 300
+press ArrowDown
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 300
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 8
+sleep 200
+press Control+End
+sleep 300
+shot hx01_ebcdic
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 500
+click .ood-menubar >> text=View
+click .ood-menu >> text=Next text
+wait .ood-dlg >> text=Line 1 of 3
+sleep 300
+shot hx01_text
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=The file as bytes
+wait .ood-dlg >> text=of 11
+sleep 300
+shot hx01_textbytes
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

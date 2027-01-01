@@ -171,12 +171,8 @@ k~close(1); call ok "  one before it closed", k~at k~current~label~right(4), "2 
 n = k~newText("x"); call ok "a new one", n~title (k~save(k~at) \== ""), "*"n~label 1
 call ok "  saved as", k~saveAs(k~at, d"/new.sql") ed~lang~name n~title ed~text, " sql new.sql x"
 call ok "    undo is still there", ed~undoStack~canUndo, 1
-signal on syntax name binary
-call put d"/e.bin", "00"x; k~open(.OodFilePlace~new(d"/e.bin")); call ok "bytes that are no text are refused", 0, 1
-signal after
-binary:
-call ok "bytes that are no text are refused", k~texts~items, 3
-after:
+call put d"/e.bin", "00"x; n = k~open(.OodFilePlace~new(d"/e.bin")); call ok "a file that is no text is open as bytes (v0.105)", n~isBytes k~texts~items, "1 4"
+k~close(k~at)
 do f over .array~of("/a.rex", "/b.rex", "/c.md", "/d.py", "/e.bin", "/new.sql", "/kept/macros.txt"); call SysFileDelete d || f; end
 call SysRmDir d"/kept"; call SysRmDir d
 
