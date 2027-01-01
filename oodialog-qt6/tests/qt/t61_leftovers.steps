@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t61_leftovers (Qt only): the picture is 4 pixels wide, red then blue; x 10 is red only if it fills the dialog, blue if it repeats
+wait .ood-dlg >> text=OK
+expect pixel .ood-dlg @ 10 4 ==> #ff0000
+expect pixel .ood-dlg @ 201 4 ==> #0000ff
+marklayout .ood-dlg
+resize .ood-dlg => +200 +0
+expect pixel .ood-dlg @ 201 4 ==> #ff0000
+expect pixel .ood-dlg @ 401 4 ==> #0000ff
+click .ood-dlg textarea >> nth=0
+type a12b
+press ArrowLeft
+type x3
+sleep 200
+click .ood-dlg textarea >> nth=1
+type y
+sleep 300
+shot t61_leftovers
+click .ood-dlg button >> text=OK
+wait .ood-dlg >> text=Tiled
+expect pixel .ood-dlg @ 10 4 ==> #0000ff
+expect pixel .ood-dlg @ 201 4 ==> #ff0000
+click .ood-dlg button >> text=OK

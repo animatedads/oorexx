@@ -421,3 +421,10 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 
 - A list box or combo box with SORT places an item given by `add` after the last item not above it, capitals and small letters apart (CBS_SORT, LBS_SORT, and the page). `insert` puts it where it is told.
 - A MULTILINE edit with UPPER or LOWER turns its text after the user changes it, a character for a character, so the caret stays; `setText` keeps the program's case. CENTER and RIGHT align its lines.
+
+## NUMBER, the modified flag, tree order and the dialog's picture (added 31 Dec 2026, v0.43.0)
+
+- A MULTILINE edit with NUMBER drops all but digits after the user changes it, line ends too, as the page; `setText` keeps the program's text. EM_GETMODIFY answers 1 once the user has changed the text.
+- `TVM_SORTCHILDREN` and `tv.ins` with SORT order capitals and small letters alike, whatever the locale.
+- `backdrop`: TILE repeats the picture. Without TILE it fills the client area, never smaller than the picture, and follows a resize (as Windows).
+- Step `expect pixel SELECTOR @ x y ==> #rrggbb` (Qt dialect): the colour the widget shows there.
