@@ -139,15 +139,25 @@ rexx manualsgui.rex
 ```
 oodrun does the same and more: the fresh folder, the Windows file names, the Designer's database, the log.
 
-### 6. Dockable panels
+### 6. The additions to ooDialog
 
-A first look at the additions to ooDialog (`docking/README.md`; the list of what may follow is `docking/PLAN.md`):
+What the additions are: `extensions/README.md`. What may follow: `extensions/PLAN.md`.
+
+Dockable panels:
 
 ```
-rexx tools/oodrun.rex docking/dockdemo.rex
+rexx tools/oodrun.rex extensions/dockdemo.rex
 ```
 
 Drag a tab, such as Views, to another side of the window: the sides show where it can go. Drag the bars between the parts. The small arrow folds a side, the cross closes a panel, and the buttons below open it again. After a click on a tab, the keys work too: Left and Right, Control with an arrow, Space, Delete.
+
+Number boxes, and dates that can be empty:
+
+```
+rexx tools/oodrun.rex extensions/entrydemo.rex
+```
+
+Type a price such as 1,234.5 and press Tab. Try 1,5. Type a date such as 31/1, tomorrow, +7 or 31/2/2027, or press the button beside it. Up, Down, Page Up and Page Down change what is there. Save with the price left empty.
 
 ## Differences from the page and from Windows
 

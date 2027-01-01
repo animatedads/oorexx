@@ -434,3 +434,9 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 - Step `exercise SECONDS`: whatever the program shows is used once: every field, list, tab, menu item and button, message boxes answered, windows closed; a window that an action opens is used before its owner goes on. It acts only when the program waits for an event. Each action is written to stderr before it happens. Same order every time.
 - `.ood-title >> text=X` and `.ood-dlg:has(.ood-title:has-text("X")) [>>] REST`: a dialog by its title. `.ood-static >> text=X` now looks at the text (before, any static would do). `viewport W H` sets the screen the program sees, also for `.SM~cxScreen`.
 - `clientRect` of a THICKFRAME dialog is right before the dialog is shown.
+
+## The size of a dialog (added 1 Jan 2027, v0.45.0)
+
+- `op size W H` on the dialog itself is the whole window without the window manager's frame: a menu bar's height comes out of H. The window follows, and a THICKFRAME dialog stays sizable by the user.
+- Before the dialog is shown, `clientRect` and `rect` already answer its real size.
+- A dialog is brought within the screen's free area before it is shown, and again when its frame is known.

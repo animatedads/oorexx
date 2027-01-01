@@ -4609,7 +4609,7 @@ QString call(const QString &name, const QString &payload) {
         d->win->setFont(f);
         baseUnits(f, d->fx, d->fy);
         const int w = (int)std::lround(spec["cx"].toDouble() * d->fx), h = (int)std::lround(spec["cy"].toDouble() * d->fy);
-        if (!spec["parent"].isEmpty() || !has(d->opts, "THICKFRAME")) d->client->setFixedSize(w, h);
+        if (!spec["parent"].isEmpty() || !has(d->opts, "THICKFRAME")) { d->client->setFixedSize(w, h); d->win->resize(w, h); }   // (v0.45.0: the window too, for a getRealSize in initDialog)
         else {                                            // a sizing border: the window opens at the design size and can be dragged
             d->client->setMinimumSize(w, h);
             d->win->adjustSize();
@@ -4668,6 +4668,10 @@ QString call(const QString &name, const QString &payload) {
         if (!d->shown) {
             d->shown = true;
             d->shownAt = QDateTime::currentMSecsSinceEpoch();
+            // v0.45.0: within reach again, now with the frame: its size is known only once the window is on the screen (at once, or when the
+            // window manager has put it there).  A window the program opened inside the free area stays where it is.
+            fitDialog(d);
+            QTimer::singleShot(250, d->win, [key = d->key, d] { if (dlgAlive(key, d) && d->win->isVisible()) fitDialog(d); });
             for (int id : d->order) {
                 QWidget *m = d->ctrls[id].main;
                 if (m->focusPolicy() & Qt::TabFocus && m->isEnabled() && m->isVisible()) { m->setFocus(); break; }
@@ -5398,7 +5402,16 @@ QString call(const QString &name, const QString &payload) {
             return "1";
         }
         if (op == "size") {                               // a drop-down combo keeps its own height (cy is its list's)
-            if (!c) { d->client->setFixedSize(oa.toInt(), ob.toInt()); return "1"; }
+            if (!c) {                                     // v0.45.0: the window with its inside.  Before, a dialog made smaller kept its window, and one with a
+                const int w = oa.toInt(), whole = ob.toInt();   //   sizing border could not be sized by the user after the program had sized it
+                const int above = !d->menuBar || d->menuBar->isHidden() ? 0 : d->shown ? d->win->height() - d->client->height() : d->menuBar->sizeHint().height();
+                const int h = std::max(1, whole - above);      // (the size is the whole window's, its menu bar with it, as on Windows and as getRealSize answers)
+                if (!has(d->opts, "THICKFRAME") || !d->win->isWindow()) d->client->setFixedSize(w, h);
+                if (d->win->layout()) d->win->layout()->activate();   // (the window's least size follows at once)
+                d->win->resize(w, whole);
+                if (!d->shown) d->client->resize(w, h);   // (a layout works only on a shown window)
+                return "1";
+            }
             const bool dropDown = c->kind == "COMBO" && !has(c->opts, "SIMPLE");
             el->resize(oa.toInt(), dropDown ? el->height() : ob.toInt());
             return "1";
@@ -8143,7 +8156,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.44.0",
+    "0.45.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
