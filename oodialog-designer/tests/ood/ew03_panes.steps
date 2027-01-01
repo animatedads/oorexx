@@ -1,0 +1,37 @@
+wait .ood-dlg >> text=Line 1 of 41
+sleep 800
+click .ood-menubar >> text=View
+click .ood-menu >> text=The text twice, side by side
+sleep 700
+press Control+Home
+type A
+sleep 300
+press F6
+sleep 300
+press Control+End
+sleep 300
+press ArrowUp
+sleep 200
+type B
+sleep 500
+shot ew03_beside
+press F6
+sleep 300
+type C
+sleep 400
+press Control+PageUp
+sleep 600
+type D
+sleep 300
+shot ew03_tab
+press Control+PageDown
+sleep 500
+click .ood-menubar >> text=View
+click .ood-menu >> text=The text twice, one over the other
+sleep 700
+shot ew03_over
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 500
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

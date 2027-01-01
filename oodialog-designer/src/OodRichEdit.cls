@@ -385,11 +385,12 @@
 ::attribute sameWord get                 -- that word, or ""
 ::attribute templates                    -- an OodTemplates, or .nil
 ::attribute places get                   -- the places of a template being filled in: .array~of(number, start, length)
+::attribute twinned                      -- (v0.101) another editor shows the same text: shareText
 ::attribute listener                     -- told editorNote(editor, what): COLUMN, MACRO, BOOKMARK, SCROLL, CARET, OVERWRITE, ZOOM, COPY, TEXT (it changed); or .nil
 ::method init
   expose focused keepView searchEnabled search findField findBar findStatus findAnchor prevPending barKeys keyMap commands lastProxy proxyBase pastePending holdsSel -
          dragging draggingSel dropMark pendingDrag downX downY tip tipX tipY tipKey styles view proxy listener playing recording macro gotoText each quiet foldsMoved textMoved -
-         dirtyFrom dirtyTo showFolds overwrite showBlanks rightMargin lineMark markSame sameWord templates caretWas bracketPair
+         dirtyFrom dirtyTo showFolds overwrite showBlanks rightMargin lineMark markSame sameWord templates caretWas bracketPair own marksShared
   use strict arg surface = .nil, proxy = .nil
   styles = .OodEditStyles~new
   keyMap = .OodEditKeyMap~new
@@ -409,7 +410,7 @@
   dirtyFrom = 0; dirtyTo = 0
   showFolds = .false; macro = .nil; recording = .false; listener = .nil
   overwrite = .false; showBlanks = .false; rightMargin = 0; lineMark = .false; markSame = .false; sameWord = ""; templates = .nil
-  quiet = .false; each = .false; playing = .false; gotoText = ""; foldsMoved = .false; textMoved = .false; caretWas = 0
+  self~twinned = .false; own = .false; marksShared = .false; quiet = .false; each = .false; playing = .false; gotoText = ""; foldsMoved = .false; textMoved = .false; caretWas = 0
   view = .nil
   self~freshText
   if surface \== .nil then view = .OodEditView~new(self, surface)
@@ -440,6 +441,38 @@
   bookmarks = .array~new; places = .array~new
   folds = .OodEditFolds~new(self)
   buffer~addListener(self)
+/* (v0.101) One text in two editors.  This one shows the other's text: the buffer,
+   the undo steps and the bookmarks are the same objects; carets, selection,
+   folds and the place shown are its own.  A change made in one is seen by the
+   other (bufferChanged); whoever owns both calls ~mirror on the other, to have
+   it painted.  Before: newText, then the language (OodLanguages~use). */
+::method newText                         -- an empty text of its own; a shared one is let go
+  expose buffer marksShared
+  buffer~removeListener(self)
+  self~dropProposal(.false); self~hideTip
+  marksShared = .false; self~twinned = .false
+  self~freshText
+  self~invalidateAll
+::method shareText
+  expose buffer undoStack bookmarks states folds sel readOnly textMoved marksShared
+  use strict arg other
+  buffer~removeListener(self)
+  buffer = other~buffer; undoStack = other~undoStack; bookmarks = other~bookmarks
+  readOnly = other~readOnly
+  marksShared = .true; self~twinned = .true; other~twinned = .true
+  buffer~addListener(self)
+  states~invalidateFrom(1)
+  folds~reset
+  sel~set(min(other~sel~caret, buffer~length + 1))
+  textMoved = .false
+  self~refreshFindings
+  self~invalidateAll
+::method mirror                          -- the text was changed in the other editor: shown here, where one was
+  expose textMoved
+  textMoved = .false
+  self~refreshFindings
+  self~holdView
+  self~after
 ::method detach                          -- this text's things as a directory; the editor has an empty text then
   expose buffer sel undoStack lang states guards field broker hovers dropHandlers searcher readOnly extra block columnMode rowMap decor bookmarks folds places view
   self~dropProposal(.false); self~hideTip
@@ -510,13 +543,16 @@
   folds~reset
   bookmarks~empty; extra~empty; block = .nil
 ::method bufferChanged
-  expose states dirtyFrom dirtyTo folds bookmarks textMoved rowMap
+  expose states dirtyFrom dirtyTo folds bookmarks textMoved rowMap own marksShared view
   use arg buf, change, firstLine, removedLines, addedLines
   textMoved = .true
+  if self~twinned & \own then self~carried(change)
+  if self~twinned & \own & view \== .nil then if folds~isEmpty then   -- (what is shown stays where it is when lines come or go above it)
+    if firstLine + removedLines < view~topRow then view~setTop(max(1, view~topRow + addedLines - removedLines), view~leftCol)
   self~movePlaces(change)
   if rowMap \== .nil then self~invalidateAll   -- (another comparison, other rows)
   folds~textChanged(firstLine, removedLines, addedLines)
-  if bookmarks~items > 0 & removedLines \= addedLines then do
+  if \marksShared & bookmarks~items > 0 & removedLines \= addedLines then do
     -- a mark after the change moves with its line; one on a line taken out goes to where that was
     was = bookmarks~copy; bookmarks~empty
     cut = change~at > buf~offsetOf(firstLine, 1)   -- the front of the first line stayed
@@ -530,6 +566,20 @@
   states~invalidateFrom(firstLine)
   if removedLines \= addedLines then self~invalidateAll   -- lines below moved
   else self~dirty(firstLine, firstLine + addedLines)
+::method carried private                 -- (v0.101) the carets move with the text that the other editor changed
+  expose sel extra block
+  use strict arg change
+  rl = change~removed~length; il = change~inserted~length; at = change~at
+  self~dropProposal(.false)
+  block = .nil
+  do s over .array~of(sel)~~appendAll(extra)
+    was = .array~of(s~anchor, s~caret)
+    do i = 1 to 2
+      if was[i] >= at + rl & was[i] > at then was[i] = was[i] - rl + il
+      else if was[i] > at then was[i] = at
+    end
+    s~set(was[1], was[2])
+  end
 -- painting bookkeeping: lines to repaint after this command
 ::method dirty
   expose dirtyFrom dirtyTo
@@ -569,12 +619,14 @@
   self~dirty(a, b)
 -- the one way the editor changes the text: replace, undo record, findings
 ::method edit
-  expose buffer sel undoStack readOnly
+  expose buffer sel undoStack readOnly own
   use strict arg a, b, text, origin = "USER", typing = .false, keepCaret = .false
   if readOnly then return .nil
   before = sel~copy
   self~dropProposal(.false)
+  own = .true
   c = buffer~replace(a, b, text, origin)
+  own = .false
   if c == .nil then return .nil
   if \keepCaret then sel~set(a + text~changeStr("0d0a"x, "0a"x)~length)
   else sel~set(max(1, min(sel~caret, buffer~length + 1)))
@@ -582,13 +634,17 @@
   self~refreshFindings
   return c
 ::method undoStep
-  expose buffer undoStack sel
+  expose buffer undoStack sel own
+  own = .true
   back = undoStack~undo(buffer)
+  own = .false
   self~oneCaret
   if back \== .nil then do; sel~set(back~anchor, back~caret); self~refreshFindings; self~invalidateAll; end
 ::method redoStep
-  expose buffer undoStack sel
+  expose buffer undoStack sel own
+  own = .true
   fwd = undoStack~redo(buffer)
+  own = .false
   self~oneCaret
   if fwd \== .nil then do; sel~set(fwd~anchor, fwd~caret); self~refreshFindings; self~invalidateAll; end
 -- guards
@@ -641,7 +697,7 @@
   proposalAt = n; proposal = proposals[n]
   self~markSel
 ::method acceptProposal
-  expose broker buffer sel proposal undoStack
+  expose broker buffer sel proposal undoStack own
   if proposal == .nil then return
   p = proposal
   if p~kind == "TEMPLATE" then do
@@ -651,7 +707,9 @@
   end
   before = sel~copy
   self~dropProposal
+  own = .true
   c = broker~accept(buffer, p)
+  own = .false
   if c == .nil then return
   sel~set(p~replaceStart + p~text~length)
   undoStack~record(c, before, sel, .false)
@@ -832,6 +890,7 @@
 ::method setFocused                        -- the keyboard came or went
   expose focused
   use strict arg has
+  if self~twinned then self~undoStack~close   -- (what is typed in the other pane is a step of its own)
   if focused == has then return
   focused = has
   self~markSel

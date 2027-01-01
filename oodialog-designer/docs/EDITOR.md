@@ -31,9 +31,14 @@ comparison.
 | New, open, save, save all, close, leave | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+F4, Ctrl+Q |
 | Next and previous text | Ctrl+PgDn, Ctrl+PgUp |
 | Names in this text | Ctrl+T |
+| The text twice, side by side; the other pane | Ctrl+\ ; F6 |
 
 A browser keeps F11, Ctrl+N, Ctrl+T and some others for itself; the menus always work.
 
+- **Two panes** (v0.101; **View**) show one text twice, side by side or one over the other. What is
+  written in one is in the other at once. Carets, selection, folds and the place shown are each
+  pane's own; undo steps and bookmarks are shared. Definitions, results and names open in the
+  first pane, so that the second keeps its place.
 - **Compare** has the text beside what is saved, the next tab, or a file; what is
   changed there comes back as one edit.
 - **Find in files** looks at open texts as they are now, saved or not; a replace in
@@ -114,7 +119,7 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Sort, each line once, trim, case, comment | yes | all |
 | Macros, recorded, as text, kept | yes | UltraEdit, SlickEdit |
 | Many texts on tabs, a side pane, a map, the whole screen | yes, since v0.93 | all |
-| One text in two windows side by side | **no** | all |
+| One text in two panes, side by side or one over the other | yes, since v0.101 | all |
 | Bookmarks | yes, listed over all texts; kept with the session | UltraEdit, SlickEdit |
 | What was copied before | yes, 30 pieces | UltraEdit, SlickEdit |
 | Colours | Rexx, Markdown, XML, JSON, C, C++, Java, JavaScript, CSS, SQL, COBOL, JCL, Python | many more |
@@ -134,11 +139,10 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Patch, HTML report, command line, git difftool and mergetool | yes | UltraCompare |
 | Bytes | a dump by position in 16 | UltraCompare: also aligned |
 | Tables, PDF, Word, archives, FTP | **no** | UltraCompare |
-| Compared by what is in it: methods and classes, not lines | **no** | SlickEdit |
+| Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
 | A design (a form) against another, control by control | **no**, and none of them can | - |
 
 ## Next
 
-In this order: one text in two panes; a method
-renamed with its calls; a comparison by methods; a comparison of designs,
+In this order: a method renamed with its calls; a comparison of designs,
 control by control; definitions in the other languages.

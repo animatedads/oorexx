@@ -1,0 +1,2 @@
+::class Shop public|::method list|  expose items|  do i over items|    say i[1] i[2]|  end|  say 'total' self~total|::method add|  expose items|  use strict arg item, price|  items~append(.array~of(item, price))|  return items~items|::method total|  expose items|  sum = 0|  do i over items|    sum = sum + i[2]|  end|  return sum
+cm05 ended

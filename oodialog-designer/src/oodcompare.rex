@@ -41,6 +41,8 @@
    Without a window:
      -patch           a unified diff on the output
      -report FILE     an HTML page
+     -parts           by classes, methods, functions, paragraphs: which are changed,
+                      renamed, moved, or only on one side (-all: every one)
      -list            two folders: what differs
      -merge           the merged text to into (else: the output); no window
    What counts:  -i the letters' case does not, -b how many blanks does not,
@@ -59,13 +61,15 @@
 signal on syntax name failed
 args = .syscargs
 o = .OodCompareOptions~new
-names = .array~new; do_ = "WINDOW"; to = ""
+names = .array~new; do_ = "WINDOW"; to = ""; every = .false
 i = 1
 do while i <= args~items
   a = args[i]
   select case a
     when "-patch" then do_ = "PATCH"
     when "-list" then do_ = "LIST"
+    when "-parts" then do_ = "PARTS"
+    when "-all" then every = .true
     when "-merge" then do_ = "MERGE"
     when "-report" then do; do_ = "REPORT"; i += 1; to = args[i]; end
     when "-i" then o~ignoreCase = .true
@@ -95,7 +99,7 @@ do n over names~section(1, min(3, names~items)); if \SysFileExists(n) then exit 
 if o~check \== "" then exit wrong(o~check)
 folders = .File~new(names[1])~isDirectory
 if folders \= .File~new(names[2])~isDirectory then exit wrong("a file and a folder cannot be compared")
-if folders & wordPos(do_, "PATCH REPORT MERGE") > 0 then exit wrong("folders: the window, or -list")
+if folders & wordPos(do_, "PATCH REPORT MERGE PARTS") > 0 then exit wrong("folders: the window, or -list")
 select case do_
   when "LIST" then do
     if \folders then exit wrong("-list is for folders")
@@ -110,6 +114,15 @@ select case do_
     if names~items > 3 then do; if \put(names[4], t) then exit wrong("not written:" names[4]); end
     else call charout , t
     exit m~conflicts~items > 0
+  end
+  when "PARTS" then do
+    a = oodReadFile(names[1]); b = oodReadFile(names[2])
+    if oodIsBinary(a) | oodIsBinary(b) then exit wrong("no text")
+    kind = o~codeKind; if kind == "" then kind = oodSourceKind(names[1], a)
+    c = .OodPartsCompare~new(a, b, o, kind)
+    if c~entries~items = 0 & a \== b then exit wrong("no classes, methods or the like are known in this kind of text:" kind)
+    do l over c~report(every); say l; end
+    exit \c~same
   end
   when "PATCH", "REPORT" then do
     a = oodReadFile(names[1]); b = oodReadFile(names[2])
@@ -151,3 +164,4 @@ wrong:
   s~charOut(t); s~close
   return .true
 ::requires "OodCompare.cls"
+::requires "OodCompareParts.cls"

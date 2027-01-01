@@ -1,0 +1,25 @@
+wait .ood-dlg >> text=lines changed
+sleep 500
+click .ood-dlg >> text=Parts...
+wait .ood-dlg >> text=4 parts: 1 changed, 1 renamed, 1 moved
+sleep 400
+shot cm05_parts
+click .ood-dlg >> text=Shop.total (method)
+sleep 200
+click .ood-dlg >> text=The two side by side
+wait .ood-dlg >> text=Difference 1 of 1: 1 lines changed
+sleep 500
+shot cm05_alone
+click .ood-dlg >> nth=2 >> text=Copy to right >
+sleep 300
+click .ood-dlg >> nth=2 >> text=Save
+sleep 400
+click .ood-dlg >> nth=2 >> button:text-is("Close")
+wait .ood-dlg >> text=0 changed, 1 renamed
+sleep 300
+click .ood-dlg >> nth=1 >> text=Go to it
+sleep 700
+shot cm05_there
+click .ood-dlg >> text=Save
+sleep 400
+click .ood-dlg >> button:text-is("Close")

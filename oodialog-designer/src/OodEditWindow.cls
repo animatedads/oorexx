@@ -79,7 +79,7 @@
       .array~of("ed.goto", "gotoLine", "Ctrl+G"), .array~of("ed.bracket", "gotoBracket", "Ctrl+]"), .array~of("ed.mark", "toggleBookmark", "Ctrl+F2"), .array~of("ed.nextMark", "nextBookmark", "F2")), -
     .array~of("ew.m.lines", .array~of("ed.sort", "sortLines", ""), .array~of("ew.sortDown", "sortLinesDown", ""), .array~of("ew.turn", "reverseLines", ""), .array~of("ed.unique", "uniqueLines", ""), .array~of("ed.join", "joinLines", ""), .array~of("-"), -
       .array~of("ed.trim", "trimLines", ""), .array~of("ew.tabs", "tabsToBlanks", ""), .array~of("ew.upper", "upperCase", ""), .array~of("ew.lower", "lowerCase", ""), .array~of("ew.lineEnds", ".onLineEnds", "")), -
-    .array~of("ew.m.view", .array~of("ew.full", ".onFull", "F11"), .array~of("ew.side", ".onSide", "Ctrl+B"), .array~of("ew.nextText", ".onNextText", "Ctrl+PgDn"), .array~of("ew.prevText", ".onPrevText", "Ctrl+PgUp"), .array~of("-"), -
+    .array~of("ew.m.view", .array~of("ew.full", ".onFull", "F11"), .array~of("ew.side", ".onSide", "Ctrl+B"), .array~of("ew.beside", ".onBeside", "Ctrl+\"), .array~of("ew.over2", ".onOver", ""), .array~of("ew.otherPane", ".onOtherPane", "F6"), .array~of("ew.nextText", ".onNextText", "Ctrl+PgDn"), .array~of("ew.prevText", ".onPrevText", "Ctrl+PgUp"), .array~of("-"), -
       .array~of("ew.blanks", ".onBlanks", ""), .array~of("ew.margin", ".onMargin", ""), .array~of("ew.lineMark", ".onLineMark", ""), .array~of("ew.same", ".onSame", ""), .array~of("-"), -
       .array~of("ew.larger", "zoomIn", "Ctrl+="), .array~of("ew.smaller", "zoomOut", "Ctrl+-"), .array~of("ew.normal", "zoomNormal", "Ctrl+0"), .array~of("-"), -
       .array~of("ed.fold", "toggleFold", "Alt+["), .array~of("ed.foldAll", "foldAll", "Alt+Shift+["), .array~of("ed.unfoldAll", "unfoldAll", "Alt+Shift+]"), .array~of("ed.matches", "foldMatches", ""), .array~of("-"), .array~of("ew.language", ".onLanguage", "")), -
@@ -115,9 +115,10 @@
     else menuBar~uncheck(self~ITEMS + i)
   end
 ::method onMenu unguarded
-  expose entries ed
+  expose entries act
   use arg id
   what = entries[id - self~ITEMS][2]
+  ed = act
   ed~proxy~focus
   if what~left(1) == "." then self~send(what~substr(2))
   else ed~run(what)
@@ -125,6 +126,8 @@
 /* ---- the window ---- */
 ::method defineDialog
   self~defineRichEdit(200, 201, 110, 16, 420, 270, "text", 202, 203)   -- (first: the keys are its from the start)
+  self~defineRichEdit(204, 205, 320, 16, 200, 270, "text2", 206, 207)  -- (v0.101) the same text a second time
+  self~defineSplitBar(222, "panes")
   self~createTab(100, 0, 0, 10, 10, "")
   self~createComboBox(110, 0, 0, 100, 90, "LIST VSCROLL")
   self~createEdit(111, 0, 0, 100, 12, "AUTOSCROLLH")
@@ -134,12 +137,17 @@
   self~createStaticText(190, 4, 300, 300, 10, "", "")
   self~createStaticText(191, 310, 300, 240, 10, "RIGHT", "")
 ::method initDialog
-  expose desk ed places start caret folder session split sp map side pane options sideShown
+  expose desk ed places start caret folder session split sp map side pane options sideShown ed2 act inner paneA mirroring
   ed = self~richEdit(200, 201, 202, 203)
   ed~showFolds = .true
   ed~commands = .OodWindowCommands~new
   .OodWindowCommands~bindTo(ed~keyMap)
+  ed2 = self~richEdit(204, 205, 206, 207)
+  ed2~showFolds = .true; ed2~commands = ed~commands
+  .OodWindowCommands~bindTo(ed2~keyMap)
+  act = ed; mirroring = .false
   desk = .OodEditDesk~new(ed, folder)
+  ed2~templates = ed~templates
   desk~places = places
   cb = self~newComboBox(110)
   do p over .OodEditDesk~panes; cb~add(.OodUi~text("ew.pane."p)); end
@@ -155,7 +163,10 @@
   side = .OodSplitPane~new("side")
   side~designW = 220; side~designH = 400
   side~add(cb, 2, 2, 216, 24, "LTR"); side~add(self~newEdit(111), 2, 28, 216, 22, "LTR"); side~add(lv, 2, 54, 216, 344, "LTRB")
-  split = .OodSplit~new("V", side, self~editorPane("text", ed, 200, 202, 203), 220, 221)
+  paneA = self~editorPane("text", ed, 200, 202, 203)
+  inner = .OodSplit~new("V", paneA, self~editorPane("text2", ed2, 204, 206, 207), 0.5, 222)
+  inner~minFirst = 60; inner~minSecond = 60
+  split = .OodSplit~new("V", side, inner, 220, 221)
   split~keep = "FIRST"; split~minFirst = 120; split~minSecond = 160
   sp = .OodSplitter~new(split)
   sp~margins = "2 28 18 22"
@@ -163,7 +174,7 @@
   self~connectResize("onSize")
   self~placeRest
   -- as it was left, or as a person who has not chosen gets it
-  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10
+  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10; options["panes"] = 0
   kept = desk~keptText("session")
   do o over desk~restore(kept, session); parse var o n v; if options~hasIndex(n) & v~dataType("W") then options[n] = v; end
   self~applyOptions
@@ -175,25 +186,97 @@
 unread:
   if desk~at = 0 then desk~newText
   if options["side"] = 0 then self~showSide(.false)
-  ed~listener = self
+  ed~listener = self; ed2~listener = self
+  self~showPanes(options["panes"])
   ed~after
   if self~openFull then self~onFull
   self~showAll
   ed~proxy~focus
   return .false                           -- (the focus is where it should be: not on the first control)
 ::method applyOptions unguarded private
-  expose options ed
-  ed~showBlanks = options["blanks"]; ed~rightMargin = options["margin"]; ed~lineMark = options["line"]; ed~markSame = options["same"]
-  ed~view~fontSize = options["size"]
+  expose options ed ed2
+  do e over .array~of(ed, ed2)
+    e~showBlanks = options["blanks"]; e~rightMargin = options["margin"]; e~lineMark = options["line"]; e~markSame = options["same"]
+    e~view~fontSize = options["size"]
+    e~invalidateAll
+  end
   self~ticked(".onBlanks", ed~showBlanks); self~ticked(".onMargin", ed~rightMargin > 0)
   self~ticked(".onLineMark", ed~lineMark); self~ticked(".onSame", ed~markSame); self~ticked(".onSide", options["side"])
-  ed~invalidateAll
+  self~ticked(".onBeside", options["panes"] = 1); self~ticked(".onOver", options["panes"] = 2)
 ::method option unguarded private
-  expose options ed
+  expose options ed ed2
   use strict arg name, value
   options[name] = value
   self~applyOptions
   ed~holdView; ed~after
+  if options["panes"] > 0 then do; ed2~holdView; ed2~after; end
+  return 0
+/* ---- two panes, one text (v0.101) ---- */
+::method onBeside unguarded
+  expose options
+  if options["panes"] = 1 then return self~showPanes(0)
+  return self~showPanes(1)
+::method onOver unguarded
+  expose options
+  if options["panes"] = 2 then return self~showPanes(0)
+  return self~showPanes(2)
+::method onOtherPane unguarded            -- the keys to the other pane; with one pane, two are made
+  expose options act ed ed2
+  if options["panes"] = 0 then self~showPanes(1)
+  if act == ed then act = ed2
+  else act = ed
+  act~proxy~focus
+  self~showPlace
+  return 0
+::method showPanes unguarded private      -- 0: one; 1: two, side by side; 2: two, one over the other
+  expose split sp inner paneA options ed ed2 act seconds
+  use strict arg n
+  if n \= 1 & n \= 2 then n = 0
+  options["panes"] = n
+  if n = 0 then do
+    split~second = paneA
+    act = ed
+    ed~twinned = .false
+    if var("SECONDS") then seconds[ed2~buffer] = .array~of(ed2~sel~anchor, ed2~sel~caret, ed2~view~topRow)
+    ed2~newText
+  end
+  else do
+    split~second = inner
+    inner~turn("VH"~substr(n, 1))
+    self~shareNow
+  end
+  do id over .array~of(204, 205, 206, 207, 222)
+    c = self~newPushButton(id)
+    if n = 0 then c~hide
+    else c~show
+  end
+  sp~relayout
+  self~surfacesMoved
+  self~option("panes", n)
+  act~proxy~focus
+  return 0
+::method shareNow unguarded private       -- the second pane shows what the first does: another tab or language, or none yet
+  expose desk ed ed2 options seconds
+  if options["panes"] = 0 then return
+  if ed2~buffer == ed~buffer then return
+  t = desk~current
+  if t == .nil then return
+  if \var("SECONDS") then seconds = .identityTable~new   -- where the second pane was in each text
+  seconds[ed2~buffer] = .array~of(ed2~sel~anchor, ed2~sel~caret, ed2~view~topRow)
+  ed2~newText
+  .OodLanguages~use(ed2, t~lang)
+  ed2~shareText(ed)
+  was = seconds[ed~buffer]
+  if was == .nil then ed2~view~setTop(ed~view~topRow, 1)
+  else do; ed2~select(was[1], was[2]); ed2~view~setTop(was[3], 1); ed2~view~clampTop; end
+  ed2~holdView
+  ed2~after
+::method oodre_focus unguarded            -- which pane the keys and the menus go to
+  expose act
+  use arg wParam
+  forward class (super) continue
+  e = self~richEditFor(wParam // 65536)
+  if e \== .nil then do; act = e; self~showPlace; end
   return 0
 ::method onSize unguarded
   self~placeRest
@@ -233,6 +316,7 @@ unread:
 /* ---- what is shown ---- */
 ::method showAll unguarded private        -- tabs, pane, map, status
   expose pane
+  self~shareNow
   self~drawTabs
   if pane \== "FILES" then self~fillPane
   self~showMap
@@ -265,9 +349,11 @@ unread:
   expose map
   map~redraw
 ::method showPlace unguarded private      -- line, column, what is selected, how it is typed and kept
-  expose ed desk
+  expose act desk
+  if desk == .nil then return
+  if desk~at = 0 then return
+  ed = act                                -- (the pane that has the keys)
   t = desk~current
-  if t == .nil then return
   p = ed~buffer~posOf(ed~sel~caret)
   s = .OodUi~text("ew.at", p[1], p[2], ed~buffer~lineCount)
   n = ed~sel~end - ed~sel~start
@@ -303,7 +389,8 @@ unread:
   self~fillPane
   return 0
 ::method onRow unguarded                  -- a row of the pane: opened, gone to, put in, played
-  expose desk ed shownRows
+  expose desk act shownRows
+  ed = act
   i = self~newListView(112)~selected
   if \i~dataType("W") then return 0
   if i < 0 | i >= shownRows~items then return 0
@@ -346,10 +433,22 @@ refused:
   ed~proxy~focus
 /* ---- the editor tells ---- */
 ::method editorNote unguarded
-  expose desk ed map pane labels found
+  expose desk ed map pane labels found ed2 act options mirroring
   use arg e, what
   if desk == .nil then return
   if desk~at = 0 then return
+  if options["panes"] > 0 & what == "TEXT" & \mirroring then do   -- (v0.101) the other pane shows it too
+    mirroring = .true
+    if e == ed then ed2~mirror
+    else ed~mirror
+    mirroring = .false
+  end
+  if e == ed2 then do
+    if options["panes"] = 0 then return
+    if "CARET TEXT SCROLL BOOKMARK COLUMN OVERWRITE ZOOM COPY MACRO"~wordPos(what) = 0 then   -- (a command of the window's: from where the caret is here)
+      ed~select(ed2~sel~anchor, ed2~sel~caret)
+  end
+  here = e
   select case what
     when "CARET" then self~showPlace
     when "TEXT" then do
@@ -360,17 +459,17 @@ refused:
     when "BOOKMARK" then do; self~showMap; if pane == "MARKS" then self~fillPane; end
     when "COLUMN", "OVERWRITE", "ZOOM" then do
       self~showPlace
-      if what == "ZOOM" then do; self~option("size", ed~view~fontSize); self~say2(.OodUi~text("ew.size", ed~view~fontSize)); end
+      if what == "ZOOM" then do; self~option("size", here~view~fontSize); self~say2(.OodUi~text("ew.size", here~view~fontSize)); end
     end
-    when "COPY" then do; desk~keepClip(ed~selectedText); if pane == "CLIPS" then self~fillPane; end
+    when "COPY" then do; desk~keepClip(here~selectedText); if pane == "CLIPS" then self~fillPane; end
     when "MACRO" then do
       self~showPlace
-      if ed~recording then self~say2(.OodUi~text("ed.recording"))
-      else if ed~macro \== .nil then if ed~macro~steps~items > 0 then do   -- kept under a name of its own
+      if here~recording then self~say2(.OodUi~text("ed.recording"))
+      else if here~macro \== .nil then if here~macro~steps~items > 0 then do   -- kept under a name of its own
         n = 1
         do while desk~macroNamed(.OodUi~text("ew.macroName", n)) \== .nil; n += 1; end
         n = .OodUi~text("ew.macroName", n)
-        desk~keepMacro(n, ed~macro)
+        desk~keepMacro(n, here~macro)
         desk~keepMacros
         self~say2(.OodUi~text("ew.macroKept", n))
         if pane == "MACROS" then self~fillPane
@@ -664,7 +763,7 @@ gone:
 ::class OodWindowCommands public subclass OodEditCommands
 ::method bindTo class
   use strict arg map
-  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit")
+  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane")
     map~bind(b~word(1), b~word(2))
   end
 ::method deskNew;      use arg ed; ed~tellHost(".onNew")
@@ -675,6 +774,8 @@ gone:
 ::method deskFull;     use arg ed; ed~tellHost(".onFull")
 ::method deskSide;     use arg ed; ed~tellHost(".onSide")
 ::method deskExit;     use arg ed; ed~tellHost(".onExit")
+::method deskBeside;   use arg ed; ed~tellHost(".onBeside")
+::method deskOtherPane; use arg ed; ed~tellHost(".onOtherPane")
 ::method deskNext;     use arg ed; ed~tellHost(".onNextText")
 ::method deskPrevious; use arg ed; ed~tellHost(".onPrevText")
 

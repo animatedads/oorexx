@@ -124,7 +124,7 @@
 ::class OodSplit public
 ::attribute direction get
 ::attribute first get
-::attribute second get
+::attribute second                        -- (v0.101) can be another part: a pane taken away, or put in; then relayout
 ::attribute position                      -- the first part's size, in pixels, after the first layout
 ::attribute ratio                         -- the first part's share of the room
 ::attribute keep                          -- FIRST, SECOND or RATIO
@@ -147,6 +147,12 @@
   if position < 1 & position > 0 then do; self~ratio = position; self~position = .nil; end
   else do; self~position = position; self~ratio = .nil; end
   rect = .array~of(0, 0, 0, 0); barRect = .array~of(0, 0, 0, 0)
+::method turn unguarded                             -- (v0.101) its parts beside each other (V) or one over the other (H); then relayout
+  expose direction lastRoom
+  use strict arg direction
+  drop lastRoom
+  self~position = .nil
+  if self~ratio == .nil then self~ratio = 0.5
 ::method room private unguarded                     -- the length along the split, less the bar
   expose direction
   use strict arg w, h

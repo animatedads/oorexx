@@ -176,11 +176,11 @@ unwritten:
     x += b[4] + 3
   end
 ::method buttons private
-  return .array~of(.array~of(230, "cmp.prev", "onPrevious", 48, ""), .array~of(231, "cmp.next", "onNext", 48, "DEFAULT"), -
-                   .array~of(232, "cmp.toRight", "onToRight", 56, ""), .array~of(233, "cmp.toLeft", "onToLeft", 56, ""), -
-                   .array~of(234, "cmp.only", "onOnly", 62, ""), .array~of(238, "cmp.asCode", "onAsCode", 46, ""), .array~of(235, "cmp.options", "onOptions", 50, ""), -
-                   .array~of(236, "cmp.save", "onSave", 42, ""), .array~of(237, "cmp.report", "onReport", 48, ""), -
-                   .array~of(IDCANCEL, "btn.close", "cancel", 42, ""))
+  return .array~of(.array~of(230, "cmp.prev", "onPrevious", 46, ""), .array~of(231, "cmp.next", "onNext", 40, "DEFAULT"), -
+                   .array~of(232, "cmp.toRight", "onToRight", 58, ""), .array~of(233, "cmp.toLeft", "onToLeft", 58, ""), -
+                   .array~of(234, "cmp.only", "onOnly", 62, ""), .array~of(238, "cmp.asCode", "onAsCode", 42, ""), .array~of(239, "cmp.parts", "onParts", 38, ""), .array~of(235, "cmp.options", "onOptions", 46, ""), -
+                   .array~of(236, "cmp.save", "onSave", 38, ""), .array~of(237, "cmp.report", "onReport", 42, ""), -
+                   .array~of(IDCANCEL, "btn.close", "cancel", 40, ""))
 ::method initDialog
   expose sides options pair map
   l = self~richEdit(200, 201, 202, 203); r = self~richEdit(210, 211, 212, 213)
@@ -301,6 +301,19 @@ unwritten:
   if pair~count > 0 then pair~goto(1)
   self~showState
   map~redraw
+  return 0
+::method onParts unguarded                -- (v0.101) by what is in them: methods, classes, functions
+  expose pair sides
+  d = .OodPartsDlg~new(pair, sides[1]~name, sides[2]~name)
+  if d~compared~leftParts~items + d~compared~rightParts~items = 0 then do; self~say2(.OodUi~text("cmp.noParts", d~compared~kind)); return 0; end
+  d~execute("SHOWTOP")
+  self~showNames; self~showState
+  if d~goto == .nil then return 0
+  e = d~goto                              -- both sides to that part
+  if e~left \== .nil then pair~left~gotoLine(e~left~at)
+  if e~right \== .nil then pair~right~gotoLine(e~right~at)
+  if e~right \== .nil then do; pair~right~after; pair~right~proxy~focus; end
+  else do; pair~left~after; pair~left~proxy~focus; end
   return 0
 ::method onOptions unguarded
   expose pair map
@@ -574,6 +587,114 @@ unwritten:
   end
   return self~cancelNow2
 
+/* ---- two texts by their parts (v0.101) ---- */
+::class OodPartsDlg public subclass UserDialog
+::attribute compared get
+::attribute goto get                      -- the OodPartPair to go to, or .nil
+::method init
+  expose pair names compared only goto
+  use strict arg pair, leftName, rightName
+  forward class (super) arguments (.array~new) continue
+  names = .array~of(leftName, rightName)
+  only = .true; goto = .nil
+  self~compareNow
+  self~create(20, 20, 460, 260, .OodUi~text("cmp.partsTitle", shortName(leftName), shortName(rightName)), "CENTER THICKFRAME")
+::method compareNow unguarded private
+  expose pair names compared
+  kind = pair~options~codeKind
+  if kind == "" then kind = oodSourceKind(pair~names[1], pair~left~text)
+  compared = .OodPartsCompare~new(pair~left~text, pair~right~text, pair~options, kind)
+::method defineDialog
+  self~createListView(100, 4, 4, 452, 210, "REPORT SHOWSELALWAYS SINGLESEL")
+  self~createStaticText(190, 4, 218, 452, 10, "", "")
+  self~createPushButton(102, 4, 236, 92, 14, "DEFAULT", .OodUi~text("cmp.partsBoth"), "onBoth")
+  self~createPushButton(103, 99, 236, 70, 14, "", .OodUi~text("cmp.partsGo"), "onGo")
+  self~createPushButton(104, 172, 236, 74, 14, "", .OodUi~text("cmp.partsAll"), "onAll")
+  self~createPushButton(IDCANCEL, 396, 236, 60, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  lv = self~newListView(100)
+  lv~insertColumn(0, .OodUi~text("cmp.col.part"), 220)
+  lv~insertColumn(1, .OodUi~text("cmp.col.state"), 110)
+  lv~insertColumn(2, .OodUi~text("cmp.col.left"), 46)
+  lv~insertColumn(3, .OodUi~text("cmp.col.right"), 46)
+  self~connectListViewEvent(100, "ACTIVATE", "onBoth")
+  self~fill
+::method fill unguarded private
+  expose compared only shown
+  lv = self~newListView(100)
+  lv~deleteAll
+  shown = .array~new
+  do e over compared~entries
+    if only & \e~differs then iterate
+    shown~append(e)
+    t = .OodUi~text("cmp.part."e~state)
+    if e~moved then if e~state == "SAME" then t = .OodUi~text("cmp.part.MOVED"); else t = t || "," .OodUi~text("cmp.part.MOVED")
+    l = ""; r = ""
+    if e~left \== .nil then l = e~left~from"-"e~left~to
+    if e~right \== .nil then r = e~right~from"-"e~right~to
+    lv~addRow(, , e~name "("e~kind")", t, l, r)
+  end
+  if shown~items > 0 then do; lv~select(0); lv~focus(0); end
+  c = compared
+  if c~same then t = .OodUi~text("cmp.partsSame", c~entries~items)
+  else t = .OodUi~text("cmp.partsState", c~entries~items, c~count("CHANGED") + c~count("COMMENT"), c~count("RENAMED"), c~count("MOVED"), c~count("LEFT"), c~count("RIGHT"))
+  self~newStatic(190)~setText(t)
+::method chosenPart unguarded private
+  expose shown
+  i = self~newListView(100)~selected
+  if \i~dataType("W") then return .nil
+  if i < 0 | i >= shown~items then return .nil
+  return shown[i + 1]
+::method onAll unguarded
+  expose only
+  only = \only
+  b = "cmp.partsAll"; if \only then b = "cmp.onlyDifferent"
+  self~newPushButton(104)~setText(.OodUi~text(b))
+  self~fill
+  return 0
+::method onGo unguarded
+  expose goto
+  goto = self~chosenPart
+  if goto == .nil then return 0
+  return self~ok:super
+::method onBoth unguarded                 -- the two alone, side by side; what is saved there goes into the texts
+  expose pair names
+  e = self~chosenPart
+  if e == .nil then return 0
+  s = .array~new
+  do p over .array~of(.array~of(e~left, pair~left, names[1]), .array~of(e~right, pair~right, names[2]))
+    lang = .OodLanguages~forFile(pair~names[s~items + 1])
+    if p[1] == .nil then do; s~append(.OodCompareSide~new("-", "", .nil, lang)); iterate; end
+    keeper = .nil
+    if \p[2]~readOnly then keeper = .OodPartKeeper~new(p[2], p[1])
+    s~append(.OodCompareSide~new(p[1]~name "-" shortName(p[3]), p[1]~text || "0a"x, keeper, lang))
+  end
+  o = pair~options~copy
+  if o~codeKind == "" then o~codeKind = self~compared~kind
+  .OodCompareDlg~new(s[1], s[2], o)~execute("SHOWTOP")
+  self~compareNow
+  self~fill
+  return 0
+
+/* A part saved goes back to its lines, as one edit that can be undone. */
+::class OodPartKeeper
+::method init
+  expose ed from to last
+  use strict arg ed, part
+  from = part~from; to = part~to; last = part~text
+::method keepCompared
+  expose ed from to last
+  use strict arg side, text
+  text = text~strip("T", "0a"x)
+  b = ed~buffer
+  a = b~offsetOf(from, 1)
+  was = last~countStr("0a"x)              -- (the empty lines at its end stay)
+  if b~substr(a, b~offsetOf(from + was, b~line(from + was)~length + 1)) \== last then return .OodUi~text("cmp.partGone")
+  ed~edit(a, a + last~length, text)
+  ed~after
+  last = text
+  return ""
+
 /* ---- two folders ---- */
 ::class OodFolderCompareDlg public subclass UserDialog
 ::method init
@@ -762,6 +883,7 @@ refused:
 
 ::requires "ooDialog.cls"
 ::requires "OodUi.cls"
+::requires "OodCompareParts.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodSplitter.cls"
 ::requires "OodSurfaceDlg.cls"

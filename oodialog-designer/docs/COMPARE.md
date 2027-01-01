@@ -68,11 +68,39 @@ is no difference. The lines the options leave out, the columns and case work as
 before. A merge made with `-code` takes a side that only laid a stretch out anew as
 unchanged there. A patch is made of the texts as they are.
 
-## The parts
+## By parts (v0.101)
+
+**Parts...** in the window of two texts, `-parts` on the command line. The texts are cut into what is
+in them, and each part is compared with its namesake, wherever that stands.
+
+| Language | Parts |
+|---|---|
+| Rexx | classes, methods, attributes, constants, routines, requires, resources |
+| C, C++, Java, JavaScript | classes (also in classes), methods, functions |
+| Python | classes, methods, functions; what is inside a function belongs to it |
+| COBOL, JCL, SQL | divisions, sections, paragraphs; job and steps; what is created |
+| Markdown | headings |
+
+- A part is **changed**, **renamed** (another name, at least two thirds of its words the same, and
+  not too short to say), **moved**, **only its comment**, or **only on the left** or **right**. Laid out
+  another way is no difference.
+- A comment straight above a part belongs to it. What stands before the first part is `(start)`.
+- **The two side by side** opens the one part alone, also when it has moved; what is saved there goes
+  back into its text as one edit. **Go to it** puts both texts at it.
+- A part begins on a line of its own: two functions on one line count as the first.
+- Code: Claude (Opus 5.6).
+
+```
+rexx oodcompare.rex -parts old/shop.cls new/shop.cls
+CHANGED        146-389     146-437     method OodAndroidGen.generate
+```
+
+## The files
 
 | File | Has |
 |---|---|
 | `OodCompare.cls` | `OodCompare` (two texts), `OodMerge3`, `OodFolderCompare`, `OodCompareOptions`; no dialog |
+| `OodCompareParts.cls` | `OodPartsCompare`, `oodPartsOf`; no dialog |
 | `OodSource.cls` | the readers: a text as tokens, each with its line and column; no dialog |
 | `OodCompareView.cls` | `OodComparePair` (two editors kept aligned), `OodMergeView`; no ooDialog |
 | `OodCompareDlg.cls` | the windows |

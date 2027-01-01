@@ -98,6 +98,10 @@
   expose listeners
   use strict arg l
   listeners~append(l)
+::method removeListener
+  expose listeners
+  use strict arg l
+  listeners~removeItem(l)
 ::method forgetMaxLen private
   expose maxLen
   maxLen = .nil
