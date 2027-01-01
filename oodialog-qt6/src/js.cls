@@ -180,7 +180,12 @@
 ::method typeof                                                   -- what this renderer has: oodWeb asks before it uses a call that came later
   use strict arg name                                             -- (gdiBatch: oodialog-wasm v0.37.0; gdiShow and the drop calls: v0.38.0, v0.39.0)
   if "gdiBatch gdiShow dropPath dropName dropSize dropFile dropFree clipboard imagePPM"~caselessWordPos(name) > 0 then return "function"
+  if "soundLoad soundPlay soundStop soundCount"~caselessWordPos(name) > 0, oodqt_call("soundHere", "") == 1 then return "function"   -- v0.46.0: only where a sound could be heard
   return "undefined"
+::method soundLoad;  return self~send("soundLoad", arg(1, "A"))    -- v0.46.0 (the page's v0.44.0): name, a WAV's data URL or file; its length in ms, or 0
+::method soundPlay;  return self~send("soundPlay", arg(1, "A"))    -- name, volume 0 to 1, pan -1 to 1, loop 0 or 1; 1, or 0 if it cannot sound
+::method soundStop;  return self~send("soundStop", arg(1, "A"))    -- name, "" for all
+::method soundCount; return self~send("soundCount", arg(1, "A"))   -- how many of that name are sounding
 ::method gdiShow;    return oodqt_call("gdiShow", "")             -- v0.24.0 (the page's v0.39.0): what was drawn appears, every layer in one step
 ::method dropPath;   return self~send("dropPath", arg(1, "A"))    -- v0.24.0 (the page's v0.38.0): drop n's file i, its own name on disk
 ::method dropName;   return self~send("dropName", arg(1, "A"))

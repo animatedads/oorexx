@@ -440,3 +440,10 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 - `op size W H` on the dialog itself is the whole window without the window manager's frame: a menu bar's height comes out of H. The window follows, and a THICKFRAME dialog stays sizable by the user.
 - Before the dialog is shown, `clientRect` and `rect` already answer its real size.
 - A dialog is brought within the screen's free area before it is shown, and again when its frame is known.
+
+## Sound (added 1 Jan 2027, v0.46.0)
+
+- `soundLoad name source`: a WAV as a data URL, or (here only) a file's path; answers its length in ms, 0 if it cannot be played. PCM of 8 to 32 bits, float of 32 or 64; of more than two channels the first two.
+- `soundPlay name volume pan loop`: 0 to 1, -1 (left) to 1, 0 or 1; answers 1, or 0. `soundStop name` ("" ends all). `soundCount name`.
+- `typeof` answers `function` for the four only where a sound could be heard; the first question opens the device.
+- They are answered on the caller's thread and never wait for Qt. What is still sounding when the program ends is cut.

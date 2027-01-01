@@ -1,0 +1,16 @@
+offered: function function undefined
+a file:        300
+a data URL:    300
+two channels:  300
+broken, none:  0 0 0
+left:          50 0 for 3
+right, low:    0 13 for 3
+middle:        35 35 for 3
+two channels:  0 50 for 3
+no numbers:    35 35 for 3
+loop:          1 1 1
+  still:       2 1 0
+  one name:    1 0 1
+  all:         1 0
+at once:       64
+done

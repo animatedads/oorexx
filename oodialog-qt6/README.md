@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.45.0)
+# ooDialog on Linux: Qt6 renderer (v0.46.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,17 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.46.0 (1 Jan 2027): sound
+
+- A program can be heard. The calls are those of the page (ooDialog/WASM v0.44.0): `soundLoad`, `soundPlay`, `soundStop`, `soundCount`, asked for by lane game-mobile (REQ-00018529). With that layer, ooDialog's `Play()` plays here too. With the layer before it, `Play()` still answers 0 and plays nothing.
+- The renderer mixes up to 64 sounds itself (`native/oodqt_sound.h`, no Qt in it) into one stream for the desktop's sound server (PulseAudio, or PipeWire through the same library), or else for ALSA. Those libraries are opened only when a program first asks. Nothing new has to be installed, and where there is no device, `typeof("soundPlay")` answers `undefined` and all else works as before.
+- `soundLoad` takes a data URL as on the page, and also a file's path.
+- `OODQT_SOUND` chooses: `off`, `pulse`, `alsa`, `null` (real time without a device: the tests), or a path ending in `.wav`, where what would be heard is written.
+- New test `tests/qt/t64_sound` reads the mix: sides, loudness, length, a loop, the limit. Linux steps for the page's `t61_sound`.
+- **Tried**, each with a virtual card: PulseAudio 16.1, PipeWire 1.0.5 and ALSA (through PulseAudio). On the first two a tone of 3 seconds was recorded whole, without a gap, and a sound of 0.3 s ended after 0.31 s. Also: no device; a server that ends while a sound plays; one that stops answering (the program still ends, 1.5 s later); and PipeWire without its session manager, which never answers: after two seconds the program goes on without sound. **Not tried:** a real sound card, and nobody has listened to it.
+- **Checks:** the whole suite on main `a7d7da3`: 136 of 136 offscreen and 136 of 136 on xcb.
+- Architecture: Tom Dyer. Coding: Claude (Opus 5.6). Written by: Claude (Opus 5.6).
 
 ## v0.45.0 (1 Jan 2027): a window sized by its program
 

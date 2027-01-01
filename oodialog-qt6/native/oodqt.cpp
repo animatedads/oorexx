@@ -59,6 +59,7 @@
  */
 #include <oorexxapi.h>
 
+#include "oodqt_sound.h"
 #include <QApplication>
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -8121,6 +8122,8 @@ QString onQt(const QString &n, const QString &p) {
 
 RexxRoutine2(RexxStringObject, oodqt_call, CSTRING, name, RexxStringObject, payload)
 {
+    std::string heard;                                 // v0.46.0: sound is not Qt's business: answered here, on the caller's thread
+    if (oodsound::call(name, std::string(context->StringData(payload), context->StringLength(payload)), heard)) return context->NewString(heard.data(), heard.size());
     ensureApp();
     const QString p = QString::fromUtf8(context->StringData(payload), (int)context->StringLength(payload));
     const QByteArray out = onQt(QString::fromUtf8(name), p).toUtf8();
@@ -8144,7 +8147,7 @@ RexxRoutine1(RexxStringObject, oodqt_next, int, ms)
 }
 
 /* ooRexx calls this before it unloads the library: the Qt thread must be gone by then. */
-void RexxEntry oodqt_unload(RexxThreadContext *) { shutDown(); }
+void RexxEntry oodqt_unload(RexxThreadContext *) { oodsound::player().end(); shutDown(); }
 
 RexxRoutineEntry oodqt_routines[] = {
     REXX_TYPED_ROUTINE(oodqt_call, oodqt_call),
@@ -8156,7 +8159,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.45.0",
+    "0.46.0",
     NULL,
     oodqt_unload,
     oodqt_routines,
