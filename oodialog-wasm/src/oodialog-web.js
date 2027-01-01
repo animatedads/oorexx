@@ -2539,8 +2539,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'pad': { const t = c ? c.el : dlg.client; if (a !== '') t.style.padding = String(a).split(' ').map((x) => x + 'px').join(' '); const g = getComputedStyle(t); return [g.paddingLeft, g.paddingTop, g.paddingRight, g.paddingBottom].map((x) => Math.round(parseFloat(x))).join(' '); }
       case 'rowHeight': { const r = c.el.querySelector('.ood-tvrow, tr, option'); return String(r ? Math.round(r.getBoundingClientRect().height) : 16); }
       case 'backdrop': { const url = ood.images.get(String(a)); if (!url) return '0'; const t = c ? c.el : dlg.client;
-        t.style.backgroundImage = 'url("' + url + '")'; t.style.backgroundRepeat = has(String(b), 'TILE') || b === '' ? 'repeat' : 'no-repeat';
-        if (has(String(b), 'STRETCH')) t.style.backgroundSize = '100% 100%'; return '1'; }   // a tool tip: the browser's own
+        t.style.backgroundImage = 'url("' + url + '")'; const tile = has(String(b), 'TILE');
+        t.style.backgroundRepeat = tile ? 'repeat' : 'no-repeat'; t.style.backgroundSize = tile ? '' : '100% 100%';
+        if (!tile) { const pic = new Image();                  // as Windows: the picture fills the client area, and is never smaller than itself
+          pic.onload = () => { if (t.style.backgroundImage.includes(url) && t.style.backgroundRepeat === 'no-repeat') t.style.backgroundSize = 'max(100%, ' + pic.naturalWidth + 'px) max(100%, ' + pic.naturalHeight + 'px)'; };
+          pic.src = url; }
+        return '1'; }   // a tool tip: the browser's own
       // list box and combo box; positions zero-based
       case 'add': return String(listInsert(c, -1, String(a)));
       case 'insert': return String(listInsert(c, Number(a), String(b)));
@@ -2884,7 +2888,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'modify': {
         if (!nd) return '0'; const [flag, text, opts] = String(b).split(SEP);
         if (has(flag, 'T')) nd.text = text;
-        if (has(flag, 'O')) { nd.bold = has(opts, 'BOLD') ? true : has(opts, 'NOTBOLD') ? false : nd.bold; if (has(opts, 'EXPANDED')) nd.open = !has(opts, 'NOTEXPANDED'); }
+        if (has(flag, 'O')) { nd.bold = has(opts, 'NOTBOLD') ? false : has(opts, 'BOLD') ? true : nd.bold; if (has(opts, 'EXPANDED')) nd.open = !has(opts, 'NOTEXPANDED'); }
         later(c, tvRender); return '1'; }
       case 'select': if (h !== 0 && !nd) return '0'; { let p = nd && nd.parent; while (p) { c.nodes.get(p).open = true; p = c.nodes.get(p).parent; } tvSelect(dlg, c, h, 'UNKNOWN'); later(c, tvRender); return '1'; }
     }
@@ -3072,6 +3076,68 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   ood.images = new Map();
   ood.image = function (name, url) { ood.images.set(String(name), String(url)); return '1'; };
   ood.hasImage = (name) => (ood.images.has(String(name)) ? '1' : '0');
+
+  /* ---- sound (v0.44.0): for Play() in the layer, and for games (asked for by lane game-mobile) -----
+     soundLoad(name, url)    a WAV file as a data URL (PCM of 8, 16, 24 or 32 bits, or float); answers its length
+                             in milliseconds, or '0' if it is no such file
+     soundPlay(name, volume, pan, loop)   volume 0 to 1, pan -1 (left) to 1, loop 0 or 1; answers '1', or '0' if
+                             the name is not loaded or the browser does not allow sound yet: it does so only after
+                             a click or a key.  The same name may sound several times at once.
+     soundStop(name)         ends every sound of that name; '' ends them all
+     soundCount(name)        how many of that name are sounding */
+  const sounds = new Map(); const sounding = new Set(); let audio = null;
+  function wavBuffer(url) {
+    const raw = atob(url.slice(url.indexOf(',') + 1)); const n = raw.length; const u = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u[i] = raw.charCodeAt(i);
+    const v = new DataView(u.buffer); const tag = (p) => raw.substr(p, 4);
+    if (n < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+    let f = null; let data = -1; let size = 0;
+    for (let p = 12; p + 8 <= n;) {
+      const len = v.getUint32(p + 4, true); const at = p + 8;
+      if (tag(p) === 'fmt ' && at + 16 <= n) {
+        let kind = v.getUint16(at, true); if (kind === 0xFFFE && len >= 26 && at + 26 <= n) kind = v.getUint16(at + 24, true);
+        f = { kind, ch: v.getUint16(at + 2, true), rate: v.getUint32(at + 4, true), bits: v.getUint16(at + 14, true) };
+      }
+      if (tag(p) === 'data') { data = at; size = Math.min(len, n - at); break; }
+      p = at + len + (len % 2);
+    }
+    if (!f || data < 0 || f.ch < 1 || f.ch > 32 || f.rate < 3000 || f.rate > 384000) return null;
+    const step = f.bits / 8;
+    if (!(f.kind === 1 && [1, 2, 3, 4].includes(step)) && !(f.kind === 3 && [4, 8].includes(step))) return null;
+    const frames = Math.floor(size / (step * f.ch)); if (frames < 1) return null;
+    const get = f.kind === 3 ? (step === 4 ? (p) => v.getFloat32(p, true) : (p) => v.getFloat64(p, true))
+      : step === 1 ? (p) => (u[p] - 128) / 128 : step === 2 ? (p) => v.getInt16(p, true) / 32768
+        : step === 3 ? (p) => ((u[p] | u[p + 1] << 8 | u[p + 2] << 16) << 8 >> 8) / 8388608 : (p) => v.getInt32(p, true) / 2147483648;
+    const buffer = new AudioBuffer({ length: frames, numberOfChannels: f.ch, sampleRate: f.rate });
+    for (let c = 0; c < f.ch; c++) { const out = buffer.getChannelData(c); for (let i = 0, p = data + c * step; i < frames; i++, p += step * f.ch) out[i] = get(p); }
+    return buffer;
+  }
+  ood.soundLoad = function (name, url) {
+    let b = null; try { b = wavBuffer(String(url)); } catch (e) { b = null; }
+    if (!b) { sounds.delete(String(name)); return '0'; }
+    sounds.set(String(name), b); return String(Math.max(1, Math.round(b.duration * 1000)));
+  };
+  ood.soundPlay = function (name, volume, pan, loop) {
+    const b = sounds.get(String(name)); if (!b) return '0';
+    try {
+      if (!audio) audio = new AudioContext();
+      const touched = window.navigator.userActivation ? window.navigator.userActivation.hasBeenActive : true;
+      if (audio.state !== 'running') { if (!touched) return '0'; audio.resume().catch(() => {}); }
+      const num = (x, lo, hi, d) => { const k = x === undefined || x === '' ? d : Number(x); return Number.isFinite(k) ? Math.min(hi, Math.max(lo, k)) : d; };
+      const src = audio.createBufferSource(); src.buffer = b; src.loop = String(loop) === '1';
+      const gain = audio.createGain(); gain.gain.value = num(volume, 0, 1, 1);
+      const side = audio.createStereoPanner(); side.pan.value = num(pan, -1, 1, 0);
+      src.connect(gain).connect(side).connect(audio.destination);
+      const one = { name: String(name), src }; sounding.add(one); src.onended = () => sounding.delete(one);
+      src.start(); return '1';
+    } catch (e) { return '0'; }
+  };
+  ood.soundStop = function (name) {
+    for (const s of [...sounding]) if (String(name) === '' || s.name === String(name)) { sounding.delete(s); try { s.src.stop(); } catch (e) { /* already ended */ } }
+    return '1';
+  };
+  ood.soundCount = (name) => String([...sounding].filter((s) => s.name === String(name)).length);
+
   function paintButton(c) {                                   // the bitmap for the button's present state
     const b = c.bmp; if (!b) return;
     const m = c.main;

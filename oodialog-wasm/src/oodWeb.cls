@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.43.2"
+  return "0.44.0"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -3006,6 +3006,10 @@ noPackage:
 ::method needProvider unguarded
   use arg what
   if self~resourceProvider \== .nil then return self~resourceProvider
+  if .js~hasMethod("resourceProvider") then do     -- v0.44.0: a host's js.cls may have one (asked for by lane oorexx-android)
+    self~resourceProvider = .js~resourceProvider
+    if self~resourceProvider \== .nil then return self~resourceProvider
+  end
   raise syntax 98.900 array("ooDialog/WASM:" what "needs a reader of binary Windows resources; set .oodn~resourceProvider (see oodWeb.cls)")
 
 ::method resTemplate unguarded     -- the dialog's template from the resource reader; .false if there is none
@@ -8086,7 +8090,7 @@ noPackage:
   if a~hasIndex(2) then do
     after = a[2]~strip~upper
     if after~left(4) == "TVI_" then after = after~substr(5)
-    if after~wordPos("FIRST LAST SORT ROOT") == 0 then after = self~number(after)
+    if "FIRST LAST SORT ROOT"~wordPos(after) == 0 then after = self~number(after)
     if after == "ROOT" then after = "LAST"
   end
   h = self~op(self_, "tv.ins", parent, after, self~opt(a, 3) || self~sep || self~opt(a, 6)~upper)
@@ -9574,8 +9578,54 @@ noPackage:
   end
   return 0
 
+/* Play, playSoundFile, playSoundFileInLoop and stopSoundFile (v0.44.0; until then they answered 0, success,
+   and played nothing).  0 is success and 1 is failure, as in oodRoutines.cpp.  One sound at a time, as
+   sndPlaySound has it: a new one ends the one before.  A wait for the end of the sound takes the page's events
+   meanwhile, as msSleep does.  A renderer without sound answers 1. */
 ::method play_rtn unguarded
+  use arg , name, a
+  if \self~hasSound then return 1
+  if name == "STOPSOUNDFILE" | \a~hasIndex(1) then do
+    self~web~soundStop("play")
+    return 0
+  end
+  file = self~soundFile(a[1])
+  if file == "" then return 1
+  modifier = ""
+  if a~hasIndex(2) then modifier = a[2]~string~upper
+  again = (name == "PLAYSOUNDFILEINLOOP" | (name == "PLAY" & modifier == "LOOP"))
+  stream = .stream~new(file)
+  if stream~open("READ") \== "READY:" then return 1
+  bytes = stream~charIn(1, stream~chars)
+  stream~close
+  self~web~soundStop("play")
+  ms = self~web~soundLoad("play", "data:audio/wav;base64,"bytes~encodeBase64)
+  if \ms~datatype("W") then return 1
+  if ms <= 0 then return 1
+  if self~web~soundPlay("play", 1, 0, again) \== 1 then return 1
+  if \again, modifier~left(1) \== "Y" then self~msSleep_rtn(.nil, name, .array~of(ms))
   return 0
+
+::method hasSound unguarded        -- can the renderer play?  (asked once)
+  expose hasSound
+  if var("HASSOUND") then return hasSound
+  hasSound = .false
+  signal on syntax name noSound
+  if self~webRaw~typeof("soundPlay") == "function" then hasSound = .true
+noSound:
+  return hasSound
+
+::method soundFile                 -- the file, sought in the current directory and then in SOUNDPATH; "" if not there
+  use arg name
+  file = self~path(name)
+  if SysIsFile(file) then return file
+  if "/\"~pos(name~left(1)) > 0 | name~substr(2, 1) == ":" then return ""
+  do dir over value("SOUNDPATH", , "ENVIRONMENT")~makeArray(";")
+    if dir == "" then iterate
+    file = self~path(dir"/"name)
+    if SysIsFile(file) then return file
+  end
+  return ""
 
 /*============================================================================*/
 /* The page-side runtime (src/oodialog-web.js), embedded by the build.         */
