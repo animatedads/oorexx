@@ -43,6 +43,13 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev31 (1 January 2027, Claude (Opus 5.6), layer v0.43.3)
+
+All 63 natively: 32 pass, 26 probed, 3 stopped (t31, t35, t60), 2 with no
+expected output (t02, t44). t60 is new: what its program prints is right, but
+the player does not know its two steps on the page's style, so it is no pass.
+The picture is tested by BackdropTest. Not run on rexxj.
+
 ## Results at dev29 (1 January 2027, Claude (Opus 5.6))
 
 All 62 natively: the same classes as dev28 (32 pass, 26 probed, 2 stopped, 2

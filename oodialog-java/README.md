@@ -5,6 +5,13 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev31 (1 January 2027, Claude (Opus 5.6))
+
+A dialog's picture without TILE fills the client area and is never smaller than
+itself, as the page does from layer v0.43.3. It was repeated. Fault named by
+the Qt6 chat for the page (REQ-00018163); the same was here. With layer v0.43.3,
+tree items inserted with SORT and FIRST go to their places here too.
+
 ## dev30 (1 January 2027, Claude (Opus 5.6))
 
 The renderer is dev29's. dev29 failed on Autobuild: its machine has British
