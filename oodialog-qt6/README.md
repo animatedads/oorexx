@@ -101,6 +101,7 @@ As in the browser harness, a program may return a value (2 when its Close button
 
 - `tests/qt/t65_sounddemo` is the kit's `demos/sounddemo.rex`: bells on the left, in the middle, on the right, quiet, three at once, looped, and by `Play()`. It is for a person to listen to; as a test it looks at what the program says.
 - Mended: the kit tools left out `native/oodqt_sound.h`, so the library could not have been built from a kit (`tools/buildlib.rex`). No kit with v0.46.0 was made.
+- `tests/bench` (after kit 0.33): what the sound card was given, heard through a loudspeaker, the air, a microphone and an oscilloscope of Rexx-tronics and Physics World. Twelve listenings agree with the mixer's arithmetic to within 0.5 uV.
 - The kit names every model that coded it: until now VERSIONS.txt and README.md named Claude (Opus 5.5) alone.
 - The kit has the signature box and the test sheet of oorexx_oodialog_extensions 0.1-dev4.
 - **Checks:** the whole suite on main `9c669b3`, with v0.46.0: 138 of 138 offscreen, 139 of 139 on xcb (the new test was added between the two). In the renderer itself only the version number has changed since; kit 0.33 was made with this version and its own suite was run from it.
