@@ -2,7 +2,8 @@
    paint that mixes as pigment, bristle brushes that run dry, impasto,
    watercolour that glazes and runs, chalk on a woven canvas.
 
-   Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5); v0.11.0 and v0.12.0
+   Claude (Sonnet 5.6); v0.12.1 (these credits) Claude (Opus 5.6).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    This program and the accompanying materials are made available under the
    terms of the Common Public License v1.0 (file LICENSE), the licence of
@@ -39,8 +40,8 @@ return 0
 
 
 ::class PaintDialog subclass UserDialog inherit ResizingAdmin
-::constant module_version "0.12.0"
-::constant module_lastChanged "2026-12-31"
+::constant module_version "0.12.1"
+::constant module_lastChanged "2027-01-01"
 ::constant CANVAS_WIDTH 1200               -- the picture's size in pixels: larger than the window
 ::constant CANVAS_HEIGHT 800
 ::constant FILTER "ooPaint pictures (*.oop)"
@@ -852,7 +853,7 @@ return 0
   text = "ooPaint" self~module_version": natural-media painting in plain ooDialog." || "0a"~x2c || "0a"~x2c || -
          "Layers, a sketch over the painting, pigment mixing (Kubelka-Munk), bristle brushes, oil, watercolour, chalk, pencil and the palette knife." || "0a"~x2c || "0a"~x2c || -
          "Raster kernels here:" .PaintKernels~best~name || "." || "0a"~x2c || "0a"~x2c || -
-         "Architecture: Tom Dyer.  Code: Claude (Opus 5.5)." || "0a"~x2c || -
+         "Architecture: Tom Dyer.  Code: Claude (Opus 5.5), Claude (Sonnet 5.6)." || "0a"~x2c || -
          "Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  CPL 1.0."
   call MessageDialog text, self~hwnd, "About ooPaint", "OK", "INFORMATION"
 

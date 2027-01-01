@@ -1,7 +1,8 @@
 /* ooPaint.cls -- natural-media painting: the model, the brushes, the media,
    the pigment mixers and the renderers of the ooPaint demo.
 
-   Architecture: Tom Dyer.  Code: Claude (Opus 5.5).
+   Architecture: Tom Dyer.  Code: Claude (Opus 5.5); v0.11.0 and v0.12.0
+   Claude (Sonnet 5.6); v0.12.1 (these credits) Claude (Opus 5.6).
    Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.
    This program and the accompanying materials are made available under the
    terms of the Common Public License v1.0 (file LICENSE), the licence of
