@@ -107,6 +107,7 @@ Coding: Claude (Opus 5.6).  On top of v0.42.0.
 - **`backgroundBitmap`** repeated a small picture; Windows fills the dialog with it. It does now, also after a resize. `tiledBackgroundBitmap` still repeats.
 - New step `expect pixel`, new test `tests/qt/t61_leftovers`. `OPTIONS_AUDIT.md` is brought up to date and one wrong statement in it corrected.
 - **Checks:** the whole suite on main `b0b920e`, nothing merged locally: 133 of 133 offscreen and 133 of 133 on xcb.
+- **1 January 2027, a test only:** `tests/steps/fiscalReports.qt.steps` failed from January to June, because the program's range of dates ends today and the next half of the year was refused. The test now goes back a year first. Tried on 1 January and, with a pretended clock, on 30 June, 1 July, 31 December and 29 February. The other 132 tests passed offscreen on 1 January. Coding: Claude (Opus 5.6).
 
 ## v0.42.0 (31 Dec 2026): option words the page honoured and this renderer did not
 
