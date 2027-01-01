@@ -31,3 +31,4 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.TriCheckTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.Dev22Test
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.DateFieldTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.WrapTest

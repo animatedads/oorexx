@@ -5,6 +5,25 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev29 (1 January 2027, Claude (Opus 5.6))
+
+Found by lane notnotes-oodialog, REQ-00018273: text that a person must read was cut.
+
+- A static text wraps at words in its rectangle and starts at the top, as on
+  Windows. Until dev28 it was one line in the middle, ended with dots. One line
+  only for SIMPLE, LEFTNOWRAP and CENTERIMAGE, and where the rectangle is less
+  than two lines high (the page's rule, so that a slightly wider font does not
+  lose a whole word). Dots only for the three ellipsis styles; PATHELLIPSIS
+  puts them at the end here, Windows puts them in the middle.
+- A multi-line edit control wraps unless it has AUTOSCROLLH or HSCROLL. The
+  line calls (getLine, lineIndex and the like) still count hard lines; on
+  Windows they count the lines shown.
+- A push button has no margin of Swing's own, so a short button shows its label.
+
+New: WrapTest, 22 assertions. Not measured against real Windows: these three,
+and two points of dev28 (31 typed in February gives day 1; Left and Right stop
+at the ends of the date).
+
 ## dev28 (31 December 2026, Claude (Sonnet 5.6))
 
 A date picker is now edited field by field for every format, as Windows' is.

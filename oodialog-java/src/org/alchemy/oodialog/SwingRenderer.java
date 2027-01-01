@@ -276,17 +276,17 @@ public final class SwingRenderer implements AutoCloseable {
         Control c=new Control(get(r,"id"),get(r,"kind").toUpperCase(Locale.ROOT),get(r,"opts"),get(r,"text"));
         if(has(c.opts,"GROUP"))d.group=new ButtonGroup();
         switch(c.kind) {
-            case "BUTTON" -> c.main=new Gdi.BitmapButton(label(c.text));
+            case "BUTTON" -> {JButton b=new Gdi.BitmapButton(label(c.text));b.setMargin(new Insets(0,0,0,0));c.main=b;}   // dev29: no margin of Swing's own, so a short button shows its label
             case "CHECK" -> c.main=has(c.opts,"3STATE")?new StandardControls.TriCheck(label(c.text)):new JCheckBox(label(c.text));
             case "RADIO" -> {JRadioButton b=new JRadioButton(label(c.text)); d.group.add(b);c.main=b;}
-            case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;
+            case "STATIC","IMAGE" -> {JLabel l=new StaticText(label(c.text),c.opts);c.main=l;
                 // dev25: SS_NOTIFY: a click is STN_CLICKED (0), a double click STN_DBLCLK (1), as the page sends them
                 if(c.kind.equals("STATIC")&&has(c.opts,"NOTIFY"))l.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){
                     if(e.getButton()==MouseEvent.BUTTON1&&l.isEnabled()&&dialogs.containsKey(d.key))fire(d.key,"CMD",c.id,e.getClickCount()==2?"1":"0","");}});}
             case "GROUP" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createTitledBorder(label(c.text)));c.main=p;}
             case "FRAME" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createLineBorder(Color.GRAY));c.main=p;}
             case "EDIT" -> {JTextComponent t=has(c.opts,"MULTILINE")?new JTextArea(c.text):new StandardControls.EditField(c.text,has(c.opts,"PASSWORD"));
-                t.setEditable(!has(c.opts,"READONLY"));c.main=t;c.textLimit=new StandardControls.Limit(()->c.mute);((AbstractDocument)t.getDocument()).setDocumentFilter(c.textLimit);if(t instanceof JTextArea)c.view=new JScrollPane(t);
+                t.setEditable(!has(c.opts,"READONLY"));c.main=t;c.textLimit=new StandardControls.Limit(()->c.mute);((AbstractDocument)t.getDocument()).setDocumentFilter(c.textLimit);if(t instanceof JTextArea area){c.view=new JScrollPane(t);if(!has(c.opts,"AUTOSCROLLH")&&!has(c.opts,"HSCROLL")){area.setLineWrap(true);area.setWrapStyleWord(true);}}   // dev29: wraps as Windows' does
                 t.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){change();}public void removeUpdate(DocumentEvent e){change();}public void changedUpdate(DocumentEvent e){change();}private void change(){if(!c.mute){c.modified=true;cmd(d,c,0x400,false);cmd(d,c,0x300,false);}}});}
             case "LIST" -> {
                 JList<String> l=new JList<>(new DefaultListModel<>());

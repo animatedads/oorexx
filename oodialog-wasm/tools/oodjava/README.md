@@ -43,6 +43,11 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev29 (1 January 2027, Claude (Opus 5.6))
+
+All 62 natively: the same classes as dev28 (32 pass, 26 probed, 2 stopped, 2
+with no expected output). Not run on rexxj.
+
 ## Results at dev28 (31 December 2026, Claude (Sonnet 5.6))
 
 All 62 natively: 32 pass, 26 probed, 2 stopped (t31, t35), 2 with no expected
