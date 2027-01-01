@@ -61,7 +61,9 @@ public final class Dev22Test {
             SwingUtilities.invokeAndWait(()->{java.awt.Component st=r.componentForTest("1","50");
                 st.dispatchEvent(new java.awt.event.MouseEvent(st,java.awt.event.MouseEvent.MOUSE_CLICKED,System.currentTimeMillis(),0,2,2,1,false,java.awt.event.MouseEvent.BUTTON1));});
             same(r.pollEvent("200"),"1\u001fCMD\u001f50\u001f0\u001f");
+            // dev26: the tool bar and the status bar are named for tests that read Swing's tree
+            SwingUtilities.invokeAndWait(()->{same(r.componentForTest("1","10").getName(),"ood-tb");same(r.componentForTest("1","11").getName(),"ood-stb");});
         }
-        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call, scroll bar keys, childAt outside, a static text click");
+        System.out.println("PASS "+checks+" dev22 assertions: a date range without times, a tool bar created with a style only, the clipboard call, scroll bar keys, childAt outside, a static text click, bar names");
     }
 }

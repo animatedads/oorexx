@@ -1,7 +1,7 @@
 {
   "kind": "article",
   "id": "ops.oodialog-wasm.games",
-  "version": "0.49",
+  "version": "0.50",
   "sphere": "oodialog-wasm",
   "title": "ooDialog games: the estate's game core drawn in a dialog",
   "summary": "oodialog-games, beside this port, puts oorexx_game_core (ChatGPT; Crate Crasher by Muse) in a plain ooDialog dialog. OodGameView.cls draws the core's drawing commands [appearance, x, y, width, height] into one control with getDC, createBrush, fillRect and freeDC; CrateCrasherGame.rex queues keys to one game thread that steps and draws. Read its README.md.",
@@ -29,13 +29,13 @@
   ],
   "provenance": [
     {
-      "artifact": "oodialog-wasm-c64c96c.zip",
-      "sha256": "d6facb2f15264dcfaf6d6fd1b7399d9cfce955ef64f2a357ae2df55e9e03d7cc",
+      "artifact": "oodialog-wasm-1fca3fc.zip",
+      "sha256": "44cae3e08571278fa65e0612ae19bf8809ba5fd0de0e1f00837d5498ea3f7957",
       "member": "oodialog-games/README.md",
       "line_start": 17,
       "line_end": 25,
       "claim": "OodGameView draws with ooDialog's own calls only; unknown appearances are grey and listed.",
-      "note": "git archive of animatedads/oorexx commit c64c96c (branch oodialog-wasm)"
+      "note": "git archive of animatedads/oorexx commit 1fca3fc (branch oodialog-wasm)"
     }
   ]
 }

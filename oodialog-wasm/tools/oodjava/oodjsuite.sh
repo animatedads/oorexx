@@ -17,6 +17,8 @@ for prog in "$@"; do
   W=$W0/$name; mkdir -p $W; cp $T/$name.* $W/ 2>/dev/null
   [ -d $T/$name.files ] && cp -r $T/$name.files/. $W/
   case $name in *oopaint*) cp -r $HERE/../../demos/oopaint/. $W/;; esac
+  # a test that names upstream's sample bitmaps (bmp\\cake2.bmp) runs over them, as on the page
+  grep -qi 'bmp[\\/]' $W/$name.rex && cp -r $HERE/../../upstream/examples/bmp $W/
   ${OODJ_REXX:-rexx} $HERE/winnames.rex $W > $W/$name.names 2>&1
   cp $HERE/oodjrun.rex $W/                                 # the program started is in the test's folder: .application~srcDir
   steps=$W/$name.steps; mode=PROBE

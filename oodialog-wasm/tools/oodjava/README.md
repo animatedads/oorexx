@@ -21,6 +21,55 @@ program end without an error when its windows are closed. A probe is not a pass 
 Most steps files are written for the browser page (`eval`, `expect`); playing them needs Java
 dialects, as the Qt6 renderer has.
 
+## Results on main at dev25 (31 December 2026)
+
+62 tests on native ooRexx 5.3 with BSF4ooRexx, renderer dev25 as merged (896afd8), table
+`results-dev25-native-20261231.tsv`:
+
+| | count |
+| --- | --- |
+| Played to the end, output as expected | 21 |
+| Probed: shows a window and ends when it is closed | 26 of 26 |
+| Stopped at a step the player does not know | 14 |
+| Played, no expected output to compare | 1 (t02_timed) |
+
+The 21: t01_simple, t04_menu, t06_resdialog, t08_keys, t10_propsheet, t11_controldialog, t14_owned,
+t16_winnames, t17_srcdir, t20_lvrows, t21_natives, t27_sheetpages, t28_scattered, t29_sheetpopup, t30_usermsg,
+t34_gridinfo, t49_testhooks, t53_clipboard, t54_sysini, t57_sbarend, t59_trackbarsel.
+The same 62 tests on rexxj at dev25 (31 December, `results-dev25-rexxj-20261231.tsv`): 21 pass, 26 probed,
+14 stopped, 1 with no expected output. Every test falls in the same class as on native ooRexx.
+
+New in the player: `input` is a one-line edit control and `textarea` a multi-line one (before, either took the
+first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
+`expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
+
+## Results at dev28 (31 December 2026, Claude (Sonnet 5.6))
+
+All 62 natively: 32 pass, 26 probed, 2 stopped (t31, t35), 2 with no expected
+output (t02, t44). New: t05, t38. t05, t07, t38, t47 also pass on rexxj and
+t44 meets its steps there. The player reads the picker's Swing components;
+the calendar head's two arrows are buttons here, so dtpPopHead puts them
+round the title.
+
+## Results at dev27 (31 December 2026, Claude (Sonnet 5.6))
+
+All 62 natively: 30 pass, 26 show and end when closed (probed), 4 stopped at a
+step the player does not know (t05, t31, t35, t38), 2 with no expected output
+(t02, and t44, whose pixel steps are now met). New: t07, t47. rexxj not yet run
+on the changed tests.
+
+## Results at dev26 (31 December 2026, Claude (Sonnet 5.6))
+
+62 tests on native ooRexx 5.3 with BSF4ooRexx: 28 play to the end with the expected output, 26 of 26 probed tests
+show a window and end, 7 stop at a step the player does not know (t05, t07, t31, t35, t38, t44, t47), and 1 has
+no expected output (`results-dev26-native-20261231.tsv`). A probe is not a pass. The seven new passes (t03, t15,
+t22, t23, t32, t46, t50) also pass on rexxj (`results-dev26-rexxj-newpasses-20261231.tsv`); the other 55 were
+last run on rexxj at dev25.
+
+New in the player: the status bar and tool bar probes, `childInTab`, `fontFamily`, `size`, list box items, a list
+view's header and row check box, tree rows, and the edit control of a named child dialog. In a compared value the
+test's folder reads `/home/rexx`, as in the output.
+
 ## Results at dev25 (30 December 2026, fourth pass)
 
 62 tests on native ooRexx 5.3 with BSF4ooRexx: 19 play to the end with the expected output, 26 of 26 probed

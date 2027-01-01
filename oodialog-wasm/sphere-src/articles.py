@@ -1,7 +1,7 @@
 # Articles of the oodialog-wasm sphere. Architecture: Tom Dyer. Written by Claude (Fable 5.2) to v0.20 and v0.23 to v0.25; Claude (Opus 5.5) v0.21, v0.22 and v0.26.
 # Each article: id, title, summary, section, topics, and lists of plain sentences.
 S = "oodialog-wasm"
-VERSION = "0.49"           # the sphere's version; raise it for a material change
+VERSION = "0.50"           # the sphere's version; raise it for a material change
 PORT = "0.41.1"             # the version of the port the articles were checked against
 REPO = "animatedads/oorexx, branch oodialog-wasm, directory oodialog-wasm/"
 
@@ -447,17 +447,19 @@ ARTICLES.append(art("ops.oodialog-wasm.upstream",
 
 ARTICLES.append(art("ops.oodialog-wasm.java",
     "The Java/Swing renderer: state, tests, and how to run them",
-    "The Java/Swing renderer (oodialog-java/) draws the shared native layer oodWeb.cls with Swing, under real ooRexx with BSF4ooRexx or under ooRexxjava (rexxj). It is on main from 30 Dec 2026 at dev23. Of the port's 62 own tests, 11 play to the end with the expected output on both interpreters; the others are probed or stop at a step the player does not know.",
+    "The Java/Swing renderer (oodialog-java/) draws the shared native layer oodWeb.cls with Swing, under real ooRexx with BSF4ooRexx or under ooRexxjava (rexxj). It is on main from 30 Dec 2026, at dev25 on 31 Dec. Of the port's 62 own tests, 21 play to the end with the expected output on native ooRexx; the others are probed or stop at a step the player does not know.",
     "operations", ["java", "swing", "renderer", "bsf4oorexx", "rexxj", "tests"],
     facts=[
         "Architecture: Tom Dyer. Renderer coded by ChatGPT to dev21; dev22, dev23 and the test tools by Claude (Fable 5.2). Tom gave the lane to the ooDialog/WASM chat (Rasen Falcon lane oodialog_wasm) on 30 Dec 2026.",
         "Source: oodialog-java/src/org/alchemy/oodialog/. js.cls (oodialog-java/rexx/) is the bridge the layer calls; SwingRenderer.renderCall is its entry. build.sh compiles and runs the Java gate headless; stage.sh puts the layer's dist files, js.cls and winsystm.cls into build/kit.",
-        "Java gate at dev23: 25 programs, 1,916 assertions pass.",
+        "Java gate at dev25: 25 programs pass.",
         "dev22: a date-time picker's range may be given as dates without times; a tool bar, status bar or rebar may be created with its style where the rectangle would be.",
         "dev23: clipboard(op, text) for winsystm.cls's WindowsClipboard (get, set, empty, has); an edit control's WM_COPY, WM_CUT and WM_PASTE use that one clipboard; a scroll bar control's keys send their code and then SB_ENDSCROLL also at the range's ends.",
-        "The port's 62 tests on Java at dev23, native ooRexx 5.3 with BSF4ooRexx and rexxj alike: 11 pass (t01_simple, t04_menu, t06_resdialog, t08_keys, t16_winnames, t17_srcdir, t49_testhooks, t53_clipboard, t54_sysini, t57_sbarend, t59_trackbarsel); 26 of 26 probed tests show a window and end when it is closed; 24 (25 on rexxj) stop at a step the player does not know.",
+        "dev24: a child dialog's root is named ood-child, for tests.",
+        "dev25: connectNotifyEvent's notifications are produced (NM_CLICK, NM_DBLCLK, NM_RCLICK, NM_SETFOCUS, NM_KILLFOCUS, NM_RETURN); a static text with NOTIFY sends its click; childWindowFromPoint outside the dialog answers 0; a message box closed by the disposal of its owner is shown again without an owner (before: answered as chosen, about 1 run in 10 of t02_timed; 30 of 30 after).",
+        "The port's 62 tests on Java at dev25 (main 896afd8), native ooRexx 5.3 with BSF4ooRexx, 31 Dec 2026: 21 play to the end with the expected output; 26 of 26 probed tests show a window and end when it is closed; 14 stop at a step the player does not know; t02_timed plays and has no expected output.",
+        "On rexxj the last full run was at dev23 (11 passes, the same 11 as native then); the tests that passed later were each run on rexxj and passed, except t21_natives and t34_gridinfo, which were not run on rexxj.",
         "A probe is not a pass. A test that stops at an unknown step is counted as nothing.",
-        "Open: t02_timed on rexxj stops at its first step (the timed message box is not found); cause not known. It has no expected output.",
         "Not tested: Windows, macOS, a physical display, a real mouse.",
         "ooRexxjava (JosepMariaBlasco/ooRexxjava 4486d8d) builds with its own build.sh; on 30 Dec 2026 that script read patches/SHA256SUMS, which was not in the repository; an empty file let it build.",
     ],
@@ -474,8 +476,8 @@ ARTICLES.append(art("ops.oodialog-wasm.java",
 
 # Evidence: (article id, file of the project, a text found on the first cited line, lines cited, claim).
 EVIDENCE = [
-    ("ops.oodialog-wasm.java", "tools/oodjava/README.md", "## Results at dev23", 30, "The dev23 counts on native ooRexx and on rexxj, and what the runner does."),
-    ("ops.oodialog-wasm.java", "../oodialog-java/README.md", "## dev23 (30 December 2026", 16, "The three dev23 changes in the renderer and the gate count."),
+    ("ops.oodialog-wasm.java", "tools/oodjava/README.md", "## Results on main at dev25", 22, "The dev23 counts on native ooRexx and on rexxj, and what the runner does."),
+    ("ops.oodialog-wasm.java", "../oodialog-java/README.md", "## dev25 (30 December 2026", 16, "The four dev25 faults and their fixes."),
     ("ops.oodialog-wasm.upstream", "UPSTREAM.md", "## What the ooRexx project would have to decide", 40, "The questions the RFE leaves to the project."),
     ("ops.oodialog-wasm.upstream", "tools/oodgen.rex", "/* The order upstream's own build uses", 8, "The generator reads only these class files."),
     ("ops.oodialog-wasm.start", "README.md", "## What it is", 24, "The parts of the port and their roles."),
