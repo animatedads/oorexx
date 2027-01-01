@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.98.0
+# ooDialog Designer — v0.99.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,13 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2026-12-31, v0.98.0)
+## State (2027-01-01, v0.99.0)
+
+Letters and colours of an Android screen's views are properties: size, bold, colour, background, and the
+screen's own background. The design canvas, the emulated phone and the program agree. `docs/ANDROID.md`.
+Tried with `oorexx_android` 0.1-dev48. Code: Claude (Opus 5.6). Not tried on a phone.
+
+### v0.98.0
 
 An Android screen is drawn on the design canvas as the phone draws it, one tab page at a time; a group
 box holds its controls in the generated program; a list view's rows are a property the program fills.

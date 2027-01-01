@@ -61,7 +61,7 @@
   use strict arg design
   self~design = design
 ::method boolKeys class                   -- properties that are 0 or 1
-  return "checked groupstart resizable erase enabled grayed"
+  return "checked groupstart resizable erase enabled grayed bold"
 ::method label                            -- a property's label: the designer's own text, or the key
   use strict arg key
   t = .OodUi~text("prop."key)
@@ -82,6 +82,7 @@
   d = self~design
   m = .OodCanvasModel~new(d~getProp("form", "w"), d~getProp("form", "h"), d~getProp("form", "title"))
   m~screen = d~getProp("form", "target") == "android"
+  m~back = d~getProp("form", "back")
   do c over d~controls
     if c~kind~nonvisual then iterate
     m~add(self~itemFor(c))
@@ -142,7 +143,7 @@ none:
   it~page = ""; it~more = .nil
   if self~design~getProp("form", "target") \== "android" then return
   more = .directory~new
-  do key over "opts tip checked items nodes columns rows max pos tabs page"~makeArray(" ")
+  do key over "opts tip checked items nodes columns rows max pos tabs page fontsize bold colour back"~makeArray(" ")
     if self~design~propNames(c~name)~wordPos(key) > 0 then more[key] = c~prop(key)
   end
   it~more = more
@@ -156,6 +157,7 @@ none:
   d = self~design
   m~formW = d~getProp("form", "w"); m~formH = d~getProp("form", "h"); m~title = d~getProp("form", "title")
   m~screen = d~getProp("form", "target") == "android"
+  m~back = d~getProp("form", "back")
   keep = .set~new
   do c over d~controls
     if c~kind~nonvisual then iterate
@@ -186,6 +188,7 @@ none:
         kind = "BOOL"
         v = (v == 1)
       end
+      when key == "colour" | key == "back" then kind = "COLOUR"   -- (v0.99)
       when key == "role" then do
         kind = "CHOICE"
         choices = .array~of("=(none)", "OK=" || .OodUi~text("prop.role.ok"), "CANCEL=" || .OodUi~text("prop.role.cancel"))

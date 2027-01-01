@@ -147,9 +147,39 @@ call ok "a box is made before what stands in it", (text~pos('view("panel")') < t
 call ok "  a box in a box, a view in that", text~contains('self~'g2' = .Android~view("panel", self~'g')') text~contains('self~'e' = .Android~view("edit", self~'g2')'), "1 1"
 call ok "  places are within the box", text~contains('self~'bt'~place(24, 20, 120, 48)') text~contains('self~'e'~place(8, 10, 240, 48)'), "1 1"
 call ok "a list view's rows", text~contains('self~'lv'~rows = .array~of(.array~of("Apple", "0.40"), .array~of("Saw", "12.00"))'), 1
+-- (v0.99) how a view looks: letters, bold, colours; the screen's background
+d = .OodDesign~new("L"); 
+call ok "no look on a dialog", d~propNames(d~addControl("STATIC", 0, 0))~wordPos("fontsize") d~propNames("form")~wordPos("back"), "0 0"
+d = .OodDesign~new("L"); d~setProp("form", "target", "android"); d~setProp("form", "back", "#FFF8E1")
+st = d~addControl("STATIC", 16, 16); d~setProp(st, "fontsize", 22); d~setProp(st, "bold", 1); d~setProp(st, "colour", "#b00020")
+bt = d~addControl("PUSHBUTTON", 16, 60); d~setProp(bt, "back", "#1565C0")
+cb = d~addControl("CHECKBOX", 16, 120); d~setProp(cb, "bold", 1)
+ls = d~addControl("LISTBOX", 16, 170); d~setProp(ls, "fontsize", 12)
+gb = d~addControl("GROUPBOX", 16, 400); d~setProp(gb, "back", "#E0F2F1")
+pl = d~addControl("STATIC", 16, 540)
+text = d~generate
+call ok "a look in the program", text~contains('.Android~rootColor("#FFF8E1")') text~contains('self~'st'~font(22, .true)') text~contains('self~'st'~color("#B00020", "")') text~contains('self~'bt'~color("", "#1565C0")'), "1 1 1 1"
+call ok "  bold alone, a list's letters, a box's colour once", text~contains('self~'cb'~font(14, .true)') text~contains('self~'ls'~itemFont(12)') text~contains('self~'gb'~color("", "#E0F2F1")') text~contains('#EEEEEE'), "1 1 1 0"
+call ok "  nothing given, nothing written", text~contains('self~'pl'~font') text~contains('self~'pl'~color'), "0 0"
+d2 = .OodDesign~fromSource(text)
+call ok "  read again: the same", d2~getProp("form", "back") d2~getProp(st, "colour") (d2~generate == text), "#FFF8E1 #B00020 1"
+bad = 0
+do w over .array~of("fontsize 5", "fontsize big", "bold 2", "colour red", "back #12345G")
+  parse var w key v
+  if refuses(d, st, key, v) then bad += 1
+end
+call ok "  what is no size and no colour is refused", bad d~getProp(st, "fontsize") d~getProp(st, "colour"), "5 22 #B00020"
+d~setProp(st, "colour", ""); call ok "  taken back", d~generate~contains('self~'st'~color'), 0
 say "t53_android:" .t.n - .t.bad "of" .t.n "checks passed"
 exit .t.bad > 0
 
+::routine refuses
+  signal on syntax name yes
+  use strict arg d, c, key, v
+  d~setProp(c, key, v)
+  return .false
+yes:
+  return .true
 ::routine noKind
   signal on syntax name no
   v = .Android~view("hologram")

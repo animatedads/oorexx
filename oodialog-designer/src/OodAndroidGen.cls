@@ -185,6 +185,7 @@
   out~append("")
   out~append("::method build")
   out~append("  .Android~title("q(d~getProp("form", "title"))")")
+  if d~getProp("form", "back") \== "" then out~append("  .Android~rootColor("q(d~getProp("form", "back"))")")   -- (v0.99)
   if menu~items > 0 then do
     items = ""
     do c over menu; items = items", "q(c~prop("text")~changeStr("&", "")); end
@@ -274,9 +275,19 @@
         out~append("  "n"~max =" max)
         out~append("  "n"~value =" pos)
       end
-      when "GROUPBOX" then out~append("  "n"~color("""", ""#EEEEEE"")")
+      when "GROUPBOX" then if c~prop("back") == "" then out~append("  "n"~color("""", ""#EEEEEE"")")
       otherwise nop
     end
+    size = c~prop("fontsize")                -- (v0.99) how it looks
+    if d~lookProps(c) == "fontsize" then do
+      if size \== "" then out~append("  "n"~itemFont("size")")
+    end
+    else if size \== "" | c~prop("bold") == 1 then do
+      if size == "" then size = 14
+      if c~prop("bold") == 1 then size = size", .true"
+      out~append("  "n"~font("size")")
+    end
+    if c~prop("colour") \== "" | c~prop("back") \== "" then out~append("  "n"~color("q(c~prop("colour"))"," q(c~prop("back"))")")
     if c~type == "STATIC" then if self~across(c) \== "" then out~append("  "n"~gravity("q(self~across(c))")")
     if (c~type == "CHECKBOX" | c~type == "RADIOBUTTON") & c~prop("checked") == 1 then out~append("  "n"~checked = .true")
     simple = "TAB TREEVIEW"~wordPos(c~type) = 0   -- (those two are made of views: no enabled, no visible of their own)

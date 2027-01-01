@@ -111,12 +111,13 @@
 ::attribute formH
 ::attribute title
 ::attribute screen                        -- .true: an Android screen, drawn as the phone draws it (v0.98)
+::attribute back                          -- a screen's background, #RRGGBB; "": the phone's own (v0.99)
 ::attribute shown                         -- a screen's tab strips: id -> the page shown in the design
 ::method init unguarded
   expose items
   use strict arg formW = 240, formH = 140, title = ""
   items = .array~new
-  self~screen = .false; self~shown = .directory~new
+  self~screen = .false; self~back = ""; self~shown = .directory~new
   self~formW = formW; self~formH = formH; self~title = title
   self~menuBar = .array~new; self~tray = .array~new; self~marks = .directory~new
 ::method add unguarded
@@ -318,6 +319,12 @@
   g~line(cx, cy + 2, cx + 3, cy - 1, 0)
 
 /* ---- the canvas ---- */
+::routine oodHexColour public               -- "#RRGGBB" as ooDialog's number, else the default (v0.99)
+  use strict arg text, default
+  if text~length \= 7 | text~left(1) \== "#" then return default
+  h = text~substr(2)
+  if \h~dataType("X") then return default
+  return .OodGfx~rgb(h~left(2)~x2d, h~substr(3, 2)~x2d, h~right(2)~x2d)
 /* An Android screen's views, as the emulated phone draws them (OodPhoneScreen
    in OodAndroidPhone.cls): the drawing rules are its, so a design looks as the
    program will.  (v0.98)  Code: Claude (Sonnet 5.6). */
@@ -342,7 +349,17 @@
   black = .OodGfx~rgb(33, 33, 33); grey = .OodGfx~rgb(150, 150, 150); accent = .OodGfx~rgb(0, 121, 107)
   white = .OodGfx~rgb(255, 255, 255); line = .OodGfx~rgb(220, 220, 220); pale = .OodGfx~rgb(235, 235, 235)
   if opts~pos(" DISABLED ") > 0 | opts~pos(" READONLY ") > 0 then do; black = grey; accent = .OodGfx~rgb(180, 200, 197); end
-  f = self~fontOf(g, 14, s)
+  size = self~prop(item, "fontsize"); own = (size \== "")    -- (v0.99) the view's own look
+  if \own then size = 14
+  heavy = (self~prop(item, "bold") == 1)
+  f = self~fontOf(g, size, s, heavy)
+  if self~prop(item, "colour") \== "" then black = oodHexColour(self~prop(item, "colour"), black)
+  filled = self~prop(item, "back")
+  if filled \== "" & item~kind \== "GROUPBOX" then g~fill(x, y, w, h, oodHexColour(filled, white))
+  ink = white
+  if self~prop(item, "colour") \== "" then ink = black
+  face = accent
+  if filled \== "" then face = oodHexColour(filled, accent)
   t = item~text
   select case item~kind
     when "STATIC" then do
@@ -351,8 +368,8 @@
       if opts~pos(" RIGHT ") > 0 then tx = x + w - z[1]
       g~text(tx, y + 2, g~fitText(t, w, f), black, f)
     end
-    when "PUSHBUTTON" then self~button(g, t~upper, x, y, w, h, s, accent, self~fontOf(g, min(14, max(8, item~h * 0.45)), s, .true))
-    when "DATETIME" then self~button(g, .DateTime~today~isoDate~left(10), x, y, w, h, s, accent, self~fontOf(g, 14, s, .true))
+    when "PUSHBUTTON" then self~button(g, t~upper, x, y, w, h, s, face, self~fontOf(g, min(size, max(8, item~h * 0.45)), s, .true), ink)
+    when "DATETIME" then self~button(g, .DateTime~today~isoDate~left(10), x, y, w, h, s, face, self~fontOf(g, min(size, max(8, item~h * 0.45)), s, .true), ink)
     when "EDIT" then do
       c = black
       if t == "" then do; t = self~prop(item, "tip"); c = grey; end
@@ -382,7 +399,7 @@
       end
       g~textIn(t, x + z + 12 * s, y, w - z - 12 * s, h, black, "LEFT", f)
     end
-    when "LISTBOX" then self~list(g, self~prop(item, "items")~makeArray("|"), 0, x, y, w, h, s, f)
+    when "LISTBOX" then self~list(g, self~prop(item, "items")~makeArray("|"), size * own, x, y, w, h, s, f)
     when "TREEVIEW" then do                  -- a node's dots are its depth
       rows = .array~new
       do node over self~prop(item, "nodes")~makeArray("|")
@@ -398,7 +415,9 @@
     end
     when "LISTVIEW" then do
       g~box(x, y, w, h, white, line)
-      rh = 40 * s; hf = self~fontOf(g, 13, s, .true)
+      rh = 40 * s                            -- (own letters: the rows are as high as they need)
+      if own then rh = format(size * 1.9, , 0) * s
+      hf = self~fontOf(g, 13, s, .true)
       titles = .array~new; widths = .array~new
       do col over self~prop(item, "columns")~makeArray("|")
         parse var col title ":" width
@@ -445,7 +464,10 @@
         g~textIn(titles[i], x + (i - 1) * bw + 4, y, bw - 8, th, ink, "CENTRE", self~fontOf(g, 13, s, .true))
       end
     end
-    when "GROUPBOX" then g~box(x, y, w, h, .OodGfx~rgb(238, 238, 238), .OodGfx~rgb(238, 238, 238))
+    when "GROUPBOX" then do
+      fill = oodHexColour(filled, .OodGfx~rgb(238, 238, 238))
+      g~box(x, y, w, h, fill, fill)
+    end
     when "DRAWAREA" then g~box(x, y, w, h, white, line)
     otherwise do                             -- what Android has not: said so on the screen
       g~box(x, y, w, h, .OodGfx~rgb(255, 235, 235), .OodGfx~rgb(200, 30, 30))
@@ -453,13 +475,14 @@
     end
   end
 ::method button private unguarded
-  use strict arg g, label, x, y, w, h, s, accent, font
+  use strict arg g, label, x, y, w, h, s, accent, font, ink
   g~box(x, y + 4 * s, w, h - 8 * s, accent, accent)
-  g~textIn(label, x + 4, y, w - 8, h, .OodGfx~rgb(255, 255, 255), "CENTRE", font)
+  g~textIn(label, x + 4, y, w - 8, h, ink, "CENTRE", font)
 ::method list private unguarded
-  use strict arg g, rows, selected, x, y, w, h, s, f
+  use strict arg g, rows, size, x, y, w, h, s, f
   g~box(x, y, w, h, .OodGfx~rgb(255, 255, 255), .OodGfx~rgb(220, 220, 220))
   rh = 48 * s
+  if size > 0 then rh = format(size * 1.9, , 0) * s
   do i = 1 to rows~items
     ry = y + (i - 1) * rh
     if ry + rh > y + h + 1 then leave
@@ -578,7 +601,7 @@
   end
   g~fill(fx - 3, fy, fw + 6, fh + 3, .OodGfx~rgb(255, 255, 255))
   back = .OodGfx~rgb(240, 240, 240)
-  if model~screen then back = .OodGfx~rgb(250, 250, 250)
+  if model~screen then back = oodHexColour(model~back, .OodGfx~rgb(250, 250, 250))
   g~fill(fx, fy, fw, fh, back)
   g~frame(fx - 3, ty, fw + 6, fh + (fy - ty) + 3, .OodGfx~rgb(100, 100, 100))
   if self~showGrid & self~grid > 0 then do   -- faint lines every other grid step: a few dozen calls, not a dot each

@@ -117,7 +117,21 @@ a tree with its nodes. Only the shown tab's page is drawn; a touch on the strip 
 choosing a control turns to its page. A group box is filled and drawn under what stands in it.
 Code: Claude (Sonnet 5.6).
 
+## Letters and colours (v0.99)
+
+| Property | On | In the program |
+|---|---|---|
+| `fontsize` (sp, 6 to 96), `bold` | text, button, entry field, check box, radio button, date | `font(size, bold)`; bold alone takes 14 sp |
+| `fontsize` | list box, combo box, list view | `itemFont(size)`: the rows' letters, and the rows as high as they need |
+| `colour`, `back` | text, button, entry field, check box, radio button, date | `color(letters, background)` |
+| `back` | group box; the screen itself | `color`; `.Android~rootColor` |
+
+A colour is `#RRGGBB`; in the property grid a name (`teal`, `navy`) can be typed too. Nothing given means
+Android's own look, and nothing is written. The design canvas and the emulated phone show them. On a phone
+a background replaces the view's own: as `android.cls` does it, a button then loses its rounded shape and
+an entry field its line, which neither picture here shows. Code: Claude (Opus 5.6).
+
 ## Not yet
 
-Fonts and colours as properties; a second screen and the way between them; an ooDialog form shown
+A second screen and the way between them; an ooDialog form shown
 through the app's `oodnative.cls` on the emulated phone.

@@ -1,0 +1,33 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 1200
+click .ood-dlg >> text=grp1 (Group box)
+sleep 600
+mouse down .ood-dlg >> button:text-is("grid") @ 20 4
+mouse up .ood-dlg >> button:text-is("grid") @ 20 4
+sleep 300
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press Enter
+sleep 400
+press Control+a
+type teal
+press Enter
+sleep 600
+shot an04_design
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=Turn
+sleep 900
+shot an04_phone
+click .ood-dlg >> nth=1 >> text=Close
+wait .ood-dlg >> text=Look.rex was stopped
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

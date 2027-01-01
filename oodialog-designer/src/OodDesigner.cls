@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.98.0"
+  return "0.99.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.98.0"
+  return "0.99.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -340,6 +340,7 @@
   form["STYLE"] = "CENTER"
   form["RESIZABLE"] = 0
   form["TARGET"] = ""                      -- "": an ooDialog dialog; android: a screen for .Android (v0.94)
+  form["BACK"] = ""                        -- a screen's background, #RRGGBB (v0.99)
   form["OBJECT"] = ""; form["OBJECTFILE"] = ""; form["OBJECTKEY"] = ""; form["DATABASES"] = ""
   form["RESIDENCY"] = "ANY"                -- where the program's data may go (v0.57: components' endpoints)
   controls = .array~new
@@ -580,12 +581,41 @@
 -- The property names of a control, its kind's props plus the geometry.
 ::method propNames
   use strict arg name
-  if name~caselessEquals("form") then return "name title w h resizable target residency object objectfile objectkey databases"
+  if name~caselessEquals("form") then do
+    if oodAt(self~form, "TARGET") == "android" then return "name title w h back resizable target residency object objectfile objectkey databases"
+    return "name title w h resizable target residency object objectfile objectkey databases"
+  end
   c = self~control(name)
   if c~kind~nonvisual then return ("name" c~kind~props)~space
-  names = "name x y w h" c~kind~props
+  names = "name x y w h" c~kind~props self~lookProps(c)
   if self~onPageAllowed(c) then names = names "page"
   return names~space
+
+-- (v0.99) How a view of an Android screen looks: the size of its letters in sp,
+-- bold, its colour and its background.  Kept in the design only when given.
+::method lookProps
+  use strict arg c
+  if oodAt(self~form, "TARGET") \== "android" then return ""
+  select
+    when wordPos(c~type, "STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON DATETIME") > 0 then return "fontsize bold colour back"
+    when wordPos(c~type, "LISTBOX COMBOBOX LISTVIEW") > 0 then return "fontsize"
+    when c~type == "GROUPBOX" then return "back"
+    otherwise return ""
+  end
+-- a view's look, checked: a size in sp, 1 or nothing, #RRGGBB
+::method checkLook private
+  use strict arg key, value
+  v = value~strip~upper
+  if v == "" then return ""
+  select
+    when key == "fontsize" then if v~dataType("W") then if v >= 6 & v <= 96 then return v + 0
+    when key == "bold" then do
+      if v == "0" then return ""
+      if v == "1" then return 1
+    end
+    otherwise if v~length = 7 & v~left(1) == "#" then if v~substr(2)~dataType("X") & v~pos(" ") = 0 then return v
+  end
+  call oodRefuse oodT("err.look."key, value)
 
 -- A visual control other than a tab strip can sit on a page of a tab strip:
 -- the program shows it only while that tab is selected.
@@ -658,6 +688,7 @@
         if value \== "" & value \== "android" then call oodRefuse "target: android, or nothing for an ooDialog dialog; not" value
         form["TARGET"] = value
       end
+      when key == "back" then form["BACK"] = self~checkLook(key, value)   -- (v0.99) a screen's background
       when key == "resizable" then do
         if value \== 0 & value \== 1 then call oodRefuse oodT("err.bool", key)
         form["RESIZABLE"] = value + 0
@@ -701,6 +732,7 @@
       if \self~onPageAllowed(c) then call oodRefuse oodT("err.page.not", c~name)
       c~setProp(key, self~checkPage(value))
     end
+    when self~lookProps(c)~wordPos(key) > 0 then c~setProp(key, self~checkLook(key, value))   -- (v0.99)
     when c~kind~props~wordpos(key) = 0 then
       call oodRefuse oodT("err.prop", c~type, key)
     when key == "bind" then c~setProp(key, self~checkBind(c, value))
@@ -1714,6 +1746,7 @@ refused:
   line = "form name="oodQ(form["NAME"]) "title="oodQ(form["TITLE"]) "w="form["W"] "h="form["H"] "style="oodQ(form["STYLE"])
   if form["RESIZABLE"] = 1 then line = line "resizable=1"
   if oodAt(form, "TARGET") \== "" then line = line "target="form["TARGET"]
+  if oodAt(form, "BACK") \== "" then line = line "back="oodQ(form["BACK"])
   out~append(line)
   if self~isBound then out~append("binding object="oodQ(form["OBJECT"]) "file="oodQ(form["OBJECTFILE"]) "key="oodQ(form["OBJECTKEY"]) "databases="oodQ(form["DATABASES"]))
   if oodAt(form, "RESIDENCY") \== "", form["RESIDENCY"] \== "ANY" then out~append("residency value="form["RESIDENCY"])
@@ -1735,6 +1768,9 @@ refused:
       line = line p"="oodQ(c~prop(p))
     end
     if c~prop("page") \== "" then line = line "page="c~prop("page")
+    do p over .array~of("fontsize", "bold", "colour", "back")   -- (v0.99)
+      if c~prop(p) \== "" then line = line p"="oodQ(c~prop(p))
+    end
     out~append(line)
   end
   do m over methods
@@ -1811,6 +1847,7 @@ refused:
         d~form["STYLE"] = oodAt(f, "STYLE")
         if oodAt(f, "RESIZABLE") == 1 then d~setProp("form", "resizable", 1)
         if oodAt(f, "TARGET") \== "" then d~setProp("form", "target", f["TARGET"])
+        if oodAt(f, "BACK") \== "" then d~setProp("form", "back", f["BACK"])
       end
       when f["*"] == "var" then d~setVar(f["NAME"], oodAt(f, "VALUE"))
       when f["*"] == "binding" then do
@@ -1876,7 +1913,7 @@ refused:
   k = .OodCatalog~kind(f["TYPE"])
   self~checkName(f["NAME"], .nil)
   c = .OodControl~new(k~type, f["NAME"], f["ID"], f["X"], f["Y"], f["W"], f["H"])
-  do p over (k~props "page")~makeArray(" ")
+  do p over (k~props "page fontsize bold colour back")~makeArray(" ")
     if p == "" then iterate
     v = f~at(p~upper)
     if v \== .nil then c~setProp(p, v)
