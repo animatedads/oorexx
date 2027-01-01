@@ -171,6 +171,32 @@
     end
   end
   return out
+::method screensOf                         -- (v0.100) the Android screens a screen's code opens (.Name~new), and those they open: an array of forms
+  expose forms
+  use strict arg design
+  links = self~links; found = .array~new
+  todo = .array~of(design)
+  do while todo~items > 0
+    d = todo[1]; todo~delete(1)
+    do l over links
+      if l[1]~design \== d | l[2]~design == design then iterate
+      if l[2]~design~getProp("form", "target") \== "android" then iterate
+      if found~hasItem(l[2]) then iterate
+      found~append(l[2]); todo~append(l[2]~design)
+    end
+  end
+  return found
+::method joinScreens                       -- every screen's program requires the programs of the screens it opens; .true: something was added
+  expose forms
+  added = .false
+  do l over self~links
+    a = l[1]~design; b = l[2]
+    if a~getProp("form", "target") \== "android" | b~design~getProp("form", "target") \== "android" then iterate
+    f = filespec("name", b~file)
+    if a~requires~hasItem(f) then iterate
+    a~addRequire(f); l[1]~dirty = .true; added = .true
+  end
+  return added
 ::method overview                          -- the forms and their links, as Mermaid (for OodFlowMermaid~read)
   expose forms
   out = .array~of("flowchart TD")
@@ -221,6 +247,7 @@
   self~path = p
   signal on syntax name failed
   signal on notready name failed
+  self~joinScreens
   do f over forms
     if \f~dirty, SysFileExists(self~fileOf(f~file)) then iterate
     call oodProjectWrite self~fileOf(f~file), f~design~generate

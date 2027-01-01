@@ -117,6 +117,29 @@ a tree with its nodes. Only the shown tab's page is drawn; a touch on the strip 
 choosing a control turns to its page. A group box is filled and drawn under what stands in it.
 Code: Claude (Sonnet 5.6).
 
+## Two screens and the way between them (v0.100)
+
+Put both screens in one project. In an event of the first:
+
+    .Second~new                            -- the second screen shows over this one
+    d = .Second~new; d~lbl1~text = self~txt1~text      -- and is given something
+
+- `self~close` in the second, or the phone's **Back** key, brings the first back as it was: its text, its
+  chosen tab and its rows are kept. On the first screen Back is Android's own, and `self~close` ends the program.
+- To know that a screen came back, give the first a method `returned` (Methods, New method): it is sent
+  the screen that closed (`use arg screen`; `screen~txt1~text`).
+- Each screen has its own title, menu, size events and background.
+- The designer finds the screens a screen opens by `.Name~new` in its code, and adds the `::requires` for
+  their programs when it saves the project, runs, or makes the application. **Run** takes every screen as
+  it is in the project now, saved or not. **Make an Android application** puts them all in the `.rxa`.
+- Each form is still one program and runs alone. When another program requires it, only its class is taken.
+- The emulated phone has a **Back** button.
+- The actions offered for an event are Android's on a screen (`text =`, `visible =`, "Open another screen
+  of the project"); up to v0.99 they were ooDialog's, which a view does not understand.
+
+A screen's views stand on a panel of its own (`self~oodRoot`), hidden while another shows. Code: Claude
+(Opus 5.6).
+
 ## Letters and colours (v0.99)
 
 | Property | On | In the program |
@@ -124,7 +147,7 @@ Code: Claude (Sonnet 5.6).
 | `fontsize` (sp, 6 to 96), `bold` | text, button, entry field, check box, radio button, date | `font(size, bold)`; bold alone takes 14 sp |
 | `fontsize` | list box, combo box, list view | `itemFont(size)`: the rows' letters, and the rows as high as they need |
 | `colour`, `back` | text, button, entry field, check box, radio button, date | `color(letters, background)` |
-| `back` | group box; the screen itself | `color`; `.Android~rootColor` |
+| `back` | group box; the screen itself | `color` |
 
 A colour is `#RRGGBB`; in the property grid a name (`teal`, `navy`) can be typed too. Nothing given means
 Android's own look, and nothing is written. The design canvas and the emulated phone show them. On a phone
@@ -133,5 +156,5 @@ an entry field its line, which neither picture here shows. Code: Claude (Opus 5.
 
 ## Not yet
 
-A second screen and the way between them; an ooDialog form shown
+An ooDialog form shown
 through the app's `oodnative.cls` on the emulated phone.

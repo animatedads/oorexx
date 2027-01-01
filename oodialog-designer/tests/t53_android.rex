@@ -158,7 +158,7 @@ ls = d~addControl("LISTBOX", 16, 170); d~setProp(ls, "fontsize", 12)
 gb = d~addControl("GROUPBOX", 16, 400); d~setProp(gb, "back", "#E0F2F1")
 pl = d~addControl("STATIC", 16, 540)
 text = d~generate
-call ok "a look in the program", text~contains('.Android~rootColor("#FFF8E1")') text~contains('self~'st'~font(22, .true)') text~contains('self~'st'~color("#B00020", "")') text~contains('self~'bt'~color("", "#1565C0")'), "1 1 1 1"
+call ok "a look in the program", text~contains('self~oodRoot~color("", "#FFF8E1")') text~contains('self~'st'~font(22, .true)') text~contains('self~'st'~color("#B00020", "")') text~contains('self~'bt'~color("", "#1565C0")'), "1 1 1 1"
 call ok "  bold alone, a list's letters, a box's colour once", text~contains('self~'cb'~font(14, .true)') text~contains('self~'ls'~itemFont(12)') text~contains('self~'gb'~color("", "#E0F2F1")') text~contains('#EEEEEE'), "1 1 1 0"
 call ok "  nothing given, nothing written", text~contains('self~'pl'~font') text~contains('self~'pl'~color'), "0 0"
 d2 = .OodDesign~fromSource(text)
@@ -209,7 +209,7 @@ no:
 ::class Finger                            -- what a person does on the phone
 ::attribute seen
 ::method pumped
-  A = .Android; v = A~views; s = .array~new
+  A = .Android; v = A~views~section(2); s = .array~new          -- (the first is the panel the others stand on, v0.100)
   -- btn1 txt1 btn2 chk1 lst1 trk1 lbl1 lbl2
   s~append(v~items A~titleText A~said[1])
   A~tap(v[2]); A~type("Tom")

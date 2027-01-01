@@ -20,7 +20,7 @@ submits the sphere through Autobuild, use it in place of `sphere-m.sh`). Run
 **31 Dec, night (Claude (Opus 5.6)):** v0.98 holds Day 2 and all of Day 3, with the screen designer's
 dev24 and the merge fault mended. The plan is worked through. Tom decides on `docs/NATIVE_ON_PHONE.md`.
 Run a new dialog test on Qt6 as well as in one browser before a full run.
-v0.99: letters and colours of Android views. Next: a second screen and the way between them.
+v0.99: letters and colours of Android views. v0.100: more than one Android screen.
 
 ## 1. Rules (standing orders of Tom Dyer; breaking one is a process failure)
 

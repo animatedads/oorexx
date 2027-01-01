@@ -258,7 +258,7 @@ yes:
     end
     when 7 then P~turn
     when 8 then do
-      do v over P~views; if v~kind == "label" & v~parent == .nil then seen~append(v~rect~makeString("L", " ")); end
+      do v over P~views; if v~kind == "label" & v~parent == P~views[1] then seen~append(v~rect~makeString("L", " ")); end
       P~menuChosen(1)
     end
     when 9 then P~menuChosen(2)

@@ -52,6 +52,7 @@
 ::method title class;   forward to (.OodPhone)
 ::method view class;    forward to (.OodPhone)
 ::method flush class;   .OodPhone~flush; return self
+::method post class;    return self      -- (no wire here)
 ::method pump class;    forward to (.OodPhone)
 ::method stop class;    forward to (.OodPhone)
 ::method clear class;   forward to (.OodPhone)

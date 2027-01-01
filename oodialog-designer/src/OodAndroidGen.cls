@@ -154,6 +154,9 @@
   out~append("   and in the designer's emulated phone.  Design: the ::RESOURCE oodDesign at the")
   out~append("   end.  The designer writes this whole file; what you type is the body of each")
   out~append("   event method.  Architecture: Tom Dyer; generator: Claude (Fable 5.2). */")
+  out~append("parse source . oodHow .")
+  out~append("if oodHow == ""REQUIRES"" then return 0    -- another screen's program has this one: its class only")
+  out~append(".local~remove(""OOD.SCREENS"")")
   out~append(".Android~clear")
   out~append("screen = ."nm"~new")
   out~append(".Android~pump                      -- until .Android~stop (self~close in a method)")
@@ -163,34 +166,64 @@
   out~append("::requires ""android.cls""")
   do r over d~requires; out~append("::requires" q(r)); end
   out~append("")
-  out~append("::class" nm)
+  out~append("::class" nm "public")
   views = .array~new; menu = .array~new
   do c over d~controls
     if c~type == "MENUITEM" then do; if c~prop("text") \== "-" then menu~append(c); end
     else if kinds~hasIndex(c~type) then views~append(c)
     else out~append("-- NOT ON ANDROID:" c~name "("c~kind~label~lower"): left out of this program")
   end
+  out~append("::attribute oodWasLeft             -- it has shown before")
+  out~append("::attribute oodRoot                -- the panel its views stand on: hidden while another screen shows")
   do c over views; out~append("::attribute" c~name); end
   out~append("")
   out~append("::method init")
+  out~append("  self~oodRoot = .Android~view(""panel""); self~oodWasLeft = .false")
   out~append("  self~build")
-  out~append("  self~layout")
-  out~append("  .Android~onRoot(""resize"", self, ""oodResized"")")
-  if menu~items > 0 then out~append("  .Android~onRoot(""menu"", self, ""oodMenu"")")
+  out~append("  screens = .local[""OOD.SCREENS""]        -- the screens open, the one that shows last")
+  out~append("  if screens == .nil then do; screens = .array~new; .local[""OOD.SCREENS""] = screens; end")
+  out~append("  if screens~items > 0 then screens[screens~items]~oodRoot~visible = .false")
+  out~append("  screens~append(self)")
+  out~append("  self~oodShow")
   if d~getEventCode("form", "INIT") \== "" then out~append("  self~"d~methodName("form", "INIT"))
   out~append("  .Android~flush")
   out~append("")
-  out~append("::method close                     -- the screen goes, the program ends")
-  out~append("  .Android~stop")
+  out~append("::method close                     -- the screen goes: the one before it shows again; after the first, the program ends")
+  out~append("  screens = .local[""OOD.SCREENS""]; at = screens~index(self)")
+  out~append("  if at == .nil then return")
+  out~append("  if screens~items = 1 then do; .Android~stop; return; end")
+  out~append("  shown = (at = screens~items)")
+  out~append("  screens~delete(at)")
+  out~append("  self~oodRoot~remove")
+  out~append("  if shown then do")
+  out~append("    before = screens[screens~items]")
+  out~append("    before~oodShow")
+  out~append("    if before~hasMethod(""RETURNED"") then before~returned(self)   -- a method of your own, if you want to know")
+  out~append("  end")
+  out~append("  .Android~flush")
+  out~append("")
+  out~append("::method oodShow                   -- this screen's title, menu and events, and its views")
+  out~append("  .Android~title("q(d~getProp("form", "title"))")")
+  items = ""
+  do c over menu; items = items", "q(c~prop("text")~changeStr("&", "")); end
+  if items \== "" then do
+    out~append("  .Android~menu(.array~of("items~substr(3)"))")
+    out~append("  .Android~onRoot(""menu"", self, ""oodMenu"")")
+  end
+  out~append("  first = (.local[""OOD.SCREENS""][1] == self)")
+  if items == "" then out~append("  if \first | self~oodWasLeft then .Android~menu(.array~new)")
+  out~append("  if \first then .Android~onRoot(""back"", self, ""oodBack"")")
+  out~append("  else if self~oodWasLeft then .Android~post(""device.back"", 0)   -- the Back key is Android's again")
+  out~append("  self~oodWasLeft = .true")
+  out~append("  .Android~onRoot(""resize"", self, ""oodResized"")")
+  out~append("  self~layout")
+  out~append("  self~oodRoot~visible = .true")
+  out~append("")
+  out~append("::method oodBack unguarded         -- the Back key, on a screen opened from another")
+  out~append("  self~close")
   out~append("")
   out~append("::method build")
-  out~append("  .Android~title("q(d~getProp("form", "title"))")")
-  if d~getProp("form", "back") \== "" then out~append("  .Android~rootColor("q(d~getProp("form", "back"))")")   -- (v0.99)
-  if menu~items > 0 then do
-    items = ""
-    do c over menu; items = items", "q(c~prop("text")~changeStr("&", "")); end
-    out~append("  .Android~menu(.array~of("items~substr(3)"))")
-  end
+  if d~getProp("form", "back") \== "" then out~append("  self~oodRoot~color("""", "q(d~getProp("form", "back"))")")   -- (v0.99)
   order = .array~new                       -- the tab strips first: their pages are the parents of other views
   do c over views; if c~type == "TAB" then order~append(c); end
   boxes = .array~new                       -- then the group boxes, the biggest first: each holds what lies inside it
@@ -210,19 +243,18 @@
     n = "self~"c~name; kind = kinds[c~type]~word(1)
     opts = " "c~prop("opts")~upper" "
     if c~type == "EDIT" & opts~pos(" MULTILINE ") > 0 then kind = "memo"
-    parent = ""
+    parent = ", self~oodRoot"
     on = self~tabOf(c)
     if on \== .nil then parent = ", self~"on[1]~name"~panel("on[2]")"
     holder = self~groupOf(c)
     if holder \== .nil then parent = ", self~"holder~name
     select case c~type
       when "TAB" then do
-        out~append("  "n "= .AndroidTabs~new")
+        out~append("  "n "= .AndroidTabs~new(self~oodRoot)")
         do t over c~prop("tabs")~makeArray("|"); out~append("  "n"~add("q(t)")"); end
       end
       when "TREEVIEW" then do
-        if parent == "" then out~append("  "n "= .AndroidTree~new")
-        else out~append("  "n "= .AndroidTree~new("parent~substr(3)")")
+        out~append("  "n "= .AndroidTree~new("parent~substr(3)")")
         out~append("  at = .array~new")
         do t over c~prop("nodes")~makeArray("|")
           depth = t~verify(".") - 1; if depth < 0 then depth = t~length
@@ -308,6 +340,7 @@
   out~append("  size = .Android~rootSize")
   out~append("  dw = .Android~toDp(size[1]) -" fw)
   out~append("  dh = .Android~toDp(size[2]) -" fh)
+  out~append("  self~oodRoot~place(0, 0," fw "+ dw," fh "+ dh)")
   do c over order
     a = " "c~prop("anchor")~upper" "
     if a~strip == "" then a = " LEFT TOP "
@@ -352,12 +385,16 @@
     out~append("::method oodMenu unguarded         -- an entry of the app's menu was chosen: its number, then its text")
     out~append("  use arg , extra")
     out~append("  parse var extra number .")
-    out~append("  select case number")
+    coded = .array~new                     -- (v0.100: a SELECT with no WHEN is an error)
     do i = 1 to menu~items
-      if d~getEventCode(menu[i]~name, "CLICKED") \== "" then out~append("    when" i "then self~"d~methodName(menu[i]~name, "CLICKED"))
+      if d~getEventCode(menu[i]~name, "CLICKED") \== "" then coded~append("    when" i "then self~"d~methodName(menu[i]~name, "CLICKED"))
     end
-    out~append("    otherwise nop")
-    out~append("  end")
+    if coded~items > 0 then do
+      out~append("  select case number")
+      do l over coded; out~append(l); end
+      out~append("    otherwise nop")
+      out~append("  end")
+    end
     out~append("  .Android~flush")
     out~append("")
   end
@@ -401,12 +438,15 @@
 /* An application for the phone in one folder: RXA-INF/MANIFEST and the
    program (the .rxa format of oorexx_android, RXA.md).  Answers the folder's
    files as .array~of(.array~of(name, text), ...); zip makes the .rxa of them. */
-::method rxaFiles
+::method rxaFiles                         -- others: the designs of the screens it opens (v0.100)
   expose d
+  use strict arg others = (.array~new)
   nm = d~getProp("form", "name")
   m = .array~of("Rxa-Version: 1", "Name:" nm, "Main:" nm".rex", "Version: 1", "Description:" d~getProp("form", "title"), -
                 "Author: made with the ooDialog Designer" d~module_version)
-  return .array~of(.array~of("RXA-INF/MANIFEST", m~makeString("L", "0a"x) || "0a"x), .array~of(nm".rex", self~generate))
+  out = .array~of(.array~of("RXA-INF/MANIFEST", m~makeString("L", "0a"x) || "0a"x), .array~of(nm".rex", self~generate))
+  do o over others; out~append(.array~of(o~getProp("form", "name")".rex", o~generate)); end
+  return out
 ::method namesOf private
   use strict arg controls
   out = .array~new

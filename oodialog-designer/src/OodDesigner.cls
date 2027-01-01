@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.99.0"
+  return "0.100.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.99.0"
+  return "0.100.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -1359,7 +1359,9 @@ refused:
   if name~caselessEquals("form") then type = "FORM"
   else type = self~control(name)~type
   out = .array~new
+  phone = (oodAt(self~form, "TARGET") == "android")
   do a over .OodCatalog~actions
+    if phone \= (oodAt(a, "FOR")~upper == "ANDROID") then iterate   -- (v0.100: an ooDialog control's methods are not a view's)
     types = a["TYPES"]~upper
     take = .false
     if wordpos(type, types) > 0 then take = .true
@@ -3389,6 +3391,32 @@ action types=DRAWAREA label="A line, in DRAW" code="area~drawLine(dc, 0, 0, 50, 
 action types=DRAWAREA label="Text, in DRAW" code="area~writeDirect(dc, 10, 10, ""text"")"
 action types=TIMER label="Start the timer" code="self~%n_enabled = .true"
 action types=TIMER label="Stop the timer" code="self~%n_enabled = .false"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON" label="Set its text" code="self~%n~text = ""text"""
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON" label="Get its text" code="text = self~%n~text"
+action for=android types=DATETIME label="Its date (yyyy-mm-dd)" code="day = self~%n~text"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON LISTBOX COMBOBOX LISTVIEW PROGRESSBAR TRACKBAR DATETIME DRAWAREA GROUPBOX" label="Disable it" code="self~%n~enabled = .false"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON LISTBOX COMBOBOX LISTVIEW PROGRESSBAR TRACKBAR DATETIME DRAWAREA GROUPBOX" label="Enable it" code="self~%n~enabled = .true"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON LISTBOX COMBOBOX LISTVIEW PROGRESSBAR TRACKBAR DATETIME DRAWAREA GROUPBOX" label="Hide it" code="self~%n~visible = .false"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON LISTBOX COMBOBOX LISTVIEW PROGRESSBAR TRACKBAR DATETIME DRAWAREA GROUPBOX" label="Show it" code="self~%n~visible = .true"
+action for=android types=EDIT label="Give it the focus" code="self~%n~focus"
+action for=android types="STATIC PUSHBUTTON EDIT CHECKBOX RADIOBUTTON DATETIME" label="Set its colours" code="self~%n~color(""#FFFFFF"", ""#00796B"")"
+action for=android types="LISTBOX COMBOBOX" label="Set its items" code="self~%n~items = .array~of(""one"", ""two"")"
+action for=android types="LISTBOX COMBOBOX LISTVIEW" label="The selected one's number (0: none)" code="n = self~%n~selected"
+action for=android types="CHECKBOX RADIOBUTTON" label="Is it checked?" code="if self~%n~checked then nop"
+action for=android types="CHECKBOX RADIOBUTTON" label="Check it" code="self~%n~checked = .true"
+action for=android types="PROGRESSBAR TRACKBAR" label="Set the position" code="self~%n~value = 50"
+action for=android types="TRACKBAR" label="Its position" code="pos = self~%n~value"
+action for=android types=LISTVIEW label="Set its rows" code="self~%n~rows = .array~of(.array~of(""cell 1"", ""cell 2""))"
+action for=android types=TAB label="Show its second page" code="self~%n~select(2)"
+action for=android types=TAB label="The shown page's number" code="page = self~%n~selected"
+action for=android types=TREEVIEW label="Add a top node" code="node = self~%n~add(""text"")"
+action for=android types=DRAWAREA label="Draw a line" code="self~%n~draw(""C #000000"", ""W 3"", ""L 0 0 100 100"")"
+action for=android types=DRAWAREA label="Clear it" code="self~%n~draw(""C #FFFFFF"", ""X"")"
+action for=android types=FORM label="Open another screen of the project" code=".OtherScreen~new"
+action for=android types=FORM label="Close this screen" code="self~close"
+action for=android types=FORM label="Show a message" code=".Android~messageBox(""message"", ""title"")"
+action for=android types=FORM label="Show a short note" code=".Android~toast(""note"")"
+action for=android types=FORM label="Set the title" code=".Android~title(""title"")"
 action types=FORM label="Close the dialog (OK)" code="self~ok"
 action types=FORM label="Show a message" code="call infoDialog ""message"""
 action types=FORM label="Run a method on a new thread" code="self~start(""methodName"")"

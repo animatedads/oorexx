@@ -95,6 +95,7 @@ gone:
   self~createPushButton(110, 2, 110, 46, 14, "", "&Turn", "onTurn")
   self~createPushButton(111, 50, 110, 56, 14, "", "&Keyboard", "onKeyboard")
   self~createComboBox(112, 110, 110, 86, 80, "LIST VSCROLL")
+  self~createPushButton(113, 250, 110, 40, 14, "", "&Back", "onBack")   -- (v0.100) the phone's Back key
   self~createPushButton(IDCANCEL, 200, 110, 46, 14, "", "Close")
 ::method sizes private
   return .array~of("360 640 small phone", "360 760 phone", "412 915 large phone", "600 960 small tablet", "800 1280 tablet")
@@ -118,17 +119,24 @@ gone:
   w = trunc(.OodPhone~width * scale); h = trunc(.OodPhone~height * scale)
   s = self~newPushButton(100); s~moveTo(6, 6); s~resizeTo(w, h)
   x = 6
-  do id over .array~of(110, 111, 112, IDCANCEL)
+  do id over .array~of(113, 110, 111, 112, IDCANCEL)
     c = self~newPushButton(id)
     if id = 112 then c = self~newComboBox(id)
     c~moveTo(x, h + 12); x += c~getRealSize~width + 4
   end
   r = self~clientRect; z = self~getRealSize
-  self~resizeTo(max(w + 12, x + 4) + z~width - r~right, h + 48 + z~height - r~bottom)
+  fw = z~width - r~right; fh = z~height - r~bottom     -- the frame
+  if fw < 0 | fh < 0 then do; fw = 0; fh = 0; end      -- (v0.100: Qt6, before the window shows: a client area larger than the window; there the size is the client's)
+  self~resizeTo(max(w + 12, x + 4) + fw, h + 48 + fh)
   phone~redraw
 ::method onTurn unguarded
   .OodPhone~turn
   self~fit
+  return 0
+::method onBack unguarded                 -- the program's own when it asked for it; else Android's, which leaves the program
+  expose phone
+  if .OodPhone~backWanted == .true then do; .OodPhone~fire(.nil, "back", ""); phone~redraw; end
+  else self~cancel
   return 0
 ::method onKeyboard unguarded
   .OodPhone~keyboard(\.OodPhone~keyboardUp)
@@ -342,7 +350,7 @@ gone:
       g~box(x, y, w, h, .OodGfx~rgb(236, 239, 241), grey)
       g~textIn(filespec("name", v~imagePath), x + 4, y, w - 8, h, grey, "CENTRE", self~fontOf(g, 12))
     end
-    when "panel", "scroll" then if v~back == "" then g~frame(x, y, w, h, .OodGfx~rgb(225, 225, 225))
+    when "panel", "scroll" then if v~back == "" & \(v~parent == .nil & v~rect[3] >= .OodPhone~width) then g~frame(x, y, w, h, .OodGfx~rgb(225, 225, 225))
     when "canvas" then self~paintCanvas(g, v, x, y, w, h)
     otherwise nop
   end

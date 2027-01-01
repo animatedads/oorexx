@@ -1,0 +1,31 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 800
+click .ood-menubar >> text=Run
+click .ood-menu >> text=Run
+wait .ood-dlg >> text=Turn
+sleep 800
+shot an05_first
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 70
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 70
+sleep 700
+shot an05_second
+click .ood-dlg >> nth=1 >> text=Back
+sleep 700
+shot an05_back
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 70
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 70
+sleep 700
+mouse down .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 109
+sleep 200
+mouse up .ood-dlg >> nth=1 >> button:text-is("phone") @ 100 109
+sleep 700
+click .ood-dlg >> nth=1 >> text=Back
+wait .ood-dlg >> text=First.rex was stopped
+sleep 400
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Make an Android application (.rxa)
+sleep 1200
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

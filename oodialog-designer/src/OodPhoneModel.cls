@@ -58,6 +58,7 @@
 ::attribute titleText class get
 ::attribute toastText class
 ::attribute rootBack class get
+::attribute backWanted class              -- the program wants the Back key (v0.100)
 ::attribute stopped class get
 ::attribute focused class                 -- the view that has the keys, or .nil
 ::attribute screen class                  -- the surface that shows it, or .nil
@@ -70,7 +71,7 @@
   views = .array~new; width = 360; height = 640; keyboardUp = .false; titleText = "ooRexx"; toastText = ""
   rootBack = "#FAFAFA"; stopped = .false; focused = .nil; screen = .nil; headless = .nil; handlers = .directory~new; clip = ""
   said = .array~new
-  self~wire = .nil; self~menuItems = .array~new; self~closed = .false
+  self~wire = .nil; self~menuItems = .array~new; self~closed = .false; self~backWanted = .false
 ::method reset class                      -- as a phone that has just been taken up (a new run)
   expose headless
   h = headless
@@ -155,6 +156,7 @@
   expose handlers
   use strict arg name, target, message
   handlers[name~lower] = .array~of(target, message)
+  if name~lower == "back" then self~backWanted = .true
 ::method rootHandler class
   expose handlers
   use strict arg name
@@ -177,6 +179,10 @@
   use strict arg v
   i = views~index(v)
   if i \== .nil then views~delete(i)
+  do w over views~makeArray                -- (v0.100) a panel goes with what stands on it
+    if w~parent == v then self~forget(w)
+  end
+  if self~focused == v then self~focused = .nil
 ::method flush class                      -- shown as it is now
   expose screen
   if screen \== .nil then screen~redraw

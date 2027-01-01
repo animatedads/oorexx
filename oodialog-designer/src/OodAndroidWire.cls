@@ -218,6 +218,7 @@ failed:
     when "root.clear" then do; P~clear; P~menuItems = .array~new; views~empty; end
     when "root.size" then do; z = P~rootSize; return z[1] z[2]; end
     when "root.color" then P~rootColor(self~at(f, 2))
+    when "device.back" then P~backWanted = (self~at(f, 2) == 1)   -- (v0.100) the Back key is the program's
     when "device.info" then do
       out = .array~new; d = P~info
       do k over d~allIndexes~sort; out~append(self~infoName(k)"="d[k]); end

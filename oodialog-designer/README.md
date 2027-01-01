@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.99.0
+# ooDialog Designer — v0.100.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,15 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-01, v0.99.0)
+## State (2027-01-01, v0.100.0)
+
+An Android application can have more than one screen: `.Second~new` in an event opens a screen of the
+project, `self~close` or the Back key goes back, and what was typed is kept. Run and the `.rxa` take all of
+them. `docs/ANDROID.md`. Mended: the actions offered on an Android screen were an ooDialog control's; a
+menu entry with no code made a program that could not run; on Qt6 the emulated phone's window was too small
+and its buttons were outside it. Code: Claude (Opus 5.6). Not tried on a phone.
+
+### v0.99.0
 
 Letters and colours of an Android screen's views are properties: size, bold, colour, background, and the
 screen's own background. The design canvas, the emulated phone and the program agree. `docs/ANDROID.md`.

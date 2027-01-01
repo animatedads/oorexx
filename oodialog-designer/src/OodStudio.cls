@@ -1957,11 +1957,13 @@ noHost:
     if name~pos(dir) \= 1 then name = dir || name
   end
   signal on syntax name refused
+  if d~getProp("form", "target") == "android" then self~project~joinScreens   -- (v0.100)
   if traced then src = d~generate(.OodTraceFilter~new)
   else src = d~generate(.OodStopFilter~new)   -- Stop can end it, even in a loop (v0.52)
   if d~getProp("form", "target") == "android" then do   -- (v0.94) on the phone its own views; anywhere else an emulated phone
     why = .OodAndroidGen~new(d)~problems
     if why~items > 0 then self~newEdit(self~IDOUT)~setText(why~makeString("L", "0d0a"x))
+    wired = "android.cls"
     if \self~isAndroidHere then do
       wired = self~androidOnWire           -- (v0.95) the app's own android.cls, on the emulated phone's wire
       if wired \== "" then do
@@ -1972,8 +1974,10 @@ noHost:
         if .OodAndroidGen~new(d)~needsNew then do; self~status(.OodUi~text("st.android.noCls")); return; end
         src = src~changeStr('::requires "android.cls"', '::requires "OodAndroidPreview.cls"')
         .context~package~loadPackage("OodAndroidPreview.cls")~findClass("Android")~reset
+        wired = "OodAndroidPreview.cls"
       end
     end
+    src = self~screensBeside(d, src, wired)
   end
   .local["OOD.STOP"] = 0
   self~running = .true
@@ -2186,10 +2190,7 @@ gone:
   from = oodAndroidClsFile()
   if from == "" then return ""
   text = oodAndroidFor(oodReadFile(from))
-  dir = value("TMPDIR", , "ENVIRONMENT")
-  if dir == "" then dir = value("TEMP", , "ENVIRONMENT")
-  if dir == "" then dir = "/tmp"
-  name = dir || .File~separator || "OodAndroidOnWire.cls"
+  name = self~tempFolder || .File~separator || "OodAndroidOnWire.cls"
   if SysIsFile(name) then if oodReadFile(name) == text then return name
   call SysFileDelete name
   f = .stream~new(name)
@@ -2198,6 +2199,34 @@ gone:
   return name
 none:
   return ""
+::method screensBeside unguarded private    -- (v0.100) the screens this one opens, as they are now in the project, in files for this run; the source with their places
+  use strict arg d, src, wired
+  forms = self~project~screensOf(d)
+  if forms~items = 0 then return src
+  dir = SysTempFileName(self~tempFolder || .File~separator || "oodscr???")
+  call SysMkDir dir
+  names = .array~new
+  do f over forms; names~append(filespec("name", f~file)); end
+  texts = .array~new
+  do f over forms; texts~append(f~design~generate(.OodStopFilter~new)); end
+  src = self~requiresFrom(src, names, dir)
+  do i = 1 to forms~items
+    t = self~requiresFrom(texts[i], names, dir)~changeStr('::requires "android.cls"', '::requires "'wired'"')
+    s = .stream~new(dir || .File~separator || names[i])
+    s~open("WRITE REPLACE"); s~charOut(t); s~close
+  end
+  return src
+::method requiresFrom unguarded private     -- the source with these files required from a folder
+  use strict arg src, names, dir
+  do n over names
+    src = src~changeStr('::requires "'n'"', '::requires "'dir || .File~separator || n'"')
+  end
+  return src
+::method tempFolder unguarded private
+  dir = value("TMPDIR", , "ENVIRONMENT")
+  if dir == "" then dir = value("TEMP", , "ENVIRONMENT")
+  if dir == "" then dir = "/tmp"
+  return dir
 ::method isAndroidHere unguarded            -- is this the phone itself?
   signal on syntax name no
   return .rexxinfo~platform~upper~pos("ANDROID") > 0
@@ -2213,7 +2242,10 @@ no:
   root = dir || .File~separator || nm".rxa.d"
   signal on syntax name unwritten
   signal on notready name unwritten
-  do f over .OodAndroidGen~new(d)~rxaFiles
+  self~project~joinScreens
+  others = .array~new                      -- (v0.100) the screens it opens go with it
+  do s over self~project~screensOf(d); others~append(s~design); end
+  do f over .OodAndroidGen~new(d)~rxaFiles(others)
     p = root || .File~separator || f[1]~changeStr("/", .File~separator)
     .File~new(filespec("location", p))~makeDirs
     s = .stream~new(p); s~open("WRITE REPLACE"); s~charOut(f[2]); s~close
@@ -2223,7 +2255,7 @@ no:
   signal on failure name noZip             -- (v0.95: where there is no shell, as in the browser, the command fails: not an error to show)
   signal on error name noZip
   trace off                                -- (and not traced into the output pane)
-  address system 'cd "'root'" && zip -q -r "'out'" RXA-INF "'nm'.rex"' with output stem o. error stem e.
+  address system 'cd "'root'" && zip -q -r "'out'" RXA-INF *.rex' with output stem o. error stem e.
   if SysIsFile(out) then do; self~status(.OodUi~text("studio.androidApp", out)); return 0; end
 noZip:
   self~status(.OodUi~text("studio.androidFolder", root))
