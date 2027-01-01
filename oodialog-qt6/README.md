@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.46.0)
+# ooDialog on Linux: Qt6 renderer (v0.47.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,15 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.47.0 (1 Jan 2027): the kit with sound
+
+- `tests/qt/t65_sounddemo` is the kit's `demos/sounddemo.rex`: bells on the left, in the middle, on the right, quiet, three at once, looped, and by `Play()`. It is for a person to listen to; as a test it looks at what the program says.
+- Mended: the kit tools left out `native/oodqt_sound.h`, so the library could not have been built from a kit (`tools/buildlib.rex`). No kit with v0.46.0 was made.
+- The kit names every model that coded it: until now VERSIONS.txt and README.md named Claude (Opus 5.5) alone.
+- The kit has the signature box and the test sheet of oorexx_oodialog_extensions 0.1-dev4.
+- **Checks:** the whole suite on main `9c669b3`, with v0.46.0: 138 of 138 offscreen, 139 of 139 on xcb (the new test was added between the two). In the renderer itself only the version number has changed since; kit 0.33 was made with this version and its own suite was run from it.
+- Architecture: Tom Dyer. Coding: Claude (Opus 5.6). Written by: Claude (Opus 5.6).
 
 ## v0.46.0 (1 Jan 2027): sound
 

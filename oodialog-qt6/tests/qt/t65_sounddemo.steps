@@ -1,0 +1,15 @@
+# t65_sounddemo: every button of the sound demo.  What is heard is t64_sound's to check.
+wait .ood-static >> text=Press a button.
+shot sounddemo
+click .ood-dlg >> text=Left
+click .ood-dlg >> text=Middle
+click .ood-dlg >> text=Right
+click .ood-dlg >> text=Quiet
+click .ood-dlg >> text=Chord
+click .ood-dlg >> text=Loop
+sleep 300
+click .ood-dlg >> text=Stop
+wait .ood-static >> text=Silence.
+click .ood-dlg >> text=Play()
+sleep 300
+click .ood-dlg >> text=Close

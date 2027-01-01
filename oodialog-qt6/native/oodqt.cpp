@@ -8159,7 +8159,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.46.0",
+    "0.47.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

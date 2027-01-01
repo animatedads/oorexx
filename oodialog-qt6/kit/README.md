@@ -1,6 +1,6 @@
 # ooDialog Linux kit @VERSION@: test the ooDialog Designer natively on Linux
 
-Architecture: Tom Dyer. Kit and Qt6 renderer: Claude (Opus 5.5). ooDialog/WASM classes: Claude (Fable 5.2). ooDialog Designer: Claude (Opus 5.5); its Database Lab: ChatGPT (GPT-6). ooRexx/WASM runtime (in the Designer page): Josep Maria Blasco. README written by Claude (Opus 5.5).
+Architecture: Tom Dyer. Kit and Qt6 renderer: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6). ooDialog/WASM classes: Claude (Fable 5.2). ooDialog Designer: Claude (Opus 5.5); its Database Lab: ChatGPT (GPT-6). ooRexx/WASM runtime (in the Designer page): Josep Maria Blasco. README written by Claude (Opus 5.5).
 
 You design a dialog in the ooDialog Designer page, save the program it writes, and run that program natively on your Linux desktop. The program runs on real ooRexx, with Qt 6 windows, through the Qt6 renderer: no browser and no WebAssembly. The kit also has tests that qualify all of this on your computer.
 
@@ -159,6 +159,34 @@ rexx tools/oodrun.rex extensions/entrydemo.rex
 
 Type a price such as 1,234.5 and press Tab. Try 1,5. Type a date such as 31/1, tomorrow, +7 or 31/2/2027, or press the button beside it. Up, Down, Page Up and Page Down change what is there. Save with the price left empty.
 
+A box to sign in, with the mouse or a pen:
+
+```
+rexx tools/oodrun.rex extensions/signdemo.rex
+```
+
+Save without signing, then sign, and save again: the small box shows what was kept. With `--here` after `oodrun.rex`, the signature stays beside the program as signature.txt and signature.svg.
+
+An engineer's test sheet: readings judged against their limits, and a signature. The limits are made up:
+
+```
+rexx tools/oodrun.rex extensions/testsheet.rex
+```
+
+Type 5, >200, <0.01 or n/a and press Tab. Where a reading does not decide, it says so: <0.5 may or may not be 0.1 or less.
+
+### 7. Sound
+
+```
+rexx tools/oodrun.rex demos/sounddemo.rex
+```
+
+Each button plays a bell, and the line at the top says what should be heard: on the left, in the middle, on the right, quieter, three at once, again and again, and by ooDialog's own `Play()`. Turn the volume down first. If it says that no sound device was found although other programs are heard, please report what this prints:
+
+```
+pactl info
+```
+
 ## Differences from the page and from Windows
 
 - A dialog larger than your screen is moved to the top left of the screen, not scaled down as the page scales it.
@@ -188,6 +216,6 @@ The kit's own files are under the Common Public License v1.0, the licence of ooD
 | `tests/` | `kit/`, `designer-qt/` and `designer-gen/`: programs, their `.steps` and their `.expect`; `steps/`: the suite's steps for Qt |
 | `suite/` | The whole suite's programs: `oodialog-wasm/tests`, upstream's `samples`, and `pdfkit` for the print test |
 | `packages/` | The Alchemy logging that the tools log through, the resource reader for `.res`/`.dll`, and the D-Bus connector's source (`build.sh` rebuilds `libdbusoorexx.so` on another system; it needs `libdbus-1-dev`) |
-| `renderer-src/` | The renderer's source (`oodqt.cpp`, `CMakeLists.txt`), its contract and its README |
+| `renderer-src/` | The renderer's source (`oodqt.cpp`, `oodqt_sound.h`, `CMakeLists.txt`), its contract and its README |
 | `MANIFEST.sha256` | A checksum of every file: `sha256sum -c MANIFEST.sha256` |
 | `CPLv1.0.txt`, `NOTICE.txt` | The licence of the kit, and the licences of what it carries |
