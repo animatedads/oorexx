@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.43.3"
+  return "0.44.0"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -3006,6 +3006,10 @@ noPackage:
 ::method needProvider unguarded
   use arg what
   if self~resourceProvider \== .nil then return self~resourceProvider
+  if .js~hasMethod("resourceProvider") then do     -- v0.44.0: a host's js.cls may have one (asked for by lane oorexx-android)
+    self~resourceProvider = .js~resourceProvider
+    if self~resourceProvider \== .nil then return self~resourceProvider
+  end
   raise syntax 98.900 array("ooDialog/WASM:" what "needs a reader of binary Windows resources; set .oodn~resourceProvider (see oodWeb.cls)")
 
 ::method resTemplate unguarded     -- the dialog's template from the resource reader; .false if there is none
@@ -9574,8 +9578,54 @@ noPackage:
   end
   return 0
 
+/* Play, playSoundFile, playSoundFileInLoop and stopSoundFile (v0.44.0; until then they answered 0, success,
+   and played nothing).  0 is success and 1 is failure, as in oodRoutines.cpp.  One sound at a time, as
+   sndPlaySound has it: a new one ends the one before.  A wait for the end of the sound takes the page's events
+   meanwhile, as msSleep does.  A renderer without sound answers 1. */
 ::method play_rtn unguarded
+  use arg , name, a
+  if \self~hasSound then return 1
+  if name == "STOPSOUNDFILE" | \a~hasIndex(1) then do
+    self~web~soundStop("play")
+    return 0
+  end
+  file = self~soundFile(a[1])
+  if file == "" then return 1
+  modifier = ""
+  if a~hasIndex(2) then modifier = a[2]~string~upper
+  again = (name == "PLAYSOUNDFILEINLOOP" | (name == "PLAY" & modifier == "LOOP"))
+  stream = .stream~new(file)
+  if stream~open("READ") \== "READY:" then return 1
+  bytes = stream~charIn(1, stream~chars)
+  stream~close
+  self~web~soundStop("play")
+  ms = self~web~soundLoad("play", "data:audio/wav;base64,"bytes~encodeBase64)
+  if \ms~datatype("W") then return 1
+  if ms <= 0 then return 1
+  if self~web~soundPlay("play", 1, 0, again) \== 1 then return 1
+  if \again, modifier~left(1) \== "Y" then self~msSleep_rtn(.nil, name, .array~of(ms))
   return 0
+
+::method hasSound unguarded        -- can the renderer play?  (asked once)
+  expose hasSound
+  if var("HASSOUND") then return hasSound
+  hasSound = .false
+  signal on syntax name noSound
+  if self~webRaw~typeof("soundPlay") == "function" then hasSound = .true
+noSound:
+  return hasSound
+
+::method soundFile                 -- the file, sought in the current directory and then in SOUNDPATH; "" if not there
+  use arg name
+  file = self~path(name)
+  if SysIsFile(file) then return file
+  if "/\"~pos(name~left(1)) > 0 | name~substr(2, 1) == ":" then return ""
+  do dir over value("SOUNDPATH", , "ENVIRONMENT")~makeArray(";")
+    if dir == "" then iterate
+    file = self~path(dir"/"name)
+    if SysIsFile(file) then return file
+  end
+  return ""
 
 /*============================================================================*/
 /* The page-side runtime (src/oodialog-web.js), embedded by the build.         */
@@ -13964,6 +14014,68 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   ood.images = new Map();
   ood.image = function (name, url) { ood.images.set(String(name), String(url)); return '1'; };
   ood.hasImage = (name) => (ood.images.has(String(name)) ? '1' : '0');
+
+  /* ---- sound (v0.44.0): for Play() in the layer, and for games (asked for by lane game-mobile) -----
+     soundLoad(name, url)    a WAV file as a data URL (PCM of 8, 16, 24 or 32 bits, or float); answers its length
+                             in milliseconds, or '0' if it is no such file
+     soundPlay(name, volume, pan, loop)   volume 0 to 1, pan -1 (left) to 1, loop 0 or 1; answers '1', or '0' if
+                             the name is not loaded or the browser does not allow sound yet: it does so only after
+                             a click or a key.  The same name may sound several times at once.
+     soundStop(name)         ends every sound of that name; '' ends them all
+     soundCount(name)        how many of that name are sounding */
+  const sounds = new Map(); const sounding = new Set(); let audio = null;
+  function wavBuffer(url) {
+    const raw = atob(url.slice(url.indexOf(',') + 1)); const n = raw.length; const u = new Uint8Array(n);
+    for (let i = 0; i < n; i++) u[i] = raw.charCodeAt(i);
+    const v = new DataView(u.buffer); const tag = (p) => raw.substr(p, 4);
+    if (n < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+    let f = null; let data = -1; let size = 0;
+    for (let p = 12; p + 8 <= n;) {
+      const len = v.getUint32(p + 4, true); const at = p + 8;
+      if (tag(p) === 'fmt ' && at + 16 <= n) {
+        let kind = v.getUint16(at, true); if (kind === 0xFFFE && len >= 26 && at + 26 <= n) kind = v.getUint16(at + 24, true);
+        f = { kind, ch: v.getUint16(at + 2, true), rate: v.getUint32(at + 4, true), bits: v.getUint16(at + 14, true) };
+      }
+      if (tag(p) === 'data') { data = at; size = Math.min(len, n - at); break; }
+      p = at + len + (len % 2);
+    }
+    if (!f || data < 0 || f.ch < 1 || f.ch > 32 || f.rate < 3000 || f.rate > 384000) return null;
+    const step = f.bits / 8;
+    if (!(f.kind === 1 && [1, 2, 3, 4].includes(step)) && !(f.kind === 3 && [4, 8].includes(step))) return null;
+    const frames = Math.floor(size / (step * f.ch)); if (frames < 1) return null;
+    const get = f.kind === 3 ? (step === 4 ? (p) => v.getFloat32(p, true) : (p) => v.getFloat64(p, true))
+      : step === 1 ? (p) => (u[p] - 128) / 128 : step === 2 ? (p) => v.getInt16(p, true) / 32768
+        : step === 3 ? (p) => ((u[p] | u[p + 1] << 8 | u[p + 2] << 16) << 8 >> 8) / 8388608 : (p) => v.getInt32(p, true) / 2147483648;
+    const buffer = new AudioBuffer({ length: frames, numberOfChannels: f.ch, sampleRate: f.rate });
+    for (let c = 0; c < f.ch; c++) { const out = buffer.getChannelData(c); for (let i = 0, p = data + c * step; i < frames; i++, p += step * f.ch) out[i] = get(p); }
+    return buffer;
+  }
+  ood.soundLoad = function (name, url) {
+    let b = null; try { b = wavBuffer(String(url)); } catch (e) { b = null; }
+    if (!b) { sounds.delete(String(name)); return '0'; }
+    sounds.set(String(name), b); return String(Math.max(1, Math.round(b.duration * 1000)));
+  };
+  ood.soundPlay = function (name, volume, pan, loop) {
+    const b = sounds.get(String(name)); if (!b) return '0';
+    try {
+      if (!audio) audio = new AudioContext();
+      const touched = window.navigator.userActivation ? window.navigator.userActivation.hasBeenActive : true;
+      if (audio.state !== 'running') { if (!touched) return '0'; audio.resume().catch(() => {}); }
+      const num = (x, lo, hi, d) => { const k = x === undefined || x === '' ? d : Number(x); return Number.isFinite(k) ? Math.min(hi, Math.max(lo, k)) : d; };
+      const src = audio.createBufferSource(); src.buffer = b; src.loop = String(loop) === '1';
+      const gain = audio.createGain(); gain.gain.value = num(volume, 0, 1, 1);
+      const side = audio.createStereoPanner(); side.pan.value = num(pan, -1, 1, 0);
+      src.connect(gain).connect(side).connect(audio.destination);
+      const one = { name: String(name), src }; sounding.add(one); src.onended = () => sounding.delete(one);
+      src.start(); return '1';
+    } catch (e) { return '0'; }
+  };
+  ood.soundStop = function (name) {
+    for (const s of [...sounding]) if (String(name) === '' || s.name === String(name)) { sounding.delete(s); try { s.src.stop(); } catch (e) { /* already ended */ } }
+    return '1';
+  };
+  ood.soundCount = (name) => String([...sounding].filter((s) => s.name === String(name)).length);
+
   function paintButton(c) {                                   // the bitmap for the button's present state
     const b = c.bmp; if (!b) return;
     const m = c.main;

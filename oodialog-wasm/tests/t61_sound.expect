@@ -1,0 +1,12 @@
+before a click, missing file: 1
+missing file: 1
+not a sound:  1
+waits:        0
+  for its length: 1
+does not wait: 0
+  at once:    1
+no name ends it: 0
+loop:         0
+stopSoundFile: 0
+old names:    0 0 0
+done
