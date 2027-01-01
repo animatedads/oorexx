@@ -139,6 +139,16 @@ rexx manualsgui.rex
 ```
 oodrun does the same and more: the fresh folder, the Windows file names, the Designer's database, the log.
 
+### 6. Dockable panels
+
+A first look at the additions to ooDialog (`docking/README.md`; the list of what may follow is `docking/PLAN.md`):
+
+```
+rexx tools/oodrun.rex docking/dockdemo.rex
+```
+
+Drag a tab, such as Views, to another side of the window: the sides show where it can go. Drag the bars between the parts. The small arrow folds a side, the cross closes a panel, and the buttons below open it again. After a click on a tab, the keys work too: Left and Right, Control with an arrow, Space, Delete.
+
 ## Differences from the page and from Windows
 
 - A dialog larger than your screen is moved to the top left of the screen, not scaled down as the page scales it.

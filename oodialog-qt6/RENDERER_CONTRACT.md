@@ -428,3 +428,9 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 - `TVM_SORTCHILDREN` and `tv.ins` with SORT order capitals and small letters alike, whatever the locale.
 - `backdrop`: TILE repeats the picture. Without TILE it fills the client area, never smaller than the picture, and follows a resize (as Windows).
 - Step `expect pixel SELECTOR @ x y ==> #rrggbb` (Qt dialect): the colour the widget shows there.
+
+## The player's exerciser, and dialogs by title (added 1 Jan 2027, v0.44.0)
+
+- Step `exercise SECONDS`: whatever the program shows is used once: every field, list, tab, menu item and button, message boxes answered, windows closed; a window that an action opens is used before its owner goes on. It acts only when the program waits for an event. Each action is written to stderr before it happens. Same order every time.
+- `.ood-title >> text=X` and `.ood-dlg:has(.ood-title:has-text("X")) [>>] REST`: a dialog by its title. `.ood-static >> text=X` now looks at the text (before, any static would do). `viewport W H` sets the screen the program sees, also for `.SM~cxScreen`.
+- `clientRect` of a THICKFRAME dialog is right before the dialog is shown.

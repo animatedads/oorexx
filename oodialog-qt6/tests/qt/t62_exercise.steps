@@ -1,0 +1,12 @@
+# Copyright (c) 2026-2027 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t62_exercise (Qt only): a dialog by its title; a static by its text; then everything is used once, the second window before the first goes on
+viewport 1280 860
+wait .ood-title >> text=First window
+wait .ood-static >> text=nothing yet
+click .ood-dlg:has(.ood-title:has-text("First")) button >> text=Second
+wait .ood-title >> text=Second window
+click .ood-dlg:has(.ood-title:has-text("Second")) button >> text=Close
+wait .ood-static >> text=second was opened
+exercise 40
