@@ -53,6 +53,9 @@ public final class SwingRenderer implements AutoCloseable {
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
+        // dev32: made ready before there is a window.  Else, if the program's side is the first to use the class just as the
+        // pointer enters a window, Java's event thread and its X11 thread wait for each other for ever (seen once, Java 21).
+        if(!headless)try{Class.forName("java.awt.event.MouseEvent");}catch(ClassNotFoundException impossible){throw new IllegalStateException(impossible);}
         delivery=new Delivery(headless);
         drops=new FileDrops(headless,new FileDrops.Receiver(){
             public boolean accepts(Component host,Point point){return dropTarget(host,point)!=null;}

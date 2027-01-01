@@ -14,6 +14,10 @@ answered 0 and played nothing before. Each sound has a line and a thread of its
 own: with Java's `Clip` a new sound waited two seconds for the end of one that
 was cut short (measured on Java 21 with ALSA's null device).
 
+A rare hang is mended: Java's event thread and its X11 thread could wait for each
+other for ever, when the pointer entered a window just as the first mouse event
+was made by a program. Seen once, in the test player; the threads' stacks show it.
+
 New: SoundTest, 28 assertions, run without a device and with the null device.
 Not heard by anybody yet, and not run with a real sound card.
 
