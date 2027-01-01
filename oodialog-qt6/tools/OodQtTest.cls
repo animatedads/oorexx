@@ -72,7 +72,7 @@
     if sysFileExists(qtExpect) then expectFile = qtExpect
     out =tmp"/oodqt_"base"_"random(1, 99999)".out"
     err = out~left(out~length - 4)".err"
-    env = "QT_QPA_PLATFORM="platform
+    env = "QT_QPA_PLATFORM="platform "OODQT_SOUND=null"                 -- v0.46.0: a test is not heard, and does not need a device
     if sysFileExists(stepsFile) then env = env 'OODQT_STEPS="'stepsFile'"'
     if shots \== "" then env = env 'OODQT_SHOTS="'shots'"'
     log~log(.Log~INFO, "running" test)
