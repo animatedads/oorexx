@@ -258,23 +258,39 @@
   if split~direction == "V" then return "SIZEWE"
   return "SIZENS"
 ::method mouseDown unguarded
-  expose split dragging grab
+  expose split dragging grab from start
   use strict arg x, y, keys = ""
   dragging = .true
+  from = self~pressedAt(x, y); start = split~barRect
   if self~link \== .nil then self~link~capture   -- the drag goes beyond the bar
   if split~direction == "V" then grab = x
   else grab = y
   if self~link \== .nil then self~link~setCursor(self~cursorName)
   self~redraw
 ::method mouseMove unguarded
-  expose split splitter dragging grab hover
+  expose split splitter dragging grab hover from start
   use strict arg x, y, keys = "", down = .false
   if self~link \== .nil then self~link~setCursor(self~cursorName)
   if \dragging then return
+  if from \== .nil then do                -- (v0.104) from the press, on the screen: in a browser the bar has moved on by the time a move is told
+    now = self~link~mouse~getCursorPos
+    if split~direction == "V" then split~moveBarTo(start[1] + now~x - from[1])
+    else split~moveBarTo(start[2] + now~y - from[2])
+    splitter~relayout
+    return
+  end
   r = split~barRect                       -- the pointer is in the bar's own pixels
   if split~direction == "V" then split~moveBarTo(r[1] + x - grab)
   else split~moveBarTo(r[2] + y - grab)
   splitter~relayout
+::method pressedAt private unguarded       -- where on the screen; .nil: there is no window (a test's)
+  use strict arg x, y
+  signal on syntax name none
+  r = self~link~surface~windowRect
+  call length self~link~mouse~getCursorPos~x
+  return .array~of(r~left + x, r~top + y)
+none:
+  return .nil
 ::method mouseUp unguarded
   expose split splitter dragging hover
   use strict arg x = 0, y = 0, keys = ""

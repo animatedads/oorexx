@@ -24,6 +24,7 @@ v0.99: letters and colours of Android views. v0.100: more than one Android scree
 v0.102: renaming with its uses, two forms compared control by control.
 v0.103: definitions, uses and renaming in C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL and JCL;
 a difference between two forms taken over from one to the other.
+v0.104: spelling in the editor's window.
 
 ## 1. Rules (standing orders of Tom Dyer; breaking one is a process failure)
 

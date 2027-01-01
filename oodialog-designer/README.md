@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.103.0
+# ooDialog Designer — v0.104.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,14 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-01, v0.103.0)
+## State (2027-01-01, v0.104.0)
+
+Spelling in the editor's window (F7): a program's comments and strings, a document's text; with the
+Hunspell dictionaries that are on the machine, or the person's own (`docs/EDITOR.md`, "Spelling").
+No dictionary comes with the package. Mended: in a browser a split bar could go further than the pointer
+(found by the Qt6 chat; `tests/ood/sb01_drag`). Code: Claude (Opus 5.6).
+
+### v0.103.0
 
 Where a name is defined, where it is used, and renaming it with its uses: in C, C++, C#, Java,
 JavaScript, TypeScript, Python, SQL, COBOL and JCL, as in ooRexx, in the editor's window

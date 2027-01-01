@@ -1,0 +1,26 @@
+wait .ood-dlg >> button:text-is("mark")
+sleep 500
+mouse down .ood-dlg >> button:text-is("mark") @ 170 80
+mouse move .ood-dlg >> button:text-is("mark") @ 185 80
+sleep 60
+mouse move .ood-dlg >> button:text-is("mark") @ 200 80
+sleep 60
+mouse move .ood-dlg >> button:text-is("mark") @ 215 80
+sleep 60
+mouse move .ood-dlg >> button:text-is("mark") @ 230 80
+sleep 60
+sleep 300
+mouse up .ood-dlg >> button:text-is("mark") @ 230 80
+sleep 400
+shot sb01_right
+mouse down .ood-dlg >> button:text-is("mark") @ 230 80
+mouse move .ood-dlg >> button:text-is("mark") @ 222 80
+sleep 60
+mouse move .ood-dlg >> button:text-is("mark") @ 216 80
+sleep 60
+mouse move .ood-dlg >> button:text-is("mark") @ 210 80
+sleep 60
+sleep 300
+mouse up .ood-dlg >> button:text-is("mark") @ 210 80
+sleep 400
+click .ood-dlg >> button:text-is("Done")

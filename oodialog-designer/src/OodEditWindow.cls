@@ -84,7 +84,7 @@
       .array~of("ew.larger", "zoomIn", "Ctrl+="), .array~of("ew.smaller", "zoomOut", "Ctrl+-"), .array~of("ew.normal", "zoomNormal", "Ctrl+0"), .array~of("-"), -
       .array~of("ed.fold", "toggleFold", "Alt+["), .array~of("ed.foldAll", "foldAll", "Alt+Shift+["), .array~of("ed.unfoldAll", "unfoldAll", "Alt+Shift+]"), .array~of("ed.matches", "foldMatches", ""), .array~of("-"), .array~of("ew.language", ".onLanguage", "")), -
     .array~of("ew.m.compare", .array~of("ew.cmpSaved", ".onCompareSaved", ""), .array~of("ew.cmpNext", ".onCompareNext", ""), .array~of("ew.cmpFile", ".onCompareFile", "")), -
-    .array~of("ew.m.tools", .array~of("ed.record", "recordMacro", "Ctrl+Alt+R"), .array~of("ed.play", "playMacro", "Ctrl+Alt+P"), .array~of("ew.macros", ".onMacros", ""), .array~of("ew.templates", ".onTemplates", "")))
+    .array~of("ew.m.tools", .array~of("ew.spelling", ".onSpelling", "F7"), .array~of("-"), .array~of("ed.record", "recordMacro", "Ctrl+Alt+R"), .array~of("ed.play", "playMacro", "Ctrl+Alt+P"), .array~of("ew.macros", ".onMacros", ""), .array~of("ew.templates", ".onTemplates", "")))
 ::constant ITEMS 1100
 ::method buildMenu private
   expose menuBar entries
@@ -786,6 +786,16 @@ gone:
   call oodCompareSides left, .OodCompareSide~new(t~label, t~text, .OodTextKeeper~new(t), self~compareLang(t))
   self~showAll
   ed~proxy~focus
+/* ---- spelling (v0.104, OodSpell.cls) ---- */
+::method onSpelling unguarded
+  expose desk ed
+  t = desk~current
+  d = .OodSpellDlg~new(t, ed~lang, desk~spelling, desk~folder)
+  d~execute("SHOWTOP")
+  self~showAll
+  if d~goto \== .nil then self~goHit(.OodHit~new(t, d~goto[1], d~goto[2], d~goto[3], 1, ""))
+  else ed~proxy~focus
+  return 0
 /* ---- macros and templates are texts, changed here like any other ---- */
 ::method onMacros unguarded
   expose desk
@@ -806,7 +816,7 @@ gone:
 ::class OodWindowCommands public subclass OodEditCommands
 ::method bindTo class
   use strict arg map
-  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane")
+  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane", "118 deskSpelling")
     map~bind(b~word(1), b~word(2))
   end
 ::method deskNew;      use arg ed; ed~tellHost(".onNew")
@@ -819,6 +829,7 @@ gone:
 ::method deskExit;     use arg ed; ed~tellHost(".onExit")
 ::method deskBeside;   use arg ed; ed~tellHost(".onBeside")
 ::method deskOtherPane; use arg ed; ed~tellHost(".onOtherPane")
+::method deskSpelling; use arg ed; ed~tellHost(".onSpelling")
 ::method deskNext;     use arg ed; ed~tellHost(".onNextText")
 ::method deskPrevious; use arg ed; ed~tellHost(".onPrevText")
 
@@ -945,6 +956,7 @@ gone:
 ::requires "OodEditDesk.cls"
 ::requires "OodFindDlg.cls"
 ::requires "OodRenameDlg.cls"
+::requires "OodSpellDlg.cls"
 ::requires "OodCompareDlg.cls"
 
 ::resource OWNTEMPLATE

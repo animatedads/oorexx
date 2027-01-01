@@ -461,6 +461,13 @@ unread:
   if \t~place~isA(.OodFilePlace) then return ""
   do n over .array~of("templates", "macros"); if .File~new(t~place~path)~absolutePath == .File~new(self~keptPath(n))~absolutePath then return n; end
   return ""
+::method spelling                         -- (v0.104) the words of the person's own, and the dictionary they chose
+  expose folder spelling
+  if \var("SPELLING") then do
+    p = ""; if folder \== "" then p = self~keptPath("words")
+    spelling = .OodSpellKept~new(p)
+  end
+  return spelling
 ::method keptPath
   expose folder
   use strict arg name
@@ -547,4 +554,5 @@ not:
 ::requires "OodTemplates.cls"
 ::requires "OodFindFiles.cls"
 ::requires "OodNameIndex.cls"
+::requires "OodSpell.cls"
 ::requires "OodLanguages.cls"

@@ -128,7 +128,8 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Find and replace in files, taken back | yes, since v0.91 | all |
 | A name with its uses: where it is defined, used, renamed | ooRexx (renaming since v0.102), C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL, JCL since v0.103 (`docs/FINDING.md`) | SlickEdit, in some languages |
 | Templates that expand, with places to fill in | yes, since v0.93 | SlickEdit |
-| Spell check, a hex editor (the comparison shows dumps) | **no** | UltraEdit |
+| Spelling in comments, strings and documents | yes, since v0.104, with a Hunspell dictionary | UltraEdit |
+| A hex editor (the comparison shows dumps) | **no** | UltraEdit |
 | Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory | UltraEdit, SlickEdit |
 | Two texts, blocks and words marked, both edited | yes | UltraCompare, SlickEdit |
 | Leave out case, blanks, empty lines, lines with a text, columns | yes | UltraCompare |
@@ -143,6 +144,26 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
 | A design (a form) against another, control by control, and taken over | yes, since v0.102 and v0.103 (`docs/COMPARE.md`) | - |
 
+## Spelling (v0.104)
+
+**Tools, Spelling...** or F7 in the editor's window lists each word that the dictionary has not, how often
+it is there and the first line that has it. **Change all** puts the chosen or typed word in every place, as one
+edit; **Leave it** is for this time; **My word** keeps it in `~/.ood-editor/words.txt`.
+
+- **Looked at:** in a program its comments and strings; in Markdown all but code and addresses; in a plain
+  text everything. Not: words with digits, signs or capitals inside, in capitals only, of one or two letters, parts
+  of paths and addresses, and names that the program itself has. 200 words of programming are known.
+- **Dictionaries** are Hunspell's: a `.dic` and its `.aff`. Looked for in `~/.ood-editor/dictionaries`,
+  `DICPATH`, `/usr/share/hunspell`, `/usr/share/myspell` and LibreOffice's folders. None comes with this package,
+  each has a licence of its own. In a browser there is none until the person puts one there.
+- **Not read:** words put together of others. German and Dutch write many such words as one: they are
+  listed though they are right.
+
+Checked on 1 Jan 2027 against spylls (Hunspell in Python), which words are right: US English 110,905
+words, 15 different, all in capitals (not looked at here); British English 8708, Spanish 14,000, Italian 14,000:
+none; French 9657: 7; Dutch 7094: 65; German 12,847: 7. `src/OodSpell.cls` has no dialog, `src/OodSpellDlg.cls`
+is the window. Code: Claude (Opus 5.6).
+
 ## Next
 
-Spell checking in comments, strings and documents; texts of gigabytes.
+Texts of gigabytes.
