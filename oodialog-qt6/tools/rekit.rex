@@ -122,19 +122,19 @@ address system 'rm -rf "'kit'/tests/kit" && cp -r "'here'/kit/tests/kit" "'kit'/
 call copy here"/kit/README.md", kit"/"
 call rewrite kit"/README.md", "@VERSION@", opt.VERSION
 call rewrite kit"/NOTICE.txt", "ooDialog Linux kit" baseVersion~strip "--", "ooDialog Linux kit" opt.VERSION "--"
--- --extensions PACKAGE --designer PACKAGE (v0.44.0): the docking demo of oorexx_oodialog_extensions, with the classes of the
--- ooDialog Designer it stands on, into docking/
+-- --extensions PACKAGE --designer PACKAGE (v0.44.0): the demos of oorexx_oodialog_extensions, with the classes of the
+-- ooDialog Designer it stands on, into extensions/
 if opt.EXTENSIONS \== "" then do
   pack = opt.EXTENSIONS~strip("T", "/"); d = opt.DESIGNER~strip("T", "/")
   if \sysFileExists(pack"/src/OodDock.cls") | \sysFileExists(d"/src/OodSplitter.cls") then do
     log~log(.Log~ERROR, "--extensions needs src/OodDock.cls and --designer needs src/OodSplitter.cls")
     exit 1
   end
-  address system 'rm -rf "'kit'/docking" && mkdir "'kit'/docking" && cp "'pack'"/src/*.cls "'pack'"/README.md "'pack'"/PLAN.md "'pack'"/examples/*.rex "'kit'/docking/"'
+  address system 'rm -rf "'kit'/docking" "'kit'/extensions" && mkdir "'kit'/extensions" && cp "'pack'"/src/*.cls "'pack'"/README.md "'pack'"/PLAN.md "'pack'"/examples/*.rex "'kit'/extensions/"'
   do f over .array~of("OodSplitter.cls", "OodSurface.cls", "OodSurfaceDlg.cls", "OodPropertyGrid.cls", "OodFormCanvas.cls")
-    call copy d"/src/"f, kit"/docking/"
+    call copy d"/src/"f, kit"/extensions/"
   end
-  log~log(.Log~INFO, "docking demo from" pack)
+  log~log(.Log~INFO, "extensions from" pack)
 end
 -- --dbus PACKAGE (v0.31.0): the estate's D-Bus connector (dbusoorexx, Apache 2.0), built, for winsystm.cls's
 -- WindowsManager over AT-SPI: dbus.cls to rexx/, libdbusoorexx.so to lib/, the package (source, LICENSE, build.sh)

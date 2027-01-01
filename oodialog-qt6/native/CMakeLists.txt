@@ -17,4 +17,5 @@ find_library(OOREXX_LIB rexx HINTS ${OOREXX_PREFIX}/lib ${OOREXX_PREFIX}/lib64 R
 find_library(OOREXXAPI_LIB rexxapi HINTS ${OOREXX_PREFIX}/lib ${OOREXX_PREFIX}/lib64 REQUIRED)
 add_library(oodqt SHARED oodqt.cpp)
 target_include_directories(oodqt PRIVATE ${OOREXX_INCLUDE})
-target_link_libraries(oodqt PRIVATE Qt6::Widgets Qt6::PrintSupport ${OOREXX_LIB} ${OOREXXAPI_LIB})
+target_link_libraries(oodqt PRIVATE Qt6::Widgets Qt6::PrintSupport ${OOREXX_LIB} ${OOREXXAPI_LIB} ${CMAKE_DL_LIBS})
+target_link_options(oodqt PRIVATE "-Wl,-z,nodelete")   # v0.46.0: a sound thread held by its device may outlive the package

@@ -1,0 +1,31 @@
+# Copyright (c) 2026-2027 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# t63_resizeto (Qt only).  The size of .ood-dlg is the inside's; the picture's is the window's.
+wait .ood-title >> text=With a border
+click .ood-dlg button >> text=Lower
+sleep 700
+shot t63_1
+expect size .ood-dlg ==> 350 150
+click .ood-dlg button >> text=Higher
+sleep 700
+expect size .ood-dlg ==> 390 250
+# the user can still size it
+resize .ood-dlg => 300 180
+sleep 300
+expect size .ood-dlg ==> 300 180
+click .ood-dlg button >> text=Close
+wait .ood-title >> text=With a menu
+click .ood-dlg button >> text=Lower
+sleep 700
+shot t63_2
+click .ood-dlg button >> text=Higher
+sleep 700
+shot t63_3
+click .ood-dlg button >> text=Close
+wait .ood-title >> text=Fixed
+click .ood-dlg button >> text=Lower
+sleep 700
+shot t63_4
+expect size .ood-dlg ==> 350 150
+click .ood-dlg button >> text=Close

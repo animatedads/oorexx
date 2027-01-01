@@ -1,0 +1,13 @@
+# Copyright (c) 2027 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t61_sound.steps (v0.44.0).  The page's JavaScript looks at soundCount and soundPlay are
+# left out here: tests/qt/t64_sound does them, and reads the sound itself.
+# page steps: sha256 fcd1ffb5c57589dfd8761d2c17f5e6db1f96ca255c134ad7c0f4d24b0c8dc9fe
+wait .ood-dlg >> text=waiting
+click .ood-dlg >> text=Sounds
+wait .ood-dlg >> text=looping
+sleep 900
+click .ood-dlg >> text=Stop
+wait .ood-dlg >> text=stopped
+click .ood-dlg >> text=Close

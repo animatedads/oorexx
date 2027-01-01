@@ -1,0 +1,11 @@
+# Copyright (c) 2026-2027 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t60_treesort.steps (v0.43.3).  The page's two checks of the picture's style are one of its
+# colours here: at this place the goat shows another colour when it is repeated.
+# page steps: sha256 2aeca930adcfa0ff1b1787eb5adf11d425da8bfd2d9b060466b11118bc103c60
+wait .ood-dlg >> text=ready
+sleep 300
+expect pixel .ood-dlg @ 338 25 ==> #ffff99
+shot treesort
+click .ood-dlg >> text=Close
