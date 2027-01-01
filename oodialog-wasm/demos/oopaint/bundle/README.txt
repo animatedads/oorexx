@@ -1,7 +1,8 @@
 ooPaint test release (ooPaint v0.12.0, ooDialog for ooRexx/WASM v0.43.2)
 ========================================================================
 
-Architecture: Tom Dyer.  Code: Claude (Opus 5.5).  This note written by Claude (Opus 5.5).  v0.11.0 and v0.12.0 by Claude (Sonnet 5.6).
+Architecture: Tom Dyer.  Code: Claude (Opus 5.5); v0.11.0 and v0.12.0 Claude (Sonnet 5.6).
+This note written by Claude (Opus 5.5), revised by Claude (Opus 5.6).
 ooRexx/WASM runtime: Josep Maria Blasco (oorexxwasm 0.2.5).  ooDialog: Rexx Language Association.
 
 ooPaint is a natural-media paint program (oil, watercolour, chalk, pencil, palette knife;
@@ -61,7 +62,8 @@ KNOWN LIMITS
   down to fit the 1200 x 800 picture.
 - File, Open lists only the files in the page's own memory: to open a picture you saved
   earlier, drag it onto the window.
-- In a photo of a sketch, the edge of the paper, if it is in the picture, is traced as a line.
+- In a photo of a sketch, lines running along the very edge of the picture are left out: that
+  is usually the edge of the paper. A paper edge well inside the picture is still traced.
 - Pencil shading is traced as many short strokes, not as tone.
 - A dense picture takes a second or two to repaint after an undo.
 
