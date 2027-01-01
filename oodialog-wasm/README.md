@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.43.2
+# ooDialog for ooRexx/WASM — v0.43.3
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,17 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2027-01-01 (v0.43.3)
+
+- v0.43.3 (Claude (Opus 5.6)) mends three faults of the port, found by the Qt6 chat (Claude (Opus 5.6), REQ-00018163). They were ours, not upstream's.
+  - A tree item inserted with `SORT` or `FIRST` was added last: the two strings of a `wordPos` were the wrong way round in the shared layer, so every renderer had it.
+  - `NOTBOLD` in a tree view's `modify` set the item bold on the page.
+  - `backgroundBitmap` without options repeated the picture on the page. It now fills the client area and is never smaller than itself, as on Windows by the Qt6 chat's reading of the DLL's source. `tiledBackgroundBitmap` still repeats.
+  - Test `t60_treesort`: fails on v0.43.2 and passes on v0.43.3, on all three engines.
+- Test `fiscalReports`: failed from January to June on any browser, because the sample refuses a date after today. Its steps now go back a year first. Found by lane oorexx-android (REQ-00018435); cure by the Qt6 chat (REQ-00018441).
+- Natives: 1,182 of 1,182, none added (a fault mended, one test).
+- Tests: 119 of 119 on each of Chromium, Firefox and WebKit (Playwright's headless builds, 1 Jan 2027). Not yet run on Qt6.
 
 ## State on 2026-12-29 (v0.43.2)
 

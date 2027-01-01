@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.39.0)
+# ooDialog on Linux: Qt6 renderer (v0.43.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,51 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.43.0 (31 Dec 2026): the faults the option audit left
+
+Coding: Claude (Opus 5.6).  On top of v0.42.0.
+
+- **NUMBER on a MULTILINE edit** did nothing; it now drops all but digits, as the page.
+- **A MULTILINE edit's modified flag** was not set by typing, so `isModified` answered 0.
+- **A tree's `sortChildren`** put capitals first under the C locale.
+- **`backgroundBitmap`** repeated a small picture; Windows fills the dialog with it. It does now, also after a resize. `tiledBackgroundBitmap` still repeats.
+- New step `expect pixel`, new test `tests/qt/t61_leftovers`. `OPTIONS_AUDIT.md` is brought up to date and one wrong statement in it corrected.
+- **Checks:** the whole suite on main `b0b920e`, nothing merged locally: 133 of 133 offscreen and 133 of 133 on xcb.
+- **1 January 2027, a test only:** `tests/steps/fiscalReports.qt.steps` failed from January to June, because the program's range of dates ends today and the next half of the year was refused. The test now goes back a year first. Tried on 1 January and, with a pretended clock, on 30 June, 1 July, 31 December and 29 February. The other 132 tests passed offscreen on 1 January. Coding: Claude (Opus 5.6).
+
+## v0.42.0 (31 Dec 2026): option words the page honoured and this renderer did not
+
+Coding: Claude (Sonnet 5.6).  On top of v0.41.0.  `OPTIONS_AUDIT.md` lists 90 pairs of control and option word, comparing the code of the two renderers.
+
+- **SORT** on a combo box did not sort added items; on a list box capitals came before small letters.
+- **UPPER and LOWER** on a MULTILINE edit did nothing.
+- **CENTER and RIGHT** on a MULTILINE edit did nothing.
+- Left: NUMBER on a MULTILINE edit; tree items' SORT follows the machine's locale.
+- New test `tests/qt/t60_options`.
+- **Checks:** the whole suite, on main `e3dcbab` with the ooPaint branch `oopaint-v0.12` merged locally: 132 of 132 offscreen and 132 of 132 on xcb.
+
+## v0.41.0 (31 Dec 2026): a qualification round is one tool with a running log
+
+Coding: Claude (Sonnet 5.6).  On top of v0.40.0; qualified on animatedads/oorexx main `e3dcbab` (designer v0.95) with the ooPaint chat's PR #57 (branch `oopaint-v0.10`, `1556005`) merged into it locally.
+
+- **`tools/oodqt_round.rex`** runs the whole suite twice, offscreen and then on xcb under `xvfb-run`, and says each test as it finishes, counted, so a run of 20 minutes or more is not a black box. It takes the options of `oodqt_suite.rex` but `--platform`, and `--logs DIR` for the two full logs (`--timeout SECONDS`, 3000, for each run). It ends with both "suite on" lines, every FAIL line and the stale-dialect line, and exits 0 only if both runs ran to their end and passed everything. It logs through `oorexx_logging` (`ToolProgress`), as the suite does.
+
+```
+rexx tools/oodqt_round.rex --logs /tmp/round --wasm ../oodialog-wasm --samples /path/to/samples/windows/oodialog
+```
+
+- No change in the renderer's code but its version.
+- **Checks:** the tool's own run: 131 of 131 offscreen and 131 of 131 on xcb, the numbers `suite.sh` gave the same day before the tool. Tried also with a failing test (named in both runs, exit 1), a 3 s timeout ("NO RESULT", exit 1) and a missing `--logs` (usage, exit 2). Licence check: 0 of 141 files without the header.
+
+## v0.40.0 (30 Dec 2026): ooPaint v0.10.0 opens JPEG and PNG on Linux
+
+Coding: Claude (Fable 5.2).  Qualified on animatedads/oorexx main `60782f5` with the ooPaint chat's PR #57 (branch `oopaint-v0.10`, `1556005`) merged into it locally.  **Merge this after #57:** on ooPaint v0.9.0 the t55 dialect below fails, because v0.9.0 still says it has no decoder.
+
+- **ooPaint v0.10.0 calls this renderer's `imagePPM`** (v0.38.0), so a dropped or opened JPEG, PNG or GIF is decoded on Linux and traced, as in the browser. The `t55_oopaint_drop` dialect now expects what the page expects: the PNG and the JPEG each traced onto its own sketch layer, 5 to 9 lines and no hatching. The page's steps did not change, so the dialect names the same steps file; it is the program that changed.
+- `tests/qt/t58_imageppm` has a phone's photo: 4000 x 3000 stored on its side (EXIF orientation 6) comes back upright and fitted, 600 x 800 in 1200 x 800. Dropped on ooPaint v0.10.0 by hand, such a photo is traced upright.
+- No change in the renderer's code but its version.
+- **Checks:** suite 131 of 131, offscreen and on xcb, on main `60782f5` with #57 merged in; ooPaint v0.10.0's six tests, `undotest` and `phototest` pass.
 
 ## v0.39.0 (29 Dec 2026): oodialog-wasm v0.43.2 (main 377283a)
 

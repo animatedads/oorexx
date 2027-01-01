@@ -1,0 +1,8 @@
+setText keeps its case: Set
+combo places 1 1 2 2
+combo items apple apple Mango pear
+list places 1 1 2 2
+list items apple apple Mango pear
+upper ACDB
+lower mixed
+t60 ended 1

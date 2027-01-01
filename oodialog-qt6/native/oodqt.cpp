@@ -353,6 +353,51 @@ QApplication *app = nullptr;
 
 bool has(const QString &opts, const char *word) { return opts.contains(QLatin1String(word), Qt::CaseInsensitive); }
 
+// A multi-line edit's NUMBER, UPPER and LOWER (ES_NUMBER, ES_UPPERCASE, ES_LOWERCASE; v0.42.0, NUMBER v0.43.0): the text put right
+// after the user changed it, as the page's input handler does, in the same undo step as the typing; the caret keeps its place.
+void editPutRight(QPlainTextEdit *t, bool number, bool up, bool low) {
+    if (t->property("oodByProgram").toBool()) return;          // setText keeps the program's own text
+    const QString was = t->toPlainText();
+    auto right = [=](const QString &text) {
+        QString out;
+        for (QChar ch : text) if (!number || (ch >= '0' && ch <= '9')) out += up ? ch.toUpper() : low ? ch.toLower() : ch;
+        return out;
+    };
+    const QString now = right(was);
+    if (now == was) return;
+    const int anchor = right(was.left(t->textCursor().anchor())).size(), at = right(was.left(t->textCursor().position())).size();
+    const int top = t->verticalScrollBar()->value(), left = t->horizontalScrollBar()->value();
+    QSignalBlocker hush(t);
+    QTextCursor all(t->document());
+    all.joinPreviousEditBlock();
+    all.select(QTextCursor::Document);
+    all.insertText(now);
+    all.endEditBlock();
+    QTextCursor back = t->textCursor();
+    back.setPosition(anchor);
+    back.setPosition(at, QTextCursor::KeepAnchor);
+    t->setTextCursor(back);
+    t->verticalScrollBar()->setValue(top);
+    t->horizontalScrollBar()->setValue(left);
+}
+
+// The order of a sorted list, combo box or tree (LBS_SORT, CBS_SORT, TVI_SORT): capitals and small letters alike, whatever the locale.
+int sortCompare(const QString &x, const QString &y) { return QString::localeAwareCompare(x.toCaseFolded(), y.toCaseFolded()); }
+
+// v0.43.0: the picture behind a dialog.  TILE repeats it (tiledBackgroundBitmap); otherwise it fills the client area, and is never
+// drawn smaller than it is (ooDialog's drawBackgroundBmp), also after a resize.
+struct Backdrop : QObject {
+    QWidget *host; QPixmap pic; bool tile;
+    Backdrop(QWidget *w, const QPixmap &px, bool t) : QObject(w), host(w), pic(px), tile(t) { setObjectName("oodBackdrop"); w->installEventFilter(this); draw(); }
+    void draw() {
+        QPalette p = host->palette();
+        p.setBrush(QPalette::Window, QBrush(tile ? pic : pic.scaled(host->size().expandedTo(pic.size()))));
+        host->setPalette(p);
+        host->setAutoFillBackground(true);
+    }
+    bool eventFilter(QObject *o, QEvent *e) override { if (e->type() == QEvent::Resize && !tile) draw(); return QObject::eventFilter(o, e); }
+};
+
 QString plain(const QString &text) {             // "&Name" -> "Name", "&&" -> "&"
     QString out;
     for (int i = 0; i < text.size(); ++i) {
@@ -1544,7 +1589,7 @@ QString tvOp(Dlg *d, int id, std::shared_ptr<Tv> T, const QString &name, const Q
         nd.open = opts.contains("EXPANDED", Qt::CaseInsensitive); nd.bold = opts.contains("BOLD", Qt::CaseInsensitive);
         T->nodes[nid] = nd;
         if (b == "FIRST") list.insert(list.begin(), nid);
-        else if (b == "SORT") { size_t k = 0; while (k < list.size() && QString::localeAwareCompare(T->nodes[list[k]].text, text) <= 0) ++k; list.insert(list.begin() + k, nid); }
+        else if (b == "SORT") { size_t k = 0; while (k < list.size() && sortCompare(T->nodes[list[k]].text, text) <= 0) ++k; list.insert(list.begin() + k, nid); }
         else if (b == "LAST" || b.isEmpty()) list.push_back(nid);
         else { auto at = std::find(list.begin(), list.end(), b.toInt()); if (at == list.end()) list.push_back(nid); else list.insert(at + 1, nid); }
         tvLater(T); return QString::number(nid);
@@ -3364,6 +3409,16 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
             if (has(c.opts, "NOBORDER")) t->setFrameShape(QFrame::NoFrame);          // v0.33.0, as the one-line edit
             if (has(c.opts, "HSCROLL") || has(c.opts, "AUTOSCROLLH")) { t->setLineWrapMode(QPlainTextEdit::NoWrap); if (!has(c.opts, "HSCROLL")) t->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff); }   // (a bar only with HSCROLL) v0.38.0: no wrapping, as Windows (WS_HSCROLL, ES_AUTOHSCROLL) and the page; the designer chat, REQ-00016905
             if (has(c.opts, "NOWANTRETURN")) { t->setProperty("oodNoReturn", true); t->installEventFilter(new NoReturn(t)); }
+            if (has(c.opts, "CENTER") || has(c.opts, "RIGHT")) {            // v0.42.0, ES_CENTER and ES_RIGHT: as the one-line edit
+                QTextOption o = t->document()->defaultTextOption();
+                o.setAlignment(has(c.opts, "CENTER") ? Qt::AlignHCenter : Qt::AlignRight);
+                t->document()->setDefaultTextOption(o);
+            }
+            const bool number = has(c.opts, "NUMBER"), up = has(c.opts, "UPPER"), low = has(c.opts, "LOWER");
+            QObject::connect(t, &QPlainTextEdit::textChanged, t, [d, id, t, number, up, low] {      // connected before the notices, which then read the text put right
+                if (number || up || low) editPutRight(t, number, up, low);
+                if (!t->property("oodByProgram").toBool() && t->document()->isModified()) d->ctrls[id].modified = true;      // v0.43.0, EM_GETMODIFY; a change of font alone does not count
+            });
             QObject::connect(t, &QPlainTextEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
             c.el = c.main = t;
         } else {
@@ -3386,7 +3441,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
     } else if (c.kind == "LIST") {
         auto *l = new QListWidget(parent);
         if (has(c.opts, "MULTI")) l->setSelectionMode(has(c.opts, "EXTSEL") ? QAbstractItemView::ExtendedSelection : QAbstractItemView::MultiSelection);
-        if (has(c.opts, "SORT")) l->setSortingEnabled(true);
+        if (has(c.opts, "SORT")) l->setProperty("oodSort", true);      // v0.42.0: placed by "add" (LB_INSERTSTRING does not sort)
         QObject::connect(l, &QListWidget::currentRowChanged, [d, id, l] { if (!l->property("oodByProgram").toBool()) cmd(d, d->ctrls[id], 1); });   // LBN_SELCHANGE: the user's change only (v0.21.0)
         QObject::connect(l, &QListWidget::itemDoubleClicked, [d, id] { cmd(d, d->ctrls[id], 2); });
         c.el = c.main = l;
@@ -3394,7 +3449,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         auto *b = new QComboBox(parent);
         const bool droplist = has(c.opts, "LIST") && !has(c.opts, "SIMPLE");
         b->setEditable(!droplist);
-        if (has(c.opts, "SORT")) b->setInsertPolicy(QComboBox::InsertAlphabetically);
+        if (has(c.opts, "SORT")) { b->setProperty("oodSort", true); b->setInsertPolicy(QComboBox::InsertAlphabetically); }
         if (!droplist) {
             b->setInsertPolicy(QComboBox::NoInsert);     // Enter in the edit adds no item, as on Windows
             b->installEventFilter(new SelectOnFocus(b));  // and taking the focus selects the edit's text
@@ -4886,7 +4941,7 @@ QString call(const QString &name, const QString &payload) {
             }
             case 0x1113: {                                                                                // TVM_SORTCHILDREN: l the item (TVI_ROOT or none: the top level), w the levels below too
                 Tv &T = *c.tv;
-                auto by = [&T](int x, int y) { return QString::localeAwareCompare(T.nodes[x].text, T.nodes[y].text) < 0; };
+                auto by = [&T](int x, int y) { return sortCompare(T.nodes[x].text, T.nodes[y].text) < 0; };
                 std::function<void(std::vector<int> &)> sortList = [&](std::vector<int> &list) {
                     std::stable_sort(list.begin(), list.end(), by);
                     if (w) for (int k : list) sortList(T.nodes[k].kids);
@@ -5006,7 +5061,7 @@ QString call(const QString &name, const QString &payload) {
         if (auto *t = qobject_cast<QPlainTextEdit *>(c.main)) {
             switch (msg) {
             case 0xB8: return c.modified ? "1" : "0";
-            case 0xB9: c.modified = w != 0; return "0";
+            case 0xB9: c.modified = w != 0; t->document()->setModified(w != 0); return "0";
             case 0xBA: return QString::number(t->blockCount());
             case 0xB5: {                                   // EM_SCROLL: line up, line down, page up, page down; lines moved in the low word
                 QScrollBar *sb = t->verticalScrollBar();
@@ -5252,11 +5307,8 @@ QString call(const QString &name, const QString &payload) {
             auto it = images.find(oa);
             if (it == images.end()) return "0";
             QWidget *t = c ? c->el : d->client;
-            QPalette p = t->palette();
-            const QPixmap px = has(ob, "STRETCH") ? it->second.second.scaled(t->size()) : it->second.second;
-            p.setBrush(QPalette::Window, QBrush(px));
-            t->setPalette(p);
-            t->setAutoFillBackground(true);
+            delete t->findChild<QObject *>("oodBackdrop", Qt::FindDirectChildrenOnly);
+            new Backdrop(t, it->second.second, has(ob, "TILE"));
             return "1";
         }
         if (op == "mouseSub") {                           // connect one mouse event of the dialog (id 0) or a control
@@ -5288,7 +5340,7 @@ QString call(const QString &name, const QString &payload) {
             if (!c) { d->win->setWindowTitle(oa); return "1"; }
             if (c->stb) { c->stb->parts[0].text = oa; stbRender(*c->stb); return "1"; }   // (WM_SETTEXT of a status bar: its first part)
             if (auto *e = qobject_cast<QLineEdit *>(m)) { e->setText(oa); return "1"; }
-            if (auto *t = qobject_cast<QPlainTextEdit *>(m)) { t->setPlainText(QString(oa).replace("\r\n", "\n")); return "1"; }
+            if (auto *t = qobject_cast<QPlainTextEdit *>(m)) { t->setProperty("oodByProgram", true); t->setPlainText(QString(oa).replace("\r\n", "\n")); t->setProperty("oodByProgram", QVariant()); return "1"; }
             if (auto *cb = qobject_cast<QComboBox *>(m)) { if (cb->isEditable()) cb->setEditText(oa); return "1"; }
             c->rawText = oa;
             if (auto *l = qobject_cast<QLabel *>(m)) l->setText(plain(oa));
@@ -5506,8 +5558,13 @@ QString call(const QString &name, const QString &payload) {
         auto *cb = qobject_cast<QComboBox *>(m);
         if (op == "add" || op == "insert") {
             const QString text = op == "add" ? oa : ob;
-            const int at = op == "add" ? -1 : oa.toInt();
-            if (lw) { if (at < 0 || at >= lw->count()) { lw->addItem(text); return QString::number(lw->row(lw->findItems(text, Qt::MatchExactly).value(0))); } lw->insertItem(at, text); return QString::number(at); }
+            int at = op == "add" ? -1 : oa.toInt();
+            const bool sorted = op == "add" && m->property("oodSort").toBool();
+            if (sorted && (lw || cb)) {                   // v0.42.0, CBS_SORT and LBS_SORT: after the last item not above it, case apart, as the page
+                const int n = lw ? lw->count() : cb->count();
+                for (at = 0; at < n && sortCompare(lw ? lw->item(at)->text() : cb->itemText(at), text) <= 0; ++at) {}
+            }
+            if (lw) { if (at < 0 || at >= lw->count()) { lw->addItem(text); return QString::number(sorted ? lw->count() - 1 : lw->row(lw->findItems(text, Qt::MatchExactly).value(0))); } lw->insertItem(at, text); return QString::number(at); }
             if (cb) {
                 // Qt makes the first item added the current one.  Windows leaves an editable combo's edit as it
                 // was, and so does the page's datalist input; a drop-down list keeps Qt's way, as the page's <select> does.
@@ -5515,7 +5572,7 @@ QString call(const QString &name, const QString &payload) {
                 const QString edit = cb->currentText();
                 QSignalBlocker hush(cb);
                 int r;
-                if (at < 0 || at >= cb->count()) { cb->addItem(text); r = cb->findText(text); } else { cb->insertItem(at, text); r = at; }
+                if (at < 0 || at >= cb->count()) { cb->addItem(text); r = sorted ? cb->count() - 1 : cb->findText(text); } else { cb->insertItem(at, text); r = at; }
                 if (was < 0 && cb->isEditable()) { cb->setCurrentIndex(-1); cb->setEditText(edit); }
                 return QString::number(r);
             }
@@ -7357,7 +7414,7 @@ void stepTick() {
             return;
         }
     }
-    if (verb == "eval" || (verb == "expect" && !rest.startsWith("text ") && !rest.startsWith("value ") && !rest.startsWith("size ") && !rest.startsWith("moved ")))
+    if (verb == "eval" || (verb == "expect" && !rest.startsWith("text ") && !rest.startsWith("value ") && !rest.startsWith("size ") && !rest.startsWith("moved ") && !rest.startsWith("pixel ")))
         stepFailed(line, "a JavaScript step: give this test a Qt steps file, NAME.qt.steps in oodialog-qt6/tests/steps");
     if (verb == "expect") {                               // expect text|value|size SELECTOR ==> VALUE  (the Qt dialect; size is "W H" in pixels)
         const QString what = rest.section(' ', 0, 0), sel = rest.section(' ', 1).section(" ==> ", 0, 0), want = rest.section(" ==> ", 1);
@@ -7368,6 +7425,14 @@ void stepTick() {
             const QString moved = o && now != markedState ? "True" : "False";
             if (moved.compare(want, Qt::CaseInsensitive) == 0) { done(); return; }
             if (steps->since.elapsed() > 5000) stepFailed(line, "got " + moved + " (" + now + ")");
+            return;
+        }
+        if (what == "pixel") {                            // v0.43.0: expect pixel SELECTOR @ x y ==> #rrggbb: the colour the widget shows there
+            const QStringList at = sel.section(" @ ", 1).split(' ', Qt::SkipEmptyParts);
+            auto *pw = qobject_cast<QWidget *>(find(sel.section(" @ ", 0, 0), &why));
+            const QString colour = pw ? pw->grab(QRect(at.value(0).toInt(), at.value(1).toInt(), 1, 1)).toImage().pixelColor(0, 0).name() : why;
+            if (colour == want) { done(); return; }
+            if (steps->since.elapsed() > 5000) stepFailed(line, "got " + colour);
             return;
         }
         const QString got = what == "size" ? (ow ? QString::number(ow->width()) + " " + QString::number(ow->height()) : QString()) : o ? valueOf(o) : QString();
@@ -7934,7 +7999,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.39.0",
+    "0.43.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

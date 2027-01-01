@@ -1,0 +1,7 @@
+wait .ood-dlg >> text=ready
+sleep 300
+# the picture is not repeated and covers the client area: its size is the larger of the client area and the picture
+expect getComputedStyle(document.querySelector('.ood-client')).backgroundRepeat ==> no-repeat
+expect document.querySelector('.ood-client').style.backgroundSize.replace(/ /g, '') ==> max(100%,152px)max(100%,178px)
+shot treesort
+click .ood-dlg >> text=Close

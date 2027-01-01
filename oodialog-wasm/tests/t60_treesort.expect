@@ -1,0 +1,5 @@
+SORT:  apple, Banana, Mango, pear
+then:  minus one, zero, apple, after apple, Banana, Mango, pear, last, omitted
+BOLD:    [BOLD]
+NOTBOLD: []
+done

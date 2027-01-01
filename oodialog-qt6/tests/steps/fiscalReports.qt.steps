@@ -15,6 +15,10 @@ click .ood-dtp [data-cb="XXX"]
 press ArrowUp
 sleep 600
 expect dtpCb XXX ==> half
+# a year back first (the last field): the program's range ends today, so from January to June the next half of this year is refused
+click .ood-dtp >> nth=0 >> .ood-dtp-f >> nth=9
+press ArrowDown
+sleep 600
 # the page's check: the number field is First or Second before (by today's date), and the other after
 expect dtpCbKeep XX ==> kept
 click .ood-dtp [data-cb="XX"]

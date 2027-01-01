@@ -1,6 +1,6 @@
-# ooPaint: natural-media painting in ooDialog (v0.9.0)
+# ooPaint: natural-media painting in ooDialog (v0.12.0)
 
-Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5).
+Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5); the v0.11.0 and v0.12.0 parts (undo of Dry and Clear; the edges of photos) coded and written by Claude (Sonnet 5.6).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
 
 ooPaint is a paint program built only from ooDialog's own classes: a UserDialog with a
@@ -229,11 +229,18 @@ thickness and wet flag before the cell's first change (`PigmentGrid~startJournal
 `stopJournal`); the layer's drying clock and its command count are kept with it. Undoing that
 stroke, when it is the last command on its layer, puts the cells back
 (`PaintDocument~undoInPlace`) and only draws: the layer is not dirty, it is the lowest that
-changed. Anything else (a stroke from a loaded file, a Dry, a Clear, a journal no longer kept)
-is undone by the rebuild, as before. Journals are kept for the last 16 strokes made with the
-pointer. `undotest` (below) checks that after two strokes, oil and eraser, are undone in place
+changed. Anything else (a stroke from a loaded file, a journal no longer kept) is undone by the
+rebuild, as before. Journals are kept for the last 16 commands (a stroke is one; Dry all layers
+is one per layer).
+
+**Dry and Clear (v0.11.0).** Undoing Dry all layers used to leave the layers dry: the step left
+the record but nothing put the water back. Each layer's Dry now keeps a journal of the cells it
+dries, and the undo restores them; no colour changes, so nothing is drawn. Clear throws the grid
+away, so it keeps a snapshot of the whole grid (`PigmentGrid~snapshot`, `restoreSnapshot`); its
+undo puts the grid back and draws, without working the layer again (0.68 s in Chromium for the
+demo's paint layer, one run). `undotest` (below) checks that after two strokes, oil and eraser, are undone in place
 every cell's colour, wetness and thickness, the wet cells and the drying clocks are as in a
-picture that never had them.
+picture that never had them, and the same after Dry all layers and after Clear are undone.
 
 Undo of a stroke on the demo picture (t42), measured on this machine: 2.29 s on v0.8.0, 0.67 s
 on v0.9.0 in Chromium, 0.74 s in Firefox 155 and in WebKit 26.6; what is left is the drawing of
@@ -325,7 +332,7 @@ Without ooDialog (any ooRexx 5, run from `demos/oopaint`): `rexx tests/modeltest
 `sketch_photo.bmp`, the same drawing made dim, uneven and faint, is, and traces to at least
 half its lines; every provider gives the same record) and `rexx tests/undotest.rex` (undo in
 place leaves every grid as a picture without the strokes; with the restore switched off it
-fails: 7,510 wet cells against 7,198).
+fails: 7,510 wet cells against 7,198, and 0 against 75,205 and 7,198 for Dry and Clear).
 
 **A test bundle for someone else.** `bundle/` holds the page, the local servers and the start
 scripts of a zip that runs ooPaint in a browser with nothing installed: `start-windows.bat`
@@ -353,21 +360,27 @@ reason they send no window message (status text is set only from button and list
   seconds.
 - **Mixing happens within a layer, as in ArtRage.**
 - **The scroll bars follow the view when the thumb is let go,** not while it is dragged.
-- **JPEG, PNG, GIF and WebP are read only in the browser (v0.7.0).** `HostImageReader` hands
-  them to the worker's `createImageBitmap` through `JsKernels~decode` (with `js.cls`'s `~await`):
-  the browser applies the picture's orientation and colour space; ooPaint draws it on white (a
-  transparent PNG would otherwise be black), fits it within 1200 x 800 (the tracer uses no
-  more) and reads the result as a binary PPM. `RexxKernels` has no decoder, so on Windows and
-  Qt such a picture is refused with that reason; a Qt decoder (QImage) would be one more
-  `decode`.
+- **JPEG, PNG, GIF and WebP are read in the browser (v0.7.0) and on the Qt6 renderer
+  (v0.10.0), not on Windows.** `HostImageReader` asks the kernels to `decode`. `JsKernels`
+  gives the file to the worker's `createImageBitmap` (with `js.cls`'s `~await`): the browser
+  applies the picture's orientation and colour space; ooPaint draws it on white (a transparent
+  PNG would otherwise be black), fits it within 1200 x 800 (the tracer uses no more) and reads
+  the result as a binary PPM. A provider with no decoder of its own (`RexxKernels`, which the
+  Qt6 renderer and Windows use) asks the renderer: from Qt6 renderer v0.38.0,
+  `.js~page["__ood"]~imagePPM(bytes, maxWidth, maxHeight)` answers the same PPM from QImage
+  (on white, EXIF orientation, sRGB; JPEG, PNG, GIF, BMP, ICO, SVG, and WebP where Qt's image
+  formats plugin is installed). Where there is none (Windows: no `js.cls`; the page: no
+  `imagePPM`) such a picture is refused with that reason.
 - **Check boxes set in initDialog do not reach the page on ooDialog/WASM** (and setCheckState
   there does not return). ooPaint sets them again on the dialog's first activation
   (connectActivate). Reported to the port; both still so on v0.42.1 (checked 22 Dec 2026).
 - **Bytes from JavaScript are cut at the first NUL.** In `js.cls` of oorexxwasm 0.2.5,
   `.js~bytes` stops at the first `"00"x`. `JsKernels` sends its grids as Base64 and takes
   results back through `~js.byteString`. Reported to the port lane.
-- **The paper's edge in a photo is traced as a line,** and where a shadow meets a dark border
-  short strokes are left at the edge.
+- **A photo's edges (v0.12.0).** Lines lying wholly in a side's outer 8 percent are left out
+  where together they run along at least half that side: the paper's edge and the shadow beside
+  it. A line of the drawing that runs along a side that close (a ground line at the very foot of
+  a photo) is left out with them; a paper edge further in than 8 percent is still traced.
 - **A dropped file opens at the top left of the picture,** as File, Open does; an import is
   centred.
 - **No native kernels on Windows or Qt yet.** There the tracer uses `RexxKernels`.

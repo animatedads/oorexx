@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.43.2"
+  return "0.43.3"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -8086,7 +8086,7 @@ noPackage:
   if a~hasIndex(2) then do
     after = a[2]~strip~upper
     if after~left(4) == "TVI_" then after = after~substr(5)
-    if after~wordPos("FIRST LAST SORT ROOT") == 0 then after = self~number(after)
+    if "FIRST LAST SORT ROOT"~wordPos(after) == 0 then after = self~number(after)
     if after == "ROOT" then after = "LAST"
   end
   h = self~op(self_, "tv.ins", parent, after, self~opt(a, 3) || self~sep || self~opt(a, 6)~upper)

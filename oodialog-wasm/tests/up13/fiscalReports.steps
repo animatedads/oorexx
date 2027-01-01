@@ -12,8 +12,12 @@ click .ood-dtp [data-cb="XXX"]
 press ArrowUp
 sleep 600
 expect document.querySelector('.ood-dtp [data-cb="XXX"]').textContent ==> half
-eval window.before = document.querySelector('.ood-dtp [data-cb="XX"]').textContent
+# the year back by one, so that both halves are in the past: the sample's range ends today, and a date after it is refused
+click .ood-dtp-f >> nth=-1
+press ArrowDown
+sleep 600
 # Up in the number field (XX): the next half; First <-> Second
+eval window.before = document.querySelector('.ood-dtp [data-cb="XX"]').textContent
 click .ood-dtp [data-cb="XX"]
 press ArrowUp
 sleep 600

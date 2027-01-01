@@ -32,6 +32,9 @@ return 0
   say "wide.png in 1000 x 1000" self~head(p)
   p = r~imagePPM(self~bytes(here"wide.png"), 0, 50)
   say "wide.png in any x 50" self~head(p)
+  -- a phone's photo, 4000 x 3000 stored on its side: upright and fitted in ooPaint's 1200 x 800 (v0.40.0; the ooPaint chat asked)
+  p = r~imagePPM(self~bytes(here"phone.jpg"), 1200, 800)
+  say "phone.jpg in 1200 x 800" self~head(p) "at 300,100" self~near(p, 300, 100) "at 300,700" self~near(p, 300, 700)
   -- not a picture: a line that does not start with P6
   p = r~imagePPM(self~bytes(here"notes.txt"))
   say "notes.txt" p~left(34)

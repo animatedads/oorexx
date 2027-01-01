@@ -336,8 +336,8 @@
    The pseudo bit-level surface of a layer
    ====================================================================== */
 ::class PigmentGrid public
-::constant module_version "0.3.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_version "0.4.0"
+::constant module_lastChanged "2026-12-31"
 ::attribute cell get
 ::attribute cols get
 ::attribute rows get
@@ -375,6 +375,17 @@
     if was[4] then wetCells~put(i)
     else wetCells~remove(i)
   end
+::method snapshot                  -- the whole grid as it is: for restoreSnapshot (a Clear has no journal)
+  expose colour wet thick wetCells
+  return .array~of(colour~copy, wet~copy, thick~copy, wetCells~copy)
+::method restoreSnapshot
+  expose colour wet thick wetCells journal
+  use strict arg s
+  journal = .nil
+  colour = s[1]~copy
+  wet = s[2]~copy
+  thick = s[3]~copy
+  wetCells = s[4]~copy
 ::method clear
   expose cols rows colour wet thick wetCells journal
   journal = .nil
@@ -588,8 +599,8 @@
 
 
 ::class PaintDocument public
-::constant module_version "0.4.0"
-::constant module_lastChanged "2026-12-29"
+::constant module_version "0.5.0"
+::constant module_lastChanged "2026-12-31"
 ::attribute width get
 ::attribute height get
 ::attribute cell get
@@ -723,7 +734,8 @@
   state = cmd~undoState
   if state == .nil then return .false
   if layer~commands~items \== state[3] - 1 then return .false
-  layer~grid~restore(state[1])
+  if state[1]~isA(.Array) then layer~grid~restoreSnapshot(state[1])     -- a Clear: the whole grid
+  else layer~grid~restore(state[1])                                     -- a journal of changed cells
   layer~lastTime = state[2]
   cmd~undoState = .nil
   return .true
@@ -922,12 +934,21 @@
 ::method dryAll                    -- the Dry command on every layer, as one step
   expose layers
   pairs = .array~new
+  states = .array~new
   do L over layers
     cmd = .DryCommand~new
+    prior = L~lastTime
+    L~grid~startJournal                                    -- the water that goes, kept for undo
     cmd~execute(.PaintContext~new(self, 1, .NullRenderer~new)~forLayer(L))
+    journal = L~grid~stopJournal
     pairs~append(.array~of(L, cmd))
+    states~append(.array~of(journal, prior))
   end
   self~record(pairs)
+  do i = 1 to pairs~items
+    L = pairs[i][1]
+    self~keepUndo(pairs[i][2], .array~of(states[i][1], states[i][2], L~commands~items))
+  end
 ::method saveAs                    -- the vector record as text
   expose width height layers paper
   use strict arg path
@@ -2387,14 +2408,15 @@
 
 
 ::class HostImageReader public
-/* JPEG, PNG, GIF and WebP, decoded by the platform rather than in ooRexx: in
-   the browser the worker's createImageBitmap does it (through JsKernels), with
+/* JPEG, PNG, GIF and WebP, decoded by the platform rather than in ooRexx: on
+   the Qt6 renderer QImage does it (PaintKernels~decode asks the renderer's
+   imagePPM); in the browser the worker's createImageBitmap does it (through JsKernels), with
    the picture's own orientation and colour space, drawn on white so that a
    transparent PNG is not black, and fitted within 1200 x 800 (the tracer can
    use no more).  The result is a binary PPM, read by PnmImageReader.  Where
-   the kernels have no decoder (RexxKernels: Windows, Qt) the reader says so. */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-24"
+   there is no decoder (Windows) the reader says so. */
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-30"
 ::constant MAX_WIDTH 1200
 ::constant MAX_HEIGHT 800
 ::method kind class                -- the format of these bytes, or ""
@@ -2415,8 +2437,8 @@
   k = .PaintKernels~best
   ppm = k~decode(bytes, self~MAX_WIDTH, self~MAX_HEIGHT)
   if ppm~left(2) == "P6" then return .PnmImageReader~read(ppm, kind)
-  if ppm \== "" then return "a" kind "picture the browser could not decode ("ppm")"
-  return "a" kind "picture: ooPaint has" kind "decoded by the browser, and the" k~name "kernels here have no decoder; save it as BMP"
+  if ppm \== "" then return "a" kind "picture that could not be decoded ("ppm")"
+  return "a" kind "picture, and there is no decoder for it here (the browser and the Qt6 renderer have one); save it as BMP"
 
 ::class PnmImageReader public
 /* Netpbm pictures in binary form: P5 (grey) and P6 (colour), 8 bits. */
@@ -2493,8 +2515,8 @@
    floating point and one counting in Rexx decimals cannot disagree.
    .PaintKernels~best is the first registered provider that loads here
    (.PaintRegistry~registerKernels; JavaScript first, ooRexx last). */
-::constant module_version "0.1.0"
-::constant module_lastChanged "2026-12-12"
+::constant module_version "0.2.0"
+::constant module_lastChanged "2026-12-30"
 ::method best class                -- the fastest provider this platform has, chosen once
   expose best
   if var("BEST") then return best
@@ -2517,6 +2539,20 @@
 ::method paper abstract            -- paper(greys, cols, rows, block, percent, threshold): one byte a block, its percent-th grey, 0 where that is darker than threshold (no paper)
 ::method grow abstract             -- grow(ink, w, h): the ink and every cell touching it (8 ways), the border kept empty
 ::method decode                    -- decode(bytes, maxWidth, maxHeight): a JPEG, PNG, GIF or WebP file as binary PPM (P6) on white, fitted within the size; "" where the platform has no decoder
+/* A provider with no decoder of its own asks the renderer: the Qt6 renderer
+   answers imagePPM (from v0.38.0) with QImage, on white, turned by the EXIF
+   orientation, in sRGB, fitted within the size, or a line "error: ...".  It is
+   reached through js.cls as .js~page["__ood"]; on the page that object has no
+   imagePPM (typeof answers "undefined"), and on Windows js.cls does not load:
+   both answer "".  JsKernels has its own decoder, the worker's. */
+  use strict arg bytes, maxWidth, maxHeight
+  signal on syntax name none
+  signal on novalue name none
+  if .context~package~loadPackage("js.cls") == .nil then return ""
+  r = .js~page["__ood"]
+  if r~typeof("imagePPM") \== "function" then return ""
+  return r~imagePPM(bytes, maxWidth, maxHeight)
+none:
   return ""
 ::method flatten abstract          -- flatten(greys, cols, rows, block, levels): greys divided by the paper's level, levels (no 0) spread by a box of radius block
 ::method inkMask abstract          -- inkMask(greys, cols, x1, y1, x2, y2, threshold): ink, (x2-x1+3) x (y2-y1+3), border 0
@@ -3000,16 +3036,23 @@ syntax:
       are dropped; each line is simplified (Ramer, Douglas and Peucker) and
       becomes one stroke.
    6. Areas of solid ink (seven cells across or more) are hatched at 45 degrees.
+   7. In a photo, the paper's edge and the shadow beside it trace as lines
+      along the picture's side.  Where the lines lying wholly in a side's outer
+      EDGE_BAND percent together run along EDGE_COVER percent of that side or
+      more, they are left out, with the hatching there.  Lines that merely
+      reach a side are kept: they do not run along it.
    The raster work (sampling, histogram, crop, ink mask, solid areas, thinning)
    is done by .PaintKernels~best: JavaScript where the platform has it, else
    ooRexx; both give the same bytes.  The strokes are ordinary StrokeCommands
    with the Pencil medium in the picture's own ink colour: the record needs no
    picture afterwards. */
-::constant module_version "0.4.0"
-::constant module_lastChanged "2026-12-22"
+::constant module_version "0.5.0"
+::constant module_lastChanged "2026-12-31"
 ::constant STEP 2
 ::constant PHOTO_SPREAD 16
 ::constant PHOTO_PAPER 200
+::constant EDGE_BAND 8
+::constant EDGE_COVER 50
 ::attribute photo get              -- after trace: whether the picture was taken as a photo of paper
 ::attribute area get               -- after trace: "x y w h", where in the document the drawing was placed
 ::attribute log                    -- an object with say(text): progress, one line a stage; .nil for none
@@ -3137,16 +3180,29 @@ syntax:
   bx = ox + (cx1 - 1) * step + step / 2                    -- document x of the grid's column 0 (the border)
   by = oy + (cy1 - 1) * step + step / 2
   lines = 0
+  found = .array~new
   do p over paths
     pts = self~simplify(p, w, 0.8)
-    if pts~items < 2 then iterate
+    if pts~items >= 2 then found~append(pts)
+  end
+  fill = self~hatch(solid, w, h)
+  if photo then do                                         -- the paper's edge, not the drawing
+    sides = self~edgeSides(found, w, h)
+    if sides \== "" then do
+      before = found~items + fill~items
+      found = self~within(found, sides, w, h)
+      fill = self~within(fill, sides, w, h)
+      self~note(before - found~items - fill~items "strokes along the picture's edge left out (sides:" sides~strip || ")")
+    end
+  end
+  do pts over found
     seed = seed + 1
     pairs~append(.array~of(layer, self~stroke(pts, w, bx, by, step, colour, seed, t)))
     lines = lines + 1
     t = t + 50
   end
   hatches = 0
-  do p over self~hatch(solid, w, h)
+  do p over fill
     seed = seed + 1
     pairs~append(.array~of(layer, self~stroke(p, w, bx, by, step, colour, seed, t)))
     hatches = hatches + 1
@@ -3155,6 +3211,54 @@ syntax:
   self~note(lines "lines and" hatches "hatching strokes on layer" name)
   if pairs~items > 0 then doc~record(pairs)
   return pairs
+::method edgeSides private         -- which sides of the grid have lines running along them: any of L R T B
+  use strict arg paths, w, h
+  sides = ""
+  do side over .array~of("L", "R", "T", "B")
+    if side == "L" | side == "R" then len = h
+    else len = w
+    covered = .set~new                                     -- the places along the side that its strip's lines cover
+    do pts over paths
+      if \self~inStrip(pts, side, w, h) then iterate
+      lo = len
+      hi = 0
+      do q over pts
+        if side == "L" | side == "R" then v = (q - 1) % w
+        else v = (q - 1) // w
+        lo = min(lo, v)
+        hi = max(hi, v)
+      end
+      do v = lo to hi
+        covered~put(v)
+      end
+    end
+    if covered~items * 100 >= len * self~EDGE_COVER then sides = sides side
+  end
+  return sides
+::method inStrip private           -- whether every point of a stroke lies in the outer strip of that side
+  use strict arg pts, side, w, h
+  do q over pts
+    x = (q - 1) // w
+    y = (q - 1) % w
+    select case side
+      when "L" then if x > w * self~EDGE_BAND % 100 then return .false
+      when "R" then if w - 1 - x > w * self~EDGE_BAND % 100 then return .false
+      when "T" then if y > h * self~EDGE_BAND % 100 then return .false
+      otherwise if h - 1 - y > h * self~EDGE_BAND % 100 then return .false
+    end
+  end
+  return .true
+::method within private            -- the strokes that are not in any of those sides' strips
+  use strict arg paths, sides, w, h
+  keep = .array~new
+  do pts over paths
+    inside = .false
+    do side over sides~makeArray(" ")
+      if side \== "" then if self~inStrip(pts, side, w, h) then inside = .true
+    end
+    if \inside then keep~append(pts)
+  end
+  return keep
 ::method stroke                    -- a pencil stroke through grid cells, drawn at a steady pace
   use strict arg cells, w, bx, by, step, colour, seed, t0
   cmd = .StrokeCommand~new("Round", 12, "Pencil", "KM", colour, seed, .false, t0)

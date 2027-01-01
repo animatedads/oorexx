@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.43.2"
+  return "0.43.3"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -8086,7 +8086,7 @@ noPackage:
   if a~hasIndex(2) then do
     after = a[2]~strip~upper
     if after~left(4) == "TVI_" then after = after~substr(5)
-    if after~wordPos("FIRST LAST SORT ROOT") == 0 then after = self~number(after)
+    if "FIRST LAST SORT ROOT"~wordPos(after) == 0 then after = self~number(after)
     if after == "ROOT" then after = "LAST"
   end
   h = self~op(self_, "tv.ins", parent, after, self~opt(a, 3) || self~sep || self~opt(a, 6)~upper)
@@ -13427,8 +13427,12 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'pad': { const t = c ? c.el : dlg.client; if (a !== '') t.style.padding = String(a).split(' ').map((x) => x + 'px').join(' '); const g = getComputedStyle(t); return [g.paddingLeft, g.paddingTop, g.paddingRight, g.paddingBottom].map((x) => Math.round(parseFloat(x))).join(' '); }
       case 'rowHeight': { const r = c.el.querySelector('.ood-tvrow, tr, option'); return String(r ? Math.round(r.getBoundingClientRect().height) : 16); }
       case 'backdrop': { const url = ood.images.get(String(a)); if (!url) return '0'; const t = c ? c.el : dlg.client;
-        t.style.backgroundImage = 'url("' + url + '")'; t.style.backgroundRepeat = has(String(b), 'TILE') || b === '' ? 'repeat' : 'no-repeat';
-        if (has(String(b), 'STRETCH')) t.style.backgroundSize = '100% 100%'; return '1'; }   // a tool tip: the browser's own
+        t.style.backgroundImage = 'url("' + url + '")'; const tile = has(String(b), 'TILE');
+        t.style.backgroundRepeat = tile ? 'repeat' : 'no-repeat'; t.style.backgroundSize = tile ? '' : '100% 100%';
+        if (!tile) { const pic = new Image();                  // as Windows: the picture fills the client area, and is never smaller than itself
+          pic.onload = () => { if (t.style.backgroundImage.includes(url) && t.style.backgroundRepeat === 'no-repeat') t.style.backgroundSize = 'max(100%, ' + pic.naturalWidth + 'px) max(100%, ' + pic.naturalHeight + 'px)'; };
+          pic.src = url; }
+        return '1'; }   // a tool tip: the browser's own
       // list box and combo box; positions zero-based
       case 'add': return String(listInsert(c, -1, String(a)));
       case 'insert': return String(listInsert(c, Number(a), String(b)));
@@ -13772,7 +13776,7 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 'modify': {
         if (!nd) return '0'; const [flag, text, opts] = String(b).split(SEP);
         if (has(flag, 'T')) nd.text = text;
-        if (has(flag, 'O')) { nd.bold = has(opts, 'BOLD') ? true : has(opts, 'NOTBOLD') ? false : nd.bold; if (has(opts, 'EXPANDED')) nd.open = !has(opts, 'NOTEXPANDED'); }
+        if (has(flag, 'O')) { nd.bold = has(opts, 'NOTBOLD') ? false : has(opts, 'BOLD') ? true : nd.bold; if (has(opts, 'EXPANDED')) nd.open = !has(opts, 'NOTEXPANDED'); }
         later(c, tvRender); return '1'; }
       case 'select': if (h !== 0 && !nd) return '0'; { let p = nd && nd.parent; while (p) { c.nodes.get(p).open = true; p = c.nodes.get(p).parent; } tvSelect(dlg, c, h, 'UNKNOWN'); later(c, tvRender); return '1'; }
     }
