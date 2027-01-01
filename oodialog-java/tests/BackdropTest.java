@@ -48,6 +48,20 @@ public final class BackdropTest {
             });
             same(r.pollEvent("0"),String.join("\u001f","1","CMD","12","0",""));
         }
+        // dev31: a dialog's picture without options fills the client area (Claude (Opus 5.6), 1 Jan 2027)
+        try(SwingRenderer r=new SwingRenderer(true)){
+            SwingUtilities.invokeAndWait(()->{
+                act(r,"create",spec("1"));r.componentForTest("1","0").setSize(160,120);same(act(r,"image","pattern",pattern),"1");
+                for(String opts:new String[]{"","STRETCH","USERESOURCE"}){
+                    same(o(r,"0","backdrop","pattern",opts),"1");
+                    same(pixel(r,20,20),0xff0000);same(pixel(r,140,20),0x00ff00);same(pixel(r,20,100),0x0000ff);same(pixel(r,140,100),0xffffff);
+                }
+                same(o(r,"0","backdrop","pattern","TILE"),"1");same(pixel(r,20,20),0xff0000);same(pixel(r,21,20),0x00ff00);same(pixel(r,140,100),0xff0000);
+                BufferedImage big=new BufferedImage(40,40,BufferedImage.TYPE_INT_RGB);big.setRGB(9,9,0x123456);
+                BufferedImage small=new BufferedImage(10,10,BufferedImage.TYPE_INT_RGB);Graphics g=small.createGraphics();Gdi.Panel.paintBackdrop(g,big,true,false,10,10);g.dispose();
+                same(small.getRGB(9,9)&0xffffff,0x123456);                                  // never smaller than the picture
+            });
+        }
         System.out.println("PASS "+checks+" control backdrop assertions");
     }
 }

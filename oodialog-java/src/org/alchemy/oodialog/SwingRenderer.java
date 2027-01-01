@@ -986,7 +986,7 @@ public final class SwingRenderer implements AutoCloseable {
                     if(!(c.view.getParent() instanceof Gdi.Panel host)||!SwingUtilities.isDescendingFrom(c.view,d.panel))return "0";
                     return yes(host.controlBackdrop(c.view,image,has(b,"STRETCH"),has(b,"TILE")||b.isEmpty()));
                 }
-                d.panel.backdrop=image;d.panel.stretch=has(b,"STRETCH");d.panel.tile=has(b,"TILE")||b.isEmpty();
+                d.panel.backdrop=image;d.panel.tile=has(b,"TILE");d.panel.stretch=!d.panel.tile;   // dev31: without TILE the picture fills the dialog, as Windows and the page (v0.43.3)
                 d.panel.repaint();return "1";
             }
             case "image":if(m instanceof JLabel l){
