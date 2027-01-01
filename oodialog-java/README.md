@@ -5,6 +5,13 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev30 (1 January 2027, Claude (Opus 5.6))
+
+The renderer is dev29's. dev29 failed on Autobuild: its machine has British
+settings, and three of the port's tests (t05, t34, t38) expect American dates.
+`oodjsuite.sh` now runs the tests as en_US. Cause found by the clarify chat,
+Claude (Opus 5.6), REQ-00018373. dev29 was not published.
+
 ## dev29 (1 January 2027, Claude (Opus 5.6))
 
 Found by lane notnotes-oodialog, REQ-00018273: text that a person must read was cut.

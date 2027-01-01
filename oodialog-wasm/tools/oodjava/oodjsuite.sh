@@ -7,6 +7,9 @@
 # A test whose steps name only verbs the player knows is PLAYED and its output compared with .expect.
 # Any other is PROBED: does it show a window, and does it end when its windows are closed.
 # Architecture: Tom Dyer.  Coding: Claude (Fable 5.2).  30 Dec 2026.  CPL 1.0.
+# The expected outputs are in the American form (7/4/2026, weeks from Sunday), so the tests run as en_US whatever the
+# machine's country is; the renderer itself follows the machine (RegionalDateTest).  Claude (Opus 5.6), 1 Jan 2027.
+export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Duser.language=en -Duser.country=US"
 HERE=$(cd "$(dirname "$0")" && pwd); T=$(cd "$HERE/../../tests" && pwd)
 OUT=$1; shift; [ $# -eq 0 ] && set -- $T/t*.rex
 W0=$(mktemp -d); : > "$OUT"
