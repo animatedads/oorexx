@@ -1,0 +1,15 @@
+wait .ood-dlg >> text=waiting
+expect document.querySelectorAll('.ood-dlg').length ==> 1
+click .ood-dlg >> text=Sounds
+wait .ood-dlg >> text=looping
+# longer than the sound: it is still sounding only because it loops
+sleep 900
+expect window.__ood.soundCount('play') ==> 1
+# the page's own calls, as a game makes them: two at once, one of them to the left and low
+expect window.__ood.soundPlay('nosuch', 1, 0, 0) ==> 0
+expect window.__ood.soundPlay('play', 0.2, -1, 1) ==> 1
+expect window.__ood.soundCount('play') ==> 2
+click .ood-dlg >> text=Stop
+wait .ood-dlg >> text=stopped
+expect window.__ood.soundCount('play') ==> 0
+click .ood-dlg >> text=Close
