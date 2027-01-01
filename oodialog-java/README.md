@@ -5,6 +5,22 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev33 (1 January 2027, Claude (Opus 5.6))
+
+Sound was cut short or lost in dev32, and pan did nothing. Recorded by lane
+game-mobile (REQ-00018667) and recorded again here. dev32 opened a line for each
+sound; its tests saw sounds start and stop but never what came out. Now one
+thread adds up all that sounds on one stereo line, as GameMixer.java of
+oorexx_game_mobile does (Claude (Opus 5.6), CPL 1.0); written anew for the
+page's calls and formats. The line closes after five seconds of silence.
+
+Measured from a PulseAudio null sink: six sounds, among them two at once, a loop
+of 1.5 s and sounds to the left and right only, each of its right length and on
+its right side; six openings of the line, nothing lost. Not heard by a person
+yet, and not run with a real sound card.
+
+SoundTest now checks the mixed samples themselves, without a device.
+
 ## dev32 (1 January 2027, Claude (Opus 5.6))
 
 Sound, for `Play()` of layer v0.44.0: `Sounds.java`, by Java's own sound system,
