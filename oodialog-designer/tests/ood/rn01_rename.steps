@@ -1,0 +1,67 @@
+wait .ood-dlg >> text=Line 1 of 7
+sleep 700
+press Control+Home
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press End
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Rename it and its uses...
+wait .ood-dlg >> text=Rename: total
+wait .ood-dlg >> text=3 of 4 places chosen.
+sleep 300
+click .ood-dlg >> nth=1 >> text=perhaps another class's
+sleep 200
+shot rn01_places
+click .ood-dlg >> nth=1 >> text=Take it, or not
+wait .ood-dlg >> text=4 of 4 places chosen.
+select .ood-dlg >> nth=1 >> select => Shop
+wait .ood-dlg >> text=3 of 4 places chosen.
+sleep 200
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type sum
+sleep 200
+press Enter
+wait .ood-dlg >> text=3 places in 2 texts renamed.
+sleep 300
+shot rn01_done
+click .ood-dlg >> nth=1 >> text=Undo
+wait .ood-dlg >> text=Taken back in 2 texts.
+sleep 200
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type amount
+sleep 200
+press Enter
+wait .ood-dlg >> text=3 places in 2 texts renamed.
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-dlg >> text=Choose a kind
+sleep 700
+click .ood-dlg >> .ood-tv >> text=Click (1 line)
+sleep 700
+mouse down .ood-dlg >> button:text-is("code") @ 118 6
+mouse up .ood-dlg >> button:text-is("code") @ 118 6
+sleep 400
+click .ood-menubar >> text=Editor
+click .ood-menu >> text=Rename it and its uses...
+wait .ood-dlg >> text=2 of 2 places chosen.
+sleep 300
+shot rn01_form
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type figure
+sleep 200
+press Enter
+wait .ood-dlg >> text=2 places in 2 texts renamed.
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 500
+shot rn01_studio
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -21,6 +21,7 @@ submits the sphere through Autobuild, use it in place of `sphere-m.sh`). Run
 dev24 and the merge fault mended. The plan is worked through. Tom decides on `docs/NATIVE_ON_PHONE.md`.
 Run a new dialog test on Qt6 as well as in one browser before a full run.
 v0.99: letters and colours of Android views. v0.100: more than one Android screen. v0.101: one text in two panes, comparison by parts.
+v0.102: renaming with its uses, two forms compared control by control.
 
 ## 1. Rules (standing orders of Tom Dyer; breaking one is a process failure)
 

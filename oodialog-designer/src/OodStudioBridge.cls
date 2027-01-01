@@ -64,6 +64,9 @@
   return "checked groupstart resizable erase enabled grayed bold"
 ::method label                            -- a property's label: the designer's own text, or the key
   use strict arg key
+  return self~class~labelOf(key)
+::method labelOf class
+  use strict arg key
   t = .OodUi~text("prop."key)
   if t == "<prop."key">" then return key
   return t

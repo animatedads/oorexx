@@ -1,0 +1,18 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 700
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Compare the form with...
+wait .ood-dlg >> text=6 differences.
+sleep 600
+shot dc01_forms
+click .ood-dlg >> nth=1 >> text=btn1.CLICKED
+sleep 400
+click .ood-dlg >> nth=1 >> text=The two codes side by side
+wait .ood-dlg >> text=Difference 1 of 1
+sleep 400
+click .ood-dlg >> nth=2 >> button:text-is("Close")
+sleep 300
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

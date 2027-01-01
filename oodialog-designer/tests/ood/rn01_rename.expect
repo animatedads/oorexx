@@ -1,0 +1,4 @@
+::class Shop public|::method add|  return self~amount(1)|::method amount|  use arg n|  return n
+s = .Shop~new; b = .Bill~new|say s~amount(3)|say b~total|::requires 'shop.cls'|::class Bill|::method total|  return 0
+figure x = self~figure(7)
+rn01 ended

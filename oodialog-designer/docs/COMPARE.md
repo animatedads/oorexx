@@ -95,12 +95,27 @@ rexx oodcompare.rex -parts old/shop.cls new/shop.cls
 CHANGED        146-389     146-437     method OodAndroidGen.generate
 ```
 
+## Two designs (v0.102)
+
+**Tools, Compare the form with...** in the studio, `-design` on the command line. Two forms are shown
+beside each other as they look. Framed red: only on the left; green: only on the right; blue: moved
+or sized; orange: another property, name or code. The list has every difference: the form's and
+each control's properties, places, events, methods, variables, libraries, the tab order, texts.
+A row chosen chooses its control on both, and a control chosen finds its row. **The two codes
+side by side** opens an event's or method's two codes.
+
+- A control with another name is the same one when its kind and number agree, and its text or its
+  place. Otherwise one is gone and one is new.
+- It only shows; nothing is taken over from one form to the other.
+- Code: Claude (Opus 5.6).
+
 ## The files
 
 | File | Has |
 |---|---|
 | `OodCompare.cls` | `OodCompare` (two texts), `OodMerge3`, `OodFolderCompare`, `OodCompareOptions`; no dialog |
 | `OodCompareParts.cls` | `OodPartsCompare`, `oodPartsOf`; no dialog |
+| `OodDesignCompare.cls`, `OodDesignCompareDlg.cls` | two forms, and their window |
 | `OodSource.cls` | the readers: a text as tokens, each with its line and column; no dialog |
 | `OodCompareView.cls` | `OodComparePair` (two editors kept aligned), `OodMergeView`; no ooDialog |
 | `OodCompareDlg.cls` | the windows |

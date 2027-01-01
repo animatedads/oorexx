@@ -63,6 +63,9 @@
   if self~isRexx then return "rexx"
   if self~kind == "DOC" then return "text"
   return oodSourceKind(self~label, text)
+::method code                             -- (v0.102) the OodCodePlace this is, or stands for (an open text); .nil
+  if self~kind == "CODE" then return self
+  return .nil
 ::method text
   expose text
   return text
@@ -94,6 +97,20 @@
   if target[1] == "EVENT" then d~setEventCode(target[2], target[3], text)
   else d~setMethod(target[2], text)
   d~noteChange
+  form~dirty = .true
+  return ""
+refused:
+  return condition("O")~message
+
+::method rename                           -- (v0.102) a form's own method gets another name: "" or why not
+  expose form target method
+  use strict arg new
+  signal on syntax name refused
+  if target[1] == "EVENT" then return "an event's method has its name from the event"
+  form~design~renameMethod(target[2], new)
+  target = .array~of("METHOD", new); method = new
+  self~label = form~name":" new
+  form~design~noteChange
   form~dirty = .true
   return ""
 refused:
@@ -485,7 +502,8 @@ unread:
   signal on syntax name unread
   text = p~text
   signal off syntax
-  if p~kind == "CODE" then symbols~append(.OodSymbol~new(p~method, "METHOD", p~form~name, .OodHit~new(p, 1, 1, 0, 1, firstLine(text), "DEFINED")))
+  code = p~code
+  if code \== .nil then symbols~append(.OodSymbol~new(code~method, "METHOD", code~form~name, .OodHit~new(p, 1, 1, 0, 1, firstLine(text), "DEFINED")))
   owner = ""; state = ""; at = 1; n = 0; resource = ""
   do l over text~makeArray("0a"x)
     n += 1; start = at; at += l~length + 1
@@ -571,7 +589,8 @@ unread:
   signal on syntax name unread
   text = p~text
   signal off syntax
-  if p~kind == "CODE" then if p~method~caselessEquals(name) then out~append(.OodHit~new(p, 1, 1, 0, 1, "::method" p~method, "DEFINED"))
+  code = p~code
+  if code \== .nil then if code~method~caselessEquals(name) then out~append(.OodHit~new(p, 1, 1, 0, 1, "::method" code~method, "DEFINED"))
   if text~caselessPos(name) = 0 then return out
   chars = lang~wordChars~changeStr(".", "")
   state = ""; at = 1; n = 0; resource = ""

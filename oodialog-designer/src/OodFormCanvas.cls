@@ -111,13 +111,14 @@
 ::attribute formH
 ::attribute title
 ::attribute screen                        -- .true: an Android screen, drawn as the phone draws it (v0.98)
+::attribute tints                         -- item id in capitals -> a colour: framed in it (two designs compared, v0.102)
 ::attribute back                          -- a screen's background, #RRGGBB; "": the phone's own (v0.99)
 ::attribute shown                         -- a screen's tab strips: id -> the page shown in the design
 ::method init unguarded
   expose items
   use strict arg formW = 240, formH = 140, title = ""
   items = .array~new
-  self~screen = .false; self~back = ""; self~shown = .directory~new
+  self~tints = .directory~new; self~screen = .false; self~back = ""; self~shown = .directory~new
   self~formW = formW; self~formH = formH; self~title = title
   self~menuBar = .array~new; self~tray = .array~new; self~marks = .directory~new
 ::method add unguarded
@@ -635,6 +636,13 @@
     end
   end
   self~overflowIds = over
+  if model~tints~items > 0 then do it over model~items
+    c = model~tints[it~id~upper]
+    if c == .nil then iterate
+    if \model~visible(it) then iterate
+    r = self~pixelRect(it)
+    do i = 1 to 3; g~frame(r[1] - i, r[2] - i, r[3] + 2 * i, r[4] + 2 * i, c); end
+  end
   markRects = .array~new                   -- DrDialog's count: how many of an item's events have code (v0.52)
   do it over model~items
     k = model~marks[it~id~upper]

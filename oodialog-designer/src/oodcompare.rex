@@ -43,6 +43,7 @@
      -report FILE     an HTML page
      -parts           by classes, methods, functions, paragraphs: which are changed,
                       renamed, moved, or only on one side (-all: every one)
+     -design          two forms made with the designer: control by control
      -list            two folders: what differs
      -merge           the merged text to into (else: the output); no window
    What counts:  -i the letters' case does not, -b how many blanks does not,
@@ -70,6 +71,7 @@ do while i <= args~items
     when "-list" then do_ = "LIST"
     when "-parts" then do_ = "PARTS"
     when "-all" then every = .true
+    when "-design" then do_ = "DESIGN"
     when "-merge" then do_ = "MERGE"
     when "-report" then do; do_ = "REPORT"; i += 1; to = args[i]; end
     when "-i" then o~ignoreCase = .true
@@ -99,7 +101,7 @@ do n over names~section(1, min(3, names~items)); if \SysFileExists(n) then exit 
 if o~check \== "" then exit wrong(o~check)
 folders = .File~new(names[1])~isDirectory
 if folders \= .File~new(names[2])~isDirectory then exit wrong("a file and a folder cannot be compared")
-if folders & wordPos(do_, "PATCH REPORT MERGE PARTS") > 0 then exit wrong("folders: the window, or -list")
+if folders & wordPos(do_, "PATCH REPORT MERGE PARTS DESIGN") > 0 then exit wrong("folders: the window, or -list")
 select case do_
   when "LIST" then do
     if \folders then exit wrong("-list is for folders")
@@ -124,6 +126,14 @@ select case do_
     do l over c~report(every); say l; end
     exit \c~same
   end
+  when "DESIGN" then do                   -- (the designer's model is needed only now)
+    p = .context~package~loadPackage("OodDesignCompare.cls")
+    d = .array~new
+    do i = 1 to 2; d~append(p~findClass("OodDesign")~fromSource(oodReadFile(names[i]))); end
+    c = p~findClass("OodDesignCompare")~new(d[1], d[2])
+    do l over c~report; say l; end
+    exit \c~same
+  end
   when "PATCH", "REPORT" then do
     a = oodReadFile(names[1]); b = oodReadFile(names[2])
     if oodIsBinary(a) | oodIsBinary(b) then do
@@ -140,7 +150,7 @@ select case do_
     exit \c~same
   end
   otherwise do                            -- the window: ooDialog is needed only now
-    p = .Package~new("OodCompareDlg.cls")
+    p = .context~package~loadPackage("OodCompareDlg.cls")
     base = ""; into = names[1]
     if names~items > 2 then base = names[3]
     if names~items > 3 then into = names[4]

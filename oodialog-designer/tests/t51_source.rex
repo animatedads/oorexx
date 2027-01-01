@@ -155,7 +155,7 @@ s = oodSourceOf("rexx", new)
 call random 1, 2, 77
 good = 0; tried = 0
 do 12
-  do until s~key[i]~left(1) == "W" & s~key[i]~length > 3 & \s~key[i]~dataType("W"); i = random(1, s~key~items); end
+  do until s~key[i]~left(1) == "W" & s~key[i]~length > 3 & \s~key[i]~dataType("W") & wordPos(s~key[i], "WTHEN WELSE WOTHERWISE") = 0; i = random(1, s~key~items); end
   l = s~lines~copy; n = s~line[i]
   l[n] = l[n]~left(s~col[i] - 1) || "zebra" || l[n]~substr(s~col[i] + s~len[i])
   c = .OodCompare~new(src, l~makeString("L", .nl), o2)

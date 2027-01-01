@@ -74,6 +74,10 @@
   expose lang
   use strict arg lang
   self~isRexx = (lang == "rexx")
+::method code
+  expose place
+  if place == .nil then return .nil
+  return place~code
 ::method codeKind
   expose lang
   use strict arg text = ""

@@ -340,6 +340,7 @@
 ::method definition;      use arg ed; ed~tellHost("DEFINITION")
 ::method uses;            use arg ed; ed~tellHost("USES")
 ::method names;           use arg ed; ed~tellHost("NAMES")
+::method rename;          use arg ed; ed~tellHost("RENAME")
 ::method goBack;          use arg ed; ed~tellHost("BACK")
 ::method fullScreen;      use arg ed; ed~tellHost("FULLSCREEN")
 -- bookmarks

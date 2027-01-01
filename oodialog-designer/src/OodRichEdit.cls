@@ -108,7 +108,7 @@
   self~bind("113+C", "toggleBookmark");  self~bind("113", "nextBookmark"); self~bind("113+S", "previousBookmark")
   self~bind("219+A", "toggleFold");      self~bind("219+S+A", "foldAll");  self~bind("221+S+A", "unfoldAll")
   self~bind("70+S+C", "findInFiles");    self~bind("115", "nextResult");   self~bind("115+S", "previousResult")
-  self~bind("123", "definition");        self~bind("123+S", "uses");       self~bind("84+C", "names")
+  self~bind("123", "definition");        self~bind("123+S", "uses"); self~bind("117+S", "rename");       self~bind("84+C", "names")
   self~bind("37+A", "goBack")
   self~bind("122", "fullScreen")
   self~bind("45", "toggleOverwrite")

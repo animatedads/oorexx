@@ -88,6 +88,8 @@
 ::requires "OodLayout.cls"                -- code layout (v0.63)
 ::requires "OodCompareDlg.cls"            -- the comparison (v0.90)
 ::requires "OodFindDlg.cls"
+::requires "OodDesignCompareDlg.cls"
+::requires "OodRenameDlg.cls"
 ::requires "OodStudioNarrow.cls"            -- a narrow window: one pane at a time (v0.96)
 ::requires "OodAndroidWire.cls"             -- the emulated phone under the app's android.cls (v0.95)
 ::requires "OodEditWindow.cls"               -- finding (v0.91)
@@ -466,6 +468,7 @@ noDialogLib:
   m~addItem(387, T~text("studio.compare"), "", "onCompare")       -- (v0.90)
   m~addItem(481, T~text("studio.androidApp.menu"), "", "onAndroidApp")   -- (v0.94)
   m~addItem(388, T~text("studio.compareSaved"), "", "onCompareSaved")
+  m~addItem(482, T~text("studio.compareForm"), "", "onCompareForm")      -- (v0.102)
   m~addSeparator(389)
   m~addItem(380, T~text("studio.dblab"), "", "onDatabaseLab")
   m~addItem(381, T~text("studio.plugins"), "", "onPlugins")
@@ -1593,17 +1596,16 @@ notDesign:
 
 /* ---- the programmer's tools and the comparison (v0.90) ---- */
 ::method editorCommands                   -- the Editor menu: a text's key and the editor's command; "-": a line
-  return .array~of(.array~of("ed.findFiles", "findInFiles"), .array~of("ed.nextResult", "nextResult"), .array~of("ed.definition", "definition"), -
-    .array~of("ed.uses", "uses"), .array~of("ed.names", "names"), .array~of("ed.back", "goBack"), .array~of("ed.file", "FILE"), .array~of("-"), -
-    .array~of("ed.goto", "gotoLine"), .array~of("ed.bracket", "gotoBracket"), .array~of("-"), -
+  return .array~of(.array~of("ed.full", "FULL"), .array~of("ed.findFiles", "findInFiles"), .array~of("ed.nextResult", "nextResult"), .array~of("ed.definition", "definition"), -
+    .array~of("ed.uses", "uses"), .array~of("ed.rename", "rename"), .array~of("ed.names", "names"), .array~of("ed.back", "goBack"), .array~of("ed.file", "FILE"), .array~of("-"), -
+    .array~of("ed.goto", "gotoLine"), .array~of("ed.bracket", "gotoBracket"), -
     .array~of("ed.duplicate", "duplicateLines"), .array~of("ed.deleteLines", "deleteLines"), .array~of("ed.up", "moveLinesUp"), -
     .array~of("ed.down", "moveLinesDown"), .array~of("ed.join", "joinLines"), .array~of("ed.comment", "toggleComment"), -
     .array~of("ed.sort", "sortLines"), .array~of("ed.unique", "uniqueLines"), .array~of("ed.trim", "trimLines"), .array~of("-"), -
     .array~of("ed.column", "columnMode"), .array~of("ed.numbers", "insertNumbers"), .array~of("ed.nextSame", "selectNextSame"), -
-    .array~of("ed.allSame", "selectAllSame"), .array~of("-"), .array~of("ed.fold", "toggleFold"), .array~of("ed.foldAll", "foldAll"), -
+    .array~of("ed.allSame", "selectAllSame"), .array~of("ed.fold", "toggleFold"), .array~of("ed.foldAll", "foldAll"), -
     .array~of("ed.unfoldAll", "unfoldAll"), .array~of("ed.matches", "foldMatches"), .array~of("-"), .array~of("ed.mark", "toggleBookmark"), -
-    .array~of("ed.nextMark", "nextBookmark"), .array~of("-"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"), -
-    .array~of("-"), .array~of("ed.full", "FULL"))
+    .array~of("ed.nextMark", "nextBookmark"), .array~of("ed.record", "recordMacro"), .array~of("ed.play", "playMacro"))
 ::method onEditorCommand unguarded        -- on the editor the person was in last
   use arg id
   c = self~editorCommands[id - 429]
@@ -1630,6 +1632,7 @@ notDesign:
     when what == "PREVIOUSRESULT" then self~nextResult(-1)
     when what == "DEFINITION" then self~goDefinition(ed)
     when what == "USES" then self~showUses(ed)
+    when what == "RENAME" then self~renameHere(ed)
     when what == "NAMES" then self~showNames
     when what == "BACK" then self~goBack
     when what == "FULLSCREEN" then self~editFull
@@ -1761,6 +1764,24 @@ unread:
   h = .OodSymbolIndex~new(oodProjectPlaces(self~project))~references(a[1])
   d = .OodHitsDlg~new(.OodUi~text("studio.uses", a[1]), h)
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method renameHere unguarded             -- (v0.102) the name at the caret, with what uses it in the project
+  use strict arg ed
+  a = self~nameHere(ed)
+  if a == .nil then return
+  self~commitCode
+  places = oodProjectPlaces(self~project)
+  here = .nil; t = self~codeTarget; e = self~project~formOf(self~design)
+  if t \== .nil then do p over places
+    if p~kind == "CODE" then if p~form == e & p~target~makeString("L", " ") == t~makeString("L", " ") then here = p
+  end
+  d = oodAskRename(places, a[1], a[2], here, 1)
+  if d == .nil then do; self~status(.OodUi~text("ren.nothing", a[1])); return; end
+  d~execute("SHOWTOP")
+  if d~changed then do
+    if t \== .nil then if t[1] == "METHOD" then if self~design~getMethod(t[2]) == "" then self~codeTarget = .array~of("METHOD", d~newName)
+    self~codeReplaced
+  end
+  if d~goto \== .nil then self~goHit(d~goto)
 ::method showNames unguarded
   self~commitCode
   hits = .array~new; heads = .array~new
@@ -1794,6 +1815,18 @@ unread:
   if d~execute("SHOWTOP") \= 1 then return 0
   why = oodCompareNames(d~names[1], d~names[2], d~names[3])
   if why \== "" then self~status(why)
+  return 0
+::method onCompareForm unguarded          -- (v0.102) this form beside the one in a file, as they look: control by control
+  self~commitCode
+  f = fileNameDialog(self~path, self~hwnd, "Rexx programs (*.rex)"'0'x"*.rex"'0'x"All files"'0'x"*.*"'0'x, "LOAD", .OodUi~text("studio.compareFormWith"))
+  if f == "" | f == 0 then return 0
+  return self~compareFormWith(f)
+::method compareFormWith unguarded
+  use strict arg f
+  d = self~readDesign(f)
+  if d == .nil then do; self~status(.OodUi~text("studio.notDesign", f)); return 0; end
+  now = .OodDesign~fromSource(self~design~generate)   -- (a copy: what is shown there is not the one being edited)
+  call oodCompareDesigns d, now, f, .OodUi~text("cmp.now")
   return 0
 ::method onCompareSaved unguarded         -- the saved program beside the one the design writes now
   self~commitCode

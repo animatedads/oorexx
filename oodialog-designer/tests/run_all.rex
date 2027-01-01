@@ -79,7 +79,7 @@ if root == "" then do
 end
 root = .File~new(root)~absolutePath       -- the tests run in a scratch directory
 tests = .array~new
-if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design t29_database t30_portable t31_components t32_reader t33_project t34_views t35_layout t36_rules t37_rule_library t38_rule_dependencies t39_surface t40_page_views t41_page_files t42_undo t43_cage t44_errorplace t45_cics t46_compare t47_edittools t48_compareview t49_findfiles t50_dialogs t51_source t52_editor t53_android t54_androidwire t55_screens t56_twopanes t57_parts"
+if names~strip == "" then names = "t01_model t02_graph t03_nls t04_ui t05_fresh t06_plugins t07_assist t08_git t09_ssc t10_binding t11_game t12_richedit t13_assist t14_search t15_scroll_drop t16_flowchart t17_components t18_studio t19_codeflow t20_classes t21_json_xml t22_languages t23_markdown t24_scm_plugins t25_scm_real t26_wire t27_agentbox t28_wire_design t29_database t30_portable t31_components t32_reader t33_project t34_views t35_layout t36_rules t37_rule_library t38_rule_dependencies t39_surface t40_page_views t41_page_files t42_undo t43_cage t44_errorplace t45_cics t46_compare t47_edittools t48_compareview t49_findfiles t50_dialogs t51_source t52_editor t53_android t54_androidwire t55_screens t56_twopanes t57_parts t58_rename t59_designcompare"
 do t over names~space~makeArray(" ")
   tests~append(t)
 end

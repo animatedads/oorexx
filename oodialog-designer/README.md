@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.101.0
+# ooDialog Designer — v0.102.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,14 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-01, v0.101.0)
+## State (2027-01-01, v0.102.0)
+
+A method, attribute, class or routine is renamed with its uses; each place says why it is taken or left to
+the person (`docs/FINDING.md`, "Renaming"). Two forms are compared control by control, as they look
+(`docs/COMPARE.md`, "Two designs"). Mended: `oodcompare.rex` opened its window only with the package's `src` on
+REXX_PATH. Code: Claude (Opus 5.6).
+
+### v0.101.0
 
 The editor's window shows one text in two panes, side by side or one over the other. Two texts are
 compared by what is in them: classes, methods, functions, paragraphs, each changed, renamed, moved or

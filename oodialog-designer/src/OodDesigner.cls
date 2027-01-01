@@ -59,11 +59,11 @@
 
 ::class OodModule public mixinclass Object
 ::method module_version class
-  return "0.101.0"
+  return "0.102.0"
 ::method module_lastChanged class
   return "2026-12-12"
 ::method module_version
-  return "0.101.0"
+  return "0.102.0"
 ::method module_lastChanged
   return "2026-12-12"
 
@@ -965,6 +965,18 @@
   m["NAME"] = name
   m["CODE"] = code
   methods~append(m)
+  return 0
+
+-- (v0.102) another name for one of the form's own methods, where it stands; its calls are OodRename's work
+::method renameMethod
+  expose methods
+  use strict arg old, new
+  do m over methods
+    if \m["NAME"]~caselessEquals(old) then iterate
+    if \old~caselessEquals(new) then self~checkName(new, .nil)
+    m["NAME"] = new
+    return 0
+  end
   return 0
 
 ::method getMethod

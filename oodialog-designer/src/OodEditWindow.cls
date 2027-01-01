@@ -75,7 +75,7 @@
       .array~of("ed.nextSame", "selectNextSame", "Ctrl+D"), .array~of("ed.allSame", "selectAllSame", "Ctrl+Shift+L"), .array~of("ew.assist", "assist", "Ctrl+Space")), -
     .array~of("ew.m.search", .array~of("ew.find", "find", "Ctrl+F"), .array~of("ew.replace", "replace", "Ctrl+H"), .array~of("ew.findNext", "findNext", "F3"), .array~of("ew.findPrevious", "findPrevious", "Shift+F3"), .array~of("-"), -
       .array~of("ed.findFiles", "findInFiles", "Ctrl+Shift+F"), .array~of("ed.nextResult", "nextResult", "F4"), .array~of("-"), -
-      .array~of("ed.definition", "definition", "F12"), .array~of("ed.uses", "uses", "Shift+F12"), .array~of("ed.names", "names", "Ctrl+T"), .array~of("ed.back", "goBack", "Alt+Left"), .array~of("-"), -
+      .array~of("ed.definition", "definition", "F12"), .array~of("ed.uses", "uses", "Shift+F12"), .array~of("ed.rename", "rename", "Shift+F6"), .array~of("ed.names", "names", "Ctrl+T"), .array~of("ed.back", "goBack", "Alt+Left"), .array~of("-"), -
       .array~of("ed.goto", "gotoLine", "Ctrl+G"), .array~of("ed.bracket", "gotoBracket", "Ctrl+]"), .array~of("ed.mark", "toggleBookmark", "Ctrl+F2"), .array~of("ed.nextMark", "nextBookmark", "F2")), -
     .array~of("ew.m.lines", .array~of("ed.sort", "sortLines", ""), .array~of("ew.sortDown", "sortLinesDown", ""), .array~of("ew.turn", "reverseLines", ""), .array~of("ed.unique", "uniqueLines", ""), .array~of("ed.join", "joinLines", ""), .array~of("-"), -
       .array~of("ed.trim", "trimLines", ""), .array~of("ew.tabs", "tabsToBlanks", ""), .array~of("ew.upper", "upperCase", ""), .array~of("ew.lower", "lowerCase", ""), .array~of("ew.lineEnds", ".onLineEnds", "")), -
@@ -480,6 +480,7 @@ refused:
     when "PREVIOUSRESULT" then self~nextFound(-1)
     when "DEFINITION" then self~goDefinition
     when "USES" then self~showUses
+    when "RENAME" then self~renameHere
     when "NAMES" then do; self~showPane("NAMES"); self~newEdit(111)~assignFocus; end
     when "BACK" then self~goBack
     otherwise if what~left(1) == "." then self~send(what~substr(2))   -- (OodWindowCommands)
@@ -668,6 +669,17 @@ gone:
   if a == .nil then return
   d = .OodHitsDlg~new(.OodUi~text("studio.uses", a[1]), .OodSymbolIndex~new(desk~searchPlaces)~references(a[1]))
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+::method renameHere unguarded private     -- (v0.102) the name at the caret, with what uses it
+  expose desk ed
+  a = self~wordHere
+  if a == .nil then return
+  places = desk~searchPlaces
+  d = oodAskRename(places, a[1], a[2], desk~current, ed~buffer~posOf(ed~sel~caret)[1])
+  if d == .nil then do; self~say2(.OodUi~text("ren.nothing", a[1])); return; end
+  d~execute("SHOWTOP")
+  self~showAll
+  if d~goto \== .nil then self~goHit(d~goto)
+  else ed~proxy~focus
 ::method goBack unguarded private
   expose backs desk ed
   do while backs~items > 0
@@ -901,6 +913,7 @@ gone:
 ::requires "OodUi.cls"
 ::requires "OodEditDesk.cls"
 ::requires "OodFindDlg.cls"
+::requires "OodRenameDlg.cls"
 ::requires "OodCompareDlg.cls"
 
 ::resource OWNTEMPLATE
