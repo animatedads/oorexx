@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.102.0
+# ooDialog Designer — v0.103.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,15 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-01, v0.102.0)
+## State (2027-01-01, v0.103.0)
+
+Where a name is defined, where it is used, and renaming it with its uses: in C, C++, C#, Java,
+JavaScript, TypeScript, Python, SQL, COBOL and JCL, as in ooRexx, in the editor's window
+(`docs/FINDING.md`, "Names in other languages"). The comparison as code reads what stands in a template's
+`${ }` and an f-string's `{ }` as code. A difference between two forms can be taken over from one to the
+other and saved (`docs/COMPARE.md`, "Two designs"). Code: Claude (Opus 5.6).
+
+### v0.102.0
 
 A method, attribute, class or routine is renamed with its uses; each place says why it is taken or left to
 the person (`docs/FINDING.md`, "Renaming"). Two forms are compared control by control, as they look

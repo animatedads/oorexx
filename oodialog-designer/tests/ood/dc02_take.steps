@@ -1,0 +1,35 @@
+wait .ood-dlg >> text=Choose a kind
+sleep 700
+click .ood-menubar >> text=Tools
+click .ood-menu >> text=Compare the form with...
+wait .ood-dlg >> text=5 differences.
+sleep 600
+shot dc02_before
+click .ood-dlg >> nth=1 >> text=lst1
+sleep 300
+click .ood-dlg >> nth=1 >> text=Take to the right
+wait .ood-dlg >> text=4 differences.
+sleep 300
+shot dc02_one
+click .ood-dlg >> nth=1 >> text=Undo
+wait .ood-dlg >> text=5 differences.
+sleep 200
+click .ood-dlg >> nth=1 >> text=btn1.CLICKED
+sleep 300
+click .ood-dlg >> nth=1 >> text=Take to the left
+wait .ood-dlg >> text=4 differences.
+sleep 200
+click .ood-dlg >> nth=1 >> text=All of them
+sleep 200
+click .ood-dlg >> nth=1 >> text=Take to the right
+wait .ood-dlg >> text=Taken over: 4. The two forms are the same.
+sleep 300
+shot dc02_all
+click .ood-dlg >> nth=1 >> text=Save
+wait .ood-dlg >> text=Saved: dc02.rex Saved: the form now
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 500
+shot dc02_studio
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

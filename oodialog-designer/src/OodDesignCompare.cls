@@ -192,6 +192,14 @@
   end
   do l over leftDesign~controls; pairs~append(.array~of(l, taken[l])); end
   do r over rightDesign~controls; if \taken~hasIndex(r) then pairs~append(.array~of(.nil, r)); end
+::method paired                           -- the controls that are one, by name: .array~of(left, right), .nil where there is none
+  out = .array~new
+  do p over self~namePairs
+    l = p[1]; if l == "" then l = .nil
+    r = p[2]; if r == "" then r = .nil
+    out~append(.array~of(l, r))
+  end
+  return out
 ::method namePairs private
   expose pairs
   out = .array~new

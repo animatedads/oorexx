@@ -126,7 +126,7 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Completion, tooltips, signatures | ooRexx (since v0.2 of the control) | SlickEdit, in many languages |
 | Go to a definition, list the references | ooRexx, since v0.91 (`docs/FINDING.md`) | SlickEdit, in many languages |
 | Find and replace in files, taken back | yes, since v0.91 | all |
-| A method renamed with its calls | ooRexx, since v0.102 (`docs/FINDING.md`) | SlickEdit, in some languages |
+| A name with its uses: where it is defined, used, renamed | ooRexx (renaming since v0.102), C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL, JCL since v0.103 (`docs/FINDING.md`) | SlickEdit, in some languages |
 | Templates that expand, with places to fill in | yes, since v0.93 | SlickEdit |
 | Spell check, a hex editor (the comparison shows dumps) | **no** | UltraEdit |
 | Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory | UltraEdit, SlickEdit |
@@ -141,9 +141,8 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Bytes | a dump by position in 16 | UltraCompare: also aligned |
 | Tables, PDF, Word, archives, FTP | **no** | UltraCompare |
 | Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
-| A design (a form) against another, control by control | yes, since v0.102 (`docs/COMPARE.md`) | - |
+| A design (a form) against another, control by control, and taken over | yes, since v0.102 and v0.103 (`docs/COMPARE.md`) | - |
 
 ## Next
 
-Definitions, uses and renaming in the other languages; a difference between two
-designs taken over from one to the other.
+Spell checking in comments, strings and documents; texts of gigabytes.

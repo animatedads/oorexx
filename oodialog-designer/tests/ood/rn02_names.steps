@@ -1,0 +1,73 @@
+wait .ood-dlg >> text=Line 1 of 5
+sleep 700
+press Control+Home
+press ArrowDown
+press ArrowDown
+press End
+press ArrowLeft
+press ArrowLeft
+press ArrowLeft
+press ArrowLeft
+press F12
+wait .ood-dlg >> text=Line 4 of 6
+sleep 300
+shot rn02_definition
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Where is it used...
+wait .ood-dlg >> text=Where total is used
+sleep 300
+shot rn02_uses
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 300
+click .ood-menubar >> text=Search
+click .ood-menu >> text=Rename it and its uses...
+wait .ood-dlg >> text=4 of 4 places chosen.
+sleep 300
+click .ood-dlg >> nth=1 >> text=no other class has this method
+sleep 200
+click .ood-dlg >> nth=1 >> text=Take it, or not
+wait .ood-dlg >> text=3 of 4 places chosen.
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type items
+sleep 200
+press Enter
+wait .ood-dlg >> text=There is one of that name: field items of Shop
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type sum
+sleep 200
+press Enter
+wait .ood-dlg >> text=3 places in 2 texts renamed.
+sleep 300
+shot rn02_done
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit
+wait .ood-dlg >> text=Line 1 of 4
+sleep 700
+press Control+Home
+press Control+ArrowRight
+press Control+ArrowRight
+press Control+ArrowRight
+press Shift+F6
+wait .ood-dlg >> text=Rename: by
+wait .ood-dlg >> text=3 of 3 places chosen.
+click .ood-dlg >> nth=1 >> input
+press Control+a
+type sum
+sleep 200
+press Enter
+wait .ood-dlg >> text=3 places in 1 texts renamed.
+shot rn02_python
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 300
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 400
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

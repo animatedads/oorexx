@@ -60,23 +60,106 @@
 ::attribute hit
 ::attribute chosen
 ::attribute why
+::attribute as                            -- "" or how it is written there: "KEEPS" name: new, "KEY" new: name, "AS" name as new
 ::method init
   use strict arg hit, why, chosen
-  self~hit = hit; self~why = why; self~chosen = chosen
+  self~hit = hit; self~why = why; self~chosen = chosen; self~as = ""
 
-::class OodRename public
+/* A renaming: its uses, doing it and taking it back.  What is renamed, and why, a
+   subclass finds: OodRename for Rexx, OodNameRename (OodNameIndex.cls) for other languages. */
+::class OodRenaming public
+::attribute uses get
+::attribute called                        -- the name it has
+::method init
+  expose uses done called
+  use strict arg called
+  uses = .array~new; done = .array~new
+::method add
+  expose uses
+  use strict arg hit, why, chosen, as = ""
+  u = .OodRenameUse~new(hit, why, chosen)
+  u~as = as
+  uses~append(u)
+::method remark                           -- what is still to be done by hand, or ""
+  use strict arg old
+  return ""
+::method apply
+  expose uses done
+  use strict arg new
+  byPlace = .identityTable~new; order = .array~new
+  do u over uses
+    if \u~chosen then iterate
+    p = u~hit~place
+    if \byPlace~hasIndex(p) then do; byPlace[p] = .array~new; order~append(p); end
+    u~hit~pieces = u~as
+    byPlace[p]~append(u~hit)
+  end
+  done = .array~new; n = 0; why = .array~new
+  do p over order
+    was = p~text
+    now = self~changed(was, byPlace[p], new)
+    if now == .nil then do; why~append(p~label": it has changed since it was searched"); iterate; end
+    heading = .false                      -- a form's own method: its name is the design's
+    do h over byPlace[p]; if h~length = 0 then heading = .true; end
+    if heading then do
+      no = p~code~rename(new)
+      if no \== "" then do; why~append(p~label":" no); iterate; end
+    end
+    no = ""
+    if now \== was then no = p~put(now)
+    if no \== "" then do; why~append(p~label":" no); iterate; end
+    done~append(.array~of(p, was, p~text, heading))
+    n += byPlace[p]~items
+  end
+  return .array~of(done~items, n, why)
+::method changed                          -- a text with the new name at its hits, or .nil when it is not as it was
+  use strict arg text, hits, new
+  starts = .table~new                     -- (each place once, in order)
+  do h over hits; if h~length > 0 then starts[h~start] = h; end
+  order = starts~allIndexes~sortWith(.NumericComparator~new)
+  out = .mutableBuffer~new; at = 1
+  do i over order
+    old = text~substr(i, starts[i]~length)
+    if \old~caselessEquals(self~called) then return .nil
+    t = self~written(old, new, starts[i])
+    if starts[i]~what == "IN A STRING" & old == old~upper & old \== old~lower then t = new~upper
+    out~append(text~substr(at, i - at), t)
+    at = i + old~length
+  end
+  out~append(text~substr(at))
+  return out~string
+::method written                          -- the new name as it is written at one place
+  use strict arg old, new, hit
+  return new
+::method canUndo
+  expose done
+  return done~items > 0
+::method undo                             -- .array~of(places, whyNot)
+  expose done
+  n = 0; why = .array~new
+  do u over done
+    if u[1]~text \== u[3] then do; why~append(u[1]~label": it has changed since"); iterate; end
+    no = ""
+    if u[4] then no = u[1]~code~rename(self~called)
+    if no == "" & u[2] \== u[3] then no = u[1]~put(u[2])
+    if no == "" then n += 1
+    else why~append(u[1]~label":" no)
+  end
+  done = .array~new
+  return .array~of(n, why)
+
+
+::class OodRename public subclass OodRenaming
 ::attribute name get
 ::attribute kind get                      -- METHOD (attributes and constants too), CLASS, ROUTINE
 ::attribute owner get                     -- the class whose method it is, or ""
-::attribute uses get
 ::attribute isAttribute get
 ::method init
-  expose places name kind owner uses index done known isAttribute
+  expose places name kind owner index known isAttribute
   use strict arg places, name, kind, owner = "", known = (.array~new)   -- known: more classes whose methods are not the person's (ooDialog's)
-  done = .array~new
+  self~init:super(name)
   index = .OodSymbolIndex~new(places)
   self~readFamilies
-  uses = .array~new
   isAttribute = .false
   select case kind
     when "METHOD" then self~planMethod
@@ -163,16 +246,13 @@
     else do; e = s~hit~line - 1; leave; end
   end
   return .array~of(a, e)
-::method add private
-  expose uses
-  use strict arg hit, why, chosen
-  uses~append(.OodRenameUse~new(hit, why, chosen))
 /* ---- a method, attribute or constant ---- */
 ::method planMethod private
   expose places name owner index known isAttribute
+  self~growFamily
   mine = .identityTable~new; others = .false
   do s over index~definitions(name, "METHOD")~~appendAll(index~definitions(name"=", "METHOD"))
-    if self~related(s~owner, owner) then do
+    if self~inFamily(s~owner) then do
       mine[s~hit~place] = 1
       if s~kind == "ATTRIBUTE" then isAttribute = .true
       h = s~hit
@@ -191,10 +271,10 @@
         toSelf = before~lower~right(4) == "self"
         if toSelf & before~length > 4 then toSelf = "~.abcdefghijklmnopqrstuvwxyz0123456789_!?"~pos(before~lower~substr(before~length - 4, 1)) = 0
         select
-          when toSelf & where \== "" & self~related(where, owner) then self~add(h, "SELF", .true)
+          when toSelf & where \== "" & self~inFamily(where) then self~add(h, "SELF", .true)
           when toSelf then self~add(h, "OTHER", .false)
           when self~objectOf(h, before) \== "" then do       -- x = .Shop~new, and x is given nothing else there
-            if self~under(self~objectOf(h, before)~upper, owner~upper, 0) then self~add(h, "OBJECT", .true)
+            if self~inFamily(self~objectOf(h, before)) then self~add(h, "OBJECT", .true)
             else self~add(h, "OTHER", .false)
           end
           when builtIn then self~add(h, "BUILTIN", .false)
@@ -207,18 +287,35 @@
         if q \== r | (q \== '"' & q \== "'") | h~column = 1 then iterate   -- (a word in a text)
         event = connects(h~lineText~left(h~column - 2))
         if event & \others & \builtIn then self~add(h, "EVENT", .true)
-        else if event & where \== "" & self~related(where, owner) then self~add(h, "EVENT", .true)
+        else if event & where \== "" & self~inFamily(where) then self~add(h, "EVENT", .true)
         else self~add(h, "STRING", .false)
       end
       when "NAMED" then do                -- an attribute's variable, in the methods of its class that expose it
         if \isAttribute | where == "" then iterate
-        if \self~related(where, owner) then iterate
+        if \self~inFamily(where) then iterate
         if \where~caselessEquals(owner) then iterate   -- (each class has variables of its own)
         if self~exposes(h) then self~add(h, "VARIABLE", .true)
       end
       otherwise nop
     end
   end
+/* whose method it is: the class, those under and above it that have it, and what is under
+   those: a Van's and a Car's are both the Vehicle's */
+::method growFamily private
+  expose index family name owner
+  family = .array~of(owner)
+  do until \grown
+    grown = .false
+    do s over index~definitions(name, "METHOD")
+      if s~owner == "" | family~hasItem(s~owner) then iterate
+      if self~inFamily(s~owner) then do; family~append(s~owner); grown = .true; end
+    end
+  end
+::method inFamily private
+  expose family
+  use strict arg c
+  do f over family; if self~related(c, f) then return .true; end
+  return .false
 /* the class of what a message is sent to, when the text says it: .Shop~new~total,
    or a variable that in this method only ever gets a .Shop~new; else "" */
 ::method objectOf private
@@ -341,7 +438,6 @@
     else self~add(h, "FILE", public)
   end
 
-/* ---- doing it ---- */
 ::method check                            -- "" or why this cannot be its new name
   expose name kind owner index
   use strict arg new
@@ -354,68 +450,6 @@
     if self~related(s~owner, owner) then return .OodUi~text("ren.taken", s~string)
   end
   return ""
-::method apply
-  expose uses done name kind
-  use strict arg new
-  byPlace = .identityTable~new; order = .array~new
-  do u over uses
-    if \u~chosen then iterate
-    p = u~hit~place
-    if \byPlace~hasIndex(p) then do; byPlace[p] = .array~new; order~append(p); end
-    byPlace[p]~append(u~hit)
-  end
-  done = .array~new; n = 0; why = .array~new
-  do p over order
-    was = p~text
-    now = self~changed(was, byPlace[p], new)
-    if now == .nil then do; why~append(p~label": it has changed since it was searched"); iterate; end
-    heading = .false                      -- a form's own method: its name is the design's
-    do h over byPlace[p]; if h~length = 0 then heading = .true; end
-    if heading then do
-      no = p~code~rename(new)
-      if no \== "" then do; why~append(p~label":" no); iterate; end
-    end
-    no = ""
-    if now \== was then no = p~put(now)
-    if no \== "" then do; why~append(p~label":" no); iterate; end
-    done~append(.array~of(p, was, p~text, heading))
-    n += byPlace[p]~items
-  end
-  return .array~of(done~items, n, why)
-::method changed private                  -- a text with the new name at its hits, or .nil when it is not as it was
-  expose name
-  use strict arg text, hits, new
-  starts = .table~new                     -- (each place once, in order)
-  do h over hits; if h~length > 0 then starts[h~start] = h; end
-  order = starts~allIndexes~sortWith(.NumericComparator~new)
-  out = .mutableBuffer~new; at = 1
-  do i over order
-    old = text~substr(i, starts[i]~length)
-    if \old~caselessEquals(name) then return .nil
-    t = new
-    if starts[i]~what == "IN A STRING" & old == old~upper & old \== old~lower then t = new~upper
-    out~append(text~substr(at, i - at), t)
-    at = i + old~length
-  end
-  out~append(text~substr(at))
-  return out~string
-::method canUndo
-  expose done
-  return done~items > 0
-::method undo                             -- .array~of(places, whyNot)
-  expose done name
-  n = 0; why = .array~new
-  do u over done
-    if u[1]~text \== u[3] then do; why~append(u[1]~label": it has changed since"); iterate; end
-    no = ""
-    if u[4] then no = u[1]~code~rename(name)
-    if no == "" & u[2] \== u[3] then no = u[1]~put(u[2])
-    if no == "" then n += 1
-    else why~append(u[1]~label":" no)
-  end
-  done = .array~new
-  return .array~of(n, why)
-
 ::routine connects                        -- is a string, after this much of its line, an argument that names a method?
   use strict arg l
   l = l~lower~strip("T")

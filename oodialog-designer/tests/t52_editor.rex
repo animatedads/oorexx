@@ -155,7 +155,7 @@ call ok "written by somebody else: seen", k~changedOutside(tb), 1
 k~reload(2); call ok "  read again", tb~text tb~isChanged, "somebody else 0"
 call ok "names of a Rexx text", rowsOf(k, "NAMES"), "one:routine"
 k~open(.OodFilePlace~new(d"/c.md")); call ok "  of a Markdown text", rowsOf(k, "NAMES"), "Top:h1   Under:h2"
-k~open(.OodFilePlace~new(d"/d.py")); call ok "  of a Python text", ed~lang~name rowsOf(k, "NAMES"), "python A:class f:def"
+k~open(.OodFilePlace~new(d"/d.py")); call ok "  of a Python text", ed~lang~name rowsOf(k, "NAMES"), "python A:class   f:method"
 ed~toggleBookmark(2); k~show(1); ed~toggleBookmark(1)
 call ok "bookmarks of all texts", rowsOf(k, "MARKS"), "-- new:a.rex 1 def f(self)::d.py 2"
 k~keepClip("one"); k~keepClip("two"); k~keepClip("one")

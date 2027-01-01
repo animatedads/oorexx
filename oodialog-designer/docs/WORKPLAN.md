@@ -22,6 +22,8 @@ dev24 and the merge fault mended. The plan is worked through. Tom decides on `do
 Run a new dialog test on Qt6 as well as in one browser before a full run.
 v0.99: letters and colours of Android views. v0.100: more than one Android screen. v0.101: one text in two panes, comparison by parts.
 v0.102: renaming with its uses, two forms compared control by control.
+v0.103: definitions, uses and renaming in C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL and JCL;
+a difference between two forms taken over from one to the other.
 
 ## 1. Rules (standing orders of Tom Dyer; breaking one is a process failure)
 

@@ -1,0 +1,12 @@
+CREATE TABLE item (id INTEGER PRIMARY KEY, price INT, total INT);
+CREATE TABLE stock (item_id INT, price INT, amount INT, FOREIGN KEY (item_id) REFERENCES item(id));
+CREATE INDEX byprice ON item (price);
+CREATE VIEW cheap AS SELECT i.id, i.price, s.price AS sprice FROM item i JOIN stock AS s ON s.item_id = i.id WHERE total > 1;
+INSERT INTO item (id, price, total) VALUES (1, 2, 3), (2, 5, 9);
+INSERT INTO stock VALUES (1, 4, 6), (2, 1, 7);
+UPDATE item SET total = price * 2 WHERE id IN (SELECT item_id FROM stock WHERE amount > 6);
+SELECT id, price, total FROM item ORDER BY price;
+WITH t AS (SELECT id AS n FROM item) SELECT item.total, amount, n FROM t, item, stock WHERE item.id = n AND stock.item_id = n;
+SELECT * FROM cheap;
+SELECT count(*) AS total FROM item, stock WHERE item.price > stock.price;
+ALTER TABLE item ADD COLUMN extra INT; SELECT extra FROM item;

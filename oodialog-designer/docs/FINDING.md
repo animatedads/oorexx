@@ -72,6 +72,45 @@ or not** changes one. **Undo** takes the whole back where nobody has changed the
 editor's window open texts are changed as edits and not saved; project texts that are not open are written.
 A name that the class or its family has already is refused. Code: Claude (Opus 5.6).
 
+## Names in other languages (v0.103)
+
+**Where is it defined** (F12), **Where is it used** and **Rename it and its uses** (Shift+F6) in the
+editor's window read C, C++, C#, Java, JavaScript, TypeScript, Python, SQL, COBOL and JCL, too, and
+the side pane lists what such a text defines. Looked at are the open texts and the project's, and of a
+file also those of its language beside it and what it imports or includes by a path. **A renaming
+writes files that are not open**: each is named in the list before it is done, and Undo takes them back.
+
+What a name means is found by where it stands, as its language has it: a variable in its block or
+function, a parameter, a member by `this`, `self`, or an object whose class the text says
+(`s = new Shop()`, `Shop *s`, `def f(s: Shop)`), an import by the file it comes from, a column by
+its table, its alias or its SELECT, COBOL's data by `OF`, a symbol of JCL by its `&`.
+
+| | |
+|---|---|
+| `{ total }` in JavaScript | becomes `{ total: sum }`: the object's key stays |
+| `import { total }` of a file that is not here | becomes `total as sum` |
+| `f(total=3)` in Python | goes with the parameter |
+| what stands in `` `${...}` ``, `f"{...}"`, `#define` | is code |
+| SQL and COBOL | small where it was small; in `EXEC SQL` only behind a colon |
+| a card of 80 columns | 73 to 80 stay where they are; a line that would go past 72 (JCL 71) is refused |
+| `main`, `__init__` | are refused |
+| a name that would hide another, or be hidden | is refused |
+
+**It is a reading, not a compiler.** It runs no preprocessor and no build (a macro of a header that uses a
+name of yours by itself is not seen), and it does not work out the type of `a.b().c`. A member of such an object is listed: taken when no other class here has that name and
+it is none of the language's own (`length`, `append`), else left to the person. Not read: Objective-C, RPG,
+PHP, names made while the program runs. Java wants a public class's file to have its name: the window says so, and the file is
+the person's to rename.
+
+**How it was checked** (1 Jan 2027). `tests/t61_namesrun.rex` renames every name that the programs in
+`tests/names` define, one after the other, and runs each: 299 of 315 say the same as before, 16 were left
+with a use for the person to choose, none that was listed as sure was wrong (3 more are Java classes with a
+file to rename). Where a bare name belongs was compared with two other readings: Python's `ast` with its
+rules of scope for 98 files of its library and tests, 17,802 names, and eslint-scope for 183 JavaScript
+files, 13,040 names: no difference. In 35 C and C++ files written by others 528 names
+were renamed and the machine code compared: 494 the same, 23 left to the person, 8 refused; 3 compile and
+are laid out otherwise (one is a name the compiler knows, `longjmp`). Code: Claude (Opus 5.6).
+
 ## The parts
 
 `src/OodFindFiles.cls` has no dialog. A **place** is a text with a name and a way
@@ -81,7 +120,10 @@ to keep a changed one: `OodCodePlace` (an event's or method's code),
 `OodSymbolIndex` reads what they define and where a name is used. A plugin
 with texts of its own needs a subclass of `OodPlace` with `text` and `put`.
 `src/OodFindDlg.cls` has the windows. `src/OodRename.cls` plans and does a renaming,
-`src/OodRenameDlg.cls` is its window.
+`src/OodRenameDlg.cls` is its window. `src/OodNames.cls` has what the readers of names share,
+`OodNamesC.cls`, `OodNamesJs.cls`, `OodNamesPython.cls` and `OodNamesHost.cls` (SQL, COBOL, JCL) are the
+readers, `OodNameIndex.cls` puts several texts together and renames. A reader for one more language is a
+subclass of `OodNames` with `read`, made known by `oodNamesReader`.
 
 A pattern is looked for within one line, except as code. Regular expressions are ooRexx's
 (`rxregexp`). A search stops at 20,000 hits, and a window lists the first 1000.
@@ -94,7 +136,5 @@ Against `grep` on this package's 1053 programs, 30 Dec 2026: `setText` 763 and
 
 ## Not here
 
-Names in C, COBOL, RPG or JavaScript (the estate's `oorexx_source_editor` reads
-C and C++); what a variable's class is, so that `x~total` finds every `total`
-and asks which (renaming shows what is sure); an estate's whole
-source (Cornerman's Code Assist does that).
+In the studio's own code editor, names of other languages than Rexx (its texts are Rexx and Markdown;
+**Edit on the full screen** has them); an estate's whole source (Cornerman's Code Assist does that).

@@ -1,0 +1,4 @@
+export const rate = 2;|export class Shop {|  constructor(items) { this.items = items; }|  sum() { return this.items.length * rate; }|}
+import { Shop } from './shop.js';|const s = new Shop([1, 2]);|const total = s.sum();|console.log(`${total} ${s.sum()}`, other.total);
+def pay(amount, sum=1):|    return amount * sum|print(f'{pay(3, sum=2):>5}')
+rn02 ended

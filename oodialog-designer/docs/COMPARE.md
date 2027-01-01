@@ -106,7 +106,15 @@ side by side** opens an event's or method's two codes.
 
 - A control with another name is the same one when its kind and number agree, and its text or its
   place. Otherwise one is gone and one is new.
-- It only shows; nothing is taken over from one form to the other.
+- **Take to the left**, **Take to the right** (v0.103): the chosen difference is taken over, with **All of
+  them** every one. A control comes with its properties, events and its place in the tab order; a renamed
+  one also changes the code that names it. **Undo** takes a step back. **Save** keeps both forms: the one in
+  the studio as one step that Undo there takes back, the other in its file. A file that has more in it than
+  the designer writes is not written over. What a form refuses (a name that is taken) stays undone, and the
+  reason is said.
+- On the command line `-design -window` opens the window.
+- `tests/t62_designtake.rex`: 60 pairs of random forms, taken over one difference at a time in any order
+  and all at once, are the same afterwards; 640 more pairs were tried once (1 Jan 2027).
 - Code: Claude (Opus 5.6).
 
 ## The files
@@ -115,7 +123,7 @@ side by side** opens an event's or method's two codes.
 |---|---|
 | `OodCompare.cls` | `OodCompare` (two texts), `OodMerge3`, `OodFolderCompare`, `OodCompareOptions`; no dialog |
 | `OodCompareParts.cls` | `OodPartsCompare`, `oodPartsOf`; no dialog |
-| `OodDesignCompare.cls`, `OodDesignCompareDlg.cls` | two forms, and their window |
+| `OodDesignCompare.cls`, `OodDesignTake.cls`, `OodDesignCompareDlg.cls` | two forms, a difference taken over, their window |
 | `OodSource.cls` | the readers: a text as tokens, each with its line and column; no dialog |
 | `OodCompareView.cls` | `OodComparePair` (two editors kept aligned), `OodMergeView`; no ooDialog |
 | `OodCompareDlg.cls` | the windows |

@@ -324,6 +324,17 @@ unread:
   out = texts~copy
   do p over places; if self~opened(p) == .nil then out~append(p); end
   return out
+::method namePlaces                       -- (v0.103) where a name of the text here may come from or go to, in its language; .nil: it is Rexx, or a language whose names are not read
+  t = self~current
+  k = .OodNameIndex~kindOf(t)
+  if k == "" then return .nil
+  out = self~searchPlaces
+  if t~place \== .nil then if t~place~isA(.OodFilePlace) then do p over self~live(oodNamePlacesBeside(t~place~path, k, t~text))
+    mine = self~keyOf(p); twice = .false
+    do o over out; if self~keyOf(o) == mine then do; twice = .true; leave; end; end
+    if \twice then out~append(p)
+  end
+  return out
 /* ---- what the side pane lists: .array~of(text, detail, what to do) ----
    what to do: .array~of("OPEN", place), ("GOTO", open text or place, line,
    column, length), ("INSERT", text), ("PLAY", name), ("TEMPLATE", name),
@@ -370,6 +381,9 @@ unread:
   out = .array~new
   if t~isRexx then do s over .OodSymbolIndex~new(.array~of(t))~symbols
     out~append(.array~of(s~name, s~kind, s~hit~line, s~owner \== "" & s~kind \== "CLASS"))
+  end
+  else if .OodNameIndex~kindOf(t) \== "" then do s over .OodNameIndex~new(.array~of(t))~symbols(t)
+    out~append(.array~of(s[1], s[2], s[3], s[4]))
   end
   else if t~lang == "markdown" then do
     fence = .false
@@ -532,4 +546,5 @@ not:
 ::requires "OodRichEdit.cls"
 ::requires "OodTemplates.cls"
 ::requires "OodFindFiles.cls"
+::requires "OodNameIndex.cls"
 ::requires "OodLanguages.cls"

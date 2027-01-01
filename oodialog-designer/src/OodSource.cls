@@ -388,15 +388,16 @@ opens:                                    -- after THEN, ELSE, a label: a line e
   if sql | css then word = word || "@#"
   if css then word = word || "-%"
   inNote = .false; inText = .false; blank = .true
+  holes = .array~new                      -- of each `text ${ that stands open: how many { its hole has open
   n = 0; go = .false                      -- go: a # line that goes on
   last = ""
   do l over s~lines
     n += 1; len = l~length; i = 1
     if inText then do                     -- a `text` over several lines, as it is
-      e = tickEnd(l, 1)
-      inText = (e = 0); if e = 0 then e = len
+      e = tickPiece(l, 1, holes)
+      inText = (e <= 0); e = abs(e)
       s~add("S"l~left(e), n, 1, e)
-      i = e + 1
+      i = e + 1; last = "S"; if e > 0 then if l~substr(e, 1) == "{" then last = "("
       if inText then iterate
     end
     if kind == "c" & \inNote then if go | l~strip~left(1) == "#" then do   -- the preprocessor's: a line is a line
@@ -444,8 +445,14 @@ opens:                                    -- after THEN, ELSE, a label: a line e
           if sql then k = k~upper
         end
         when js & c == "`" then do
-          x = tickEnd(l, i + 1)
-          inText = (x = 0); e = x + 1; if x = 0 then e = len + 1
+          e = tickPiece(l, i + 1, holes)
+          inText = (e <= 0); e = max(i, abs(e)) + 1
+          k = "S"l~substr(i, e - i)
+        end
+        when js & c == "}" & holes~items > 0 & holes[max(1, holes~items)] = 0 then do       -- the hole ends, its text goes on
+          holes~delete(holes~items)
+          e = tickPiece(l, i + 1, holes)
+          inText = (e <= 0); e = max(i, abs(e)) + 1
           k = "S"l~substr(i, e - i)
         end
         when c == '"' | c == "'" then do
@@ -487,8 +494,13 @@ opens:                                    -- after THEN, ELSE, a label: a line e
         if z > 1 then if "{[(,"~pos(s~key[z - 1]~right(1)) = 0 | s~key[z - 1]~length > 1 then if \sql then s~dropLast
       end
       if last == ";" & k == "}" & (js | css) then if s~key~items > 0 then if s~key[s~key~items] == ";" then s~dropLast
+      if holes~items > 0 then do
+        if k == "{" then holes[holes~items] = holes[holes~items] + 1
+        if k == "}" then holes[holes~items] = holes[holes~items] - 1
+      end
       s~add(k, n, i, e - i)
       last = k; blank = .false
+      if k~length > 2 & k~left(1) == "S" & js then if k~right(2) == "${" then last = "("
       if k == ";" | k == "{" | k == "}" then s~endChunk
       i = e
     end
@@ -535,15 +547,58 @@ opens:                                    -- after THEN, ELSE, a label: a line e
     if (q - 1 - b) // 2 = 0 then return q + 1
     e = q + 1
   end
-::routine tickEnd                         -- the column of the ` that ends a template; 0: not on this line
-  use strict arg l, at
+::routine tickPiece                       -- a piece of a `text`: the column of its ` or of the { of a ${; less than 0: the line's end
+  use strict arg l, at, holes
   do while at <= l~length
     c = l~substr(at, 1)
     if c == "\" then at += 1
     else if c == "`" then return at
+    else if c == "$" & l~substr(at + 1, 1) == "{" then do; holes~append(0); return at + 1; end
     at += 1
   end
-  return 0
+  return -l~length
+/* an f"text {with} holes", from column i to before e: its pieces, and what stands in the
+   holes as tokens; open: a hole stands open from the line before.  Answers: does one still? */
+::routine formatted
+  use strict arg s, l, n, i, e, open, word
+  a = i                                   -- where the piece begins
+  at = i
+  do forever
+    if \open then do
+      do while at < e
+        c = l~substr(at, 1)
+        if c == "{" then if l~substr(at + 1, 1) == "{" then at += 1; else leave
+        at += 1
+      end
+      if at >= e then do; if e > a then s~add("S"l~substr(a, e - a), n, a, e - a); return .false; end
+      at += 1
+      s~add("S"l~substr(a, at - a), n, a, at - a)
+    end
+    open = .true; deep = 0
+    do while at < e
+      c = l~substr(at, 1); two = l~substr(at, 2)
+      select
+        when c == " " | c == "09"x then do; at += 1; iterate; end
+        when deep = 0 & (c == "}" | c == ":" | (c == "!" & two \== "!=") | (c == "=" & two \== "==" & "}!:"~pos(l~substr(at + 1)~strip~left(1)) > 0)) then do; open = .false; leave; end
+        when c == '"' | c == "'" then do; x = quoteEnd(l, at); k = "S"l~substr(at, x - at); end
+        when word~pos(c) > 0 then do
+          x = l~verify(word, "N", at); if x = 0 then x = l~length + 1
+          if c~dataType("W") then if l~substr(x, 1) == "." then x = numberOn(l, x + 1, word)
+          k = l~substr(at, x - at)
+        end
+        otherwise do
+          x = at + 1; k = c
+          if wordPos(two, "** // << >> <= >= == != :=") > 0 then do; x = at + 2; k = two; end
+          if "([{"~pos(c) > 0 then deep += 1
+          if ")]}"~pos(c) > 0 then deep -= 1
+        end
+      end
+      s~add(k, n, at, x - at)
+      at = x
+    end
+    if open then return .true             -- (the line ends in the hole)
+    a = at                                -- ":>5}" and what follows, up to the next hole
+  end
 ::routine regexMay                        -- may a / after this token start a regular expression?
   use strict arg last
   if last == "" then return .true
@@ -685,13 +740,16 @@ opens:                                    -- after THEN, ELSE, a label: a line e
   word = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_" || xrange("80"x, "FF"x)
   ops = "**= //= >>= <<= ... -> := ** // << >> <= >= == != += -= *= /= %= &= |= ^= @="
   opened = .array~new                     -- of each open bracket: is a comma before its end only a habit?
-  steps = .array~of(0); open = 0; long = ""; go = .false; n = 0
+  steps = .array~of(0); open = 0; long = ""; go = .false; n = 0; f = .false; hole = .false     -- f: the long text is an f"""text"""
   do l over s~lines
     n += 1; i = 1; len = l~length
     if long \== "" then do                -- in a """text""": as it is
       e = l~pos(long)
-      if e = 0 then do; s~add("S"l, n, 1, len); iterate; end
-      s~add("S"l~left(e + 2), n, 1, e + 2); i = e + 3; long = ""
+      x = e + 3; if e = 0 then x = len + 1
+      if f then hole = formatted(s, l, n, 1, x, hole, word)
+      else s~add("S"l~left(x - 1), n, 1, x - 1)
+      if e = 0 then iterate
+      i = x; long = ""
     end
     else if open = 0 & \go then do
       a = l~verify(" " || "09"x, "N")
@@ -707,7 +765,7 @@ opens:                                    -- after THEN, ELSE, a label: a line e
         if w \= steps[steps~items] then s~add("odd", n, a, 0)
       end
     end
-    go = .false; some = .false
+    go = .false; some = (i > 1)            -- (a long text that ends here ends a statement, too)
     do while i <= len
       i = l~verify(" " || "09"x, "N", i)
       if i = 0 then leave
@@ -723,6 +781,13 @@ opens:                                    -- after THEN, ELSE, a label: a line e
             e = x + 3; if x = 0 then do; long = three; e = len + 1; end
           end
           else e = quoteEnd(l, i)
+          z = s~key~items
+          f = .false                      -- is it f"..."?  Then what stands in its { } is code
+          if z > 0 then if s~line[z] = n & s~col[z] + s~len[z] = i & s~len[z] <= 2 then f = s~key[z]~lower~verify("rft") = 0 & s~key[z]~lower~verify("ft", "M") > 0
+          if f then do
+            hole = formatted(s, l, n, i, e, .false, word)
+            i = e; iterate
+          end
           k = "S"l~substr(i, e - i)
           if e - i > 2 & l~substr(i, 3) \== three then if k~right(1) == c & k~verify("'" || '"', "M", 3) = k~length then k = 'S"'k~substr(3, k~length - 3)'"'
         end

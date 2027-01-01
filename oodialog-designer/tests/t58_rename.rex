@@ -72,6 +72,10 @@ o = .array~of(place("o.rex", "a = .Shop~new|b = .Bill~new(1); say a~add b~add|c 
 r = .OodRename~new(o, "add", "METHOD", "Shop")
 call ok "what a variable holds, where its method says so, and only there", why(r), -
   "o.rex 6 DEFINITION y; o.rex 2 OTHER n; o.rex 2 OTHER n; o.rex 3 OTHER n; o.rex 3 OBJECT y; o.rex 3 OTHER n; o.rex 4 OTHER n; o.rex 8 OTHER n; o.rex 13 OTHER n; o.rex 14 OBJECT y"
+v = .array~of(place("v.cls", "::class Vehicle|::method go|::class Van subclass Vehicle|::method go|  return self~go:super|::class Car subclass Vehicle|::method go|::class Ship|::method go|::class Dinghy subclass Ship|::method x|  return self~go"))
+r = .OodRename~new(v, "go", "METHOD", "Van")
+call ok "what two classes have from one above them is one method: a Van's, the Vehicle's and a Car's", why(r), -
+  "v.cls 2 DEFINITION y; v.cls 4 DEFINITION y; v.cls 7 DEFINITION y; v.cls 5 SELF y; v.cls 12 OTHER n"
 r = .OodRename~new(p, "Shop", "CLASS")
 call ok "a class: by name, and as another's parent", why(r), "shop.cls 1 DEFINITION y; till.rex 1 CLASSNAME y; till.rex 6 CLASSNAME y"
 r = .OodRename~new(p, "help", "ROUTINE")

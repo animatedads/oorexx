@@ -646,8 +646,27 @@ gone:
   a = .OodSymbolIndex~at(ed~buffer~line(p[1]), p[2])
   if a == .nil then self~say2(.OodUi~text("studio.noWord"))
   return a
+::method namesHere unguarded private      -- (v0.103) in another language than Rexx: .array~of(OodNameIndex, what the name at the caret may mean); .nil: in Rexx
+  expose desk ed
+  places = desk~namePlaces
+  if places == .nil then return .nil
+  p = ed~buffer~posOf(ed~sel~caret)
+  x = .OodNameIndex~new(places)
+  return .array~of(x, x~entities(desk~current, p[1], p[2]))
 ::method goDefinition unguarded private
   expose desk
+  n = self~namesHere
+  if n \== .nil then do
+    a = self~wordHere
+    if a == .nil then return
+    if n[2]~items = 0 then do; self~say2(.OodUi~text("ew.noDefinition", a[1])); return; end
+    if n[2]~items = 1 then do; self~goHit(n[1]~hitOf(n[2][1])); return; end
+    hits = .array~new; heads = .array~new
+    do e over n[2]; hits~append(n[1]~hitOf(e)); heads~append(e~def~string); end
+    d = .OodHitsDlg~new(.OodUi~text("studio.definitions", a[1]), hits, heads)
+    if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+    return
+  end
   a = self~wordHere
   if a == .nil then return
   s = .OodSymbolIndex~new(desk~searchPlaces)~definitions(a[1], a[2])
@@ -667,14 +686,26 @@ gone:
   expose desk
   a = self~wordHere
   if a == .nil then return
+  n = self~namesHere
+  if n \== .nil then do
+    hits = .array~new; heads = .array~new
+    if n[2]~items = 0 then hits = n[1]~references(desk~current, a[1])
+    else do u over n[1]~uses(n[2][1]); hits~append(u~hit); heads~append(.OodUi~text("ren.why."u~why)); end
+    if heads~items = 0 then heads = .nil
+    d = .OodHitsDlg~new(.OodUi~text("studio.uses", a[1]), hits, heads)
+    if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
+    return
+  end
   d = .OodHitsDlg~new(.OodUi~text("studio.uses", a[1]), .OodSymbolIndex~new(desk~searchPlaces)~references(a[1]))
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
 ::method renameHere unguarded private     -- (v0.102) the name at the caret, with what uses it
   expose desk ed
   a = self~wordHere
   if a == .nil then return
-  places = desk~searchPlaces
-  d = oodAskRename(places, a[1], a[2], desk~current, ed~buffer~posOf(ed~sel~caret)[1])
+  places = desk~namePlaces
+  if places == .nil then places = desk~searchPlaces
+  p = ed~buffer~posOf(ed~sel~caret)
+  d = oodAskRename(places, a[1], a[2], desk~current, p[1], p[2])
   if d == .nil then do; self~say2(.OodUi~text("ren.nothing", a[1])); return; end
   d~execute("SHOWTOP")
   self~showAll

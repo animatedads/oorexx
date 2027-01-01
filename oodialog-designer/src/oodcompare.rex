@@ -44,6 +44,7 @@
      -parts           by classes, methods, functions, paragraphs: which are changed,
                       renamed, moved, or only on one side (-all: every one)
      -design          two forms made with the designer: control by control
+     -window          with -design: in its window, where a difference can be taken over
      -list            two folders: what differs
      -merge           the merged text to into (else: the output); no window
    What counts:  -i the letters' case does not, -b how many blanks does not,
@@ -62,7 +63,7 @@
 signal on syntax name failed
 args = .syscargs
 o = .OodCompareOptions~new
-names = .array~new; do_ = "WINDOW"; to = ""; every = .false
+names = .array~new; do_ = "WINDOW"; to = ""; every = .false; window = .false
 i = 1
 do while i <= args~items
   a = args[i]
@@ -72,6 +73,7 @@ do while i <= args~items
     when "-parts" then do_ = "PARTS"
     when "-all" then every = .true
     when "-design" then do_ = "DESIGN"
+    when "-window" then window = .true
     when "-merge" then do_ = "MERGE"
     when "-report" then do; do_ = "REPORT"; i += 1; to = args[i]; end
     when "-i" then o~ignoreCase = .true
@@ -127,6 +129,13 @@ select case do_
     exit \c~same
   end
   when "DESIGN" then do                   -- (the designer's model is needed only now)
+    if window then do
+      p = .context~package~loadPackage("OodDesignCompareDlg.cls")
+      k = .array~of(p~findClass("OodDesignFile")~new(names[1]), p~findClass("OodDesignFile")~new(names[2]))
+      do i = 1 to 2; if k[i]~design == .nil then exit wrong("no form of the designer's:" names[i]); end
+      p~findRoutine("oodCompareDesigns")~call(k[1]~design, k[2]~design, names[1], names[2], k[1], k[2])
+      exit 0
+    end
     p = .context~package~loadPackage("OodDesignCompare.cls")
     d = .array~new
     do i = 1 to 2; d~append(p~findClass("OodDesign")~fromSource(oodReadFile(names[i]))); end

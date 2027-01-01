@@ -1826,8 +1826,15 @@ unread:
   d = self~readDesign(f)
   if d == .nil then do; self~status(.OodUi~text("studio.notDesign", f)); return 0; end
   now = .OodDesign~fromSource(self~design~generate)   -- (a copy: what is shown there is not the one being edited)
-  call oodCompareDesigns d, now, f, .OodUi~text("cmp.now")
+  call oodCompareDesigns d, now, f, .OodUi~text("cmp.now"), .OodDesignFile~new(f), self
   return 0
+::method keepDesign unguarded             -- (the comparison, v0.103) the form as it was made there: one step for Undo
+  use strict arg d
+  design = self~design
+  t = self~codeTarget; self~codeTarget = .nil
+  design~takeState(d~state)
+  self~shownAgain(t)
+  return ""
 ::method onCompareSaved unguarded         -- the saved program beside the one the design writes now
   self~commitCode
   if self~path == "" then do; self~status(.OodUi~text("cmp.noSaved")); return 0; end
@@ -2419,6 +2426,12 @@ skip:
   end
   t = self~codeTarget
   self~codeTarget = .nil                   -- (what the editor holds is the state undone: not to be kept)
+  self~shownAgain(t)
+  if way == "UNDO" then self~status(.OodUi~text("undo.undone", what))
+  else self~status(.OodUi~text("undo.redone", what))
+::method shownAgain unguarded private      -- a design that is another one now; t: the code that was open
+  use strict arg t
+  d = self~design
   self~changed
   self~showProperties("form")
   open = .false
@@ -2434,8 +2447,6 @@ noTarget:
   signal off syntax
   if open then self~openCode(t)
   else if t \== .nil then self~closeCode
-  if way == "UNDO" then self~status(.OodUi~text("undo.undone", what))
-  else self~status(.OodUi~text("undo.redone", what))
 ::method canvasUndo unguarded             -- Ctrl+Z, Ctrl+Y on the form
   use arg cv, way
   self~historyStep(way)
