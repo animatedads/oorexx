@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.47.0)
+# ooDialog on Linux: Qt6 renderer (v0.48.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,16 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.48.0 (2 Jan 2027): a hidden drawing, lists and tick marks
+
+- **Mended:** what a program had drawn on a button stayed on the screen when the button was hidden, over whatever came in its place. It now goes and comes back with its button, also when that was moved meanwhile (found by the Designer chat, REQ-00018917). New test `tests/qt/t66_hidden`.
+- **Mended:** a list box with EXTSEL and without MULTI took one item only. Windows lets it take several (found by the ooDialog/WASM chat, REQ-00019139). The program's side of it, `selectedIndexes`, is in the layer from v0.45.0 on.
+- **Changed:** the tick marks of a track bar are counted and drawn as on Windows, and as on the page from v0.45.0: the two ends always; with AUTOTICKS one at every step of the frequency, which is 1 until set; without it the frequency does nothing and the program sets the marks; none with NOTICKS; BOTH, TOP and LEFT are honoured. A track bar without AUTOTICKS now shows its ends, which it did not.
+- Linux steps for the page's `t62_styles` (ooDialog/WASM v0.45.0).
+- Seen and left: a button that is shown again in another size is asked to draw itself (event `DRAW`), but the layer does not take that event up (`proposals/oodWeb-v0.38.0-dropfiles-drawsize.patch`), so its picture keeps the old size until the program draws.
+- **Checks:** the whole suite on main `9c669b3`: 140 of 140 offscreen; 139 of 140 on xcb, where `fc04_edit` failed because my disk was full at that minute (the file it saves came back empty); it passed five times of five afterwards.
+- Architecture: Tom Dyer. Coding: Claude (Opus 5.6). Written by: Claude (Opus 5.6).
 
 ## v0.47.0 (1 Jan 2027): the kit with sound
 

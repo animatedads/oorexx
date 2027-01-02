@@ -736,15 +736,43 @@ public:
         const int yb = y0 + QStyle::sliderPositionFromValue(minimum(), maximum(), b, span, o.upsideDown);
         return QRect(QPoint(g.center().x() - 2, std::min(ya, yb)), QPoint(g.center().x() + 2, std::max(ya, yb)));
     }
+    /* v0.48.0: the tick marks as Windows counts and draws them, and as the page's v0.45.0: the two ends always; with
+     * AUTOTICKS one at every step of the frequency, which is 1 until set; without it those the program sets; with NOTICKS
+     * none at all.  Qt's own are left out: it knows neither marks set one by one nor the ends. */
+    bool autoTics = false, noTics = false; int freq = 1; QList<int> tics;    // tics: the marks between the ends
+    void setTics() {
+        if (autoTics) { tics.clear(); if (freq > 0) for (qint64 v = (qint64)minimum() + freq; v < maximum() && tics.size() < 65536; v += freq) tics << (int)v; }
+        update();
+    }
+    void drawTics(QPainter &p) {
+        if (noTics || tickPosition() == NoTicks) return;
+        QStyleOptionSlider o; initStyleOption(&o);
+        const QRect g = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderGroove, this);
+        const QRect h = style()->subControlRect(QStyle::CC_Slider, &o, QStyle::SC_SliderHandle, this);
+        const bool flat = orientation() == Qt::Horizontal;
+        const int size = flat ? h.width() : h.height(), span = (flat ? g.width() : g.height()) - size, from = (flat ? g.left() : g.top()) + size / 2;
+        const int low = flat ? h.top() : h.left(), high = flat ? h.bottom() : h.right(), edge = (flat ? height() : width()) - 1;
+        QList<int> all = tics; all.prepend(minimum()); all.append(maximum());
+        const int every = std::max(1, (int)std::ceil(all.size() * 2.0 / std::max(1, span)));   // (marks nearer than two pixels would only make a bar)
+        p.setPen(palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::WindowText));
+        for (int i = 0; i < all.size(); ++i) {
+            const bool end = i == 0 || i == all.size() - 1;
+            if (i % every && !end) continue;
+            const int at = from + QStyle::sliderPositionFromValue(minimum(), maximum(), all[i], span, o.upsideDown), n = end ? 4 : 3;
+            auto line = [&](int a, int b) { if (flat) p.drawLine(at, a, at, b); else p.drawLine(a, at, b, at); };
+            if (tickPosition() & TicksBelow) { const int a = std::min(high + 2, edge - n + 1); line(a, a + n - 1); }   // below, or right
+            if (tickPosition() & TicksAbove) { const int b = std::max(low - 2, n - 1); line(b - n + 1, b); }
+        }
+    }
 protected:
-    void paintEvent(QPaintEvent *e) override {
+    void paintEvent(QPaintEvent *) override {
         const QRect r = selRect();
-        if (r.isEmpty()) { QSlider::paintEvent(e); return; }
         QStyleOptionSlider o; initStyleOption(&o);
         QStylePainter p(this);
-        o.subControls = QStyle::SC_SliderGroove | (tickPosition() != NoTicks ? QStyle::SC_SliderTickmarks : QStyle::SC_None);
-        p.drawComplexControl(QStyle::CC_Slider, o);       // the channel and tics, then the range, then the thumb over it
-        p.fillRect(r, palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Highlight));
+        o.subControls = QStyle::SC_SliderGroove;
+        p.drawComplexControl(QStyle::CC_Slider, o);       // the channel, then the tics and the range, then the thumb over it
+        drawTics(p);
+        if (!r.isEmpty()) p.fillRect(r, palette().color(isEnabled() ? QPalette::Active : QPalette::Disabled, QPalette::Highlight));
         o.subControls = QStyle::SC_SliderHandle;
         if (isSliderDown()) { o.activeSubControls = QStyle::SC_SliderHandle; o.state |= QStyle::State_Sunken; }
         p.drawComplexControl(QStyle::CC_Slider, o);
@@ -3443,7 +3471,7 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         }
     } else if (c.kind == "LIST") {
         auto *l = new QListWidget(parent);
-        if (has(c.opts, "MULTI")) l->setSelectionMode(has(c.opts, "EXTSEL") ? QAbstractItemView::ExtendedSelection : QAbstractItemView::MultiSelection);
+        if (has(c.opts, "MULTI") || has(c.opts, "EXTSEL")) l->setSelectionMode(has(c.opts, "EXTSEL") ? QAbstractItemView::ExtendedSelection : QAbstractItemView::MultiSelection);
         if (has(c.opts, "SORT")) l->setProperty("oodSort", true);      // v0.42.0: placed by "add" (LB_INSERTSTRING does not sort)
         QObject::connect(l, &QListWidget::currentRowChanged, [d, id, l] { if (!l->property("oodByProgram").toBool()) cmd(d, d->ctrls[id], 1); });   // LBN_SELCHANGE: the user's change only (v0.21.0)
         QObject::connect(l, &QListWidget::itemDoubleClicked, [d, id] { cmd(d, d->ctrls[id], 2); });
@@ -3540,7 +3568,9 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
         auto *s = new SelSlider(has(c.opts, "VERTICAL") ? Qt::Vertical : Qt::Horizontal, parent);
         if (has(c.opts, "ENABLESELRANGE")) s->setProperty("oodSelRange", true);   // v0.37.0: the selection range is drawn
         s->setRange(0, 100); s->setPageStep(20); s->setSingleStep(1);
-        if (has(c.opts, "AUTOTICKS")) s->setTickPosition(has(c.opts, "VERTICAL") ? QSlider::TicksRight : QSlider::TicksBelow);
+        s->autoTics = has(c.opts, "AUTOTICKS"); s->noTics = has(c.opts, "NOTICKS");   // v0.48.0
+        if (!s->noTics) s->setTickPosition(has(c.opts, "BOTH") ? QSlider::TicksBothSides : has(c.opts, "TOP") || has(c.opts, "LEFT") ? QSlider::TicksAbove : QSlider::TicksBelow);
+        s->setTics();
         if (has(c.opts, "VERTICAL")) s->setInvertedAppearance(true);
         QObject::connect(s, &QSlider::sliderMoved, [d, id](int v) { note(d, id, "TRACK", QString::number(v) + FS + "DRAG"); });
         QObject::connect(s, &QSlider::actionTriggered, [d, id, s](int action) {
@@ -4227,6 +4257,27 @@ int gdiShowAll() {
     return n;
 }
 
+/* v0.48.0: a drawing goes with its control.  The layer lies over the client area, not in the control, so hiding the control
+ * left the picture standing over whatever came in its place (found by the Designer chat, REQ-00018917).  Shown again in
+ * another size, the control is asked to draw itself, as Windows does. */
+class GdiFollow : public QObject {
+public:
+    QPointer<GdiLayer> layer; int key, id;
+    GdiFollow(QWidget *el, GdiLayer *g, int k, int i) : QObject(el), layer(g), key(k), id(i) { el->installEventFilter(this); }
+    bool eventFilter(QObject *o, QEvent *e) override {
+        if (!layer || e->spontaneous()) return false;      // (spontaneous: the whole window was minimised)
+        if (e->type() == QEvent::Hide) layer->hide();
+        else if (e->type() == QEvent::Show) {
+            auto *el = static_cast<QWidget *>(o);
+            const bool other = el->size() != layer->size();
+            layer->setGeometry(QRect(el->mapTo(layer->parentWidget(), QPoint(0, 0)), el->size()));
+            layer->fit(el->size()); layer->show(); layer->raise();
+            if (other) QTimer::singleShot(0, this, [this] { if (dialogs.count(key)) fire(key, "DRAW", QString::number(id), "SIZE"); });
+        }
+        return false;
+    }
+};
+
 GdiLayer *gdiLayer(Dlg *d, Ctl *c) {
     const int id = c ? c->id : 0;
     GdiLayer *g = static_cast<GdiLayer *>(d->gdi.count(id) ? d->gdi[id] : nullptr);
@@ -4236,7 +4287,8 @@ GdiLayer *gdiLayer(Dlg *d, Ctl *c) {
         g->setAttribute(Qt::WA_TransparentForMouseEvents);
         g->setAttribute(Qt::WA_NoSystemBackground);
         d->gdi[id] = g;
-        g->show();
+        if (c) new GdiFollow(c->el, g, d->key, id);
+        if (!c || c->el->isVisibleTo(d->client)) g->show();
     }
     const QRect r = c ? QRect(c->el->mapTo(d->client, QPoint(0, 0)), c->el->size()) : d->client->rect();
     g->setGeometry(r);
@@ -4981,38 +5033,36 @@ QString call(const QString &name, const QString &payload) {
         }
         if (auto *s = qobject_cast<QSlider *>(c.main)) {
             QSignalBlocker hush(s);
+            auto *t = dynamic_cast<SelSlider *>(s);
             switch (msg) {
             case 0x400: return QString::number(s->value());                              // TBM_GETPOS
             case 0x401: return QString::number(s->minimum());                            // TBM_GETRANGEMIN
             case 0x402: return QString::number(s->maximum());                            // TBM_GETRANGEMAX
             case 0x405: s->setValue(l); return "0";                                      // TBM_SETPOS
-            case 0x406: s->setRange(l & 0xFFFF, (unsigned)l >> 16); return "0";          // TBM_SETRANGE
-            case 0x407: s->setMinimum(l); return "0";                                    // TBM_SETRANGEMIN
-            case 0x408: s->setMaximum(l); return "0";                                    // TBM_SETRANGEMAX
+            case 0x406: s->setRange(l & 0xFFFF, (unsigned)l >> 16); if (t) t->setTics(); return "0";          // TBM_SETRANGE
+            case 0x407: s->setMinimum(l); if (t) t->setTics(); return "0";                                    // TBM_SETRANGEMIN
+            case 0x408: s->setMaximum(l); if (t) t->setTics(); return "0";                                    // TBM_SETRANGEMAX
             case 0x415: { const int old = tbPage(s); s->setPageStep(l); s->setProperty("oodPageSet", true); return QString::number(old); }   // TBM_SETPAGESIZE (v0.29.0: a fifth of the range until set, as Windows)
             case 0x416: return QString::number(tbPage(s));
             case 0x417: { const int old = s->singleStep(); s->setSingleStep(l); return QString::number(old); } // TBM_SETLINESIZE
             case 0x418: return QString::number(s->singleStep());
-            case 0x414: s->setTickInterval(w); return "0";                               // TBM_SETTICFREQ
+            case 0x414: if (t) { t->freq = (int)w; t->setTics(); } return "0";               // TBM_SETTICFREQ: of use only with AUTOTICKS
             case 0x40A: s->setProperty("oodSelStart", (int)(l & 0xFFFF)); s->setProperty("oodSelEnd", (int)((unsigned)l >> 16)); s->update(); return "0";   // TBM_SETSEL (v0.37.0: drawn with ENABLESELRANGE)
             case 0x40B: s->setProperty("oodSelStart", (int)l); s->update(); return "0";                 // TBM_SETSELSTART
             case 0x40C: s->setProperty("oodSelEnd", (int)l); s->update(); return "0";                   // TBM_SETSELEND
             case 0x411: return QString::number(s->property("oodSelStart").toInt());         // TBM_GETSELSTART
             case 0x412: return QString::number(s->property("oodSelEnd").toInt());           // TBM_GETSELEND
             case 0x413: s->setProperty("oodSelStart", 0); s->setProperty("oodSelEnd", 0); s->update(); return "0";   // TBM_CLEARSEL
-            case 0x403: {                                                                // TBM_GETTIC (v0.29.0): the tic w set by TBM_SETTIC, in order
-                QList<int> t; for (const QVariant &v : s->property("oodTics").toList()) t << v.toInt();
-                std::sort(t.begin(), t.end());
-                return QString::number(w >= 0 && w < t.size() ? t[w] : -1);
+            case 0x403: {                                                                // TBM_GETTIC (v0.29.0): the tic w between the ends, in order
+                if (!t) return "-1";
+                QList<int> all = t->tics; std::sort(all.begin(), all.end());
+                return QString::number(w >= 0 && w < all.size() ? all[w] : -1);
             }
-            case 0x404: {                                                                // TBM_SETTIC: inside the range only
-                if (l < s->minimum() || l > s->maximum()) return "0";
-                QVariantList t = s->property("oodTics").toList(); t << l; s->setProperty("oodTics", t);
-                if (s->tickPosition() == QSlider::NoTicks) s->setTickPosition(QSlider::TicksBelow);
-                return "1";
-            }
-            case 0x409: s->setProperty("oodTics", QVariantList()); return "0";            // TBM_CLEARTICS
-            case 0x410: return QString::number(s->tickInterval() > 0 ? (s->maximum() - s->minimum()) / s->tickInterval() + 1 : 2 + s->property("oodTics").toList().size());   // TBM_GETNUMTICS
+            case 0x404:                                                                  // TBM_SETTIC: inside the range only
+                if (!t || l < s->minimum() || l > s->maximum()) return "0";
+                t->tics << (int)l; t->update(); return "1";
+            case 0x409: if (t) { t->tics.clear(); t->update(); } return "0";             // TBM_CLEARTICS
+            case 0x410: return QString::number(!t || t->noTics ? 0 : 2 + t->tics.size());   // TBM_GETNUMTICS
             }
         }
         if (c.kind == "UPDOWN") {
@@ -8159,7 +8209,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.47.0",
+    "0.48.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

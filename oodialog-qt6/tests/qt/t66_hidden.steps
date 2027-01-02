@@ -1,0 +1,17 @@
+# t66_hidden: the picture goes and comes with its button
+wait .ood-static >> text=ready
+sleep 300
+click .ood-dlg >> text=Hide
+wait .ood-static >> text=hidden
+sleep 200
+expect pixel .ood-dlg @ 60 60 ==> #efefef
+click .ood-dlg >> text=Show
+sleep 200
+expect pixel .ood-dlg @ 60 60 ==> #ff0000
+click .ood-dlg >> text=Move
+wait .ood-static >> text=moved
+sleep 300
+expect pixel .ood-dlg @ 60 40 ==> #efefef
+expect pixel .ood-dlg @ 60 150 ==> #ff0000
+shot hidden
+click .ood-dlg >> text=Close
