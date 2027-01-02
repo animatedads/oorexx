@@ -159,6 +159,14 @@ rexx tools/oodrun.rex extensions/entrydemo.rex
 
 Type a price such as 1,234.5 and press Tab. Try 1,5. Type a date such as 31/1, tomorrow, +7 or 31/2/2027, or press the button beside it. Up, Down, Page Up and Page Down change what is there. Save with the price left empty.
 
+A job sheet in sections that fold:
+
+```
+rexx tools/oodrun.rex extensions/sectionsdemo.rex
+```
+
+Click a heading: what is under it goes, and the window gets lower. The keys do it too, after a click: Left, Right, Space.
+
 Tabs that close, change their order and say what is not saved:
 
 ```

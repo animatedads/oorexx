@@ -1,0 +1,22 @@
+# t68_gotfocus: from control to control with Tab and the mouse
+wait .ood-static >> text=ready
+sleep 200
+mouse click .ood-dlg @ 60 25
+sleep 150
+press Enter
+sleep 150
+press Tab
+sleep 150
+mouse click .ood-dlg @ 50 125
+sleep 150
+mouse click .ood-dlg @ 230 30
+sleep 150
+press Tab
+sleep 150
+press Alt+ArrowDown
+sleep 250
+press ArrowDown
+press Enter
+sleep 150
+shot gf
+mouse click .ood-dlg @ 289 205

@@ -452,3 +452,7 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 
 - A drawing (`gdi`) on a control is hidden, shown and moved with that control.
 - Track bar: TBM_SETTICFREQ counts only with AUTOTICKS; TBM_GETNUMTICS answers the two ends and the marks between, 0 with NOTICKS; TBM_GETTIC gives the marks between the ends, in order.
+
+## Added 2 Jan 2027 (v0.49.0)
+
+- `CMD` with the codes of getting and losing the keyboard, when connected: edit 256 and 512, button, check box and radio button 6 and 7, list box 4 and 5, combo box 3 and 4. First the control that loses it. A list that drops down, and a menu, are passed over.
