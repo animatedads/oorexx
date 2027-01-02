@@ -1,0 +1,23 @@
+# Copyright (c) 2027 Tom Dyer, Rasen Falcon, Alchemy project. All rights reserved.
+# Made available under the terms of the Common Public License v1.0
+# (CPLv1.0.txt; https://www.oorexx.org/license.html).
+# Qt dialect of oodialog-wasm tests/t62_styles.steps (v0.45.0).  The page's looks at its own elements (marks, the drawn
+# range, the focus) are left out here; the lists, the tabs and the program's answers are checked.
+# page steps: sha256 54b6ab2c1e95c2b1fa282af530018f5d20a0d204f7be712070d1aa04996afaca
+wait .ood-dlg >> text=ready
+sleep 200
+mouse click .ood-track >> nth=3 @ 10 10
+mouse click .ood-dlg select >> nth=0 @ 20 8
+mouse click .ood-dlg select >> nth=0 @ 20 36
+mouse click .ood-dlg select >> nth=0 @ 20 50
+mouse click .ood-dlg select >> nth=0 @ 20 50
+press ArrowUp
+press ArrowUp
+press Space
+mouse click .ood-dlg select >> nth=1 @ 20 8
+mouse click .ood-dlg select >> nth=1 @ 20 36
+click .ood-tabbtn >> text=second
+shot styles
+click .ood-dlg >> text=Report
+wait .ood-dlg >> text=reported
+click .ood-dlg >> text=Close

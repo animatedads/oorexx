@@ -447,3 +447,8 @@ Nothing new between the layer and the renderer: v0.43.0's layer changes are its 
 - `soundPlay name volume pan loop`: 0 to 1, -1 (left) to 1, 0 or 1; answers 1, or 0. `soundStop name` ("" ends all). `soundCount name`.
 - `typeof` answers `function` for the four only where a sound could be heard; the first question opens the device.
 - They are answered on the caller's thread and never wait for Qt. What is still sounding when the program ends is cut.
+
+## Added 2 Jan 2027 (v0.48.0)
+
+- A drawing (`gdi`) on a control is hidden, shown and moved with that control.
+- Track bar: TBM_SETTICFREQ counts only with AUTOTICKS; TBM_GETNUMTICS answers the two ends and the marks between, 0 with NOTICKS; TBM_GETTIC gives the marks between the ends, in order.

@@ -1,0 +1,9 @@
+Press a button. It says here what should be heard.
+A bell on the left.
+The same bell in the middle.
+The same bell on the right.
+The same bell, much quieter.
+Three bells at once, from left to right.
+A bell again and again, until Stop.
+Silence.
+A higher bell, by ooDialog's own Play().

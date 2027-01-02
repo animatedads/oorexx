@@ -75,6 +75,7 @@ end
 -- the renderer's own parts, from this checkout
 call copy here"/build/liboodqt.so", kit"/lib/"
 call copy here"/native/oodqt.cpp", kit"/renderer-src/"
+call copy here"/native/oodqt_sound.h", kit"/renderer-src/"     -- v0.47.0: without it the library cannot be built from the kit
 call copy here"/native/CMakeLists.txt", kit"/renderer-src/"
 call copy here"/RENDERER_CONTRACT.md", kit"/renderer-src/"
 call copy here"/OPTIONS_AUDIT.md", kit"/renderer-src/"
@@ -118,9 +119,13 @@ do d over .array~of("steps", "qt", "qtsamples", "qtatspi", "external")
   if \sysIsFileDirectory(here"/tests/"d) then iterate
   address system 'rm -rf "'kit'/tests/'d'" && cp -r "'here'/tests/'d'" "'kit'/tests/"'
 end
+address system 'mkdir -p "'kit'/demos" && cp "'here'/tests/qt/t65_sounddemo.rex" "'kit'/demos/sounddemo.rex"'     -- v0.47.0: one source, the test's
 address system 'rm -rf "'kit'/tests/kit" && cp -r "'here'/kit/tests/kit" "'kit'/tests/"'
 call copy here"/kit/README.md", kit"/"
 call rewrite kit"/README.md", "@VERSION@", opt.VERSION
+if charin(kit"/NOTICE.txt", 1, chars(kit"/NOTICE.txt"))~pos("Coding: Claude (Opus 5.5), Claude (Fable 5.2).") > 0 then     -- v0.48.0: kits up to 0.32 only
+  call rewrite kit"/NOTICE.txt", "Coding: Claude (Opus 5.5), Claude (Fable 5.2).", "Coding: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6)."     -- v0.47.0: everyone who coded
+call stream kit"/NOTICE.txt", "C", "CLOSE"
 call rewrite kit"/NOTICE.txt", "ooDialog Linux kit" baseVersion~strip "--", "ooDialog Linux kit" opt.VERSION "--"
 -- --extensions PACKAGE --designer PACKAGE (v0.44.0): the demos of oorexx_oodialog_extensions, with the classes of the
 -- ooDialog Designer it stands on, into extensions/
@@ -169,7 +174,7 @@ end
 old = .stream~new(base"/VERSIONS.txt")~arrayIn
 versions = .array~new
 versions~append("ooDialog Linux kit" opt.VERSION "-- assembled" date("S") time() "by tools/rekit.rex from kit" baseVersion~strip)
-versions~append("Architecture: Tom Dyer.  Kit and renderer: Claude (Opus 5.5).")
+versions~append("Architecture: Tom Dyer.  Kit and renderer: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6).")
 versions~append("")
 versions~append("renderer: oodialog-qt6" self_version(here"/native/oodqt.cpp") "(lib/, renderer-src/, rexx/js.cls, rexx/oodWeb.cls, tools/, tests/steps, tests/qt, tests/qtsamples, tests/qtatspi, tests/external, tests/kit: this kit's)")
 if wasmLine \== "" then versions~append(wasmLine)

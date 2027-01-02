@@ -117,6 +117,7 @@ if kdeFile then address system 'mv "'kit'/rexx/oodKdeIcons.txt" "'kit'/rexx/ood/
 call copy here"/src/host/oodWeb.cls", kit"/rexx/"
 call copy here"/src/js.cls", kit"/rexx/"
 call copy here"/native/oodqt.cpp", kit"/renderer-src/"
+call copy here"/native/oodqt_sound.h", kit"/renderer-src/"     -- v0.47.0: without it the library cannot be built from the kit
 call copy here"/native/CMakeLists.txt", kit"/renderer-src/"
 call copy here"/RENDERER_CONTRACT.md", kit"/renderer-src/"
 call copy here"/README.md", kit"/renderer-src/README-renderer.md"
@@ -214,7 +215,7 @@ call charout kit"/NOTICE.txt"
 -- what went in
 versions = .array~new
 versions~append("ooDialog Linux kit" opt.VERSION "-- assembled" date("S") time() "by tools/mkkit.rex")
-versions~append("Architecture: Tom Dyer.  Kit and renderer: Claude (Opus 5.5).  ooDialog/WASM classes: Claude (Fable 5.2), v0.33.0, v0.34.0 and v0.35.1 Claude (Opus 5.5).")
+versions~append("Architecture: Tom Dyer.  Kit and renderer: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6).  ooDialog/WASM classes: Claude (Fable 5.2), v0.33.0, v0.34.0 and v0.35.1 Claude (Opus 5.5).")
 versions~append("Designer: Claude (Opus 5.5); its Database Lab: ChatGPT (GPT-6).  ooRexx/WASM runtime: Josep Maria Blasco.")
 versions~append("")
 versions~append("renderer: oodialog-qt6" self_version(here"/native/oodqt.cpp"))

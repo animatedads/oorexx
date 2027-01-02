@@ -1,0 +1,11 @@
+Written before the runs. Reference: Left, left side: C 816.5 uV (volume .8, all of it on the left).
+Equal-power sides: left = cos, right = sin of a quarter turn times (pan + 1) / 2.
+Left    R : silence
+Middle  L, R : C 577.4          (.7071)
+Right   L : silence             R : C 816.5
+Quiet   L, R : C 72.2           (.1 / .8 * .7071)
+Chord   L : C 496.2   R : C 119.1          (volume .5, pan -.7)
+Chord   E : each side half of Play()'s E   (volume .5 against 1, both in the middle)
+Chord   G : right 1.719, left .4127 of the loop's G   (volume .5, pan .7 against volume .4 in the middle)
+Play()  L = R, strongest at E, 659.3 Hz
+Loop    second time round: strongest at G, 784.0 Hz
