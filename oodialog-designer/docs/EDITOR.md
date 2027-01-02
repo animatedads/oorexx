@@ -152,6 +152,7 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Templates that expand, with places to fill in | yes, since v0.93 | SlickEdit |
 | Spelling in comments, strings and documents | yes, since v0.104, with a Hunspell dictionary | UltraEdit |
 | A hex editor: also EBCDIC, values, files of gigabytes | yes, since v0.105 (`docs/HEX.md`) | UltraEdit |
+| Bytes as words, little or big end first; a number found by its value; fields of records by a COBOL copybook | yes, since v0.111 (`docs/HEX.md`) | - (not looked up) |
 | Texts of gigabytes | yes, since v0.106 (`docs/LARGE.md`); without completion, folds and the comparison | UltraEdit, SlickEdit |
 | Two texts, blocks and words marked, both edited | yes | UltraCompare, SlickEdit |
 | Leave out case, blanks, empty lines, lines with a text, columns | yes | UltraCompare |

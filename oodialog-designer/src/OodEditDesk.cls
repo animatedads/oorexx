@@ -506,10 +506,10 @@ unread:
    column, length), ("INSERT", text), ("PLAY", name), ("TEMPLATE", name),
    ("FILE", path) */
 ::method panes class
-  return .array~of("FILES", "NAMES", "MARKS", "FOUND", "CLIPS", "MACROS", "TEMPLATES", "RECENT", "VALUES")
+  return .array~of("FILES", "NAMES", "MARKS", "FOUND", "CLIPS", "MACROS", "TEMPLATES", "RECENT", "VALUES", "FIELDS")
 ::method rows
   expose texts places clips macros templates recent hits
-  use strict arg pane, filter = "", most = 500
+  use strict arg pane, filter = "", most = 500, set = (.OodCharSet~of(1)), little = .false
   out = .array~new
   select case pane
     when "FILES" then do
@@ -527,6 +527,14 @@ unread:
       do k over .OodByteValues~kinds
         v = .OodByteValues~read(k, b)
         out~append(.array~of(.OodUi~text("hex.k."k~word(1)) || self~sizeText(k), v, .array~of("VALUE", k)))
+      end
+    end
+    when "FIELDS" then if self~current \== .nil then if self~current~isBytes then if self~current~doc~layout \== .nil then do
+      d = self~current~doc; most = d~layout~fields~items
+      at = d~recordAt(min(d~caret, d~anchor)); b = d~bytes~read(at, d~layout~length)
+      do f over d~layout~fields
+        v = ""; if f~at < b~length then v = f~read(b~substr(f~at + 1), set, little)
+        out~append(.array~of(copies("  ", f~depth) || f~name, v, .array~of("FIELD", f, at + f~at)))
       end
     end
     when "MARKS" then do t over texts

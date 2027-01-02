@@ -1,0 +1,49 @@
+wait .ood-dlg >> text=of 106
+sleep 400
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Characters: ISO
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+press ArrowDown
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+wait .ood-dlg >> text=1047
+mouse down .ood-dlg >> button:text-is("bytes") @ 190 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 190 8
+wait .ood-dlg >> text=x4 (4) of 106
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Record layout
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+wait .ood-dlg >> text=records of 34 bytes
+sleep 400
+shot hx04_first
+mouse down .ood-dlg >> button:text-is("bytes") @ 190 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 190 8
+sleep 300
+press Alt+PageDown
+wait .ood-dlg >> text=x26 (38) of 106
+sleep 500
+shot hx04_second
+click .ood-dlg >> text=BALANCE
+sleep 300
+press Enter
+wait .ood-dlg >> text=PIC S9(5)V99 COMP-3
+sleep 300
+shot hx04_value
+press Control+a
+type 1234.56
+press Enter
+sleep 600
+shot hx04_changed
+mouse down .ood-dlg >> button:text-is("bytes") @ 190 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 190 8
+sleep 300
+press Control+s
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

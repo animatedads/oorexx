@@ -1,0 +1,85 @@
+wait .ood-dlg >> text=of 128
+sleep 700
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Words: little
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+press ArrowDown
+press ArrowDown
+press ArrowDown
+sleep 200
+shot hx03_choose
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+wait .ood-dlg >> text=32 LE
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 8
+sleep 300
+type 0001E240
+sleep 300
+shot hx03_typed
+press Control+f
+wait .ood-dlg >> text=Written as
+sleep 300
+press Tab
+press Tab
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+sleep 200
+press Shift+Tab
+press Shift+Tab
+sleep 200
+press Control+a
+type 7000
+sleep 200
+shot hx03_find
+click .ood-dlg >> nth=1 >> button:text-is("Next")
+wait .ood-dlg >> text=At x18 (24)
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+wait .ood-dlg >> text=4 selected
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Turn the byte order
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+wait .ood-dlg >> text=4 selected
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 95
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 95
+wait .ood-dlg >> text=x53 (83)
+sleep 200
+press Shift+ArrowRight
+press Shift+ArrowRight
+press Shift+ArrowRight
+wait .ood-dlg >> text=12 selected
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Convert EBCDIC
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+sleep 200
+shot hx03_convert
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+click .ood-menubar >> text=Bytes
+click .ood-menu >> text=Characters: ISO
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 400
+press ArrowDown
+press ArrowDown
+press ArrowDown
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+sleep 500
+wait .ood-dlg >> text=UTF-16 LE
+shot hx03_utf16
+mouse down .ood-dlg >> button:text-is("bytes") @ 90 8
+mouse up .ood-dlg >> button:text-is("bytes") @ 90 8
+sleep 300
+press Control+s
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

@@ -167,7 +167,7 @@
   self~createStaticText(-1, 6, 24, 60, 10, "", .OodUi~text("hex.new"))
   self~createEdit(102, 68, 22, 226, 12, "AUTOSCROLLH")
   self~createStaticText(-1, 6, 40, 60, 10, "", .OodUi~text("hex.as"))
-  self~createComboBox(101, 68, 38, 226, 60, "LIST VSCROLL")
+  self~createComboBox(101, 68, 38, 226, 120, "LIST VSCROLL")
   self~createPushButton(150, 6, 62, 70, 14, "DEFAULT", .OodUi~text("hex.next"), "onNext")
   self~createPushButton(151, 79, 62, 70, 14, "", .OodUi~text("hex.previous"), "onPrevious")
   self~createPushButton(152, 152, 62, 70, 14, "", .OodUi~text("hex.replace"), "onReplace")
@@ -178,9 +178,14 @@
   expose view typed
   cb = self~newComboBox(101)
   do k over .array~of("hex.asHex", "hex.asText", "hex.asAnyCase"); cb~add(.OodUi~text(k, view~charset~short)); end
+  do k over numberKinds()                 -- (v0.111) a number, as it is kept
+    w = "hex.asWhole"; if k~word(1) == "F" then w = "hex.asFloat"
+    cb~add(.OodUi~text(w, k~word(2) * 8, .OodUi~text("hex.first."k~word(3))))
+  end
   n = view~selected
   if n > 0 & n <= 64 then do              -- what is selected is looked for
-    if view~side == "HEX" then do; typed["WHAT"] = oodSpacedHex(view~selectedBytes); typed["AS"] = 1; end
+    if typed["AS"] > 3 then typed["WHAT"] = .OodByteValues~read(numberKinds()[typed["AS"] - 3], view~selectedBytes)
+    else if view~side == "HEX" then do; typed["WHAT"] = oodSpacedHex(view~selectedBytes); typed["AS"] = 1; end
     else do; typed["WHAT"] = view~copyText; if typed["AS"] = 1 then typed["AS"] = 2; end
   end
   cb~selectIndex(typed["AS"])
@@ -196,6 +201,11 @@
   typed["WHAT"] = self~newEdit(100)~getText; typed["NEW"] = self~newEdit(102)~getText
   typed["AS"] = self~newComboBox(101)~selectedIndex
   if typed["AS"] = 1 then p = .OodBytePattern~hex(typed["WHAT"])
+  else if typed["AS"] > 3 then do
+    b = self~numberOf(typed["WHAT"])
+    if b == .nil then return .nil
+    p = .OodBytePattern~text(b)
+  end
   else do
     b = view~charset~bytesOf(typed["WHAT"]); p = .nil
     if b \== .nil then do
@@ -206,8 +216,17 @@
   if p == .nil then self~say2(.OodUi~text("hex.badWhat"))
   else view~pattern = p
   return p
+::method numberOf unguarded private       -- .nil: said why not
+  expose typed
+  use strict arg t
+  k = numberKinds()[typed["AS"] - 3]
+  b = .OodByteValues~write(k, t)
+  if b == .nil & k~word(1) == "I" then b = .OodByteValues~write("U" k~subWord(2), t)
+  if b == .nil then self~say2(.OodUi~text("hex.badNumber", t, k~word(2) * 8))
+  return b
 ::method newBytes unguarded private
   expose view typed
+  if typed["AS"] > 3 then do; if typed["NEW"]~strip == "" then return ""; return self~numberOf(typed["NEW"]); end
   if typed["AS"] = 1 then do
     t = oodHexTyped(typed["NEW"])
     if t == "" then return ""
@@ -258,6 +277,9 @@
   if n > 0 & new~length \= p~length then t = t .OodUi~text("hex.longer", n * (new~length - p~length))
   self~say2(t)
   return 0
+
+::routine numberKinds
+  return .array~of("I 2 L", "I 2 B", "I 4 L", "I 4 B", "I 8 L", "I 8 B", "F 4 L", "F 4 B", "F 8 L", "F 8 B")
 
 ::requires "ooDialog.cls"
 ::requires "OodUi.cls"

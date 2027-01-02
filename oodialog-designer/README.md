@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.110.0
+# ooDialog Designer — v0.111.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,14 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-02, v0.110.0)
+## State (2027-01-02, v0.111.0)
+
+The hex editor (Tom Dyer: EBCDIC, little endian, big endian) shows and takes words of 16, 32 and 64 bits with either end
+first, beside any set of characters; finds a number by its value; turns the byte order round; makes EBCDIC ASCII and
+back; reads UTF-16. A COBOL copybook names the fields of a file's records, and their values are
+changed by name (`docs/HEX.md`). Code: Claude (Opus 5.6).
+
+### v0.110.0
 
 **Mended: letters typed right after a key could be lost.** Ctrl+End and, before the editor had done it, a letter: if there had
 been typing just before, the letter was wiped. Now it goes in where the caret is then, in every editor with the code control. Texts in Windows-1252, ISO 8859-1, UTF-16 and EBCDIC are read and written as such

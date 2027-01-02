@@ -86,7 +86,7 @@
       .array~of("ed.fold", "toggleFold", "Alt+["), .array~of("ed.foldAll", "foldAll", "Alt+Shift+["), .array~of("ed.unfoldAll", "unfoldAll", "Alt+Shift+]"), .array~of("ed.matches", "foldMatches", ""), .array~of("-"), .array~of("ew.language", ".onLanguage", "")), -
     .array~of("ew.m.compare", .array~of("ew.cmpSaved", ".onCompareSaved", ""), .array~of("ew.cmpNext", ".onCompareNext", ""), .array~of("ew.cmpFile", ".onCompareFile", "")), -
     .array~of("ew.m.tools", .array~of("ew.spelling", ".onSpelling", "F7"), .array~of("-"), .array~of("ed.record", "recordMacro", "Ctrl+Alt+R"), .array~of("ed.play", "playMacro", "Ctrl+Alt+P"), .array~of("ew.macros", ".onMacros", ""), .array~of("ew.templates", ".onTemplates", "")), -
-    .array~of("ew.m.bytes", .array~of("ew.asBytes", ".onAsBytes", "Ctrl+F7"), .array~of("-"), .array~of("ew.values", ".onValues", ""), .array~of("ew.fill", ".onFill", ""), .array~of("ew.insertBytes", ".onInsertBytes", ""), .array~of("-"), .array~of("ew.charset", ".onCharset", ""), .array~of("ew.perRow", ".onPerRow", "")))
+    .array~of("ew.m.bytes", .array~of("ew.asBytes", ".onAsBytes", "Ctrl+F7"), .array~of("-"), .array~of("ew.values", ".onValues", ""), .array~of("ew.layout", ".onLayout", ""), .array~of("ew.nextRecord", ".onNextRecord", "Alt+PgDn"), .array~of("ew.previousRecord", ".onPreviousRecord", "Alt+PgUp"), .array~of("-"), .array~of("ew.fill", ".onFill", ""), .array~of("ew.insertBytes", ".onInsertBytes", ""), .array~of("ew.turnWords", ".onTurnWords", ""), .array~of("ew.convert", ".onConvert", ""), .array~of("-"), .array~of("ew.words", ".onWords", ""), .array~of("ew.charset", ".onCharset", ""), .array~of("ew.perRow", ".onPerRow", "")))
 ::constant ITEMS 1100
 ::method buildMenu private
   expose menuBar entries
@@ -202,7 +202,7 @@
   self~connectResize("onSize")
   self~placeRest
   -- as it was left, or as a person who has not chosen gets it
-  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10; options["panes"] = 0; options["charset"] = 1; options["row"] = 16
+  options["blanks"] = 0; options["margin"] = 0; options["line"] = 1; options["same"] = 1; options["side"] = 1; options["size"] = 10; options["panes"] = 0; options["charset"] = 1; options["row"] = 16; options["words"] = 1
   kept = desk~keptText("session")
   do o over desk~restore(kept, session); parse var o n v; if options~hasIndex(n) & v~dataType("W") then options[n] = v; end
   self~applyOptions
@@ -224,7 +224,7 @@ unread:
   return .false                           -- (the focus is where it should be: not on the first control)
 ::method applyOptions unguarded private
   expose options ed ed2 hex
-  hex~charset = .OodCharSet~of(max(1, min(3, options["charset"]))); hex~perRow = options["row"]; hex~fontSize = options["size"]
+  hex~charset = .OodCharSet~of(max(1, min(.OodCharSet~names~items, options["charset"]))); hex~perRow = options["row"]; w = hexWords()[max(1, min(7, options["words"]))]; hex~words(w~word(1), w~word(2)); hex~fontSize = options["size"]
   do e over .array~of(ed, ed2)
     e~showBlanks = options["blanks"]; e~rightMargin = options["margin"]; e~lineMark = options["line"]; e~markSame = options["same"]
     e~view~fontSize = options["size"]
@@ -287,11 +287,11 @@ unread:
   use strict arg what
   if \self~inBytes then return
   select case what
-    when "CARET", "MODE" then do; self~hexSync; self~showPlace; if pane == "VALUES" then self~fillPane; self~showMap; end
+    when "CARET", "MODE" then do; self~hexSync; self~showPlace; if pane == "VALUES" then self~fillPane; else if pane == "FIELDS" then self~showField; self~showMap; end
     when "BYTES" then do
       self~hexSync
       if labels[desk~at] \== desk~current~title then self~drawTabs
-      self~showPlace; if pane == "VALUES" then self~fillPane; self~showMap
+      self~showPlace; if pane == "VALUES" then self~fillPane; else if pane == "FIELDS" then do; self~fillPane; self~showField; end; self~showMap
     end
     when "MARKS" then do; self~showMap; if pane == "MARKS" then self~fillPane; end
     when "ZOOM" then do; self~option("size", hex~fontSize); self~say2(.OodUi~text("ew.size", hex~fontSize)); end
@@ -345,6 +345,90 @@ unread:
   if \self~inBytes then return self~onlyBytes
   self~showPane("VALUES")
   return 0
+/* records (v0.111): a COBOL copybook says what the bytes are, from the caret on */
+::method onLayout unguarded
+  expose desk
+  if \self~inBytes then return self~onlyBytes
+  n = .array~new; found = .array~new      -- the open texts that hold a layout; or a file
+  do t over desk~texts
+    if t~isBytes | t~isLarge then iterate
+    if \t~text~caselessContains("PIC") then iterate
+    n~append(n~items + 1". "t~title); found~append(t)
+  end
+  f = ""; text = .nil
+  if n~items > 0 then do
+    n~append(.OodUi~text("hex.fromFile"))
+    d = .OodChoiceDlg~new(.OodUi~text("hex.layout"), n, 1)
+    if d~execute("SHOWTOP") \= 1 then do; self~toText; return 0; end
+    i = n~index(d~answer); if i <= found~items then do; text = found[i]~text; f = found[i]~title; end
+  end
+  if text == .nil then do
+    f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD")
+    if f == "" | f == 0 then do; self~toText; return 0; end
+    signal on syntax name unread
+    text = .OodFilePlace~new(f)~text
+    signal off syntax
+  end
+  c = .OodCopybook~new(text); r = .nil
+  records = .array~new; do q over c~records; if q~length > 0 then records~append(q); end
+  if records~items = 0 then do; self~say2(.OodUi~text("hex.noLayout", filespec("name", f))); return 0; end
+  if records~items = 1 then r = records[1]
+  else do
+    n = .array~new; do i = 1 to records~items; n~append(i || ". " || records[i]~name || ", " || records[i]~length); end
+    d = .OodChoiceDlg~new(.OodUi~text("hex.layout"), n, 1)
+    if d~execute("SHOWTOP") = 1 then r = records[n~index(d~answer)]
+  end
+  if r \== .nil then do
+    d = desk~current~doc; d~layout = r; d~first = min(d~caret, d~anchor)
+    self~showPane("FIELDS"); self~showField
+    if c~problems~items = 0 then self~say2(.OodUi~text("hex.layoutIs", r~name, r~length))
+    else self~say2(.OodUi~text("hex.layoutBut", r~name, r~length, c~problems~items, c~problems[1]))
+  end
+  self~toText
+  return 0
+unread:
+  self~say2(condition("O")~message)
+  return 0
+::method onNextRecord unguarded
+  return self~recordOn(1)
+::method onPreviousRecord unguarded
+  return self~recordOn(-1)
+::method recordOn unguarded private
+  expose desk hex
+  use strict arg way
+  if \self~inBytes then return self~onlyBytes
+  d = desk~current~doc
+  if d~layout == .nil then do; self~say2(.OodUi~text("hex.layoutFirst")); return 0; end
+  at = min(d~caret, d~anchor) + way * d~layout~length
+  if at >= d~first & at <= d~bytes~length then hex~moveTo(at)
+  return 0
+::method showField unguarded private      -- the pane at the field of the caret
+  expose desk hex shownRows shownRecord
+  d = desk~current~doc
+  if d~layout == .nil then return
+  at = min(d~caret, d~anchor); rec = d~recordAt(at)
+  if shownRecord \== (rec hex~charset~short hex~little) then self~fillPane
+  n = d~layout~fieldAt(at - rec); if n = 0 then return
+  f = d~layout~fields[n]
+  do i = 1 to shownRows~items
+    if shownRows[i][3][2] \== f then iterate
+    lv = self~newListView(112); lv~select(i - 1); lv~focus(i - 1); lv~ensureVisible(i - 1)
+    leave
+  end
+::method setField unguarded private       -- a field selected, its value typed anew
+  expose hex desk
+  use strict arg f, at
+  if f~length = 0 then return
+  hex~select(at, f~length)
+  if f~isGroup then do; self~toText; return; end
+  had = hex~doc~bytes~read(at, f~length)
+  d = .OodLineDlg~new(f~name, f~about || ", " || .OodUi~text("hex.valueAsk", oodOffset(at)), f~read(had, hex~charset, hex~little))
+  if d~execute("SHOWTOP") = 1 then do
+    b = f~write(d~answer, had, hex~charset, hex~little)
+    if b == .nil then self~say2(.OodUi~text("hex.badValue", d~answer))
+    else if b \== had then hex~setBytes(at, b)
+  end
+  self~toText
 ::method onlyBytes unguarded private
   self~say2(.OodUi~text("ew.onlyBytes"))
   return 0
@@ -385,6 +469,35 @@ unread:
   n = .array~of("8", "16", "24", "32")
   d = .OodChoiceDlg~new(.OodUi~text("hex.perRow"), n, n~index(options["row"]~string))
   if d~execute("SHOWTOP") = 1 then self~option("row", d~answer)
+  self~toText
+  return 0
+::method onWords unguarded                -- (v0.111) 2, 4 or 8 bytes shown as one number, in either order
+  expose options
+  if \self~inBytes then return self~onlyBytes
+  n = .array~new; do w over hexWords(); n~append(wordText(w)); end
+  d = .OodChoiceDlg~new(.OodUi~text("hex.words"), n, options["words"])
+  if d~execute("SHOWTOP") = 1 then self~option("words", n~index(d~answer))
+  self~toText
+  return 0
+::method onTurnWords unguarded            -- little end first made big end first, or back
+  expose hex
+  if \self~inBytes then return self~onlyBytes
+  if hex~selected = 0 then do; self~say2(.OodUi~text("hex.selectFirst")); return 0; end
+  n = .array~new; do w over .array~of(2, 4, 8); n~append(.OodUi~text("hex.bits", w * 8)); end
+  d = .OodChoiceDlg~new(.OodUi~text("hex.turn"), n, max(1, "2 4 8"~wordPos(hex~unit)))
+  if d~execute("SHOWTOP") = 1 then hex~turnWords(word("2 4 8", n~index(d~answer)))
+  self~toText
+  return 0
+::method onConvert unguarded              -- the selection's characters: EBCDIC made ASCII, and back
+  expose hex
+  if \self~inBytes then return self~onlyBytes
+  if hex~selected = 0 then do; self~say2(.OodUi~text("hex.selectFirst")); return 0; end
+  n = .array~new; sets = .array~new
+  do a over .array~of("2 1", "3 1", "1 2", "1 3", "2 3", "3 2")
+    sets~append(a); n~append(.OodUi~text("hex.fromTo", setName(a~word(1)), setName(a~word(2))))
+  end
+  d = .OodChoiceDlg~new(.OodUi~text("hex.convert"), n, 1)
+  if d~execute("SHOWTOP") = 1 then do; a = sets[n~index(d~answer)]; hex~convert(.OodCharSet~of(a~word(1)), .OodCharSet~of(a~word(2))); end
   self~toText
   return 0
 ::method setValue unguarded private       -- a value of the pane, typed anew
@@ -552,6 +665,7 @@ unread:
     if hex~overwrite then s = s "  " || .OodUi~text("ew.OVR")
     else s = s "  " || .OodUi~text("hex.INS")
     if hex~side == "TEXT" then s = s "  " || .OodUi~text("hex.chars")
+    if hex~unit > 1 then s = s "  " || (hex~unit * 8) .OodUi~text("hex.order."substr("BL", hex~little + 1, 1))
     self~newStatic(191)~setText(s "  "hex~charset~short)
     return
   end
@@ -567,9 +681,13 @@ unread:
   if t~textSet \== .nil then k = k "  " || t~textSet~short
   self~newStatic(191)~setText(s "  "k "  "t~lang)
 ::method fillPane unguarded private
-  expose desk pane shownRows
+  expose desk pane shownRows hex shownRecord
   filter = self~newEdit(111)~getText~strip
-  shownRows = desk~rows(pane, filter)
+  shownRows = desk~rows(pane, filter, 500, hex~charset, hex~little)
+  if pane == "FIELDS" then do
+    d = .nil; if self~inBytes then d = desk~current~doc
+    shownRecord = .nil; if d \== .nil then shownRecord = d~recordAt(min(d~caret, d~anchor)) hex~charset~short hex~little
+  end
   lv = self~newListView(112)
   lv~deleteAll
   do r over shownRows; lv~addRow(, , r[1]~left(min(120, r[1]~length)), r[2]); end
@@ -605,6 +723,7 @@ unread:
     when "GOTO" then self~go(w[2], w[3], w[4], w[5])
     when "BYTE" then do; self~openPlace(w[2]); hex~moveTo(w[3]); end
     when "VALUE" then self~setValue(w[2])
+    when "FIELD" then self~setField(w[2], w[3])
     when "INSERT" then do; ed~run("insertText", w[2]); self~toText; end
     when "TEMPLATE" then do; ed~expandTemplate(w[2]); ed~after; self~toText; end
     when "PLAY" then do; ed~macro = desk~macroNamed(w[2]); ed~run("playMacro"); self~toText; end
@@ -1072,7 +1191,7 @@ gone:
 ::class OodWindowCommands public subclass OodEditCommands
 ::method bindTo class
   use strict arg map
-  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane", "118 deskSpelling", "118+C deskTurn")
+  do b over .array~of("78+C deskNew", "79+C deskOpen", "83+C deskSave", "83+S+C deskSaveAll", "115+C deskClose", "122 deskFull", "66+C deskSide", "34+C deskNext", "33+C deskPrevious", "81+C deskExit", "220+C deskBeside", "117 deskOtherPane", "118 deskSpelling", "118+C deskTurn", "34+A deskNextRecord", "33+A deskPreviousRecord")
     map~bind(b~word(1), b~word(2))
   end
 ::method deskNew;      use arg ed; ed~tellHost(".onNew")
@@ -1086,6 +1205,8 @@ gone:
 ::method deskBeside;   use arg ed; ed~tellHost(".onBeside")
 ::method deskOtherPane; use arg ed; ed~tellHost(".onOtherPane")
 ::method deskSpelling; use arg ed; ed~tellHost(".onSpelling")
+::method deskNextRecord;     use arg ed; ed~tellHost(".onNextRecord")
+::method deskPreviousRecord; use arg ed; ed~tellHost(".onPreviousRecord")
 ::method deskTurn;     use arg ed; ed~tellHost(".onAsBytes")
 ::method deskNext;     use arg ed; ed~tellHost(".onNextText")
 ::method deskPrevious; use arg ed; ed~tellHost(".onPrevText")
@@ -1212,6 +1333,15 @@ gone:
   answer = choices[i]
   return self~ok:super
 
+::routine hexWords                        -- what Bytes, Words offers
+  return .array~of("1", "2 L", "2 B", "4 L", "4 B", "8 L", "8 B")
+::routine wordText
+  use strict arg w
+  if w == "1" then return .OodUi~text("hex.oneByOne")
+  return .OodUi~text("hex.bits", w~word(1) * 8)", "|| .OodUi~text("hex.first."w~word(2))
+::routine setName
+  use strict arg n
+  return .OodCharSet~names[n]~word(1) .OodCharSet~names[n]~word(2)
 /* files, in a window of their own; without any: those open the last time */
 ::routine oodEditFiles public
   use strict arg names = (.array~new), folder = (.OodEditDesk~keptFolder), full = .true
@@ -1235,6 +1365,7 @@ gone:
 ::requires "OodRenameDlg.cls"
 ::requires "OodSpellDlg.cls"
 ::requires "OodHexDlg.cls"
+::requires "OodCopybook.cls"
 ::requires "OodCompareDlg.cls"
 
 ::resource OWNTEMPLATE

@@ -68,7 +68,7 @@ click .ood-menu >> text=Values at the caret
 sleep 500
 shot hx01_values
 click .ood-menubar >> text=Bytes
-click .ood-menu >> text=Characters: ISO or EBCDIC...
+click .ood-menu >> text=Characters: ISO, EBCDIC, UTF-16...
 wait .ood-dlg >> button:text-is("Cancel")
 sleep 300
 press ArrowDown

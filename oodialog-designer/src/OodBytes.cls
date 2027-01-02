@@ -559,12 +559,15 @@ short:
 ::attribute name get
 ::attribute short get
 ::method names class
-  return .array~of("ISO 8859-1 (ASCII)", "EBCDIC 1047 (Open Systems)", "EBCDIC 037 (US, Canada)")
-::method of class                         -- by number, 1 to 3
+  return .array~of("ISO 8859-1 (ASCII)", "EBCDIC 1047 (Open Systems)", "EBCDIC 037 (US, Canada)", "UTF-16, little end first (LE)", "UTF-16, big end first (BE)")
+::method of class                         -- by number, as in names
   expose made
   use strict arg n
   if \var("MADE") then made = .array~new
-  if \made~hasIndex(n) then made[n] = self~new(n)
+  if \made~hasIndex(n) then do
+    if n > 3 then made[n] = .OodCharSet16~new(n)
+    else made[n] = self~new(n)
+  end
   return made[n]
 ::method init
   expose name short chars toLatin fromLatin small large
@@ -587,6 +590,12 @@ short:
     else chars[i] = (192 + c % 64)~d2c || (128 + c // 64)~d2c
   end
   small = self~of8(xrange("a", "z")); large = self~of8(xrange("A", "Z"))
+::constant wide 0                         -- two bytes to a character?
+::method isEbcdic; expose short; return short~dataType("W")
+::method latinOf                          -- this set's bytes as ISO 8859-1
+  expose toLatin
+  use strict arg bytes
+  return bytes~translate(toLatin, xrange("00"x, "FF"x))
 ::method of8                              -- ISO 8859-1 text as this set's bytes
   expose fromLatin
   use strict arg t
@@ -613,14 +622,100 @@ short:
   use strict arg bytes
   return bytes~translate(large, small)
 
+/* UTF-16 (v0.111), two bytes to a character, counted from the file's start.  capital: of ASCII letters. */
+::class OodCharSet16 public subclass OodCharSet
+::attribute name get
+::attribute short get
+::constant wide 1
+::method init
+  expose name short big
+  use strict arg n
+  big = (n = 5); name = .OodCharSet~names[n]; short = .array~of("UTF-16 LE", "UTF-16 BE")[n - 3]
+::method isEbcdic; return .false
+::method cells                            -- what stands in the cell of each byte: a character in its first, .nil in its others
+  expose big
+  use strict arg bytes
+  out = .array~new(bytes~length); i = 1; n = bytes~length
+  do while i <= n
+    if i = n then do; out[i] = "."; leave; end
+    w = bytes~substr(i, 2); if \big then w = w~reverse
+    c = w~c2d; k = 2
+    if c >= 55296 & c < 57344 then do     -- a pair of two halves, or half of one
+      v = 0; if c < 56320 & i + 3 <= n then do; v = bytes~substr(i + 2, 2); if \big then v = v~reverse; v = v~c2d; end
+      if v >= 56320 & v < 57344 then do; c = 65536 + (c - 55296) * 1024 + v - 56320; k = 4; end
+      else c = 0
+    end
+    if c < 32 | (c >= 127 & c < 161) | c = 173 | c >= 65534 & c < 65536 | (c >= 57344 & c < 63744) then out[i] = "."
+    else out[i] = oodUtf8(c)
+    i += k
+  end
+  return out
+::method shown
+  use strict arg bytes
+  out = .mutableBuffer~new; a = self~cells(bytes)
+  do i = 1 to bytes~length; if a~hasIndex(i) then out~append(a[i]); end
+  return out~string
+::method bytesOf
+  expose big
+  use strict arg text
+  out = .mutableBuffer~new; i = 1
+  do while i <= text~length
+    k = oodCharNext(text, i); c = oodCodeOf(text~substr(i, k - i)); i = k
+    if c < 0 then return .nil
+    if c < 65536 then w = c~d2c(2)
+    else w = (55296 + (c - 65536) % 1024)~d2c(2) || (56320 + (c - 65536) // 1024)~d2c(2)
+    do j = 1 to w~length by 2
+      if big then out~append(w~substr(j, 2))
+      else out~append(w~substr(j, 2)~reverse)
+    end
+  end
+  return out~string
+::method capital
+  use strict arg bytes
+  return bytes~translate(xrange("A", "Z"), xrange("a", "z"))
+::routine oodUtf8 public                  -- a character by its number
+  use strict arg c
+  if c < 128 then return c~d2c
+  if c < 2048 then return (192 + c % 64)~d2c || (128 + c // 64)~d2c
+  if c < 65536 then return (224 + c % 4096)~d2c || (128 + c % 64 // 64)~d2c || (128 + c // 64)~d2c
+  return (240 + c % 262144)~d2c || (128 + c % 4096 // 64)~d2c || (128 + c % 64 // 64)~d2c || (128 + c // 64)~d2c
+::routine oodCodeOf public                -- and its number; -1: bytes that are no UTF-8
+  use strict arg t
+  c = t~subchar(1)~c2d; n = t~length
+  if n = 1 then do; if c < 128 then return c; return -1; end
+  c = c - .array~of(0, 192, 224, 240)[n]
+  do i = 2 to n; c = c * 64 + t~subchar(i)~c2d - 128; end
+  return c
+/* The bytes of each word of n (2, 4, 8) the other way round; the length is a multiple of n. */
+::routine oodTurnWords public
+  use strict arg b, n
+  all = xrange("00"x, "FF"x); order = ""
+  do i = 1 to 256 by n; order ||= all~substr(i, n)~reverse; end
+  out = .mutableBuffer~new(, b~length)
+  do i = 1 to b~length by 256
+    t = b~substr(i, min(256, b~length - i + 1))
+    out~append(order~left(t~length)~translate(t, all~left(t~length)))
+  end
+  return out~string
+
 /* What bytes are as a value.  A kind: sort, bytes, order (L little end first, B big). */
 ::class OodByteValues public
 ::method kinds class
-  return .array~of("U 1 B", "I 1 B", "U 2 L", "I 2 L", "U 4 L", "I 4 L", "U 8 L", "I 8 L", "F 4 L", "F 8 L", "U 2 B", "I 2 B", "U 4 B", "I 4 B", "U 8 B", "I 8 B", "F 4 B", "F 8 B", "H 4 B", "H 8 B", "P 0 B", "B 1 B", "T 4 L", "T 4 B")
+  return .array~of("U 1 B", "I 1 B", "U 2 L", "I 2 L", "U 4 L", "I 4 L", "U 8 L", "I 8 L", "F 4 L", "F 8 L", "U 2 B", "I 2 B", "U 4 B", "I 4 B", "U 8 B", "I 8 B", "F 4 B", "F 8 B", "H 4 B", "H 8 B", "P 0 B", "Z 0 B", "B 1 B", "T 4 L", "T 4 B")
 ::method sizeOf class                     -- how many bytes; packed decimal says itself where it ends
   use strict arg kind, bytes
   n = kind~word(2)
   if n > 0 then return n
+  if kind~word(1) == "Z" then do          -- EBCDIC digits; C or D before the last one is its sign
+    do i = 1 to min(16, bytes~length)
+      h = bytes~subchar(i)~c2x
+      if \h~right(1)~dataType("W") then leave
+      if h~left(1) == "F" then iterate
+      if h~left(1) == "C" | h~left(1) == "D" then return i
+      leave
+    end
+    return i - 1
+  end
   do i = 1 to min(16, bytes~length)
     h = bytes~subchar(i)~c2x
     if \h~left(1)~dataType("W") then return 0
@@ -641,6 +736,13 @@ short:
     when "P" then do
       h = b~c2x; d = h~left(h~length - 1)
       s = ""; if "BD"~pos(h~right(1)) > 0 then s = "-"
+      d = d~strip("L", "0"); if d == "" then d = 0
+      return s || d
+    end
+    when "Z" then do
+      h = b~c2x; d = ""
+      do i = 2 to h~length by 2; d ||= h~substr(i, 1); end
+      s = ""; if h~substr(h~length - 1, 1) == "D" then s = "-"
       d = d~strip("L", "0"); if d == "" then d = 0
       return s || d
     end
@@ -678,6 +780,17 @@ short:
       if typed < 0 then s = "D"
       else if "BD"~pos(s) > 0 then s = "C"
       b = (d~right(2 * k - 1, "0") || s)~x2c
+    end
+    when "Z" then do
+      k = self~sizeOf(kind, bytes)
+      if k = 0 | \typed~dataType("W") then return .nil
+      d = (abs(typed) + 0)~string
+      if d~length > k then return .nil
+      s = bytes~subchar(k)~c2x~left(1)
+      if typed < 0 then s = "D"
+      else if s == "D" then s = "C"
+      b = d~right(k, "0")~translate("F0F1F2F3F4F5F6F7F8F9"x, "0123456789")
+      b = b~left(k - 1) || (s || d~right(1))~x2c
     end
     when "T" then return .nil
     when "F" then b = oodIeeeBytes(typed, n)
@@ -787,6 +900,7 @@ not:
   return (sign + x + 64)~d2c || f~d2c(n - 1)
 
 ::requires "OodUi.cls"
+::requires "OodCells.cls"
 
 -- which ISO 8859-1 character each byte is: made from glibc's iconv tables, 1 Jan 2027
 ::resource IBM1047

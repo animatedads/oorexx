@@ -54,10 +54,19 @@
 ::attribute anchor                        -- the selection's other end; the caret: none
 ::attribute low                           -- the second digit of the byte is typed next
 ::attribute top                           -- the first byte shown
+::attribute layout                        -- (v0.111) an OodCopyRecord: what the records are, or .nil
+::attribute first                         -- where the first of them begins
 ::attribute marks get                       -- bookmarks, places in order
+::method recordAt                         -- where the record begins that holds a place
+  expose layout first
+  use strict arg at
+  if layout == .nil then return 0
+  if at < first then return first
+  return at - (at - first) // layout~length
 ::method init
-  expose bytes caret anchor low top marks
+  expose bytes caret anchor low top marks layout first
   use strict arg bytes
+  layout = .nil; first = 1
   caret = 1; anchor = 1; low = .false; top = 1; marks = .array~new
   bytes~places = marks                    -- (they move with their bytes)
 
@@ -67,12 +76,15 @@
 ::attribute overwrite get
 ::attribute perRow get
 ::attribute charset get                   -- an OodCharSet
+::attribute unit get                      -- (v0.111) bytes that are shown as one: 1, 2, 4, 8
+::attribute little get                    -- and with the little end first: their digits stand the other way round, as the number is read
 ::attribute fontSize get
 ::attribute said get
 ::attribute pattern                       -- what was looked for last (OodBytePattern), or .nil
 ::attribute bar                           -- a scroll bar's setRange(0, n), setPos(p), or .nil
 ::method init unguarded
-  expose listener doc side overwrite perRow charset fontSize cellW cellH said pattern bar barWas fontKey
+  expose listener doc side overwrite perRow charset fontSize cellW cellH said pattern bar barWas fontKey unit little
+  unit = 1; little = .false
   use strict arg listener = .nil
   self~init:super
   doc = .nil; side = "HEX"; overwrite = .true; perRow = 16; charset = .OodCharSet~of(1); fontSize = 10
@@ -110,6 +122,48 @@
   expose charset
   use strict arg charset
   self~redraw
+::method words unguarded                  -- 1; or 2, 4, 8 bytes as one, "L" or "B": the end that comes first
+  expose unit little perRow doc
+  use strict arg unit, order = "B"
+  little = (unit > 1 & order == "L")
+  if perRow // unit > 0 then self~perRow = perRow + unit - perRow // unit
+  if doc \== .nil then doc~low = .false
+  self~redraw
+/* A row has slots for digits.  With the little end first a byte's slot is not its place in the
+   row: in each word they are turned round (in the file's last word as many as there are). */
+::method slotOf unguarded private         -- k: from 0; n: how many bytes the row has; it is its own reverse
+  expose unit little
+  use strict arg k, n
+  if \little | k >= n then return k
+  g = k - k // unit
+  return g + min(unit, n - g) - 1 - (k - g)
+::method inRow unguarded private          -- the bytes of the row that begins at a place
+  expose doc perRow
+  use strict arg at
+  return max(0, min(perRow, doc~bytes~length - at + 1))
+::method slotsOf unguarded private        -- bytes a up to b of a row: the slots they have, as .array~of(from, to)
+  expose unit little
+  use strict arg a, b, n
+  out = .array~new
+  if \little then return out~~append(.array~of(a, b))
+  do while a < b
+    g = a - a // unit
+    if g = a & b - a >= unit then e = b - (b - a) // unit      -- (whole words)
+    else e = min(b, g + unit)
+    if g = a & b - a >= unit then out~append(.array~of(a, e))
+    else out~append(.array~of(self~slotOf(e - 1, n), self~slotOf(a, n) + 1))
+    a = e
+  end
+  return out
+::method beside unguarded private         -- the byte whose digits stand left (-1) or right (1) of a place's
+  expose doc perRow side little
+  use strict arg at, way
+  if \little | side == "TEXT" then return at + way
+  n = doc~bytes~length; row = at - (at - 1) // perRow; slot = self~slotOf(at - row, self~inRow(row)) + way
+  if slot < 0 then do; row -= perRow; if row < 1 then return 1; slot = perRow - 1; end
+  if slot >= perRow then do; row += perRow; slot = 0; end
+  if row + slot > n then return n + 1
+  return row + self~slotOf(slot, self~inRow(row))
 ::method "FONTSIZE=" unguarded
   expose fontSize cellW
   use strict arg n
@@ -215,14 +269,18 @@
   else do
     at = doc~caret
     doc~bytes~edit(at, 1, (doc~bytes~read(at, 1)~c2x~left(1) || h)~x2c, .true)
-    doc~caret = at + 1; doc~anchor = at + 1; doc~low = .false
+    next = at + 1; if overwrite then next = self~beside(at, 1)   -- (put in: byte after byte, as in the file)
+    doc~caret = next; doc~anchor = next; doc~low = .false
   end
   self~after(, "BYTES")
 ::method erase unguarded private          -- the selection, or the byte at (way 0) or before (-1) the caret
   expose doc overwrite
   use strict arg way
   if overwrite then do                    -- (nothing moves up: the places of a binary file mean something)
-    if way = -1 then return self~moveTo(self~start - (self~selected = 0))
+    if way = -1 then do
+      if self~selected = 0 then return self~moveTo(self~beside(self~start, -1))
+      return self~moveTo(self~start)
+    end
     return self~sayFail(.OodUi~text("hex.noErase"))
   end
   at = self~start; n = self~selected
@@ -254,19 +312,42 @@
   self~select(at, n)
   self~tell("BYTES")
   return
+::method turnWords unguarded              -- (v0.111) the selection's words of n bytes the other way round
+  use strict arg n
+  self~over("hex.notWhole", n, .OodWordTurner~new(n))
+::method convert unguarded                -- its characters, from one set of 8 bits into another
+  use strict arg from, to
+  self~over("", 1, .OodCharSetPair~new(from, to))
+::method over unguarded private           -- the selection written over by what maker~make(bytes) gives
+  use strict arg whyNot, n, maker
+  k = self~selected; at = self~start
+  if k = 0 then return self~sayFail(.OodUi~text("hex.selectFirst"))
+  if k // n > 0 then return self~sayFail(.OodUi~text(whyNot, n, k))
+  if k > 67108864 then return self~sayFail(.OodUi~text("hex.tooManyHere"))
+  self~doc~bytes~edit(at, k, maker~make(self~selectedBytes))
+  self~select(at, k)
+  self~tell("BYTES")
+  return
 /* ---- commands ---- */
 ::method run unguarded                    -- .true: done here
-  expose doc perRow side overwrite pattern fontSize
+  expose doc perRow side overwrite pattern fontSize unit little
   use strict arg what
   if doc == .nil then return .false
   extend = (what~left(6) == "select" & what \== "selectAll")
   move = what; if extend then move = what~substr(7, 1)~lower || what~substr(8)
   c = doc~caret; n = doc~bytes~length
+  step = 1; if little & side == "HEX" then do   -- (a word at a time, whole words)
+    step = unit
+    if extend & "left right"~wordPos(move) > 0 then c = self~wholeWords(c, move == "right")
+  end
   select case move
     when "left" then if \extend & self~selected > 0 then self~moveTo(self~start)
-      else self~moveTo(c - 1 + doc~low, extend)
+      else if extend then self~moveTo(c - step, extend)
+      else if doc~low then self~moveTo(c)
+      else self~moveTo(self~beside(c, -1))
     when "right" then if \extend & self~selected > 0 then self~moveTo(self~start + self~selected)
-      else self~moveTo(c + 1, extend)
+      else if extend then self~moveTo(c + step, extend)
+      else self~moveTo(self~beside(c, 1))
     when "up" then if c > perRow then self~moveTo(c - perRow, extend)
     when "down" then if (c - 1) % perRow < n % perRow then self~moveTo(c + perRow, extend)
     when "pageUp" then do; k = (self~rowsShown - 1) * perRow; doc~top = max(1, doc~top - k); if c > k then self~moveTo(c - k, extend); else self~moveTo((c - 1) // perRow + 1, extend); end
@@ -302,6 +383,13 @@
     otherwise return .false
   end
   return .true
+::method wholeWords unguarded private     -- the selection's start put to a word's edge; where the caret is then
+  expose doc unit
+  use strict arg c, onward
+  if self~selected > 0 then return c
+  at = c - (c - 1) // unit; if \onward then at = min(at + unit, doc~bytes~length + 1)
+  doc~anchor = at; doc~caret = at
+  return at
 ::method findFrom unguarded               -- from the selection on; round the end
   expose doc pattern
   use strict arg backwards = .false
@@ -376,9 +464,9 @@ failed:
   expose doc
   return max(8, (doc~bytes~length)~d2x~length)
 ::method hexX unguarded private           -- the left edge of a byte's digits: 0 is the row's first
-  expose cellW
+  expose cellW unit
   use strict arg k
-  return 6 + (self~offsetDigits + 2 + k * 3 + k % 8) * cellW
+  return 6 + (self~offsetDigits + 2 + k * 2 + k % unit + k % 8) * cellW
 ::method textX unguarded private
   expose perRow cellW
   use strict arg k
@@ -394,18 +482,20 @@ failed:
   side = "HEX"; low = .false
   if x >= self~textX(0) - cellW then do; side = "TEXT"; k = trunc((x - self~textX(0)) / cellW); end
   else do
-    do k = perRow - 1 to 1 by -1 while x < self~hexX(k) - cellW / 2; end
+    do k = perRow - 1 to 1 by -1 while x < self~hexX(k) - cellW / 2 * (self~unit = 1 | k // self~unit = 0); end
     low = (x >= self~hexX(k) + cellW & x < self~hexX(k) + 2 * cellW)
   end
   k = max(0, min(perRow - 1, k))
+  if side == "HEX" then k = self~slotOf(k, self~inRow(doc~top + row * perRow))
   return .array~of(max(1, min(doc~bytes~length + 1, doc~top + row * perRow + k)), side, low)
 ::method pointOf unguarded                -- where a byte's digits (side HEX) or its character are: x, y; for tests
   expose doc perRow cellH
   use strict arg at, where
   k = at - doc~top
-  if where == "HEX" then return .array~of(self~hexX(k // perRow), k % perRow * cellH)
+  if where == "HEX" then return .array~of(self~hexX(self~slotOf(k // perRow, self~inRow(at - k // perRow))), k % perRow * cellH)
   return .array~of(self~textX(k // perRow), k % perRow * cellH)
 /* ---- the mouse ---- */
+::attribute pressedAt private
 ::method mouseDown unguarded
   expose doc side dragging
   use strict arg x, y, keys
@@ -413,6 +503,7 @@ failed:
   h = self~hit(x, y)
   if side \== h[2] then do; side = h[2]; self~tell("MODE"); end
   self~moveTo(h[1], keys~wordPos("SHIFT") > 0)
+  self~pressedAt = h[1]
   dragging = .true
   if self~link \== .nil then self~link~capture
 ::method mouseMove unguarded
@@ -424,6 +515,13 @@ failed:
   h = self~hit(x, y)
   to = h[1]; if to >= a then to += 1      -- (the byte under the pointer is in)
   if to = a + 1 & doc~caret = a then return   -- (still on the byte pressed)
+  if self~little & h[2] == "HEX" & self~side == "HEX" then do   -- (whole words)
+    u = self~unit; p = self~pressedAt
+    if h[1] >= p then do; a = p - (p - 1) // u; to = h[1] - (h[1] - 1) // u + u; end
+    else do; a = p - (p - 1) // u + u; to = h[1] - (h[1] - 1) // u; end
+    if h[1] = p & doc~anchor = doc~caret then return
+    doc~anchor = min(a, doc~bytes~length + 1)
+  end
   to = min(to, doc~bytes~length + 1)
   if to \= doc~caret then self~moveTo(to, .true)
 ::method mouseUp unguarded
@@ -435,7 +533,7 @@ failed:
   use strict arg x, y, keys
   if doc == .nil then return
   at = self~hit(x, y)[1]
-  self~select(at - (at - 1) // 4, 4)
+  n = max(4, self~unit); self~select(at - (at - 1) // n, n)
 ::method wheel unguarded
   use strict arg delta, keys
   self~scrollRows(-delta * 3 % 120)
@@ -506,30 +604,33 @@ failed:
     y = r * cellH
     a = max(from, at); b = min(to, at + perRow)
     if b > a then do
-      g~fill(self~hexX(a - at) - 1, y, self~hexX(b - 1 - at) + 2 * cellW - self~hexX(a - at) + 2, cellH, hexBack)
+      do s over self~slotsOf(a - at, b - at, self~inRow(at))
+        g~fill(self~hexX(s[1]) - 1, y, self~hexX(s[2] - 1) + 2 * cellW - self~hexX(s[1]) + 2, cellH, hexBack)
+      end
       g~fill(self~textX(a - at), y, (b - a) * cellW, cellH, textBack)
     end
     do m over doc~marks
-      if m >= at & m < at + perRow then g~fill(self~hexX(m - at) - 1, y, 2 * cellW + 2, cellH, .OodGfx~rgb(150, 190, 255))
+      if m >= at & m < at + perRow then g~fill(self~hexX(self~slotOf(m - at, self~inRow(at))) - 1, y, 2 * cellW + 2, cellH, .OodGfx~rgb(150, 190, 255))
     end
     part = ""; if at <= n then part = block~substr(r * perRow + 1, min(perRow, n - at + 1))
     g~text(6, y + 1, (at - 1)~d2x(wide), grey, fontKey)
     if part == "" then iterate
+    signs = .nil; if charset~wide then signs = charset~cells(part)
     k = 0                                 -- in runs: as in the file, and not (red)
     do m over new
       if m[1] >= at + perRow | m[1] + m[2] <= at then iterate
       a = max(0, m[1] - at); b = min(part~length, m[1] + m[2] - at)
-      self~paintRun(g, y + 1, part, k, a, ink)
-      self~paintRun(g, y + 1, part, a, b, red)
+      self~paintRun(g, y + 1, part, k, a, ink, signs)
+      self~paintRun(g, y + 1, part, a, b, red, signs)
       k = b
     end
-    self~paintRun(g, y + 1, part, k, part~length, ink)
+    self~paintRun(g, y + 1, part, k, part~length, ink, signs)
   end
   c = doc~caret - top                     -- the caret, on both sides; where nothing is typed: thin
   if c >= 0 & c < rows * perRow then do
     k = c // perRow; y = c % perRow * cellH
     dark = .OodGfx~rgb(0, 90, 200); if \self~focused then dark = dim
-    x = self~hexX(k); if doc~low then x += cellW
+    x = self~hexX(self~slotOf(k, self~inRow(doc~caret - k))); if doc~low then x += cellW
     if side == "HEX" then do; self~caretAt(g, x, y, dark); g~fill(self~textX(k), y + cellH - 2, cellW, 1, dark); end
     else do; self~caretAt(g, self~textX(k), y, dark); g~fill(x, y + cellH - 2, 2 * cellW, 1, dark); end
   end
@@ -540,10 +641,33 @@ unread:
   if c~additional \== .nil then if c~additional~items > 0 then t = c~additional[1]
   g~text(self~hexX(0), 1, t, .OodGfx~rgb(200, 0, 0))
 ::method paintRun unguarded private           -- bytes k up to b of a row, on both sides
-  expose charset fontKey
-  use strict arg g, y, part, k, b, colour
+  expose charset fontKey unit little
+  use strict arg g, y, part, k, b, colour, signs
   if b <= k then return
-  g~text(self~textX(k), y, charset~shown(part~substr(k + 1, b - k)), colour, fontKey)
+  if signs == .nil then g~text(self~textX(k), y, charset~shown(part~substr(k + 1, b - k)), colour, fontKey)
+  else do                                 -- two bytes to a character: ASCII in runs, any other at its own place
+    run = ""
+    do i = k + 1 to b + 1
+      c = .nil; if i <= b & signs~hasIndex(i) then c = signs[i]
+      if i <= b & c == .nil then do; if run \== "" then run ||= " "; iterate; end
+      if i <= b then if c~length = 1 then do; if run == "" then from = i; run ||= c; iterate; end
+      if run \== "" then g~text(self~textX(from - 1), y, run, colour, fontKey)
+      run = ""
+      if i <= b then g~text(self~textX(i - 1), y, c, colour, fontKey)
+    end
+  end
+  if unit > 1 then do
+    if little then part = oodTurned(part, unit)
+    do s over self~slotsOf(k, b, part~length)
+      do while s[1] < s[2]                -- (to the wider gap after eight)
+        e = min(s[2] - s[1], 8 - s[1] // 8)
+        t = ""; do i = s[1] to s[1] + e - 1; if i > s[1] & i // unit = 0 then t ||= " "; t ||= part~subchar(i + 1)~c2x; end
+        g~text(self~hexX(s[1]), y, t, colour, fontKey)
+        s[1] += e
+      end
+    end
+    return
+  end
   do while k < b                          -- (to the wider gap after eight)
     e = min(b - k, 8 - k // 8)
     g~text(self~hexX(k), y, oodSpacedHex(part~substr(k + 1, e)), colour, fontKey)
@@ -555,6 +679,17 @@ unread:
   if overwrite then g~frame(x - 1, y, cellW + 2, cellH, colour)
   else g~fill(x - 1, y, 2, cellH, colour)
 
+::class OodCharSetPair                    -- from one set of characters into another
+::method init; expose table; use strict arg from, to; table = to~of8(from~latinOf(xrange("00"x, "FF"x)))
+::method make; expose table; use strict arg b; return b~translate(table, xrange("00"x, "FF"x))
+::class OodWordTurner
+::method init; expose n; use strict arg n
+::method make; expose n; use strict arg b; return oodTurnWords(b, n)
+::routine oodTurned public                -- each word turned round, the last one as long as it is
+  use strict arg b, n
+  out = ""
+  do i = 1 to b~length by n; out ||= b~substr(i, min(n, b~length - i + 1))~reverse; end
+  return out
 ::routine oodSpacedHex public             -- "4D 5A ...", a blank more after eight
   use strict arg b
   out = .mutableBuffer~new

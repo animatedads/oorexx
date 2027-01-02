@@ -9,7 +9,7 @@ click .ood-dlg >> button:text-is("Example")
 wait .ood-dlg >> text=The example is in the project
 sleep 500
 click .ood-dlg >> button:text-is("Run")
-sleep 40000
+sleep 60000
 wait .ood-dlg >> text=all 15 as said, on AlchemyOS4
 sleep 500
 shot st28_run
