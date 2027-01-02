@@ -69,6 +69,7 @@
 /* OodMarkdownLanguage: Markdown.  The state is "" normally,
    "fence<char><count>" inside a fenced code block (for example "fence`3"
    or "fence~4"), and "comment" inside an HTML comment. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodMarkdownLanguage public subclass OodLanguage
 ::method name
   return "markdown"

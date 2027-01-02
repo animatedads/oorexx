@@ -44,6 +44,7 @@
    Code: Claude (Opus 5.5).                                                  */
 
 /* OodSearchOptions: what to look for and how. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodSearchOptions public
 ::attribute pattern
 ::attribute replacement

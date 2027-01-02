@@ -49,6 +49,7 @@
    Code: Claude (Opus 5.6).                                                  */
 
 /* A place: a text with a name, and where a changed one goes. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodPlace public
 ::constant module_version "0.2.0"
 ::constant module_lastChanged "2026-12-30"
@@ -295,6 +296,7 @@ unwritten:
   expose options hits skipped stopped searcher where most
   use strict arg p
   signal on syntax name unread
+  if p~hasMethod("ISLARGE") then if p~isLarge then do; skipped~append(.array~of(p~label, .OodUi~text("ew.tooLarge"))); return; end   -- (an open one: find in it itself)
   text = p~text
   signal off syntax
   if p~kind == "FILE" then if text~left(min(8000, text~length))~pos("00"x) > 0 then do

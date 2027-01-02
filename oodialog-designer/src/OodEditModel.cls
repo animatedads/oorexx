@@ -48,6 +48,7 @@
 /* An OodTextChange: what one edit did.  at: the offset where it happened;
    removed: the text taken out; inserted: the text put in; origin: who did it
    (USER, PASTE, ASSIST:<provider>, PROGRAM). */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodTextChange public
 ::attribute at
 ::attribute removed
@@ -91,6 +92,8 @@
   do l over self~listenersCopy
     l~bufferLoaded(self)
   end
+::method isLarge                       -- (v0.106) OodLargeBuffer says .true: no one asks it for the whole text
+  return .false
 ::method listenersCopy private
   expose listeners
   return listeners~copy

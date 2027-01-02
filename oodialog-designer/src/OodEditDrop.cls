@@ -54,6 +54,7 @@
    text).  source: a few words on where it came from.  sourceEditor and
    sourceRange: an editor's own selection being dragged.  copy: .true to
    copy, .false to move (only an editor's text can move). */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodDropPayload public
 ::attribute kind
 ::attribute data

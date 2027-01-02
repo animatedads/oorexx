@@ -45,6 +45,7 @@
 /* OodProposal: replace the text from offset replaceStart to replaceEnd (not
    included) with text.  source: the provider's id.  findings: what the
    guards said at PROPOSE. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodProposal public
 ::attribute text
 ::attribute replaceStart

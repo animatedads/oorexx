@@ -33,7 +33,10 @@ git config mergetool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE" "$BASE" "$M
 - **Two folders** (`OodFolderCompareDlg`): the bytes decide, not the times. A
   file opens side by side, or is copied over (asked before one is replaced).
   Nothing is ever deleted. `.git`, `.svn` and `CVS` are left out.
-- Bytes that are no text are shown as dumps, to read only.
+- **Bytes** that are no text are shown as dumps, to read only. Since v0.106 they are lined up
+  (`src/OodByteDiff.cls`): a byte put in moves nothing else. What one side has not is `..` on the left and `--` on the
+  right; a long stretch that is the same is one line that says how long. Where they part, eight bytes that both
+  have are looked for in the next 128 KB; the nearest wins. At most 20,000 rows are shown.
 
 ## As code
 

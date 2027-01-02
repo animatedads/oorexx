@@ -35,7 +35,8 @@ comparison.
 
 A browser keeps F11, Ctrl+N, Ctrl+T and some others for itself; the menus always work.
 
-- **Bytes** (v0.105): a file that is no text, or larger than 20 MB, is shown and changed as bytes: `docs/HEX.md`.
+- **Bytes** (v0.105): a file that is no text is shown and changed as bytes: `docs/HEX.md`.
+- **Large** (v0.106): of a text in a file larger than 20 MB only what is shown is read: `docs/LARGE.md`.
 - **Two panes** (v0.101; **View**) show one text twice, side by side or one over the other. What is
   written in one is in the other at once. Carets, selection, folds and the place shown are each
   pane's own; undo steps and bookmarks are shared. Definitions, results and names open in the
@@ -131,7 +132,7 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Templates that expand, with places to fill in | yes, since v0.93 | SlickEdit |
 | Spelling in comments, strings and documents | yes, since v0.104, with a Hunspell dictionary | UltraEdit |
 | A hex editor: also EBCDIC, values, files of gigabytes | yes, since v0.105 (`docs/HEX.md`) | UltraEdit |
-| Texts of gigabytes | **no**: 5000 lines are quick, the whole text is in memory; more than 20 MB opens as bytes | UltraEdit, SlickEdit |
+| Texts of gigabytes | yes, since v0.106 (`docs/LARGE.md`); without completion, folds and the comparison | UltraEdit, SlickEdit |
 | Two texts, blocks and words marked, both edited | yes | UltraCompare, SlickEdit |
 | Leave out case, blanks, empty lines, lines with a text, columns | yes | UltraCompare |
 | Compared as code: line breaks, indenting, how a programmer formats | yes, 11 languages and text, since v0.92 (`docs/COMPARE.md`) | SlickEdit |
@@ -140,7 +141,7 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Three texts merged, the conflicts decided, git's marks | yes | UltraCompare, SlickEdit |
 | Two folders | yes, two | UltraCompare: three as well |
 | Patch, HTML report, command line, git difftool and mergetool | yes | UltraCompare |
-| Bytes | a dump by position in 16 | UltraCompare: also aligned |
+| Bytes | dumps, lined up, since v0.106 | UltraCompare |
 | Tables, PDF, Word, archives, FTP | **no** | UltraCompare |
 | Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
 | A design (a form) against another, control by control, and taken over | yes, since v0.102 and v0.103 (`docs/COMPARE.md`) | - |
@@ -167,4 +168,4 @@ is the window. Code: Claude (Opus 5.6).
 
 ## Next
 
-Texts of gigabytes.
+Tables, PDF, Word and archives in the comparison; three folders.

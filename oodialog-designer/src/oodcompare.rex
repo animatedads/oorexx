@@ -148,7 +148,9 @@ select case do_
     if oodIsBinary(a) | oodIsBinary(b) then do
       if a == b then exit 0
       if do_ == "PATCH" then do; say "the files" names[1] "and" names[2] "differ (no text)"; exit 1; end
-      a = oodHexLines(a); b = oodHexLines(b); o~columns = "11-58"
+      p = .context~package~loadPackage("OodByteDiff.cls"); call .context~package~loadPackage("OodBytes.cls")
+      r = p~findRoutine("oodByteSides")~call(.OodBytes~new(a), .OodBytes~new(b))
+      a = r[1]; b = r[2]; o~columns = "11-58"
     end
     c = .OodCompare~new(a, b, o~forFile(names[1], a))
     if do_ == "PATCH" then do

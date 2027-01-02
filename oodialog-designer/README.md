@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.105.0
+# ooDialog Designer — v0.106.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,13 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-01, v0.105.0)
+## State (2027-01-01, v0.106.0)
+
+Texts of gigabytes in the editor's window: only what is shown is read (`docs/LARGE.md`). Two files that are no text
+are compared byte by byte and lined up, so that a byte put in moves nothing else (`docs/COMPARE.md`, "Bytes").
+Code: Claude (Opus 5.6).
+
+### v0.105.0
 
 A file that is no text opens in the editor's window as bytes, in hexadecimal and as characters (ISO 8859-1 or
 EBCDIC): typed over, put in, taken out, looked for, replaced; the values at the caret shown and typed anew; files of

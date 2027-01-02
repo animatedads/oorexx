@@ -47,6 +47,7 @@
      indentAfter(lineText) -> what the next line starts with
      keywords -> an Array of words for completion
      pairs, wordChars, lineComment, name                                     */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodLanguage public
 ::method name
   return "plain"

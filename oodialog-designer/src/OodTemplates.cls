@@ -50,6 +50,7 @@
    same words twice; ${0} is where the caret is left.
    Design: docs/EDITOR.md.  Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodTemplate public
 ::constant module_version "0.1.0"
 ::constant module_lastChanged "2026-12-31"

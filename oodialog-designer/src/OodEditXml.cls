@@ -61,6 +61,7 @@
 
 /* OodXmlLanguage: XML.  Tolerant by design: it highlights text being
    typed, malformed or not, and never needs the document to parse. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodXmlLanguage public subclass OodLanguage
 ::method name
   return "xml"

@@ -52,6 +52,9 @@
 ::constant module_lastChanged "2027-01-01"
 ::constant BLOCK 1048576                  -- read at a time when searching, copying
 ::attribute path get                      -- "": of no file
+::attribute source get                    -- (OodLargeText.cls reads these three)
+::attribute added get
+::attribute pieces get                    -- .array~of("F" the file's, or "A" put in; from; length), in order
 ::attribute length get
 ::attribute places                         -- an array of places (bookmarks) that move with their bytes
 ::attribute changes get                   -- counted up with every change (a view's caches ask)
@@ -60,6 +63,15 @@
   b = self~new("")
   b~openFile(path)
   return b
+::method ofSource class                   -- of anything with ~length, ~read(from, n) and ~close
+  use strict arg source
+  b = self~new("")
+  b~takeSource(source)
+  return b
+::method takeSource
+  expose source
+  use strict arg source
+  self~fresh(source~length)
 ::method init
   expose source added pieces starts length steps again typing savedAt changes path places
   places = .array~new
@@ -147,7 +159,12 @@
   end
   return out
 /* ---- changing ---- */
-::method slice private                    -- the pieces of a range
+::method keepAdded                        -- bytes to be put in: their piece
+  expose added
+  use strict arg t
+  added~append(t)
+  return .array~of("A", added~length - t~length + 1, t~length)
+::method slice                    -- the pieces of a range
   expose pieces starts
   use strict arg at, n
   out = .array~new
@@ -159,7 +176,7 @@
     n -= k; skip = 0; i += 1
   end
   return out
-::method splice private                   -- a range's pieces put in place of another's
+::method splice                   -- a range's pieces put in place of another's
   expose pieces starts length changes places
   use strict arg at, n, new
   from = at; i = 1; out = .array~new
@@ -409,7 +426,7 @@ unwritten:
   expose source
   source~close
 
-::class OodByteString
+::class OodByteString public
 ::attribute length get
 ::method init
   expose text length
@@ -421,7 +438,7 @@ unwritten:
   return text~substr(at, n)
 ::method close
 
-::class OodByteFile                       -- a file, its blocks of 64 KB kept: 64 of them, the last ones asked for
+::class OodByteFile public                -- a file, its blocks of 64 KB kept: 64 of them, the last ones asked for
 ::constant SIZE 65536
 ::attribute length get
 ::method init

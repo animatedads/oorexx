@@ -59,6 +59,7 @@
 /* OodJsonLanguage: JSON.  Strings with backslash escapes (an escaped quote
    does not end the string); the state is "string" while a line ends inside
    one, "" otherwise. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodJsonLanguage public subclass OodLanguage
 ::method name
   return "json"

@@ -45,6 +45,7 @@
 /* OodRichEditHost: mix into the dialog class (... subclass UserDialog
    inherit OodRichEditHost).  It makes the controls in defineDialog, binds
    them in initDialog, and passes every event to the editor it is for. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodRichEditHost public mixinclass Object
 ::method oodreTable private
   expose oodreEditors

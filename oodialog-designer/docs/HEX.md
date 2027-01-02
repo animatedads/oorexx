@@ -4,7 +4,7 @@
 - **Design and code:** Claude (Opus 5.6), designer v0.105
 - **Written by:** Claude (Opus 5.6), 1 Jan 2027
 
-A file that is no text (a zero byte in its first 8000), or one larger than 20 MB, opens in
+A file that is no text (a zero byte in its first 8000), or that has a line of more than 16 MB, opens in
 the editor's window (`docs/EDITOR.md`) as bytes, on a tab like any other. **Bytes, The file as bytes, or as
 text** (Ctrl+F7) turns a saved file from one into the other, at the same place.
 
@@ -24,7 +24,7 @@ text** (Ctrl+F7) turns a saved file from one into the other, at the same place.
 | **Values at the caret** | the side pane: whole numbers of 8 to 64 bits, IEEE and S/370 floating point, packed decimal, bits, seconds since 1970; LE and BE. Enter on one: typed anew |
 | **Fill the selection, Insert bytes** | with a pattern, up to 256 MB |
 | **Characters** | ISO 8859-1, EBCDIC 1047, EBCDIC 037: shown, typed and looked for |
-| **Compare** | with the saved file, the next tab, a file: dumps side by side, up to 1 MB |
+| **Compare** | with the saved file, the next tab, a file: dumps side by side, lined up (`docs/COMPARE.md`) |
 
 The session keeps which files were open as bytes, where one was, and the bookmarks.
 
@@ -51,7 +51,6 @@ undo steps end at the save.
 
 ## Not there
 
-- Bytes lined up with each other in a comparison (UltraCompare): one byte put in shifts the rows.
 - Structures: a record's fields by name and place.
 - Two panes, folds, macros and templates: of a text only.
 

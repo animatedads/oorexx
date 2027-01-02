@@ -55,6 +55,7 @@
 /* OodRexxScope: the classes the text declares, and how to find the others.
    A type is .array~of(kind, className): kind CLASS (the class object) or
    INSTANCE (an instance of it); .nil when it cannot be told. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodRexxScope public
 ::method init
   expose texts extra

@@ -40,6 +40,7 @@
    the language has: comments, strings, words.  No completion.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6).                         */
 
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodCodeLanguage public subclass OodLanguage
 ::constant module_version "0.1.0"
 ::constant module_lastChanged "2026-12-31"

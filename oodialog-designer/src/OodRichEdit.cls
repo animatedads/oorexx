@@ -56,6 +56,7 @@
 /* OodEditKeyMap: "code[+S][+C][+A]" -> command name.  code: a Windows
    virtual key code.  Keys that change the proxy's text (letters, Tab,
    Enter, Ctrl+V, Ctrl+X) are not here: they arrive as text. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodEditKeyMap public
 ::method empty class                    -- a key map with nothing bound
   m = self~new
@@ -459,6 +460,7 @@
   buffer~removeListener(self)
   buffer = other~buffer; undoStack = other~undoStack; bookmarks = other~bookmarks
   readOnly = other~readOnly
+  if buffer~isLarge then self~plainHelp
   marksShared = .true; self~twinned = .true; other~twinned = .true
   buffer~addListener(self)
   states~invalidateFrom(1)
@@ -473,6 +475,24 @@
   self~refreshFindings
   self~holdView
   self~after
+/* (v0.106) A text of any size (OodLargeText.cls): what would read all of it (guards, completion, a
+   count of what is found, folds over the whole) is left out.  Before: newText, then the language. */
+::method takeBuffer
+  expose buffer undoStack states sel lang textMoved
+  use strict arg new
+  buffer~removeListener(self)
+  buffer = new
+  buffer~addListener(self)
+  undoStack~init
+  self~plainHelp
+  sel~set(1)
+  textMoved = .false
+  self~invalidateAll
+::method plainHelp                       -- a large text has colours, and no more help than that
+  expose guards field broker hovers lang states
+  guards = .OodGuardChain~new; field = .OodFieldContext~new
+  broker = .OodAssistBroker~new(guards, field); hovers = .OodHoverBroker~new
+  states = .OodNearStates~new(lang)
 ::method detach                          -- this text's things as a directory; the editor has an empty text then
   expose buffer sel undoStack lang states guards field broker hovers dropHandlers searcher readOnly extra block columnMode rowMap decor bookmarks folds places view
   self~dropProposal(.false); self~hideTip
@@ -502,9 +522,10 @@
   self~syncProxy(.true)
 -- the language: a new one resets the line states
 ::method "LANG="
-  expose lang states
+  expose lang states buffer
   use strict arg lang
-  states = .OodLineStates~new(lang)
+  if buffer~isLarge then states = .OodNearStates~new(lang)
+  else states = .OodLineStates~new(lang)
   self~invalidateAll
 ::method setGuards                       -- guards and field together; the broker follows
   expose guards field broker
@@ -876,7 +897,7 @@
     when code = 2 then n = -page
     when code = 3 then n = page
     when code = 4 | code = 5 then do
-      if which == "V" then n = pos + 1 - view~topRow
+      if which == "V" then n = view~barRow(pos) + 1 - view~topRow
       else n = pos + 1 - view~leftCol
     end
     when code = 6 then n = -999999999
@@ -1047,6 +1068,7 @@
     when run == "FIND" then do; self~findNext(prevPending == .true); prevPending = .false; end
     when run == "REPLACE" then self~replaceOne
     when run == "SWITCH" then self~switchFindField
+    when findField == "FIND" & self~buffer~isLarge then nop   -- (Enter looks: not each letter)
     when findField == "FIND" then self~findFrom(findAnchor, .false)   -- as you type: from where the search began
     otherwise nop
   end
@@ -1057,6 +1079,7 @@
   if oodSourceKinds()~hasItem(lang~name) then search~codeKind = lang~name
   why = searcher~check(search)
   if why \== "" then do; findStatus = why; return 0; end
+  if buffer~isLarge then do; findStatus = ""; return 1; end   -- (not counted: that reads all of it)
   n = searcher~findAll(buffer~text, search)~items
   if n = 0 then findStatus = "no match"
   else findStatus = n "found"
@@ -1072,6 +1095,16 @@
   self~overlayChanging
   total = self~countMatches
   if total = 0 then return .nil
+  if buffer~isLarge then do
+    m = buffer~find(searcher, search, from, backwards)
+    if m == .nil & search~wrap then do
+      if backwards then m = buffer~find(searcher, search, buffer~length + 1, .true)
+      else m = buffer~find(searcher, search, 1)
+    end
+    if m == .nil then do; findStatus = "no match"; return .nil; end
+    self~select(m~start, m~end)
+    return m
+  end
   text = buffer~text
   m = searcher~find(text, search, from, backwards)
   if m == .nil & search~wrap then do
@@ -1089,7 +1122,15 @@
   return m
 ::method replaceOne                        -- the selection, if it is a match: replaced; then the next
   expose searcher search sel buffer
-  m = searcher~find(buffer~text, search, sel~start, .false)
+  if buffer~isLarge then do               -- (only what is selected is looked at, with a character each side)
+    m = .nil
+    if \sel~isEmpty & sel~end - sel~start < 100000 then do
+      a = max(1, sel~start - 1)
+      m = searcher~find(buffer~substr(a, sel~end + 1), search, sel~start - a + 1, .false)
+      if m \== .nil then m = .OodSearchMatch~new(m~start + a - 1, m~length, m~text)
+    end
+  end
+  else m = searcher~find(buffer~text, search, sel~start, .false)
   if m \== .nil then if m~start = sel~start & m~end = sel~end then do
     r = searcher~replacementFor(m, search)
     self~edit(m~start, m~end, r, "USER", .false)
@@ -1099,6 +1140,17 @@
 ::method replaceAll                         -- every match, last first, as one undo step; answers how many
   expose searcher search buffer undoStack sel findStatus
   if searcher~check(search) \== "" then return 0
+  if buffer~isLarge then do               -- one change, however many
+    self~overlayChanging
+    before = sel~copy
+    r = buffer~replaceEach(searcher, search)
+    if r[1] == .nil then do; findStatus = "no match"; return 0; end
+    sel~set(min(sel~caret, buffer~length + 1))
+    undoStack~record(r[1], before, sel, .false)
+    self~invalidateAll
+    findStatus = r[2] "replaced"
+    return r[2]
+  end
   all = searcher~findAll(buffer~text, search)
   if all~items = 0 then do; findStatus = "no match"; return 0; end
   self~overlayChanging
@@ -1111,6 +1163,13 @@
   findStatus = all~items "replaced"
   return all~items
 -- input: a key press (returns .true if a command ran), the proxy's text, the mouse
+::method tooMuch private                 -- (v0.106) would a command read or write too much of a large text?
+  use strict arg low
+  if wordPos(low, "foldall foldmatches togglefold selectallsame") > 0 then return .true
+  if wordPos(low, "sortlines sortlinesdown uniquelines reverselines trimlines tabstoblanks indentlines outdentlines togglecomment duplicatelines movelinesup movelinesdown joinlines uppercase lowercase insertnumbers") = 0 then return .false
+  r = self~touchedLines
+  if r[2] - r[1] > 50000 then return .true
+  return r[1] = r[2] & wordPos(low, "sortlines sortlinesdown uniquelines reverselines trimlines tabstoblanks") > 0   -- (without a selection they take all lines)
 ::method key
   expose keyMap commands sel lastProxy pastePending escapeUsed tabDone
   use strict arg code, shift = .false, control = .false, alt = .false
@@ -1161,6 +1220,7 @@
   expose commands extra block columnMode recording macro
   use strict arg name, arg2 = .nil
   low = name~lower
+  if self~buffer~isLarge then if self~tooMuch(low) then do; self~note("TOOMUCH"); return; end
   if recording then if wordPos(low, "recordmacro playmacro cancelassist") = 0 then macro~add(name, arg2)
   if columnMode | block \== .nil then low = self~blockCommand(low, arg2)
   select
@@ -2188,19 +2248,27 @@
   use strict arg vbar, hbar
   barState = ""
   self~syncBars(.true)
+::method barRow                             -- the row above the top for a place of the bar
+  expose ed
+  use strict arg pos
+  n = self~rowCount - self~rows
+  if ed~buffer~isLarge & n > 20000 then return pos * n % 20000
+  return pos
 ::method syncBars                           -- the bars' ranges and thumbs as the view is; only what changed is sent
   expose ed vbar hbar barState topRow leftCol
   use strict arg force = .false
   if \var("VBAR") then return
   if vbar == .nil & hbar == .nil then return
   vmax = max(0, self~rowCount - self~rows)
+  at = topRow - 1
+  if ed~buffer~isLarge & vmax > 20000 then do; at = at * 20000 % vmax; vmax = 20000; end   -- (the bar has 20000 steps then; barRow)
   hmax = max(0, ed~buffer~maxLineLength + 1 - self~cols)
-  st = vmax topRow - 1 hmax leftCol - 1
+  st = vmax at hmax leftCol - 1
   if \force & st == barState then return
   old = barState; barState = st
   if vbar \== .nil then do
     if force | old~word(1) \= vmax then vbar~setRange(0, vmax)
-    vbar~setPos(topRow - 1)
+    vbar~setPos(at)
   end
   if hbar \== .nil then do
     if force | old~word(3) \= hmax then hbar~setRange(0, hmax)
@@ -2701,3 +2769,4 @@
 ::requires "OodEditDrop.cls"
 ::requires "OodEditTools.cls"
 ::requires "OodTemplates.cls"
+::requires "OodLargeText.cls"

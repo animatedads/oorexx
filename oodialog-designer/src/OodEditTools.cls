@@ -43,6 +43,7 @@
    Code: Claude (Opus 5.6).                                                  */
 
 /* The commands.  OodEditCommands inherits them. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodEditToolCommands public mixinclass Object
 -- whole lines: those the selection touches, else the caret's
 ::method duplicateLines

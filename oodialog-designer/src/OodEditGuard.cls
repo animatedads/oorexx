@@ -50,6 +50,7 @@
    actor: who is writing (name, kind HUMAN or AI, permissions);
    locale: e.g. "en-GB".  An LLM asked for help is given the purpose, never
    the actor's permissions. */
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodFieldContext public
 ::attribute purpose
 ::attribute audience

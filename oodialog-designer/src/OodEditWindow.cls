@@ -43,6 +43,7 @@
      .OodEditWindow~new("Shop", places, start, caret)~execute("SHOWTOP")
    Design: docs/EDITOR.md.  Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 
+::options digits 18                       -- (v0.106) an offset in a text of gigabytes has more than nine digits
 ::class OodEditWindow public subclass OodCompareWindow inherit OodHexHost
 ::constant module_version "0.2.0"
 ::constant module_lastChanged "2027-01-01"
@@ -130,6 +131,11 @@
   if desk == .nil then return .false
   if desk~current == .nil then return .false
   return desk~current~isBytes
+::method inLarge unguarded private        -- (v0.106) a text too large for what reads all of it: said
+  expose desk
+  if \desk~current~isLarge then return .false
+  self~say2(.OodUi~text("ew.tooLarge"))
+  return .true
 ::method showsBytes unguarded
   return self~inBytes
 ::method toText unguarded private         -- the keys to what is shown
@@ -607,6 +613,7 @@ unread:
   expose desk ed
   use strict arg p
   signal on syntax name refused
+  if p~isA(.OodFilePlace) then if desk~isLarge(p~path) then self~say2(.OodUi~text("ew.reading", p~label))   -- (its lines are counted)
   desk~open(p)
   self~showAll
   self~toText
@@ -675,6 +682,7 @@ refused:
         if pane == "MACROS" then self~fillPane
       end
     end
+    when "TOOMUCH" then self~say2(.OodUi~text("ew.tooLarge"))
     when "FINDINFILES" then self~findInFiles
     when "NEXTRESULT" then self~nextFound(1)
     when "PREVIOUSRESULT" then self~nextFound(-1)
@@ -855,6 +863,7 @@ gone:
   return .array~of(x, x~entities(desk~current, p[1], p[2]))
 ::method goDefinition unguarded private
   expose desk
+  if self~inLarge then return 0
   n = self~namesHere
   if n \== .nil then do
     a = self~wordHere
@@ -884,6 +893,7 @@ gone:
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
 ::method showUses unguarded private
   expose desk
+  if self~inLarge then return 0
   a = self~wordHere
   if a == .nil then return
   n = self~namesHere
@@ -900,6 +910,7 @@ gone:
   if d~execute("SHOWTOP") = 1 then self~goHit(d~goto)
 ::method renameHere unguarded private     -- (v0.102) the name at the caret, with what uses it
   expose desk ed
+  if self~inLarge then return 0
   a = self~wordHere
   if a == .nil then return
   places = desk~namePlaces
@@ -940,6 +951,7 @@ gone:
   return self~option("same", \ed~markSame)
 ::method onLineEnds unguarded             -- LF or CR LF, when it is saved
   expose desk
+  if self~inLarge then return 0
   if self~inBytes then return self~notForBytes
   t = desk~current
   t~crlf = \t~crlf
@@ -959,6 +971,7 @@ gone:
 /* ---- comparing ---- */
 ::method onCompareSaved unguarded
   expose desk
+  if self~inLarge then return 0
   t = desk~current
   if t~place == .nil then do; self~say2(.OodUi~text("ew.noName")); return 0; end
   signal on syntax name gone
@@ -970,13 +983,16 @@ gone:
   return 0
 ::method onCompareNext unguarded          -- with the text on the next tab
   expose desk
+  if self~inLarge then return 0
   if desk~texts~items < 2 then do; self~say2(.OodUi~text("ew.oneText")); return 0; end
   o = desk~texts[desk~at // desk~texts~items + 1]
+  if o~isLarge then do; self~say2(.OodUi~text("ew.tooLarge")); return 0; end
   if o~isBytes then return self~compareBytes(o~label, o~doc~bytes)
   if self~inBytes then return self~compareBytes(o~label, .OodBytes~new(o~text))
   self~compareWith(.OodCompareSide~new(o~label, o~text, .OodTextKeeper~new(o), self~compareLang(o)))
   return 0
 ::method onCompareFile unguarded
+  if self~inLarge then return 0
   f = fileNameDialog("", self~hwnd, .OodUi~text("cmp.allFiles")~changeStr("|", "0"x), "LOAD")
   if f == "" | f == 0 then return 0
   if self~inBytes then return self~compareBytes(f, .OodBytes~ofFile(f))
@@ -988,9 +1004,8 @@ gone:
   t = desk~current
   if t~isBytes then mine = t~doc~bytes
   else mine = .OodBytes~new(t~text)
-  if max(mine~length, other~length) > 1048576 then do; self~say2(.OodUi~text("hex.compareLarge")); return 0; end
-  o = .OodCompareOptions~new; o~columns = "11-58"
-  call oodCompareSides .OodCompareSide~new(name, oodHexLines(other~text), , "plain"), .OodCompareSide~new(t~label, oodHexLines(mine~text), , "plain"), o
+  self~say2(.OodUi~text("ew.reading", name))
+  call oodCompareBytes name, other, t~label, mine
   self~toText
   return 0
 ::method compareLang unguarded private
@@ -1006,6 +1021,7 @@ gone:
 /* ---- spelling (v0.104, OodSpell.cls) ---- */
 ::method onSpelling unguarded
   expose desk ed
+  if self~inLarge then return 0
   if self~inBytes then return self~notForBytes
   t = desk~current
   d = .OodSpellDlg~new(t, ed~lang, desk~spelling, desk~folder)
@@ -1087,6 +1103,13 @@ gone:
   end
   v = ed~view
   if v == .nil then return
+  if ed~buffer~isLarge then do            -- (v0.106) only where the window and the bookmarks are
+    n = max(1, v~rowCount)
+    do m over ed~bookmarks; g~fill(0, (m - 1) * h % n, w, 3, .OodGfx~rgb(60, 120, 255)); end
+    tall = min(h, max(8, v~rows * h % n))
+    g~frame(0, min(h - tall, (v~topRow - 1) * h % n), w, tall, .OodGfx~rgb(110, 110, 110))
+    return
+  end
   n = max(1, v~rowCount); step = 3
   tall = min(h, n * step)                 -- (a short text is not blown up)
   do y = 0 to tall - step by step
@@ -1110,6 +1133,7 @@ gone:
   use strict arg x, y, keys
   if self~inBytes then do; hex~scrollTo(max(0, y * (hex~doc~bytes~length + 1) % max(1, h) % hex~perRow - hex~rowsShown % 2)); self~redraw; return; end
   v = ed~view; n = max(1, v~rowCount); tall = max(1, min(h, n * 3))
+  if ed~buffer~isLarge then tall = max(1, h)
   v~scrollBy(max(1, y * n % tall + 1 - v~rows % 2) - v~topRow, 0)
   v~syncBars
 ::method mouseMove unguarded

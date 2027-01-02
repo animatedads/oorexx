@@ -1,0 +1,45 @@
+wait .ood-dlg >> text=Line 1 of 30001
+sleep 700
+type A
+sleep 300
+press Control+End
+wait .ood-dlg >> text=Line 30001 of 30001
+type the end
+sleep 400
+shot lg01_end
+press Control+g
+sleep 300
+type 20000
+press Enter
+wait .ood-dlg >> text=Line 20000 of 30001
+sleep 300
+press End
+type !
+sleep 300
+click .ood-menubar >> text=Lines
+click .ood-menu >> text=Sort lines
+wait .ood-dlg >> text=Not with a text of this size
+press Control+f
+sleep 400
+type 29999
+press Enter
+wait .ood-dlg >> text=Line 29999 of 30001
+sleep 300
+press Escape
+sleep 300
+click .ood-menubar >> text=View
+click .ood-menu >> text=The text twice, one over the other
+sleep 700
+shot lg01_two
+press Control+Home
+wait .ood-dlg >> text=Line 1 of 30001
+sleep 300
+mouse down .ood-dlg >> button:text-is("map") @ 5 300
+mouse up .ood-dlg >> button:text-is("map") @ 5 300
+sleep 500
+shot lg01_map
+click .ood-menubar >> text=File
+click .ood-menu >> text=Save all
+sleep 800
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

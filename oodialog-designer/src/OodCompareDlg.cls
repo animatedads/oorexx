@@ -867,12 +867,14 @@ refused:
 ::routine oodCompareFiles public
   use strict arg left, right, options = .nil
   a = .OodCompareFile~new(left); b = .OodCompareFile~new(right)
-  if oodIsBinary(a~text) | oodIsBinary(b~text) then do   -- bytes: their dumps, the offsets left out
-    o = .OodCompareOptions~new
-    o~columns = "11-58"
-    call oodCompareSides .OodCompareSide~new(left, oodHexLines(a~text), , "plain"), .OodCompareSide~new(right, oodHexLines(b~text), , "plain"), o
-  end
+  if oodIsBinary(a~text) | oodIsBinary(b~text) then call oodCompareBytes left, .OodBytes~new(a~text), right, .OodBytes~new(b~text)
   else call oodCompareSides a, b, options
+::routine oodCompareBytes public          -- (v0.106) their dumps, lined up (OodByteDiff.cls), the offsets left out
+  use strict arg left, a, right, b
+  o = .OodCompareOptions~new
+  o~columns = "11-58"
+  two = oodByteSides(a, b)
+  call oodCompareSides .OodCompareSide~new(left, two[1], , "plain"), .OodCompareSide~new(right, two[2], , "plain"), o
 ::routine oodCompareSides public
   use strict arg a, b, options = .nil
   if options == .nil then do
@@ -884,6 +886,8 @@ refused:
 ::requires "ooDialog.cls"
 ::requires "OodUi.cls"
 ::requires "OodCompareParts.cls"
+::requires "OodBytes.cls"
+::requires "OodByteDiff.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodSplitter.cls"
 ::requires "OodSurfaceDlg.cls"
