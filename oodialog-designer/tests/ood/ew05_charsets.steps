@@ -1,0 +1,58 @@
+wait .ood-dlg >> text=Windows-1252
+sleep 800
+shot ew05_latin
+press Control+Home
+type ä
+sleep 300
+press Control+s
+wait .ood-dlg >> text=Saved
+sleep 300
+press Control+End
+type 日
+sleep 300
+press Control+s
+wait .ood-dlg >> text=Not saved:
+sleep 200
+click .ood-menubar >> text=Lines
+click .ood-menu >> text=Save in character set
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 300
+press ArrowUp
+press ArrowUp
+sleep 200
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+wait .ood-dlg >> text=From the next Save on
+sleep 500
+mouse down .ood-dlg >> button:text-is("text") @ 60 8
+mouse up .ood-dlg >> button:text-is("text") @ 60 8
+sleep 200
+press Control+s
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=View
+click .ood-menu >> text=Next text
+wait .ood-dlg >> text=Line 1 of 1, column 1
+click .ood-menubar >> text=Lines
+click .ood-menu >> text=Read as
+wait .ood-dlg >> button:text-is("Cancel")
+sleep 300
+press ArrowDown
+press ArrowDown
+press ArrowDown
+press ArrowDown
+sleep 200
+shot ew05_choose
+click .ood-dlg >> nth=1 >> button:text-is("OK")
+wait .ood-dlg >> text=Line 1 of 3
+sleep 300
+shot ew05_ebcdic
+mouse down .ood-dlg >> button:text-is("text") @ 60 8
+mouse up .ood-dlg >> button:text-is("text") @ 60 8
+sleep 200
+press Control+Home
+press End
+type X
+sleep 300
+press Control+s
+wait .ood-dlg >> text=Saved
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

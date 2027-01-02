@@ -23,7 +23,7 @@ comparison.
 | Tabs | one for each text; `*`: changed. Each has its own undo, marks, folds, language |
 | Pane (Ctrl+B) | files; names in this text; bookmarks of all open texts; found; copied (30); macros; templates; used last. The field narrows the list; Enter or a double click opens, goes there, puts in or plays |
 | Map | the whole text small; blue: bookmarks; a click goes there |
-| Status | line, column, how much is selected, typing over, column mode, recording, line ends, language |
+| Status | line, column, how much is selected, typing over, column mode, recording, line ends, character set if it is not UTF-8, language |
 
 | | Key |
 |---|---|
@@ -54,6 +54,21 @@ A browser keeps F11, Ctrl+N, Ctrl+T and some others for itself; the menus always
 block of columns and the line and column shown go by characters. One fills one cell, two (Chinese, Japanese,
 Korean, pictures) or none (an accent put over the one before; Backspace takes it alone). A byte that is no UTF-8, as in
 a Latin 1 text, is a character of one cell. Upper and lower case change the letters a to z only.
+
+**Character sets** (v0.110, `src/OodTextSet.cls`). The editor works in UTF-8; a file is read into it and written back as
+it was. A mark at the front says UTF-8 or UTF-16; without one, a text that is not UTF-8 is taken for Windows-1252.
+**EBCDIC is never guessed:** open the file (it may open as bytes), then **Lines, Read as ...**.
+
+| | |
+|---|---|
+| Sets | UTF-8, UTF-8 with mark, UTF-16 (either end first), Windows-1252, ISO 8859-1, EBCDIC 1047 and 037 |
+| EBCDIC, lines of 80 | records without line ends, as a dataset's member comes; blanks at a record's end are put there again |
+| **Lines, Read as ...** | the file is read anew in the set chosen |
+| **Lines, Save in character set ...** | the next Save writes it in the set chosen |
+| A character the set has not | nothing is written; the line at the foot says which one and in which line |
+
+What is read and not changed is written byte for byte as it was. Find in files and the comparison read the sets
+too. Not done: a file above 20 MB is shown as it is, in no other set.
 
 **Templates.** `if`, `ife`, `do`, `over`, `while`, `select`, `case`, `class`, `method`,
 `routine`, `trap`, `read`, `dialog` for Rexx, `table` and `code` for Markdown. The name alone on
@@ -147,8 +162,11 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Two folders, three folders merged | yes; three since v0.107 (`docs/COMPARE.md`) | UltraCompare |
 | Patch, HTML report, command line, git difftool and mergetool | yes | UltraCompare |
 | Bytes | dumps, lined up, since v0.106 | UltraCompare |
+| Character sets: Windows-1252, ISO 8859-1, UTF-16, EBCDIC | yes, since v0.110 | UltraEdit, SlickEdit, many more sets |
 | Tables, cell by cell | CSV and TSV, since v0.107; taken over and saved, and workbooks, since v0.108 | UltraCompare |
-| PDF, Word, archives, FTP | **no** | UltraCompare |
+| Word, OpenDocument, zip files | yes, since v0.108; parts of zip files taken over since v0.110 | UltraCompare |
+| PDF | its text, since v0.109 | UltraCompare |
+| FTP, RAR, 7z | **no** | UltraCompare |
 | Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
 | A design (a form) against another, control by control, and taken over | yes, since v0.102 and v0.103 (`docs/COMPARE.md`) | - |
 
@@ -174,4 +192,5 @@ is the window. Code: Claude (Opus 5.6).
 
 ## Next
 
-Two archives in which a part can be taken over; Latin 1 and other character sets read and written as such.
+Files above 20 MB in other character sets; three archives merged; tables in archives taken over by cell, row and column
+without opening them one by one.

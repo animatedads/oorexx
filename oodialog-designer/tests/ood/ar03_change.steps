@@ -1,0 +1,26 @@
+wait .ood-dlg >> text=3 parts differ, 1 only on the left, 1 only on the right, 1 the same.
+sleep 400
+click .ood-dlg >> text=gone.txt
+click .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=1 taken over. 3 parts differ, 0 only on the left
+click .ood-dlg >> text=data/t.csv
+click .ood-dlg >> text=Copy to left
+wait .ood-dlg >> text=1 taken over. 2 parts differ
+sleep 300
+click .ood-dlg >> text=src/a.rex
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=Difference 1 of 1
+sleep 500
+click .ood-dlg >> nth=1 >> text=Copy to right
+sleep 400
+click .ood-dlg >> nth=1 >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+wait .ood-dlg >> text=1 parts differ, 0 only on the left, 1 only on the right, 4 the same.
+sleep 300
+shot ar03_changed
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=Taken back. 2 parts differ
+click .ood-dlg >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-dlg >> button:text-is("Close")

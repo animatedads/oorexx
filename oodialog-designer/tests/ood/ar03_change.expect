@@ -1,0 +1,4 @@
+[]
+one.zip: data/t.csv gone.txt in.zip read.me src/a.rex | say 1/say 2/ id,v/1,a/2,c/
+two.zip: data/t.csv gone.txt in.zip more.txt read.me src/a.rex | say 1/say 3/ id,v/1,a/2,c/
+ar03 ended

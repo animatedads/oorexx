@@ -69,7 +69,8 @@
 ::method mouseDown unguarded                        -- (x, y, keys): keys holds SHIFT, CONTROL
 ::method mouseMove unguarded                        -- (x, y, keys, buttonDown)
 ::method mouseUp unguarded                          -- (x, y, keys)
-::method doubleClick unguarded                      -- (x, y, keys)
+::method doubleClick unguarded                      -- (x, y, keys): (v0.110) a press like any other, unless the control has a use for it
+  forward message "MOUSEDOWN"
 ::method rightClick unguarded                       -- (x, y, keys)
 ::method wheel unguarded                            -- (delta, keys): +120 a notch away from the user
 ::method key unguarded                              -- (code, shift, control, alt): .true if it was used

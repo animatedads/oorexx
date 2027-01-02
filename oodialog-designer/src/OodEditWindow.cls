@@ -79,7 +79,7 @@
       .array~of("ed.definition", "definition", "F12"), .array~of("ed.uses", "uses", "Shift+F12"), .array~of("ed.rename", "rename", "Shift+F6"), .array~of("ed.names", "names", "Ctrl+T"), .array~of("ed.back", "goBack", "Alt+Left"), .array~of("-"), -
       .array~of("ed.goto", "gotoLine", "Ctrl+G"), .array~of("ed.bracket", "gotoBracket", "Ctrl+]"), .array~of("ed.mark", "toggleBookmark", "Ctrl+F2"), .array~of("ed.nextMark", "nextBookmark", "F2")), -
     .array~of("ew.m.lines", .array~of("ed.sort", "sortLines", ""), .array~of("ew.sortDown", "sortLinesDown", ""), .array~of("ew.turn", "reverseLines", ""), .array~of("ed.unique", "uniqueLines", ""), .array~of("ed.join", "joinLines", ""), .array~of("-"), -
-      .array~of("ed.trim", "trimLines", ""), .array~of("ew.tabs", "tabsToBlanks", ""), .array~of("ew.upper", "upperCase", ""), .array~of("ew.lower", "lowerCase", ""), .array~of("ew.lineEnds", ".onLineEnds", "")), -
+      .array~of("ed.trim", "trimLines", ""), .array~of("ew.tabs", "tabsToBlanks", ""), .array~of("ew.upper", "upperCase", ""), .array~of("ew.lower", "lowerCase", ""), .array~of("ew.lineEnds", ".onLineEnds", ""), .array~of("-"), .array~of("ew.readAs", ".onReadAs", ""), .array~of("ew.writeAs", ".onWriteAs", "")), -
     .array~of("ew.m.view", .array~of("ew.full", ".onFull", "F11"), .array~of("ew.side", ".onSide", "Ctrl+B"), .array~of("ew.beside", ".onBeside", "Ctrl+\"), .array~of("ew.over2", ".onOver", ""), .array~of("ew.otherPane", ".onOtherPane", "F6"), .array~of("ew.nextText", ".onNextText", "Ctrl+PgDn"), .array~of("ew.prevText", ".onPrevText", "Ctrl+PgUp"), .array~of("-"), -
       .array~of("ew.blanks", ".onBlanks", ""), .array~of("ew.margin", ".onMargin", ""), .array~of("ew.lineMark", ".onLineMark", ""), .array~of("ew.same", ".onSame", ""), .array~of("-"), -
       .array~of("ew.larger", "zoomIn", "Ctrl+="), .array~of("ew.smaller", "zoomOut", "Ctrl+-"), .array~of("ew.normal", "zoomNormal", "Ctrl+0"), .array~of("-"), -
@@ -564,6 +564,7 @@ unread:
   if ed~columnMode then s = s "  " || .OodUi~text("ew.COL")
   if ed~recording then s = s "  " || .OodUi~text("ew.REC")
   k = "LF"; if t~crlf then k = "CR LF"
+  if t~textSet \== .nil then k = k "  " || t~textSet~short
   self~newStatic(191)~setText(s "  "k "  "t~lang)
 ::method fillPane unguarded private
   expose desk pane shownRows
@@ -958,6 +959,26 @@ gone:
   t~crlf = \t~crlf
   self~showPlace
   self~say2(.OodUi~text("ew.endsNow"))
+  return 0
+::method onReadAs unguarded               -- (v0.110) the file again, in the set that the person says
+  return self~chooseSet("ew.readTitle", .true)
+::method onWriteAs unguarded              -- and the set it is saved in from now on
+  return self~chooseSet("ew.writeTitle", .false)
+::method chooseSet unguarded private
+  expose desk
+  use strict arg title, again
+  if self~inLarge then return 0
+  if self~inBytes then return self~notForBytes
+  t = desk~current
+  if t~textSet == .nil then do; self~say2(.OodUi~text("ew.onlyFilesSet")); return 0; end
+  if again & t~isChanged then if askDialog(.OodUi~text("ew.askReload", t~label)) \= 1 then return 0
+  names = .OodTextSet~names; i = names~index(t~textSet~name); if i == .nil then i = 1
+  d = .OodChoiceDlg~new(.OodUi~text(title), names, i)
+  if d~execute("SHOWTOP") \= 1 then return 0
+  s = .OodTextSet~of(d~answer)
+  if again then do; t~place~writeSet = .nil; t~place~textSet = s; desk~reload(desk~at); self~showAll; end
+  else do; t~place~writeSet = s; self~showPlace; self~say2(.OodUi~text("ew.writeNow", d~answer)); end
+  self~toText
   return 0
 ::method onLanguage unguarded
   expose desk ed

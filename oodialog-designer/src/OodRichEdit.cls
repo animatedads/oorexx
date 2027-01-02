@@ -1203,7 +1203,7 @@
   end
   self~run(name)
   -- the proxy's own undo, if it ran, is not ours: its change is dropped by the reset
-  if name == "undo" | name == "redo" then self~syncProxy(.true)
+  if name == "undo" | name == "redo" then self~syncProxy(.true, .true)
   return .true
 -- Escape: in a dialog the platform also turns it into IDCANCEL, which would
 -- close the dialog.  The host asks takeEscape first: .true when this editor
@@ -1248,8 +1248,8 @@
    command the proxy is moved, not written: proxyBase is set so that its
    end is the caret.  It is written (a reset) only when that cannot hold:
    a selection to show, a selection gone, or the caret moved away from
-   typing it still holds.  Typing that arrives between a key and its reset
-   is lost; that needs a key pressed and typing within one event's delay. */
+   typing it still holds.  Typing that arrived between a key and its reset
+   is written back with it (typedLate), and its CHANGE then takes it in. */
 ::method proxyChanged                     -- the proxy's text now
   use strict arg now
   if self~applyProxy(now) then self~after(.true)
@@ -1545,6 +1545,47 @@
     q += 1
   end
   return now~substr(p + 1, now~length - p - q)~changeStr("0a"x, "")~changeStr("09"x, "")
+-- Typed after the command's key and before this write of the proxy: its CHANGE
+-- is still to come.  It is written back with the proxy, and that CHANGE takes
+-- it in where the caret is now, a line end as the newline command it is.
+::method typedLate private
+  expose proxy lastProxy tabPending
+  if proxy == .nil then return ""
+  now = proxy~getText~changeStr("0d0a"x, "0a"x)
+  if now == lastProxy then return ""
+  if now~startsWith(lastProxy) then late = now~substr(lastProxy~length + 1)
+  else if self~readOnly then return ""
+  else do                                 -- what differs, in whole characters
+    p = 0
+    do while p < min(lastProxy~length, now~length)
+      if lastProxy~substr(p + 1, 1) \== now~substr(p + 1, 1) then leave
+      p += 1
+    end
+    q = 0
+    do while q < min(lastProxy~length, now~length) - p
+      if lastProxy~substr(lastProxy~length - q, 1) \== now~substr(now~length - q, 1) then leave
+      q += 1
+    end
+    do while p > 0 & oodCharStart(now, p + 1) <= p; p -= 1; end
+    do while q > 0 & oodCharStart(now, now~length - q + 1) <= now~length - q; q -= 1; end
+    late = now~substr(p + 1, now~length - p - q)
+  end
+  if var("TABPENDING") then if tabPending == .true & late~left(1) == "09"x then do   -- the Tab key's own tab
+    tabPending = .false
+    late = late~substr(2)
+  end
+  return late
+::method writeProxy private
+  expose proxy
+  use strict arg t, late
+  if late == "" then do
+    proxy~setText(t~changeStr("0a"x, "0d0a"x))
+    proxy~selectAll
+  end
+  else do                                 -- (a selection: the typing replaces it, as it does in the field)
+    proxy~setText(late~changeStr("0a"x, "0d0a"x))
+    proxy~caretToEnd
+  end
 ::method typeIn private                   -- whole: the field's text was selected, so the typing replaces it
   expose proxy lastProxy findField
   use strict arg text, whole = .false
@@ -1573,7 +1614,7 @@
   return out~makeString("L", "0a"x)
 ::method syncProxy                        -- the proxy after a command: moved if it can be, else written
   expose proxy lastProxy proxyBase sel holdsSel findField placed
-  use strict arg force = .false
+  use strict arg force = .false, keep = (\force)   -- keep: typing not handled yet stays in the proxy
   if findField \== "" then do            -- the bar has the keys: the proxy holds its field, caret at the end
     t = self~fieldText(findField)
     if \force & t == lastProxy then return
@@ -1585,10 +1626,11 @@
     t = self~clipText
     if \force & t == "" & lastProxy == "" then do; proxyBase = sel~caret; return; end
     if \force & t \== "" & holdsSel == .true & t == lastProxy then return
+    late = ""
+    if keep then late = self~typedLate
     lastProxy = t; proxyBase = sel~start; holdsSel = (t \== "")
     if proxy == .nil then return
-    proxy~setText(t~changeStr("0a"x, "0d0a"x))
-    proxy~selectAll
+    self~writeProxy(t, late)
     return
   end
   if \force then do
@@ -1611,13 +1653,14 @@
     end
   end
   if ahead \== "" then self~edit(sel~start, sel~end, ahead, "USER", .true)
+  late = ""
+  if keep & ahead == "" then late = self~typedLate
   t = self~selectedText
   lastProxy = t
   proxyBase = sel~start
   holdsSel = (t \== "")
   if proxy == .nil then return
-  proxy~setText(t~changeStr("0a"x, "0d0a"x))
-  proxy~selectAll
+  self~writeProxy(t, late)
   if ahead \== "" then do; proxyBase = sel~caret - t~length; self~invalidateAll; self~after(.false); end
 ::method mouseDown
   expose view sel dragging pendingDrag draggingSel downX downY

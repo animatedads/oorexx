@@ -68,11 +68,13 @@
   use strict arg path
   bytes = .nil
 ::method init
-  expose path crlf bytes
+  expose path crlf bytes textSet
   use strict arg path
   bytes = oodReadFile(path)
-  crlf = bytes~pos("0d0a"x) > 0
-  forward class (super) array (path, bytes, self)
+  textSet = .OodTextSet~detect(bytes)     -- (v0.110: compared as characters, written back in the set it is in)
+  text = textSet~decode(bytes)
+  crlf = text~pos("0d0a"x) > 0
+  forward class (super) array (path, text, self)
 ::method isChangedOutside                 -- (v0.108) not any more as it was read, or last written here
   expose path bytes
   if bytes == .nil then return .false
@@ -83,7 +85,12 @@
   use strict arg side, text
   if crlf then text = text~changeStr("0a"x, "0d0a"x)
   return self~keepExactly(text)
-::method keepExactly                      -- (v0.108) these bytes
+::method keepExactly                      -- (v0.108) this text, its line ends as they are in it
+  expose textSet
+  use strict arg text
+  text = textSet~encode(text); if text == .nil then return textSet~why
+  return self~keepBytes(text)
+::method keepBytes                        -- (v0.110)
   expose path bytes
   use strict arg text
   signal on syntax name unwritten
@@ -813,40 +820,50 @@ unwritten:
   if SysFileCopy(src, dst) \= 0 then self~newStatic(190)~setText(.OodUi~text("cmp.notWritten", dst))
   else self~compareAgain
 
-/* ---- two archives or documents (v0.108, OodArchive.cls): to read only ---- */
+/* ---- two archives or documents (v0.108, OodArchive.cls); two zip files can be changed (v0.110, OodArchiveMerge.cls) ---- */
 ::class OodArchiveCompareDlg public subclass UserDialog
 ::attribute asBytes get
-::method init
-  expose nameA nameB cmp kind options only asBytes noText
-  use strict arg nameA, a, nameB, b, options = .nil
+::method init                             -- files: two OodCompareFile, where changes are saved; .nil: to read only
+  expose nameA nameB cmp kind options only asBytes noText merge files
+  use strict arg nameA, a, nameB, b, options = .nil, merge = .nil, files = .nil
   forward class (super) arguments (.array~new) continue
   only = .true; asBytes = .false
-  cmp = .OodArchiveCompare~new(a, b)
+  if merge \== .nil then do; if merge~refuses \== "" then merge = .nil; end
+  if merge == .nil then cmp = .OodArchiveCompare~new(a, b); else cmp = merge~comparison
   noText = a~why; if noText == "" then noText = b~why
   kind = ""; if a~kind == b~kind & a~kind \== "ZIP" then kind = a~kind
   self~create(20, 20, 480, 260, .OodUi~text("ar.title", shortName(nameA), shortName(nameB)), "CENTER THICKFRAME")
 ::method defineDialog
+  expose merge
   self~createStaticText(101, 4, 5, 472, 10, "", "")
-  self~createListView(100, 4, 18, 472, 196, "REPORT SHOWSELALWAYS SINGLESEL")
+  more = "SINGLESEL"; if merge \== .nil then more = ""
+  self~createListView(100, 4, 18, 472, 196, "REPORT SHOWSELALWAYS" more)
   self~createStaticText(190, 4, 218, 472, 10, "", "")
-  self~createPushButton(102, 4, 236, 80, 14, "DEFAULT", .OodUi~text("cmp.open"), "onOpenPart")
-  self~createPushButton(103, 87, 236, 90, 14, "", .OodUi~text("cmp.all"), "onAll")
-  self~createPushButton(104, 342, 236, 70, 14, "", .OodUi~text("ar.asBytes"), "onAsBytes")
-  self~createPushButton(IDCANCEL, 416, 236, 60, 14, "", .OodUi~text("btn.close"))
+  self~createPushButton(102, 4, 236, 76, 14, "DEFAULT", .OodUi~text("cmp.open"), "onOpenPart")
+  self~createPushButton(103, 83, 236, 70, 14, "", .OodUi~text("cmp.all"), "onAll")
+  if merge \== .nil then do
+    self~createPushButton(105, 156, 236, 62, 14, "", .OodUi~text("tb.toRight"), "onToRight")
+    self~createPushButton(106, 221, 236, 62, 14, "", .OodUi~text("tb.toLeft"), "onToLeft")
+    self~createPushButton(107, 286, 236, 40, 14, "", .OodUi~text("tb.undo"), "onUndo")
+    self~createPushButton(108, 329, 236, 40, 14, "", .OodUi~text("cmp.save"), "onSave")
+  end
+  self~createPushButton(104, 372, 236, 50, 14, "", .OodUi~text("ar.asBytes"), "onAsBytes")
+  self~createPushButton(IDCANCEL, 425, 236, 51, 14, "", .OodUi~text("btn.close"))
 ::method initDialog
-  expose nameA nameB cmp only
+  expose cmp only
   lv = self~newListView(100)
   lv~insertColumn(0, .OodUi~text("cmp.col.name"), 210)
   lv~insertColumn(1, .OodUi~text("cmp.col.state"), 130)
   lv~insertColumn(2, .OodUi~text("cmp.col.left"), 50)
   lv~insertColumn(3, .OodUi~text("cmp.col.right"), 50)
   self~connectListViewEvent(100, "ACTIVATE", "onOpenPart")
-  self~newStatic(101)~setText(nameA "  |  " nameB)
   if cmp~count("SAME") = cmp~entries~items then only = .false
   if \only then self~newPushButton(103)~setText(.OodUi~text("cmp.onlyDifferent"))
   self~fill
 ::method fill unguarded private
-  expose cmp only shown kind noText
+  expose cmp only shown kind noText merge nameA nameB
+  use strict arg at = 1, said = ""
+  if merge \== .nil then cmp = merge~comparison
   lv = self~newListView(100)
   lv~deleteAll
   shown = .array~new
@@ -855,10 +872,62 @@ unwritten:
     shown~append(e)
     lv~addRow(, , e[1], .OodUi~text("cmp.is."e[2]), e[3], e[4])
   end
-  if shown~items > 0 then do; lv~select(0); lv~focus(0); end
-  t = .OodUi~text("ar.state", cmp~count("DIFFERENT"), cmp~count("LEFT"), cmp~count("RIGHT"), cmp~count("SAME"))
+  if shown~items > 0 then do; at = max(1, min(at, shown~items)) - 1; lv~select(at); lv~focus(at); lv~ensureVisible(at); end
+  t = said .OodUi~text("ar.state", cmp~count("DIFFERENT"), cmp~count("LEFT"), cmp~count("RIGHT"), cmp~count("SAME"))
   if kind \== "" then if noText == "" then t = t .OodUi~text("ar.hint."kind); else t = t noText
-  self~newStatic(190)~setText(t)
+  self~newStatic(190)~setText(t~strip)
+  names = .array~of(nameA, nameB)
+  if merge \== .nil then do i = 1 to 2; if merge~isChanged(i) then names[i] = "*" names[i]; end
+  self~newStatic(101)~setText(names[1] "  |  " names[2])
+  if merge == .nil then return
+  do b over .array~of(.array~of(105, shown~items > 0), .array~of(106, shown~items > 0), .array~of(107, merge~canUndo), .array~of(108, merge~isChanged(1) | merge~isChanged(2)))
+    c = self~newPushButton(b[1]); if b[2] then c~enable; else c~disable
+  end
+::method chosen unguarded private         -- the chosen lines' numbers
+  expose shown
+  lv = self~newListView(100); out = .array~new; i = -1
+  do shown~items; i = lv~nextSelected(i); if i < 0 then leave; out~append(i + 1); end
+  return out
+::method onToRight unguarded
+  return self~takes(2)
+::method onToLeft unguarded
+  return self~takes(1)
+::method takes unguarded private
+  expose merge shown
+  use strict arg to
+  l = self~chosen; if l~items = 0 then do; self~newStatic(190)~setText(.OodUi~text("tb.nothing")); return 0; end
+  e = .array~new; do i over l; e~append(shown[i]); end
+  self~fill(l[1], .OodUi~text("tb.taken", merge~take(e, to)))
+  self~newListView(100)~assignFocus
+  return 0
+::method onUndo unguarded
+  expose merge
+  if merge~undo then self~fill(1, .OodUi~text("tb.undone"))
+  return 0
+::method onSave unguarded
+  self~keepAll
+  return 0
+::method keepAll unguarded private        -- .true: nothing is left to save
+  expose merge files
+  said = ""; all = .true
+  do i = 1 to 2
+    if \merge~isChanged(i) then iterate
+    if files[i]~isChangedOutside then if askDialog(.OodUi~text("tb.outside", files[i]~name)) \= 1 then do; all = .false; iterate; end
+    why = files[i]~keepBytes(merge~bytes(i))
+    if why == "" then do; merge~saved(i); said = (said .OodUi~text("cmp.saved", files[i]~name))~strip; end
+    else do; said = (said why)~strip; all = .false; end
+  end
+  self~fill(1, said)
+  return all
+::method leaves unguarded private
+  expose merge
+  if merge == .nil then return .true
+  if \merge~isChanged(1) & \merge~isChanged(2) then return .true
+  if askDialog(.OodUi~text("cmp.askSave")) = 1 then return self~keepAll
+  return .true
+::method cancel unguarded
+  if \self~leaves then return 0
+  return self~cancel:super
 ::method onAll unguarded
   expose only
   only = \only
@@ -868,28 +937,59 @@ unwritten:
   return 0
 ::method onAsBytes unguarded
   expose asBytes
+  if \self~leaves then return 0
   asBytes = .true
-  return self~cancel
-::method onOpenPart unguarded
-  expose cmp shown nameA nameB options
-  i = self~newListView(100)~selected
-  if \i~dataType("W") then return 0
-  if i < 0 | i >= shown~items then return 0
-  e = shown[i + 1]; s = .array~new; names = .array~of(nameA, nameB)
+  return self~cancel:super
+::method onOpenPart unguarded             -- a text or a table in a zip file can be changed there; saved, it is in the zip file, which is saved here
+  expose cmp shown nameA nameB options merge
+  l = self~chosen; if l~items = 0 then return 0
+  e = shown[l[1]]; s = .array~new; names = .array~of(nameA, nameB)
   signal on syntax name refused
-  do k = 1 to 2; s~append(.OodCompareSide~new(shortName(names[k])":" e[1], cmp~content(e, k))); end
-  signal off syntax
-  if oodIsTable(e[1]) & e[2] \== "LEFT" & e[2] \== "RIGHT" then do
-    d = .OodTableCompareDlg~new(s[1]~name, s[1]~text, s[2]~name, s[2]~text)
-    d~execute("SHOWTOP")
-    if \d~asText then return 0
+  do k = 1 to 2
+    name = shortName(names[k])":" e[1]; c = cmp~content(e, k)
+    there = e[2] \== word("RIGHT LEFT", k)
+    if merge == .nil | \there | oodHolds(c) | oodIsBinary(c) then s~append(.OodCompareSide~new(name, c))
+    else s~append(.OodArchivePartSide~new(name, c, merge, k, e[1]))
   end
-  call oodCompareContent s[1], s[2], options
+  signal off syntax
+  both = s[1]~isA(.OodArchivePartSide) & s[2]~isA(.OodArchivePartSide); text = .true
+  if oodIsTable(e[1]) & e[2] \== "LEFT" & e[2] \== "RIGHT" then do
+    if both then d = .OodTableCompareDlg~new(s[1]~name, s[1]~text, s[2]~name, s[2]~text, s[1], s[2])
+    else d = .OodTableCompareDlg~new(s[1]~name, s[1]~text, s[2]~name, s[2]~text)
+    d~execute("SHOWTOP")
+    text = d~asText
+    if text & both then do k = 1 to 2; s[k] = s[k]~again; end
+  end
+  if text then call oodCompareContent s[1], s[2], options
+  if merge \== .nil then self~fill(l[1])
   return 0
 refused:
   c = condition("O"); t = c~message; if c~additional \== .nil then if c~additional~items > 0 then t = c~additional[1]
   self~newStatic(190)~setText(t)
   return 0
+
+/* a text that is a part of a zip file (v0.110): kept in its character set and with its line ends */
+::class OodArchivePartSide public subclass OodCompareSide
+::method init
+  expose merge side part textSet crlf
+  use strict arg name, bytes, merge, side, part
+  textSet = .OodTextSet~detect(bytes); text = textSet~decode(bytes); crlf = text~pos("0d0a"x) > 0
+  self~init:super(name, text, self, .OodLanguages~forFile(part))
+::method again
+  expose merge side part
+  return .OodArchivePartSide~new(self~name, merge~archives[side]~read(part), merge, side, part)
+::method isChangedOutside
+  return .false
+::method keepCompared
+  expose crlf
+  use strict arg side, text
+  if crlf then text = text~changeStr("0a"x, "0d0a"x)
+  return self~keepExactly(text)
+::method keepExactly
+  expose merge side part textSet
+  use strict arg text
+  b = textSet~encode(text); if b == .nil then return textSet~why
+  return merge~put(side, part, b)
 
 /* ---- three folders (v0.107, OodFolderMerge.cls) ---- */
 ::class OodFolderMergeDlg public subclass UserDialog
@@ -1090,7 +1190,7 @@ refused:
     if into \== left then target~path = into
     target~name = into
     if oodIsTable(left) & oodIsTable(right) & oodIsTable(base) then do   -- (v0.109) cell by cell, if a key says the rows apart
-      m = .OodTableMerge3~new(oodReadFile(base), target~text, oodReadFile(right))
+      m = .OodTableMerge3~new(.OodCompareFile~new(base)~text, target~text, .OodCompareFile~new(right)~text)
       if m~refuses == "" then do
         d = .OodTableMergeDlg~new(m, into, target)
         d~execute("SHOWTOP")
@@ -1122,9 +1222,12 @@ refused:
   if oodHolds(a~text) & oodHolds(b~text) then do
     two = archives(a~text, b~text)
     if two~isA(.array) then do
-      d = .OodArchiveCompareDlg~new(l, two[1], r, two[2], options)
+      m = .nil; f = .nil                  -- (v0.110: two zip files on the disk can be changed)
+      if a~isA(.OodCompareFile) & b~isA(.OodCompareFile) then if two[1]~kind == "ZIP" & two[2]~kind == "ZIP" then do; m = .OodArchiveMerge~new(a~text, b~text); f = .array~of(a, b); end
+      d = .OodArchiveCompareDlg~new(l, two[1], r, two[2], options, m, f)
       d~execute("SHOWTOP")
       if \d~asBytes then return
+      if f \== .nil then do; a = .OodCompareFile~new(a~path); b = .OodCompareFile~new(b~path); end   -- (what has been saved there)
     end
     else l = l "(" || .OodUi~text("ar.notRead", two~translate("  ", "/\")) || ")"   -- (a slash would end the title's name)
   end
@@ -1155,10 +1258,12 @@ syntax:
 ::requires "OodUi.cls"
 ::requires "OodCompareParts.cls"
 ::requires "OodBytes.cls"
+::requires "OodTextSet.cls"
 ::requires "OodByteDiff.cls"
 ::requires "OodFolderMerge.cls"
 ::requires "OodTableCompareDlg.cls"
 ::requires "OodArchive.cls"
+::requires "OodArchiveMerge.cls"
 ::requires "OodPdf.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodSplitter.cls"

@@ -59,7 +59,7 @@ rexx oodcompare.rex -merge mine theirs base into
   text, a table, bytes, an archive in the archive. First in the list of a document (`.docx`, `.odt`, `.pptx`, `.odp`) is its
   text: headings with `#`, points of a list with `-`, a table's row as `| a | b |`; notes, headers, footers and comments behind
   it. What Word keeps as taken out is not in it, what is put in is. First for a workbook (`.xlsx`, `.ods`) are its sheets, cell by
-  cell: values, not formulas; a date is the number it is stored as. To read only. Not read: encrypted files, ZIP64, names
+  cell: values, not formulas; a date is the number it is stored as. Not read: encrypted files, ZIP64, names
   that lead out of a folder, parts above 6,000,000 bytes (a sheet of 30,000 rows takes
   18 s; with oorexx_compress older than v0.1-dev6: 3,000,000), `.doc`, `.xls`.
   The reader is the estate's oorexx_archive with oorexx_compress, unchanged: it is looked for in ESTATE_PACKAGES, in
@@ -72,6 +72,11 @@ rexx oodcompare.rex -list old.zip new.zip
 git config diff.ood.textconv "rexx oodcompare.rex -text"
 ```
 
+- **Zip files changed** (v0.110, `src/OodArchiveMerge.cls`): **Copy to right** and **Copy to left** take the chosen parts over, as
+  they are packed, with date and attributes; a part that the other side has not is added or taken out. **Undo** goes back step by step, **Save**
+  writes the files that changed. A text or a table that is opened from the list can be edited; its Save puts it into the archive,
+  the archive's Save onto the disk. All other parts keep their bytes. Only plain zip files: the parts of a Word or
+  Excel file hang together, and taking one alone could make it unreadable. Those stay to read only.
 - **PDF files** (v0.109, `src/OodPdf.cls`) open in the same window: the text first, page by page, then `info.txt` (pages, title,
   dates, producer) and the pictures. Lines are found by where the letters stand, in the order the page writes
   them: columns are not put together, a table's cells are parted by blanks. Measured against pdftotext on 15 PDF files of

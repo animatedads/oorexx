@@ -67,6 +67,7 @@
   use strict arg bytes
   return bytes~left(4) == "504B0304"x | bytes~left(4) == "504B0506"x
 ::attribute kind get
+::attribute zip get                       -- the estate's ZipArchive
 ::method init
   expose zip kind sizes madeText
   use strict arg bytes

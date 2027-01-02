@@ -54,6 +54,12 @@
 ::attribute parts                         -- its things while another text is in the editor (OodEditor~detach)
 ::attribute saved                         -- the text as it was read or saved last
 ::attribute crlf                          -- its line ends in the file
+::method textSet                          -- (v0.110) its character set there (OodTextSet.cls); .nil: none, or all of it is not read
+  expose place
+  if place == .nil then return .nil
+  if \place~isA(.OodFilePlace) | self~isBytes | self~isLarge then return .nil
+  if place~writeSet \== .nil then return place~writeSet
+  return place~textSet
 ::attribute lang get
 ::attribute desk get
 ::method init
@@ -232,7 +238,7 @@
   end
   else do
     t = .OodOpenText~new(self, p, p~label)
-    t~crlf = bytes~pos("0d0a"x) > 0
+    t~crlf = bytes~pos("0d0a"x) > 0       -- (the text of a file is read into UTF-8 by its place)
     self~fill(t, bytes)
   end
   if spare \== .nil then if spare~place == .nil then if spare~lineCount = 1 & spare~line(1) == "" & \spare~parts["UNDO"]~canUndo then self~close(texts~index(spare))
@@ -251,13 +257,20 @@
   if t~isBytes then do
     if oodIsBinary(t~doc~bytes~read(1, 8000)) then return .OodUi~text("hex.noText")
     place = t~doc~caret
-    if \self~isLarge(p~path) then place -= t~doc~bytes~read(1, place - 1)~countStr("0d0a"x)
+    if \self~isLarge(p~path) then do
+      found = p~text                      -- (its set is found out)
+      before = .OodTextSet~of(p~textSet~name)~decode(t~doc~bytes~read(1, place - 1))
+      place = before~length + 1 - before~countStr("0d0a"x)
+    end
   end
   else do
     self~show(i)
     place = editor~sel~caret
     if t~isLarge then place = editor~buffer~byteOf(place)
-    else if t~crlf then place += editor~buffer~posOf(place)[1] - 1
+    else do
+      before = t~text~left(place - 1); if t~crlf then before = before~changeStr("0a"x, "0d0a"x)
+      b = p~textSet~encode(before); if b \== .nil then place = b~length + 1
+    end
   end
   was = t~isBytes
   self~close(i)
@@ -411,7 +424,9 @@ unread:
     if why == "" then do; t~place = .OodFilePlace~new(path); t~label = path; self~remember(.File~new(path)~absolutePath); end
     return why
   end
+  set = t~textSet
   t~place = .OodFilePlace~new(path); t~label = path
+  if set \== .nil then t~place~textSet = set   -- (v0.110)
   why = self~save(i)
   if why \== "" then do; t~place = was; t~label = name; return why; end
   new = .OodLanguages~forFile(path)

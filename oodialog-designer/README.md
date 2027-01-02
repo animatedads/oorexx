@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.109.0
+# ooDialog Designer — v0.110.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,14 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-02, v0.109.0)
+## State (2027-01-02, v0.110.0)
+
+**Mended: letters typed right after a key could be lost.** Ctrl+End and, before the editor had done it, a letter: if there had
+been typing just before, the letter was wiped. Now it goes in where the caret is then, in every editor with the code control. Texts in Windows-1252, ISO 8859-1, UTF-16 and EBCDIC are read and written as such
+(`docs/EDITOR.md`, "Character sets"). In the comparison of two zip files, parts are taken over and changed
+(`docs/COMPARE.md`, "Archives and documents"). Code: Claude (Opus 5.6).
+
+### v0.109.0
 
 **Mended: the editor took each byte for a character.** In a UTF-8 text Backspace or Delete next to a letter such as ö
 took half of it and left a broken text, and caret, marks and clicks were beside the letters. It goes by

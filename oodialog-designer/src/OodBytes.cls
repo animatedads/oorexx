@@ -587,7 +587,7 @@ short:
     else chars[i] = (192 + c % 64)~d2c || (128 + c // 64)~d2c
   end
   small = self~of8(xrange("a", "z")); large = self~of8(xrange("A", "Z"))
-::method of8 private                      -- ISO 8859-1 text as this set's bytes
+::method of8                              -- ISO 8859-1 text as this set's bytes
   expose fromLatin
   use strict arg t
   return t~translate(fromLatin, xrange("00"x, "FF"x))

@@ -195,6 +195,7 @@ oodsfEnd:                                 -- (the event failed: its paints are s
   use arg state, pt, mouse
   mouse~releaseCapture                    -- (the page: a capture left from the double click's second press blocked the next click elsewhere)
   link = self~oodsfByMouse(mouse)
+  if link \== .nil then link~focus        -- (v0.110: as with any press; found by the Qt6 chat)
   if link \== .nil then do; .OodSurfaceLink~hold; signal on syntax name oodsfEnd; link~control~doubleClick(pt~x, pt~y, self~oodsfKeys(state)); .OodSurfaceLink~unhold; end
   return 0
 oodsfEnd:                                 -- (the event failed: its paints are still let go, and the failure passed on)

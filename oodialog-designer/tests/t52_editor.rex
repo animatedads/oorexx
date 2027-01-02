@@ -115,6 +115,23 @@ q~type("0"); ed~proxyChanged(q~getText)
 call ok "  and on", ed~text~makeArray(nl)[1], "do while x > 10"
 ed~proxy = p; ed~setText(""); ed~after(.true)
 
+/* typed straight after a key that moves the caret (v0.110: it was wiped) */
+do late over .array~of("x", "xy", "日", "a"nl"b")
+  ed~setText("one"nl"two"); ed~moveTo(1); ed~after
+  p~type("ä"); ed~proxyChanged(p~getText)
+  p~type(late)                            -- in the field already, its CHANGE not yet handled
+  ed~run("docend"); ed~proxyChanged(p~getText)
+  call ok "typed right after Ctrl+End:" late~changeStr(nl, "|"), ed~text~changeStr("0d0a"x, nl), "äone"nl"two"late
+  p~type("z"); ed~proxyChanged(p~getText)
+  call ok "  and on", ed~text~changeStr("0d0a"x, nl), "äone"nl"two"late"z"
+end
+ed~setText("one two"); ed~moveTo(1); ed~after
+p~type("x"); ed~proxyChanged(p~getText)
+p~type("y")
+ed~run("selectwordright"); ed~proxyChanged(p~getText)
+call ok "typed right after a key that selects: in its place", ed~text, "xytwo"
+ed~lang = .OodRexxLanguage~new; ed~setText(""); ed~after(.true)
+
 /* the word at the caret */
 ed~markSame = .true
 ed~setText("total = total + x.total"); ed~moveTo(3); ed~after(.false)

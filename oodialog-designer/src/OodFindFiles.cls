@@ -135,23 +135,37 @@ refused:
 /* a file; read when it is asked for, its bytes as they are */
 ::class OodFilePlace public subclass OodPlace
 ::attribute path get
+::attribute textSet get                   -- (v0.110) the character set it was read in last, or is written in (OodTextSet.cls)
+::attribute readAs                        -- "": found out; else the person's word
+::attribute writeSet                      -- the set that the next put changes to; .nil: as it was read
+::method "textSet="
+  expose textSet readAs
+  use strict arg textSet
+  readAs = textSet~name
 ::method init
-  expose path
+  expose path textSet readAs
   use strict arg path, label = (path)
+  textSet = .OodTextSet~of("UTF-8"); readAs = ""; self~writeSet = .nil
   e = path~substr(path~lastPos(".") + 1)~lower
   forward class (super) array (label, "FILE", "", wordPos(e, "rex cls rexx orx testgroup") > 0)
-::method text
-  expose path
-  return oodReadFile(path)
+::method text                             -- in UTF-8
+  expose path textSet readAs
+  bytes = oodReadFile(path)
+  if readAs == "" then textSet = .OodTextSet~detect(bytes)
+  else textSet = .OodTextSet~of(readAs)
+  return textSet~decode(bytes)
 ::method put
-  expose path
+  expose path textSet writeSet
   use strict arg text
+  set = textSet; if writeSet \== .nil then set = writeSet
+  text = set~encode(text); if text == .nil then return set~why
   signal on notready name unwritten
   signal on syntax name unwritten
   s = .stream~new(path)
   if s~open("WRITE REPLACE")~left(5) \== "READY" then return "cannot be written:" path
   s~charOut(text)
   s~close
+  if writeSet \== .nil then do; self~textSet = writeSet; writeSet = .nil; end
   return ""
 unwritten:
   return "cannot be written:" path
@@ -661,6 +675,7 @@ unread:
   use strict arg t
   return t~makeArray("0a"x)~~append("")[1]
 
+::requires "OodTextSet.cls"
 ::requires "OodSource.cls"
 ::requires "OodCompare.cls"
 ::requires "OodEditSearch.cls"
