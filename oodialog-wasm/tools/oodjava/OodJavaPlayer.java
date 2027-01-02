@@ -317,6 +317,8 @@ public class OodJavaPlayer extends Thread {
         if (s.equals(".ood-dlg input:not([readonly])")) return "edit1";
         if (s.equals(".ood-dlg input[readonly]")) return "roedit";
         if (s.equals(".ood-dlg button.ood-def")) return "defbutton";
+        if (s.equals(".ood-track")) return "track";                   // dev35: the track bars and the list boxes, in the order they were added
+        if (s.equals(".ood-dlg select")) return "list";
         if (s.equals(".ood-dlg .ood-c")) return "ctl";                // the dialog's controls, in the order they were added
         if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
         if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
@@ -356,6 +358,7 @@ public class OodJavaPlayer extends Thread {
                                : kind.equals("udup") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(0) == c
                                : kind.equals("uddown") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(c.getParent().getComponentCount() - 1) == c
                                : kind.equals("ownbutton") ? c instanceof JButton && !inChild(c)
+                               : kind.equals("track") ? c instanceof JSlider : kind.equals("list") ? c instanceof JList && !(SwingUtilities.getWindowAncestor(c) instanceof JWindow)
                                : kind.equals("sbar") ? c instanceof JScrollBar && !(c.getParent() instanceof JScrollPane)
                                : c instanceof JLabel || (c instanceof JTextComponent && !((JTextComponent) c).isEditable());
                     if (is && filled && String.join("", texts(c)).isEmpty()) is = false;
@@ -376,6 +379,12 @@ public class OodJavaPlayer extends Thread {
             f.dispatchEvent(new KeyEvent(f, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, ch));
             return null;
         });
+    }
+    private static String dialogPixel(int x, int y) {
+        List<Window> ws = windows(); if (ws.isEmpty() || !(ws.get(ws.size() - 1) instanceof RootPaneContainer)) return "no dialog";
+        Container c = ((RootPaneContainer) ws.get(ws.size() - 1)).getContentPane(); if (x >= c.getWidth() || y >= c.getHeight()) return "outside " + c.getWidth() + "x" + c.getHeight();
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(c.getWidth(), c.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = b.createGraphics(); c.paint(g); g.dispose(); return String.format("#%06x", b.getRGB(x, y) & 0xffffff);
     }
     private void shot(String name) {
         try {
@@ -452,6 +461,20 @@ public class OodJavaPlayer extends Thread {
                     final String before = edt(() -> firstControlPixel(wx, wy));
                     watcher = new Thread(() -> { while (true) { try { String c = edt(() -> firstControlPixel(wx, wy)); if (!c.equals(before) && c.contains(",")) seen.add(c); Thread.sleep(10); } catch (Exception e) { return; } } });
                     watcher.setDaemon(true); watcher.start(); continue;
+                }
+                if (verb.equals("mouse")) {              // dev35: mouse click SELECTOR >> nth=N @ X Y: a real press and release at that place of the control
+                    Matcher mm = Pattern.compile("^click (.*) @ (\\d+) (\\d+)$").matcher(rest);
+                    if (!mm.matches() || kindOf(mm.group(1)) == null) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    Component c = control(mm.group(1)); if (c == null) { say("RESULT STEPFAILED line " + n + " no such control: " + line); closeAll(6000); return; }
+                    edt(() -> { mouse(c, Integer.parseInt(mm.group(2)), Integer.parseInt(mm.group(3))); return null; }); Thread.sleep(200); continue;
+                }
+                if (verb.equals("expect") && rest.startsWith("pixel .ood-dlg @ ")) {   // dev35: the colour the front dialog shows at a place of its client area
+                    Matcher pm = Pattern.compile("^pixel \\.ood-dlg @ (\\d+) (\\d+) ==> (#[0-9a-f]{6})$").matcher(rest);
+                    if (!pm.matches()) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    String got = ""; long end = System.currentTimeMillis() + 5000;
+                    while (!got.equals(pm.group(3)) && System.currentTimeMillis() < end) { got = edt(() -> dialogPixel(Integer.parseInt(pm.group(1)), Integer.parseInt(pm.group(2)))); Thread.sleep(100); }
+                    if (!got.equals(pm.group(3))) { say("RESULT STEPFAILED line " + n + ": " + line + " | got: " + got); closeAll(6000); return; }
+                    continue;
                 }
                 if (verb.equals("sleep")) { Thread.sleep(Long.parseLong(rest)); continue; }
                 if (verb.equals("shot")) { shot(rest.replaceAll("[^A-Za-z0-9_.-]", "_") + ".png"); continue; }

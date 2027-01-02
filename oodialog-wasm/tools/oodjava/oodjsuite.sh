@@ -30,7 +30,7 @@ for prog in "$@"; do
     # the Qt6 runner's dialect of the steps where there is one: the page's JavaScript steps said by control kind
     q=$HERE/../../../oodialog-qt6/tests/steps/$name.qt.steps; [ -f $q ] && cp $q $steps
     # PLAY unless a step is outside what the player knows (it then stops with UNSUPPORTED, never a silent pass)
-    if ! grep -v "^#" $steps | grep -qE "^(eval|mouse|select|viewport|drag|upload|resize|marklayout|dropfiles|dblclick|screenarea|output)"; then mode=PLAY; fi
+    if ! grep -v "^#" $steps | grep -qE "^(eval|mouse [^c]|select|viewport|drag|upload|resize|marklayout|dropfiles|dblclick|screenarea|output)"; then mode=PLAY; fi
   fi
   arg=PROBE; [ $mode = PLAY ] && arg=$steps
   ( cd $W && timeout -k 10 ${OODJ_TIMEOUT:-75} ${OODJ_REXX:-rexx} $W/oodjrun.rex $arg $W/$name.plog $W/$name.rex > $W/$name.out 2> $W/$name.err ); rc=$?

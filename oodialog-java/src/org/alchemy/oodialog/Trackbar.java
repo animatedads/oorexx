@@ -15,7 +15,7 @@ final class Trackbar extends JSlider {
     private final boolean noTicks, autoTicks, selectionRange;
     private final boolean opposite, both;
     private List<Integer> ticks=List.of();
-    private int frequency, start, end;
+    private int frequency=1, start, end;
 
     Trackbar(int orientation,String opts) {
         super(orientation,0,100,0);
@@ -27,7 +27,7 @@ final class Trackbar extends JSlider {
         opposite=styles.contains(orientation==HORIZONTAL?"TOP":"LEFT");
         setInverted(orientation==VERTICAL);                       // dev34: the low end at the top, as Windows'
         setUI(new TrackUI(this));
-        configure(List.of(),0,0,0);
+        configure(List.of(),1,0,0);
     }
 
     void configure(List<Integer> ticks,int frequency,int start,int end) {
@@ -35,8 +35,29 @@ final class Trackbar extends JSlider {
         this.frequency=frequency;
         this.start=start;
         this.end=end;
-        setPaintTicks(!noTicks&&(autoTicks||frequency>0||!ticks.isEmpty()));
+        setPaintTicks(!noTicks);                                  // dev35: the two ends are always marked
         repaint();
+    }
+
+    /* dev35, as Windows has it (TBM_SETTICFREQ, TBM_GETNUMTICS, TBM_GETTIC; clarify chat, REQ-00019193): a frequency is of
+       use only with AUTOTICKS, and is 1 until set; NOTICKS counts none; the count includes the two ends, TBM_GETTIC does not.
+       Claude (Opus 5.6), 2 Jan 2027. */
+    private boolean cleared;
+    int step(){return autoTicks&&!cleared?frequency:0;}
+    void cleared(boolean yes){cleared=yes;}
+    /** the marks of AUTOTICKS between the ends; counted, not listed, for the range may be huge */
+    private long automatic(){int step=step();return step>0&&getMaximum()>getMinimum()?((long)getMaximum()-getMinimum()-1)/step:0;}
+    String count(List<Integer> set){return noTicks?"0":Long.toString(2+automatic()+set.size());}
+    /** the mark with this index between the ends, in order; -1 if there is none */
+    String tick(int index,List<Integer> set){
+        long all=automatic();if(index<0||index>=all+set.size())return "-1";
+        List<Integer> own=new java.util.ArrayList<>(set);java.util.Collections.sort(own);long step=step(),before=0;
+        for(int i=0;i<own.size();i++){                              // where does the program's own mark i stand among all?
+            before=step>0?Math.max(0,Math.min(all,((long)own.get(i)-getMinimum())/step)):0;
+            if(before+i==index)return Integer.toString(own.get(i));
+            if(before+i>index)return Long.toString(getMinimum()+step*(index-i+1L));
+        }
+        return Long.toString(getMinimum()+step*(index-own.size()+1L));
     }
 
     private final class TrackUI extends BasicSliderUI {
@@ -82,7 +103,7 @@ final class Trackbar extends JSlider {
             if(noTicks)return;
             Color old=g.getColor();Color color=UIManager.getColor("Slider.foreground");
             g.setColor(color==null?slider.getForeground():color);
-            int min=getMinimum(),max=getMaximum(),step=frequency>0?frequency:autoTicks?1:0;
+            int min=getMinimum(),max=getMaximum(),step=step();
             int first=position(min),last=position(max);
             tick(g,first);tick(g,last);
             // Bound automatic tick painting by screen pixels, not the numeric range.
