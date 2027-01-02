@@ -5,6 +5,18 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev36 (2 January 2027, Claude (Opus 5.6))
+
+The renderer is that of dev35; the tests reach further.
+
+- All 65 of the port's tests were run on ooRexxjava's `rexxj`, for the first
+  time since dev25: each ends in the same class as on native ooRexx.
+- t31_kdeimages and t35_imagelists are played to the end, by reading the pixels
+  of the pictures. So 37 of 65 pass in full, 26 are only probed, 2 have nothing
+  to compare, and no test stops at an unknown step.
+- t35 shows what had not been checked here: the icon, small icon, list and
+  report views, masked pictures, and the state pictures of lists and trees.
+
 ## dev35 (2 January 2027, Claude (Opus 5.6))
 
 The count of a track bar's tick marks is now the Windows one, by the ruling of

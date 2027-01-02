@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  Common Public License v1.0 (file LICENSE).
+# Java dialect of tests/t35_imagelists.steps.  Architecture: Tom Dyer.  Coding: Claude (Opus 5.6), 2 January 2027.
+# The page reads a picture's name and its place in the strip.  Here the pixels drawn are read: the numbers are the coloured
+# squares of large.bmp, small.bmp and state.bmp, measured in those files.  255,0,255 is the mask colour and must not show.
+# The program removes the first small picture (small~remove(0)) after adding the rows, so in the small views the first row
+# has the green one, the second the blue one, and the third none.
+wait .ood-dlg >> text=set
+sleep 500
+expect lvPics 0 200 200,0,0 0,140,0 0,0,200 255,0,255 ==> 200,0,0 28x28 616 | 0,140,0 28x28 616 | 0,0,200 28x28 616 | 200,0,0 28x28 616 | 0,140,0 28x28 616 | 0,0,200 28x28 616 | 200,0,0 28x28 616 | 0,140,0 28x28 616 | 0,0,200 28x28 616 | 200,0,0 28x28 616
+expect lvPlaces ==> second beside, seventh on a later line
+shot imagelists_icon
+click .ood-dlg >> text=Small
+wait .ood-dlg >> text=SMALLICON
+sleep 200
+expect lvPics 0 30 200,0,0 0,140,0 0,0,200 255,0,255 ==> 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112
+expect lvPlaces ==> second beside, seventh on a later line
+click .ood-dlg >> text="List"
+wait .ood-dlg >> text="LIST"
+sleep 200
+expect lvPics 0 30 200,0,0 0,140,0 0,0,200 255,0,255 ==> 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112
+expect lvPlaces ==> second below, seventh in a later column
+shot imagelists_list
+click .ood-dlg >> text=Report
+wait .ood-dlg >> text=REPORT
+sleep 200
+expect lvPics 0 30 200,0,0 0,140,0 0,0,200 255,0,255 ==> 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112 | 0,0,200 12x12 112 | none | 0,140,0 12x12 112
+expect lvPlaces ==> second below, seventh in one column
+# the state pictures: 44 black pixels is the empty box, 80 the filled one; the tree's Root has the third (a red mark)
+expect lvPics 1 16 0,0,0 ==> 0,0,0 12x12 44 | 0,0,0 12x12 80
+mouse click .ood-lv >> nth=1 @ 8 8
+sleep 300
+expect lvPics 1 16 0,0,0 ==> 0,0,0 12x12 80 | 0,0,0 12x12 80
+expect tvPics 16 0,0,0 200,0,0 ==> 0,0,0 12x12 44 200,0,0 10x10 20 | 0,0,0 12x12 80
+shot imagelists
+click .ood-dlg >> text=Close

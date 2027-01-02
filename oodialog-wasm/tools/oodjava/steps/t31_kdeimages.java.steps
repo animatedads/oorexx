@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project.  Common Public License v1.0 (file LICENSE).
+# Java dialect of tests/t31_kdeimages.steps.  Architecture: Tom Dyer.  Coding: Claude (Opus 5.6), 2 January 2027.
+# The page and Qt ask whether the picture came from an SVG file.  Swing holds only pixels: here the pictures are drawn,
+# and the message box's is not Swing's own question mark.
+wait .ood-dlg >> text=set
+expect pictures ==> 2
+click .ood-dlg >> text=Ask
+wait .ood-msgbox >> text=Is this a KDE icon?
+expect msgIcon ==> 32x32 drawn true swing's own false
+shot kdeimages
+click .ood-msgbox >> text=Yes
+wait .ood-dlg >> text=answer 6
+click .ood-dlg >> text=Close
