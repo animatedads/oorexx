@@ -94,6 +94,7 @@ put: procedure expose d
 syntax:
   c = condition("O")
   if c~message~caselessPos("ooDialog.cls") > 0 | c~message~caselessPos("USERDIALOG") > 0 then return ""   -- (translated: a dialog, which is not here)
+  if c~code = 43.901, c~message~caselessPos('"js.cls"') > 0 then return ""   -- (translated: js.cls is the browser page's own)
   return c~message "line" c~position
 ::routine clean
   use strict arg d
