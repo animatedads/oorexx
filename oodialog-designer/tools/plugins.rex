@@ -105,6 +105,13 @@ call layoutWhole "screens", estate, "oorexx_terminal_machine_v0.22-candidate27/s
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/src"
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/isa", "ibm-*.isa"      -- (the instruction sets are data)
 call layoutWhole "rpg", estate, "oorexx_pl1_interpreter_v0.45/src"                  -- (dev24: PL/I members)
+-- the comparison's archives and documents (v0.108, src/OodArchive.cls): no plugin, so no list; the studio's tree takes the whole folder
+do v over .array~of("oorexx_archive_v0.1-dev1", "oorexx_compress_v0.1-dev5")
+  call makeDirs dst"/estate/"v"/src"
+  call SysFileTree estate"/"v"/src/*.cls", "ar.", "FO"
+  do i = 1 to ar.0; call copy ar.i, dst"/estate/"v"/src/"ar.i~substr(ar.i~lastPos("/") + 1); end
+  call log "plugins:" v":" ar.0 "files"
+end
 -- Steel Cage (v0.86): its classes in one folder, and for the pages as one file, fetched when a network is first opened
 call makeDirs dst"/cage"
 do f over .array~of("CagePlugin.cls", "CageEstate.cls", "CageClasses.cls"); call copy src"/cage/"f, dst"/cage/"f; end

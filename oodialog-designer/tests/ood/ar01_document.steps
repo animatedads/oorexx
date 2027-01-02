@@ -1,0 +1,19 @@
+wait .ood-dlg >> text=The first line is the document's text.
+sleep 400
+shot ar01_parts
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=Copy to right
+sleep 700
+shot ar01_text
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-dlg >> button:text-is("Close")
+wait .ood-dlg >> text=The sheets come first, as tables.
+click .ood-dlg >> text=Prices.csv
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=1 rows changed, 0 only on the left, 1 only on the right, 2 the same.
+sleep 300
+shot ar01_sheet
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-dlg >> button:text-is("Close")

@@ -48,6 +48,10 @@ The plugins (plugins/, optional, none loaded until switched on):
   only OodPlugins.cls; t30 needs only plugins/portable on REXX_PATH.  t30
   checks the map against the running ooRexx (rxfuncquery; rxunixsys loaded
   on Unix).
+- zip files and documents in the comparison (v0.108, src/OodArchive.cls; no
+  plugin): oorexx_archive v0.1-dev1 and oorexx_compress v0.1-dev5, the
+  newest in ESTATE_PACKAGES; t71_archive, tests/ood/ar01, ar02.  Without
+  them such files are compared as bytes.
 - the agent box (v0.49; native only, ooRexx outside a browser):
   oorexx_slam_bostoncrab v0.26 (PitfallChecker.cls), oorexx_logging v0.7
   (LoggingCore.cls, MethodInterposition.cls: the progress log), ooRexx's own

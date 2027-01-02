@@ -71,7 +71,17 @@
 
 ::routine likeliest                       -- the delimiter that is as often in each of the first lines
   use strict arg text
-  lines = text~left(min(20000, text~length))~makeArray("0a"x)
+  some = text~left(min(20000, text~length))
+  lines = some~makeArray("0a"x)
+  if some~pos('"') > 0 then do            -- (v0.108) a quoted cell can hold line ends: such lines are one
+    all = lines; lines = .array~new; l = ""; n = 0
+    do x over all
+      if l == "" & n = 0 then l = x; else l = l || " " || x
+      n = l~countStr('"') // 2
+      if n = 0 then do; lines~append(l); l = ""; end
+    end
+    if lines~items = 0 then lines = all   -- (a quote that nothing closes)
+  end
   best = ","; most = 0
   do d over .array~of(",", ";", "09"x, "|")
     n = 0; total = 0; same = 0; was = -1
@@ -161,8 +171,13 @@
 ::attribute columns get                   -- those in both: .array~of(name, number left, number right)
 ::attribute leftColumns get               -- names of those only on the left
 ::attribute rightColumns get
+::method partner                          -- (v0.108) the row of the other side that row i of side 1 or 2 stands against, 0: none
+  expose others
+  use strict arg side, i
+  k = others[side][i]; if k == .nil then return 0
+  return k
 ::method init
-  expose a b options rows keys same columns leftColumns rightColumns
+  expose a b options rows keys same columns leftColumns rightColumns others
   use strict arg a, b, options = (.OodTableOptions~new)
   columns = .array~new; leftColumns = .array~new; rightColumns = .array~new
   do i = 1 to a~names~items
@@ -175,7 +190,7 @@
   keys = options~keys
   if options~inOrder then keys = .array~new
   else if keys~items = 0 then keys = self~guess
-  rows = .array~new; same = 0
+  rows = .array~new; same = 0; others = .array~of(.array~new, .array~new)
   if keys~items > 0 then self~byKey
   else self~byOrder
 ::method column private
@@ -221,8 +236,9 @@
   if options~numbers then if x~dataType("N") & y~dataType("N") then return abs(x - y) <= options~tolerance
   return self~plain(x) == self~plain(y)
 ::method pair private                     -- a row against a row
-  expose a b columns rows same
+  expose a b columns rows same others
   use strict arg i, k, key
+  others[1][i] = k; others[2][k] = i
   x = a~rows[i]; y = b~rows[k]; cells = .array~new
   do c over columns
     if \self~isSame(x[c[2]], y[c[3]]) then cells~append(.array~of(c[1], x[c[2]], y[c[3]]))
@@ -255,10 +271,13 @@
   out = ""; do c over cs; out = out r[c[side]]~strip; end
   return out~strip
 ::method byOrder private                  -- as lines of a text are
-  expose a b columns rows same
+  expose a b columns rows same others
   c = .OodCompare~new(self~lines(a, 2), self~lines(b, 3))
   do x over c~blocks
-    if x~kind == "SAME" then do; same += x~ln; iterate; end
+    if x~kind == "SAME" then do
+      same += x~ln; do i = 0 to x~ln - 1; others[1][x~l1 + i] = x~r1 + i; others[2][x~r1 + i] = x~l1 + i; end
+      iterate
+    end
     both = min(x~ln, x~rn)
     do i = 0 to both - 1; self~pair(x~l1 + i, x~r1 + i, x~l1 + i); end
     do i = both to x~ln - 1; rows~append(.OodTableRow~new("LEFT", x~l1 + i, x~l1 + i, 0)); end

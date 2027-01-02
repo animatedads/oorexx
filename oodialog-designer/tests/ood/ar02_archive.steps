@@ -1,0 +1,22 @@
+wait .ood-dlg >> text=3 parts differ, 1 only on the left, 1 only on the right, 1 the same.
+sleep 400
+shot ar02_parts
+click .ood-dlg >> text=in.zip
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=1 parts differ, 0 only on the left, 0 only on the right, 0 the same.
+click .ood-dlg >> nth=1 >> text=deep.txt
+click .ood-dlg >> nth=1 >> text=Open side by side
+wait .ood-dlg >> text=Copy to right
+sleep 500
+shot ar02_deep
+click .ood-dlg >> nth=2 >> button:text-is("Close")
+sleep 400
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-dlg >> text=All files
+sleep 300
+shot ar02_all
+click .ood-dlg >> text=As bytes
+wait .ood-dlg >> text=Copy to right
+sleep 400
+click .ood-dlg >> button:text-is("Close")

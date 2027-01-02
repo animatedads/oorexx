@@ -37,6 +37,8 @@
 /* OodTableCompareDlg.cls -- two tables cell by cell, in a window (OodTableCompare.cls).
      d = .OodTableCompareDlg~new(name1, text1, name2, text2);  d~execute("SHOWTOP")
      d~asText                               -- .true: the person wants the two texts side by side
+   (v0.108) With file1 and file2, two OodCompareFile, as fifth and sixth argument, what differs can
+   be taken over from one to the other (OodTableMerge.cls), and saved.
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6). */
 
 ::class OodTableCompareDlg public subclass UserDialog
@@ -45,32 +47,40 @@
 ::constant MOST 3000                      -- rows of the list
 ::attribute asText get
 ::method init
-  expose nameA nameB a b asText options
-  use strict arg nameA, textA, nameB, textB
-  a = .OodTable~new(textA); b = .OodTable~new(textB); asText = .false; options = .OodTableOptions~new
+  expose nameA nameB merge asText files shown
+  use strict arg nameA, textA, nameB, textB, fileA = .nil, fileB = .nil
+  merge = .OodTableMerge~new(textA, textB); asText = .false; files = .array~of(fileA, fileB); shown = .array~new
+  if fileA == .nil | fileB == .nil then files = .nil
   forward class (super) arguments (.array~new) continue
   self~noAutoDetection
   self~create(20, 20, 480, 262, .OodUi~text("tb.title", filespec("name", nameA), filespec("name", nameB)), "CENTER THICKFRAME")
 ::method defineDialog
+  expose files
   self~createStaticText(101, 4, 5, 472, 10, "", "")
   self~createStaticText(-1, 4, 21, 72, 10, "", .OodUi~text("tb.keyIs"))
   self~createComboBox(102, 78, 19, 120, 120, "LIST VSCROLL")
   self~createCheckBox(103, 206, 20, 84, 11, "", .OodUi~text("tb.numbers"))
   self~createCheckBox(104, 292, 20, 84, 11, "", .OodUi~text("tb.case"))
   self~createCheckBox(105, 378, 20, 98, 11, "", .OodUi~text("tb.blanks"))
-  self~createListView(100, 4, 36, 472, 186, "REPORT SHOWSELALWAYS SINGLESEL")
+  self~createListView(100, 4, 36, 472, 186, "REPORT SHOWSELALWAYS")
   self~createStaticText(190, 4, 226, 472, 10, "", "")
-  self~createPushButton(106, 4, 242, 70, 14, "", .OodUi~text("tb.asText"), "onAsText")
+  if files \== .nil then do
+    self~createPushButton(107, 4, 242, 74, 14, "", .OodUi~text("tb.toRight"), "onToRight")
+    self~createPushButton(108, 82, 242, 74, 14, "", .OodUi~text("tb.toLeft"), "onToLeft")
+    self~createPushButton(109, 160, 242, 58, 14, "", .OodUi~text("tb.undo"), "onUndo")
+    self~createPushButton(110, 222, 242, 58, 14, "", .OodUi~text("cmp.save"), "onSave")
+    self~createPushButton(111, 284, 242, 54, 14, "", .OodUi~text("tb.all"), "onAll")
+  end
+  self~createPushButton(106, 342, 242, 70, 14, "", .OodUi~text("tb.asText"), "onAsText")
   self~createPushButton(IDCANCEL, 416, 242, 60, 14, "DEFAULT", .OodUi~text("btn.close"))
 ::method initDialog
-  expose nameA nameB a b choices options
+  expose merge choices
   lv = self~newListView(100)
   lv~insertColumn(0, .OodUi~text("tb.col.row"), 110)
   lv~insertColumn(1, .OodUi~text("tb.col.column"), 90)
   lv~insertColumn(2, .OodUi~text("cmp.col.left"), 125)
   lv~insertColumn(3, .OodUi~text("cmp.col.right"), 125)
-  self~newStatic(101)~setText(nameA "  |  " nameB)
-  c = .OodTableCompare~new(a, b, options)
+  c = merge~comparison
   guessed = c~keys~makeString("L", ", "); if guessed == "" then guessed = "-"
   choices = .array~of("guess", "order")
   cb = self~newComboBox(102)
@@ -79,40 +89,107 @@
   cb~selectIndex(1)
   self~connectComboBoxEvent(102, "SELCHANGE", "onOption")
   do id over .array~of(103, 104, 105); self~connectButtonEvent(id, "CLICKED", "onOption"); end
-  self~show2(c)
+  self~show2
 ::method onOption unguarded
-  expose a b choices options
+  expose merge choices
   options = .OodTableOptions~new
   options~numbers = self~newCheckBox(103)~checked; options~ignoreCase = self~newCheckBox(104)~checked
   options~ignoreBlanks = self~newCheckBox(105)~checked
   k = choices[max(1, self~newComboBox(102)~selectedIndex)]
   if k == "order" then options~inOrder = .true
   else if k \== "guess" then options~keys = .array~of(k~substr(2))
-  self~show2(.OodTableCompare~new(a, b, options))
+  merge~options = options
+  self~show2
   return 0
-::method show2 unguarded private
-  use strict arg c
+::method show2 unguarded private           -- at: the line that is chosen then; said: put before the state
+  expose merge shown files nameA nameB
+  use strict arg at = 1, said = ""
+  c = merge~comparison
   lv = self~newListView(100)
   lv~deleteAll
-  n = 0; more = 0
-  do x over c~leftColumns; n += 1; lv~addRow(, , "", x, .OodUi~text("tb.only.LEFT"), ""); end
-  do x over c~rightColumns; n += 1; lv~addRow(, , "", x, "", .OodUi~text("tb.only.RIGHT")); end
+  shown = .array~new; more = 0            -- (what a line stands for, as OodTableMerge~take wants it)
+  do x over c~leftColumns; shown~append(x); lv~addRow(, , "", x, .OodUi~text("tb.only.LEFT"), ""); end
+  do x over c~rightColumns; shown~append(x); lv~addRow(, , "", x, "", .OodUi~text("tb.only.RIGHT")); end
   do r over c~rows
-    if n >= self~MOST then do; more += 1; iterate; end
-    if r~kind == "CHANGED" then do x over r~cells; n += 1; lv~addRow(, , r~key, x[1], short(x[2]), short(x[3])); end
+    if shown~items >= self~MOST then do; more += 1; iterate; end
+    if r~kind == "CHANGED" then do i = 1 to r~cells~items
+      x = r~cells[i]; shown~append(.array~of(r, i)); lv~addRow(, , r~key, x[1], short(x[2]), short(x[3]))
+    end
     else do
-      n += 1
+      shown~append(r)
       if r~kind == "LEFT" then lv~addRow(, , r~key, "", .OodUi~text("tb.only.LEFT"), "")
       else lv~addRow(, , r~key, "", "", .OodUi~text("tb.only.RIGHT"))
     end
   end
-  if n > 0 then do; lv~select(0); lv~focus(0); end
-  t = c~state; if more > 0 then t = t .OodUi~text("tb.more", more)
-  self~newStatic(190)~setText(t)
+  if shown~items > 0 then do; at = max(1, min(at, shown~items)) - 1; lv~select(at); lv~focus(at); lv~ensureVisible(at); end
+  t = said c~state; if more > 0 then t = t .OodUi~text("tb.more", more)
+  if files \== .nil & merge~refuses \== "" then t = t merge~refuses
+  self~newStatic(190)~setText(t~strip)
+  names = .array~of(nameA, nameB)
+  do i = 1 to 2; if merge~isChanged(i) then names[i] = "*" names[i]; end
+  self~newStatic(101)~setText(names[1] "  |  " names[2])
+  if files == .nil then return
+  do b over .array~of(.array~of(107, shown~items > 0 & merge~refuses == ""), .array~of(108, shown~items > 0 & merge~refuses == ""), -
+                      .array~of(109, merge~canUndo), .array~of(110, merge~isChanged(1) | merge~isChanged(2)))
+    c = self~newPushButton(b[1]); if b[2] then c~enable; else c~disable
+  end
+::method onToRight unguarded
+  return self~takes(2)
+::method onToLeft unguarded
+  return self~takes(1)
+::method takes unguarded private          -- every line that is chosen
+  expose merge shown
+  use strict arg to
+  lv = self~newListView(100); items = .array~new; first = 0; i = -1
+  do while items~items < shown~items
+    i = lv~nextSelected(i); if i < 0 then leave
+    if first = 0 then first = i + 1
+    items~append(shown[i + 1])
+  end
+  if items~items = 0 then do; self~newStatic(190)~setText(.OodUi~text("tb.nothing")); return 0; end
+  self~show2(first, .OodUi~text("tb.taken", merge~take(items, to)))
+  lv~assignFocus
+  return 0
+::method onAll unguarded
+  expose shown
+  lv = self~newListView(100)
+  do i = 0 to shown~items - 1; lv~select(i); end
+  lv~assignFocus
+  return 0
+::method onUndo unguarded
+  expose merge
+  if merge~undo then self~show2(1, .OodUi~text("tb.undone"))
+  return 0
+::method onSave unguarded
+  self~keepAll
+  return 0
+::method keepAll unguarded private        -- .true: nothing is left to save
+  expose merge files
+  said = ""; all = .true
+  do i = 1 to 2
+    if \merge~isChanged(i) then iterate
+    if files[i]~isChangedOutside then
+      if askDialog(.OodUi~text("tb.outside", files[i]~name)) \= 1 then do; all = .false; iterate; end
+    why = files[i]~keepExactly(merge~text(i))
+    if why == "" then do; merge~saved(i); said = (said .OodUi~text("cmp.saved", files[i]~name))~strip; end
+    else do; said = (said why)~strip; all = .false; end
+  end
+  self~show2(1, said)
+  return all
 ::method onAsText unguarded
   expose asText
+  if \self~leaves then return 0
   asText = .true
-  return self~cancel
+  return self~cancel:super
+::method cancel unguarded
+  if \self~leaves then return 0
+  return self~cancel:super
+::method leaves unguarded private         -- what is not saved is asked about first
+  expose merge files
+  if files == .nil then return .true
+  if \merge~isChanged(1) & \merge~isChanged(2) then return .true
+  if askDialog(.OodUi~text("cmp.askSave")) = 1 then return self~keepAll
+  return .true
 
 ::routine short                           -- one line of a list
   use strict arg t
@@ -122,4 +199,4 @@
 
 ::requires "ooDialog.cls"
 ::requires "OodUi.cls"
-::requires "OodTableCompare.cls"
+::requires "OodTableMerge.cls"

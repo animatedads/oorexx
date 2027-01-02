@@ -48,8 +48,29 @@ rexx oodcompare.rex -merge mine theirs base into
 - **Tables** (v0.107, `OodTableCompareDlg`): two files `.csv`, `.tsv` or `.tab` open cell by cell. Columns are found by their name,
   rows by a key, wherever they stand. The key is guessed: the first column, or two of the first six, whose values say
   each row apart on both sides; another can be chosen, or none. Numbers by value (2.50 is 2.5), case and blanks as
-  wished. To read only; **As text** opens the two texts, where changes are made. The list shows 3000 rows. 100,000 rows of four
-  columns take about 4 seconds. Without a window: `rexx oodcompare.rex -table -key id -numbers a.csv b.csv`
+  wished. **Copy to right**, **Copy to left** (v0.108, `src/OodTableMerge.cls`) make the chosen lines on one side as they are on
+  the other: a cell, a row that one side only has (put in behind the row it follows, or taken out), a column that one side
+  only has. **Undo** goes back, step by step; **Save** writes what is changed and asks if the file has been changed by
+  something else. What is not taken over keeps its bytes: quotes, blanks, line ends, empty lines. Two files with
+  different delimiters keep their own. **As text** opens the two texts. The list shows 3000 rows. 100,000 rows of four
+  columns take about 6 seconds, and as long again each time something is taken over. Without a window: `rexx oodcompare.rex -table -key id -numbers a.csv b.csv`
+- **Archives and documents** (v0.108, `OodArchiveCompareDlg`, `src/OodArchive.cls`): two files that are zip files, whatever they
+  are called, open as a list of what differs in them (size and CRC-32 decide). A part opens as it would outside: a
+  text, a table, bytes, an archive in the archive. First in the list of a document (`.docx`, `.odt`, `.pptx`, `.odp`) is its
+  text: headings with `#`, points of a list with `-`, a table's row as `| a | b |`; notes, headers, footers and comments behind
+  it. What Word keeps as taken out is not in it, what is put in is. First for a workbook (`.xlsx`, `.ods`) are its sheets, cell by
+  cell: values, not formulas; a date is the number it is stored as. To read only. Not read: encrypted files, ZIP64, names
+  that lead out of a folder, parts above 3,000,000 bytes (the estate's decompressor is slow there), PDF, `.doc`, `.xls`.
+  The reader is the estate's oorexx_archive with oorexx_compress, unchanged: it is looked for in ESTATE_PACKAGES, in
+  `plugins/estate`, and beside this package; without it such files are shown as bytes, and the window says why.
+
+```
+rexx oodcompare.rex -patch old.docx new.docx
+rexx oodcompare.rex -table old.xlsx new.ods
+rexx oodcompare.rex -list old.zip new.zip
+git config diff.ood.textconv "rexx oodcompare.rex -text"
+```
+
 - **Bytes** that are no text are shown as dumps, to read only. Since v0.106 they are lined up
   (`src/OodByteDiff.cls`): a byte put in moves nothing else. What one side has not is `..` on the left and `--` on the
   right; a long stretch that is the same is one line that says how long. Where they part, eight bytes that both

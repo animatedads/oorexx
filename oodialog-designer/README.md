@@ -1,4 +1,4 @@
-# ooDialog Designer — v0.107.0
+# ooDialog Designer — v0.108.0
 
 Architecture: Tom Dyer. Code: Claude (Opus 5.5). README written by Claude (Opus 5.5).
 It runs on ooDialog/WASM v0.23.0 (code: Claude (Fable 5.2); v0.21.0 for
@@ -511,7 +511,15 @@ a built `site/plugins`, or skips them and says so. t07–t09 start their own
 stand-in servers with node; under native ooRexx (no ADDRESS FETCH) their
 network checks say SKIP, and t08's git-command checks still run.
 
-## State (2027-01-02, v0.107.0)
+## State (2027-01-02, v0.108.0)
+
+What differs in two tables is taken over from one to the other, by cell, row or column, and saved; only that is
+written anew, every other byte stays. Zip files and documents (Word, PowerPoint, Excel, OpenDocument) are compared
+by what is in them: a document's text, a workbook's sheets cell by cell. `oodcompare.rex -text` gives git a document's
+text (`docs/COMPARE.md`, "Tables", "Archives and documents"). The zip reader is the estate's oorexx_archive, found through
+ESTATE_PACKAGES. Code: Claude (Opus 5.6).
+
+### v0.107.0
 
 Three folders are merged: base, mine and theirs; what clashes is decided by a person, the result is written into a folder of
 its own. Two tables (CSV, TSV) are compared cell by cell, rows by their key (`docs/COMPARE.md`). **Mended:

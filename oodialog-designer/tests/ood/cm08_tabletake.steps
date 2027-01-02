@@ -1,0 +1,33 @@
+wait .ood-dlg >> text=3 rows changed, 0 only on the left, 1 only on the right, 0 the same.
+sleep 400
+shot cm08_open
+click .ood-dlg >> text=Copy to left
+wait .ood-dlg >> text=1 taken over. 2 rows changed
+sleep 300
+click .ood-dlg >> text=Cyd
+press Shift+ArrowUp
+sleep 300
+shot cm08_two
+click .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=2 taken over. 0 rows changed, 0 only on the left, 1 only on the right, 3 the same.
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=Taken back. 2 rows changed
+click .ood-dlg >> text=Select all
+sleep 300
+click .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=3 taken over. 0 rows changed, 0 only on the left, 0 only on the right, 3 the same.
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=Taken back. 2 rows changed
+click .ood-dlg >> text=Select all
+sleep 300
+click .ood-dlg >> text=Copy to left
+wait .ood-dlg >> text=3 taken over. 0 rows changed, 0 only on the left, 0 only on the right, 4 the same.
+shot cm08_same
+click .ood-dlg >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-dlg >> text=Undo
+wait .ood-dlg >> text=Taken back. 2 rows changed
+click .ood-dlg >> text=Close
+sleep 600
+shot cm08_ask
+click .ood-dlg >> button:text-is("No")

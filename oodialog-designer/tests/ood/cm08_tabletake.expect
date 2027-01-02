@@ -1,0 +1,4 @@
+[]
+cm08a.csv:id,name,price|1,Ann,2.75|4,Di,5||2, Bob ,3|3,"Cyd",4|
+cm08b.csv:id;name;price|1;Ann;2.75|4;Di;5|2; Bob ;3|3;Cyd;4
+cm08 ended

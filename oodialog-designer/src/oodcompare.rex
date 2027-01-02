@@ -46,10 +46,12 @@
                       renamed, moved, or only on one side (-all: every one)
      -design          two forms made with the designer: control by control
      -window          with -design: in its window, where a difference can be taken over
-     -list            two folders, or three: what differs
+     -list            two folders, or three: what differs; two archives or documents: which parts
+     -text [FILE]     the text of one document (.docx .odt .pptx .odp; .xlsx .ods: its sheets; .zip: what
+                      is in it); of two: what differs.  -patch and -report take it by themselves
      -merge           the merged text to into (else: the output); no window
                       three folders: into is needed; conflicts go in with git's marks
-     -table           two tables (CSV, TSV) cell by cell
+     -table           two tables (CSV, TSV) cell by cell; two workbooks: each sheet
      -key NAMES       with -table: the columns that say which row is which, "id" or "id,day"
                       (else: guessed); "" the rows in their order
      -numbers         with -table: 1.50 is 1.5
@@ -65,6 +67,7 @@
    With git:
      git config difftool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE"'
      git config mergetool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE" "$BASE" "$MERGED"'
+     git config diff.ood.textconv 'rexx oodcompare.rex -text'     (.gitattributes: *.docx diff=ood)
    Architecture: Tom Dyer.  Code: Claude (Opus 5.6).                         */
 signal on syntax name failed
 args = .syscargs
@@ -82,6 +85,7 @@ do while i <= args~items
     when "-window" then window = .true
     when "-merge" then do_ = "MERGE"
     when "-table" then do_ = "TABLE"
+    when "-text" then do_ = "TEXT"
     when "-key" then do; i += 1; key = args[i]; end
     when "-numbers" then numbers = .true
     when "-report" then do; do_ = "REPORT"; i += 1; to = args[i]; end
@@ -107,6 +111,11 @@ do while i <= args~items
   end
   i += 1
 end
+if do_ == "TEXT" & names~items = 1 then do       -- (v0.108) a document's text, for git's textconv and for pipes
+  if \SysFileExists(names[1]) then exit wrong("not there:" names[1])
+  call charout , textOf(oodReadFile(names[1]))
+  exit 0
+end
 if names~items < 2 then exit wrong("two files or two folders are needed (-h says more)")
 do n over names~section(1, min(3, names~items)); if \SysFileExists(n) then exit wrong("not there:" n); end
 if o~check \== "" then exit wrong(o~check)
@@ -116,7 +125,14 @@ if folders & wordPos(do_, "PATCH REPORT PARTS DESIGN TABLE") > 0 then exit wrong
 if names~items > 2 then if .File~new(names[3])~isDirectory \= folders then exit wrong("the base is a file and they are folders, or the other way round")
 select case do_
   when "LIST" then do
-    if \folders then exit wrong("-list is for folders")
+    if \folders then do
+      p = .context~package~loadPackage("OodArchive.cls"); k = p~findClass("OodArchive")
+      a = oodReadFile(names[1]); b = oodReadFile(names[2])
+      if \k~is(a) | \k~is(b) then exit wrong("-list is for folders, archives and documents")
+      c = p~findClass("OodArchiveCompare")~new(k~new(a), k~new(b))
+      do e over c~entries; if e[2] \== "SAME" then say e[2]~left(9) e[1]; end
+      exit c~count("SAME") \= c~entries~items
+    end
     if names~items > 2 then do
       p = .context~package~loadPackage("OodFolderMerge.cls")
       m = p~findClass("OodFolderMerge")~new(names[3], names[1], names[2])
@@ -155,7 +171,21 @@ select case do_
       if key~strip == "" then x~inOrder = .true
       else x~keys = key~makeArray(",")
     end
-    c = p~findClass("OodTableCompare")~new(t~new(oodReadFile(names[1])), t~new(oodReadFile(names[2])), x)
+    a = oodReadFile(names[1]); b = oodReadFile(names[2])
+    k = .context~package~loadPackage("OodArchive.cls")~findClass("OodArchive")
+    if k~is(a) & k~is(b) then do          -- (v0.108) workbooks
+      a = k~new(a); b = k~new(b); same = .true
+      if a~kind \== "SHEETS" | b~kind \== "SHEETS" then exit wrong("-table is for tables and workbooks")
+      do n over a~sheetNames
+        if \b~sheetNames~hasItem(n) then do; say "- ["n"]"; same = .false; iterate; end
+        c = p~findClass("OodTableCompare")~new(t~new(a~sheet(n)), t~new(b~sheet(n)), x)
+        say "["n"]"; do l over c~report; say l; end
+        same = same & c~isEqual
+      end
+      do n over b~sheetNames; if \a~sheetNames~hasItem(n) then do; say "+ ["n"]"; same = .false; end; end
+      exit \same
+    end
+    c = p~findClass("OodTableCompare")~new(t~new(a), t~new(b), x)
     do l over c~report; say l; end
     exit \c~isEqual
   end
@@ -183,8 +213,18 @@ select case do_
     do l over c~report; say l; end
     exit \c~same
   end
+  when "TEXT" then do                     -- (two of them: as -patch, which takes a document's text anyway)
+    a = textOf(oodReadFile(names[1])); b = textOf(oodReadFile(names[2]))
+    c = .OodCompare~new(a, b, o)
+    if \c~same then call charout , c~patch(names[1], names[2])
+    exit \c~same
+  end
   when "PATCH", "REPORT" then do
     a = oodReadFile(names[1]); b = oodReadFile(names[2])
+    if a \== b then do                     -- (v0.108) of a document its text, of an archive what is in it
+      x = a; y = b; a = textOf(a, .true); b = textOf(b, .true)
+      if a == b then do; say "the files" names[1] "and" names[2] "differ, their text does not (-list says where)"; exit 1; end
+    end
     if oodIsBinary(a) | oodIsBinary(b) then do
       if a == b then exit 0
       if do_ == "PATCH" then do; say "the files" names[1] "and" names[2] "differ (no text)"; exit 1; end
@@ -215,6 +255,16 @@ failed:
   c = condition("O")
   t = c~message; if t == .nil then t = c~errorText
   exit wrong(t)
+textOf: procedure                         -- always: what cannot be read stays as it is, and that is said
+  use strict arg bytes, always = .false
+  p = .context~package~loadPackage("OodArchive.cls"); k = p~findClass("OodArchive")
+  if \k~is(bytes) then return bytes
+  if always then signal on syntax name unread
+  return k~new(bytes)~asText
+unread:
+  c = condition("O"); t = c~message; if c~additional \== .nil then if c~additional~items > 0 then t = c~additional[1]
+  .error~say("oodcompare: not read as an archive:" t)
+  return bytes
 wrong:
   .error~say("oodcompare:" arg(1))
   return 2
