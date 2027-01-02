@@ -31,3 +31,8 @@ java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.TriCheckTest
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.Dev22Test
 java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.DateFieldTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.WrapTest
+java -Djava.awt.headless=true -cp build/classes:build/tests org.alchemy.oodialog.SoundTest
+# with the display if there is one that answers: Swing's own mouse code needs it
+if [ -n "${DISPLAY:-}" ] && java -cp build/classes:build/tests org.alchemy.oodialog.StylesTest probe >/dev/null 2>&1; then H=false; else H=true; fi
+java -Djava.awt.headless=$H -cp build/classes:build/tests org.alchemy.oodialog.StylesTest

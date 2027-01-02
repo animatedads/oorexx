@@ -53,6 +53,9 @@ public final class SwingRenderer implements AutoCloseable {
     /** Explicit headless mode uses real Swing components without native windows. */
     public SwingRenderer(boolean headless) {
         this.headless = headless;
+        // dev32: made ready before there is a window.  Else, if the program's side is the first to use the class just as the
+        // pointer enters a window, Java's event thread and its X11 thread wait for each other for ever (seen once, Java 21).
+        if(!headless)try{Class.forName("java.awt.event.MouseEvent");}catch(ClassNotFoundException impossible){throw new IllegalStateException(impossible);}
         delivery=new Delivery(headless);
         drops=new FileDrops(headless,new FileDrops.Receiver(){
             public boolean accepts(Component host,Point point){return dropTarget(host,point)!=null;}
@@ -276,21 +279,22 @@ public final class SwingRenderer implements AutoCloseable {
         Control c=new Control(get(r,"id"),get(r,"kind").toUpperCase(Locale.ROOT),get(r,"opts"),get(r,"text"));
         if(has(c.opts,"GROUP"))d.group=new ButtonGroup();
         switch(c.kind) {
-            case "BUTTON" -> c.main=new Gdi.BitmapButton(label(c.text));
+            case "BUTTON" -> {JButton b=new Gdi.BitmapButton(label(c.text));b.setMargin(new Insets(0,0,0,0));c.main=b;}   // dev29: no margin of Swing's own, so a short button shows its label
             case "CHECK" -> c.main=has(c.opts,"3STATE")?new StandardControls.TriCheck(label(c.text)):new JCheckBox(label(c.text));
             case "RADIO" -> {JRadioButton b=new JRadioButton(label(c.text)); d.group.add(b);c.main=b;}
-            case "STATIC","IMAGE" -> {JLabel l=new JLabel(label(c.text));if(has(c.opts,"CENTER"))l.setHorizontalAlignment(SwingConstants.CENTER);else if(has(c.opts,"RIGHT"))l.setHorizontalAlignment(SwingConstants.RIGHT);c.main=l;
+            case "STATIC","IMAGE" -> {JLabel l=new StaticText(label(c.text),c.opts);c.main=l;
                 // dev25: SS_NOTIFY: a click is STN_CLICKED (0), a double click STN_DBLCLK (1), as the page sends them
                 if(c.kind.equals("STATIC")&&has(c.opts,"NOTIFY"))l.addMouseListener(new MouseAdapter(){@Override public void mouseClicked(MouseEvent e){
                     if(e.getButton()==MouseEvent.BUTTON1&&l.isEnabled()&&dialogs.containsKey(d.key))fire(d.key,"CMD",c.id,e.getClickCount()==2?"1":"0","");}});}
             case "GROUP" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createTitledBorder(label(c.text)));c.main=p;}
             case "FRAME" -> {JPanel p=new JPanel();p.setOpaque(false);p.setBorder(BorderFactory.createLineBorder(Color.GRAY));c.main=p;}
             case "EDIT" -> {JTextComponent t=has(c.opts,"MULTILINE")?new JTextArea(c.text):new StandardControls.EditField(c.text,has(c.opts,"PASSWORD"));
-                t.setEditable(!has(c.opts,"READONLY"));c.main=t;c.textLimit=new StandardControls.Limit(()->c.mute);((AbstractDocument)t.getDocument()).setDocumentFilter(c.textLimit);if(t instanceof JTextArea)c.view=new JScrollPane(t);
+                t.setEditable(!has(c.opts,"READONLY"));c.main=t;c.textLimit=new StandardControls.Limit(()->c.mute);((AbstractDocument)t.getDocument()).setDocumentFilter(c.textLimit);if(t instanceof JTextArea area){c.view=new JScrollPane(t);if(!has(c.opts,"AUTOSCROLLH")&&!has(c.opts,"HSCROLL")){area.setLineWrap(true);area.setWrapStyleWord(true);}}   // dev29: wraps as Windows' does
                 t.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){change();}public void removeUpdate(DocumentEvent e){change();}public void changedUpdate(DocumentEvent e){change();}private void change(){if(!c.mute){c.modified=true;cmd(d,c,0x400,false);cmd(d,c,0x300,false);}}});}
             case "LIST" -> {
-                JList<String> l=new JList<>(new DefaultListModel<>());
-                l.setSelectionMode(has(c.opts,"MULTI")||has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);
+                boolean extended=has(c.opts,"EXTSEL")||has(c.opts,"EXTENDEDSEL");                          // dev34: EXTSEL is the word that comes
+                JList<String> l=has(c.opts,"MULTI")&&!extended?new ToggleList(new DefaultListModel<>()):new JList<>(new DefaultListModel<>());
+                l.setSelectionMode(has(c.opts,"MULTI")||has(c.opts,"MULTIPLESEL")||extended?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);
                 c.main=l;c.view=new JScrollPane(l);
                 l.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean sel,boolean focus){super.getListCellRendererComponent(list,value,index,sel,focus);putClientProperty("html.disable",true);setText(StandardControls.tabbed(Objects.toString(value,""),c.tabStops,list.getFontMetrics(list.getFont())));return this;}});
                 l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});
@@ -408,6 +412,10 @@ public final class SwingRenderer implements AutoCloseable {
             case "dropFree":return drops.free(key);
             case "measure": {FontMetrics f=metrics(font(id,at(a,2)));int w=f.stringWidth(key),h=f.getHeight();return (int)Math.ceil(w/fx(f))+" "+(int)Math.ceil(h/fy(f))+" "+w+" "+h+" "+fx(f)+" "+fy(f);}
             case "screen": {Dimension z=headless?new Dimension(1024,768):Toolkit.getDefaultToolkit().getScreenSize();return z.width+" "+z.height;}
+            case "soundLoad":return sounds.load(key,id);      // dev32
+            case "soundPlay":return sounds.play(key,level(id,1),level(at(a,2),0),at(a,3).equals("1"));
+            case "soundStop":return sounds.stop(key);
+            case "soundCount":return sounds.count(key);
             case "image":images.put(key,id);decodedImages.remove(key);return "1";
             case "gdiShow":return s(publishGdi());
             case "keyDown":return yes(keysDown.contains(num(key)));
@@ -986,7 +994,7 @@ public final class SwingRenderer implements AutoCloseable {
                     if(!(c.view.getParent() instanceof Gdi.Panel host)||!SwingUtilities.isDescendingFrom(c.view,d.panel))return "0";
                     return yes(host.controlBackdrop(c.view,image,has(b,"STRETCH"),has(b,"TILE")||b.isEmpty()));
                 }
-                d.panel.backdrop=image;d.panel.stretch=has(b,"STRETCH");d.panel.tile=has(b,"TILE")||b.isEmpty();
+                d.panel.backdrop=image;d.panel.tile=has(b,"TILE");d.panel.stretch=!d.panel.tile;   // dev31: without TILE the picture fills the dialog, as Windows and the page (v0.43.3)
                 d.panel.repaint();return "1";
             }
             case "image":if(m instanceof JLabel l){
@@ -1109,5 +1117,7 @@ public final class SwingRenderer implements AutoCloseable {
         };}
         throw unsupported("message "+n+" on "+c.kind);
     }
-    @Override public void close(){edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();delivery.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
+    private final Sounds sounds=new Sounds();
+    private static double level(String text,double otherwise){try{double d=Double.parseDouble(text);return Double.isFinite(d)?d:otherwise;}catch(NumberFormatException e){return otherwise;}}
+    @Override public void close(){sounds.stop("");edt(()->{for(Dialog d:new ArrayList<>(dialogs.values()))if(dialogs.containsKey(d.key))destroy(d);if(activePopup!=null)activePopup.setVisible(false);activePopup=null;gdiTimer.stop();if(!headless){KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);}keysDown.clear();drops.close();delivery.close();events.clear();images.clear();decodedImages.clear();closed=true;return null;});}
 }

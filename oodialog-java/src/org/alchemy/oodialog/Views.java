@@ -549,6 +549,7 @@ final class Views {
         int minWidth=-1;
         Tabs(String opts,Notice note,Function<String,BufferedImage> images){
             this.icons=new RasterIcons(images);this.note=note;if(has(opts,"BOTTOM"))tabs.setTabPlacement(SwingConstants.BOTTOM);
+            if(has(opts,"FOCUSNEVER"))tabs.setFocusable(false);                 // dev34: TCS_FOCUSNEVER
             if(has(opts,"MULTILINE"))tabs.setTabLayoutPolicy(JTabbedPane.WRAP_TAB_LAYOUT);
             tabs.addChangeListener(e->{if(!mute)changeNotice();});tabs.addKeyListener(new KeyAdapter(){public void keyPressed(KeyEvent e){note.send("KEYDOWN",s(SwingRenderer.virtualKey(e.getKeyCode())));}});
         }

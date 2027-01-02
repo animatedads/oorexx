@@ -25,6 +25,7 @@ final class Trackbar extends JSlider {
         selectionRange=styles.contains("ENABLESELRANGE");
         both=styles.contains("BOTH");
         opposite=styles.contains(orientation==HORIZONTAL?"TOP":"LEFT");
+        setInverted(orientation==VERTICAL);                       // dev34: the low end at the top, as Windows'
         setUI(new TrackUI(this));
         configure(List.of(),0,0,0);
     }

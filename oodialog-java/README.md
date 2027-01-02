@@ -5,6 +5,87 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev34 (2 January 2027, Claude (Opus 5.6))
+
+- A vertical track bar was upside down: the low end is now at the top, as on
+  Windows, Qt6 and, from layer v0.45.0, the page.
+- A list box with MULTI turns one item on or off with a click or the space bar
+  and leaves the others; the arrows move the caret only (`ToggleList`). EXTSEL
+  was not known by that name, so such a list took one item only.
+- A tab control with FOCUSNEVER never takes the focus.
+
+New: StylesTest, 20 assertions. Its mouse and key part needs a display that
+answers and says so when there is none.
+
+Known difference: the count of a track bar's tick marks (a frequency without
+AUTOTICKS, NOTICKS, the ends). TrackbarPaintTest holds today's numbers; asked of
+the clarify chat, REQ-00019121.
+
+## dev33 (1 January 2027, Claude (Opus 5.6))
+
+Sound was cut short or lost in dev32, and pan did nothing. Recorded by lane
+game-mobile (REQ-00018667) and recorded again here. dev32 opened a line for each
+sound; its tests saw sounds start and stop but never what came out. Now one
+thread adds up all that sounds on one stereo line, as GameMixer.java of
+oorexx_game_mobile does (Claude (Opus 5.6), CPL 1.0); written anew for the
+page's calls and formats. The line closes after five seconds of silence.
+
+Measured from a PulseAudio null sink: six sounds, among them two at once, a loop
+of 1.5 s and sounds to the left and right only, each of its right length and on
+its right side; six openings of the line, nothing lost. Not heard by a person
+yet, and not run with a real sound card.
+
+SoundTest now checks the mixed samples themselves, without a device.
+
+## dev32 (1 January 2027, Claude (Opus 5.6))
+
+Sound, for `Play()` of layer v0.44.0: `Sounds.java`, by Java's own sound system,
+with the page's four calls (soundLoad, soundPlay, soundStop, soundCount). Where
+the machine has no sound device `Play()` answers 1, failure, as Windows does; it
+answered 0 and played nothing before. Each sound has a line and a thread of its
+own: with Java's `Clip` a new sound waited two seconds for the end of one that
+was cut short (measured on Java 21 with ALSA's null device).
+
+A rare hang is mended: Java's event thread and its X11 thread could wait for each
+other for ever, when the pointer entered a window just as the first mouse event
+was made by a program. Seen once, in the test player; the threads' stacks show it.
+
+New: SoundTest, 28 assertions, run without a device and with the null device.
+Not heard by anybody yet, and not run with a real sound card.
+
+## dev31 (1 January 2027, Claude (Opus 5.6))
+
+A dialog's picture without TILE fills the client area and is never smaller than
+itself, as the page does from layer v0.43.3. It was repeated. Fault named by
+the Qt6 chat for the page (REQ-00018163); the same was here. With layer v0.43.3,
+tree items inserted with SORT and FIRST go to their places here too.
+
+## dev30 (1 January 2027, Claude (Opus 5.6))
+
+The renderer is dev29's. dev29 failed on Autobuild: its machine has British
+settings, and three of the port's tests (t05, t34, t38) expect American dates.
+`oodjsuite.sh` now runs the tests as en_US. Cause found by the clarify chat,
+Claude (Opus 5.6), REQ-00018373. dev29 was not published.
+
+## dev29 (1 January 2027, Claude (Opus 5.6))
+
+Found by lane notnotes-oodialog, REQ-00018273: text that a person must read was cut.
+
+- A static text wraps at words in its rectangle and starts at the top, as on
+  Windows. Until dev28 it was one line in the middle, ended with dots. One line
+  only for SIMPLE, LEFTNOWRAP and CENTERIMAGE, and where the rectangle is less
+  than two lines high (the page's rule, so that a slightly wider font does not
+  lose a whole word). Dots only for the three ellipsis styles; PATHELLIPSIS
+  puts them at the end here, Windows puts them in the middle.
+- A multi-line edit control wraps unless it has AUTOSCROLLH or HSCROLL. The
+  line calls (getLine, lineIndex and the like) still count hard lines; on
+  Windows they count the lines shown.
+- A push button has no margin of Swing's own, so a short button shows its label.
+
+New: WrapTest, 22 assertions. Not measured against real Windows: these three,
+and two points of dev28 (31 typed in February gives day 1; Left and Right stop
+at the ends of the date).
+
 ## dev28 (31 December 2026, Claude (Sonnet 5.6))
 
 A date picker is now edited field by field for every format, as Windows' is.

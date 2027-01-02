@@ -7,6 +7,9 @@
 # A test whose steps name only verbs the player knows is PLAYED and its output compared with .expect.
 # Any other is PROBED: does it show a window, and does it end when its windows are closed.
 # Architecture: Tom Dyer.  Coding: Claude (Fable 5.2).  30 Dec 2026.  CPL 1.0.
+# The expected outputs are in the American form (7/4/2026, weeks from Sunday), so the tests run as en_US whatever the
+# machine's country is; the renderer itself follows the machine (RegionalDateTest).  Claude (Opus 5.6), 1 Jan 2027.
+export JAVA_TOOL_OPTIONS="$JAVA_TOOL_OPTIONS -Duser.language=en -Duser.country=US"
 HERE=$(cd "$(dirname "$0")" && pwd); T=$(cd "$HERE/../../tests" && pwd)
 OUT=$1; shift; [ $# -eq 0 ] && set -- $T/t*.rex
 W0=$(mktemp -d); : > "$OUT"
@@ -30,7 +33,7 @@ for prog in "$@"; do
     if ! grep -v "^#" $steps | grep -qE "^(eval|mouse|select|viewport|drag|upload|resize|marklayout|dropfiles|dblclick|screenarea|output)"; then mode=PLAY; fi
   fi
   arg=PROBE; [ $mode = PLAY ] && arg=$steps
-  ( cd $W && timeout ${OODJ_TIMEOUT:-75} ${OODJ_REXX:-rexx} $W/oodjrun.rex $arg $W/$name.plog $W/$name.rex > $W/$name.out 2> $W/$name.err ); rc=$?
+  ( cd $W && timeout -k 10 ${OODJ_TIMEOUT:-75} ${OODJ_REXX:-rexx} $W/oodjrun.rex $arg $W/$name.plog $W/$name.rex > $W/$name.out 2> $W/$name.err ); rc=$?
   res=$(grep "^RESULT" $W/$name.plog 2>/dev/null | head -1 | cut -c8-160); shown=$(grep "^SHOWN" $W/$name.plog 2>/dev/null | cut -c7-120)
   same=-; if [ -f $W/$name.expect ]; then if tr -d '\007' < $W/$name.out | sed "s#$W#/home/rexx#g" | cmp -s - $W/$name.expect; then same=same; else same=differs; fi; fi
   err=$(grep -m1 -E "Error [0-9]+|rror [0-9]+ running|Exception|native function" $W/$name.out $W/$name.err 2>/dev/null | cut -c1-150 | tr '\t' ' ')

@@ -288,7 +288,7 @@ final class Gdi {
         }
         static void paintBackdrop(Graphics g,BufferedImage image,boolean stretch,boolean tile,int w,int h){
             if(image==null||w<=0||h<=0)return;
-            if(stretch)g.drawImage(image,0,0,w,h,null);
+            if(stretch)g.drawImage(image,0,0,Math.max(w,image.getWidth()),Math.max(h,image.getHeight()),null);   // never smaller than the picture
             else if(tile){
                 // Start at the first visible tile, including partially clipped tiles.
                 Rectangle clip=g.getClipBounds();if(clip==null)clip=new Rectangle(0,0,w,h);
