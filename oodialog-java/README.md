@@ -5,6 +5,22 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev34 (2 January 2027, Claude (Opus 5.6))
+
+- A vertical track bar was upside down: the low end is now at the top, as on
+  Windows, Qt6 and, from layer v0.45.0, the page.
+- A list box with MULTI turns one item on or off with a click or the space bar
+  and leaves the others; the arrows move the caret only (`ToggleList`). EXTSEL
+  was not known by that name, so such a list took one item only.
+- A tab control with FOCUSNEVER never takes the focus.
+
+New: StylesTest, 20 assertions. Its mouse and key part needs a display that
+answers and says so when there is none.
+
+Known difference: the count of a track bar's tick marks (a frequency without
+AUTOTICKS, NOTICKS, the ends). TrackbarPaintTest holds today's numbers; asked of
+the clarify chat, REQ-00019121.
+
 ## dev33 (1 January 2027, Claude (Opus 5.6))
 
 Sound was cut short or lost in dev32, and pan did nothing. Recorded by lane

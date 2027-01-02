@@ -292,8 +292,9 @@ public final class SwingRenderer implements AutoCloseable {
                 t.setEditable(!has(c.opts,"READONLY"));c.main=t;c.textLimit=new StandardControls.Limit(()->c.mute);((AbstractDocument)t.getDocument()).setDocumentFilter(c.textLimit);if(t instanceof JTextArea area){c.view=new JScrollPane(t);if(!has(c.opts,"AUTOSCROLLH")&&!has(c.opts,"HSCROLL")){area.setLineWrap(true);area.setWrapStyleWord(true);}}   // dev29: wraps as Windows' does
                 t.getDocument().addDocumentListener(new DocumentListener(){public void insertUpdate(DocumentEvent e){change();}public void removeUpdate(DocumentEvent e){change();}public void changedUpdate(DocumentEvent e){change();}private void change(){if(!c.mute){c.modified=true;cmd(d,c,0x400,false);cmd(d,c,0x300,false);}}});}
             case "LIST" -> {
-                JList<String> l=new JList<>(new DefaultListModel<>());
-                l.setSelectionMode(has(c.opts,"MULTI")||has(c.opts,"MULTIPLESEL")||has(c.opts,"EXTENDEDSEL")?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);
+                boolean extended=has(c.opts,"EXTSEL")||has(c.opts,"EXTENDEDSEL");                          // dev34: EXTSEL is the word that comes
+                JList<String> l=has(c.opts,"MULTI")&&!extended?new ToggleList(new DefaultListModel<>()):new JList<>(new DefaultListModel<>());
+                l.setSelectionMode(has(c.opts,"MULTI")||has(c.opts,"MULTIPLESEL")||extended?ListSelectionModel.MULTIPLE_INTERVAL_SELECTION:ListSelectionModel.SINGLE_SELECTION);
                 c.main=l;c.view=new JScrollPane(l);
                 l.setCellRenderer(new DefaultListCellRenderer(){public Component getListCellRendererComponent(JList<?> list,Object value,int index,boolean sel,boolean focus){super.getListCellRendererComponent(list,value,index,sel,focus);putClientProperty("html.disable",true);setText(StandardControls.tabbed(Objects.toString(value,""),c.tabStops,list.getFontMetrics(list.getFont())));return this;}});
                 l.addListSelectionListener(e->{if(!e.getValueIsAdjusting())cmd(d,c,1,false);});
