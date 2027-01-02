@@ -855,7 +855,31 @@ public:
         noteAll(d, w, t == QEvent::MouseButtonRelease ? "NM_CLICK" : t == QEvent::MouseButtonDblClick ? "NM_DBLCLK" : t == QEvent::ContextMenu ? "NM_RCLICK" : "NM_RETURN");
         return false;
     }
+    /* v0.49.0: GOTFOCUS and LOSTFOCUS of connectEditEvent, connectButtonEvent, connectListBoxEvent and connectComboBoxEvent
+     * (EN_, BN_, LBN_ and CBN_SETFOCUS and KILLFOCUS).  First the one that loses it, then the one that gets it, as Windows does.
+     * A list that drops down, or a menu, takes the keyboard in Qt and not for the program: it is passed over. */
+    static void focusTold(QWidget *now) {
+        static QPointer<QWidget> had;
+        if (now && now->window()->windowType() == Qt::Popup) return;
+        QWidget *old = had;
+        if (old == now) return;
+        had = now;
+        for (int pass = 0; pass < 2; ++pass) {
+            QWidget *w = pass ? now : old, *other = pass ? old : now;
+            Dlg *d = dlgOf(w);
+            if (!d) continue;
+            for (int id : std::vector<int>(d->order)) {
+                auto it = d->ctrls.find(id);
+                if (it == d->ctrls.end() || id <= 0 || !it->second.el) continue;
+                const Ctl &c = it->second;
+                const int got = c.kind == "EDIT" ? 0x100 : c.kind == "BUTTON" || c.kind == "CHECK" || c.kind == "RADIO" ? 6 : c.kind == "LIST" ? 4 : c.kind == "COMBO" ? 3 : 0;
+                if (!got || !(c.el == w || c.el->isAncestorOf(w)) || (other && (c.el == other || c.el->isAncestorOf(other)))) continue;
+                cmd(d, c, pass ? got : got == 0x100 ? 0x200 : got + 1);
+            }
+        }
+    }
     static void focusMoved(QWidget *old, QWidget *now) {
+        focusTold(now);
         for (QWidget *w : {old, now}) {
             Dlg *d = dlgOf(w);
             if (!d || (w == now && old && dlgOf(old) == d)) continue;   // (one pass per dialog)
@@ -3466,7 +3490,6 @@ void addControl(Dlg *d, const std::map<QString, QString> &s) {
                 d->ctrls[id].modified = true;
             });
             QObject::connect(e, &QLineEdit::textChanged, [d, id] { cmd(d, d->ctrls[id], 0x400); cmd(d, d->ctrls[id], 0x300); });
-            QObject::connect(e, &QLineEdit::editingFinished, [d, id] { cmd(d, d->ctrls[id], 0x200); });
             c.el = c.main = e;
         }
     } else if (c.kind == "LIST") {
@@ -4743,7 +4766,10 @@ QString call(const QString &name, const QString &payload) {
         d->win->hide();
         d->win->deleteLater();
         delete d;
-        if (wasActive && !activeKey) if (Dlg *n = dlgOf(topDialog())) activateDlg(n, "ACTIVE", QApplication::focusWidget());   // the dialog in front
+        if (wasActive && !activeKey) if (Dlg *n = dlgOf(topDialog())) {     // the dialog in front
+            if (!QApplication::activeWindow()) n->win->activateWindow();    // v0.49.0: where no window manager gives it the keyboard back (REQ-00019247)
+            activateDlg(n, "ACTIVE", QApplication::focusWidget());
+        }
         return "1";
     }
     if (name == "sub") {
@@ -8072,7 +8098,17 @@ void stepTick() {
             }
         }
         QKeyEvent dn(QEvent::KeyPress, key, mods, text);
+        QPointer<QWidget> there = target;                    // v0.49.0: and let go again, as a hand does: a button acts on that (Space)
         QApplication::sendEvent(target, &dn);
+        auto letGo = [&there](int k, Qt::KeyboardModifiers m, const QString &t) {
+            QWidget *to = QApplication::focusWidget() ? QApplication::focusWidget() : there.data();    // where the keyboard is by now
+            if (!to) return;
+            QKeyEvent up(QEvent::KeyRelease, k, m, t); QApplication::sendEvent(to, &up);
+        };
+        letGo(key, mods, text);
+        Qt::KeyboardModifiers still = mods & ~Qt::KeyboardModifiers(Qt::KeypadModifier);
+        for (const auto &m : {std::make_pair((int)Qt::Key_Alt, Qt::AltModifier), std::make_pair((int)Qt::Key_Control, Qt::ControlModifier), std::make_pair((int)Qt::Key_Shift, Qt::ShiftModifier)})
+            if (still & m.second) { letGo(m.first, still, QString()); still &= ~Qt::KeyboardModifiers(m.second); }
         done(); return;
     }
     stepFailed(line, "this step is not supported by the Qt player (" + verb + ")");
@@ -8209,7 +8245,7 @@ RexxPackageEntry oodqt_package_entry = {
     STANDARD_PACKAGE_HEADER
     REXX_INTERPRETER_5_0_0,
     "oodqt",
-    "0.48.0",
+    "0.49.0",
     NULL,
     oodqt_unload,
     oodqt_routines,

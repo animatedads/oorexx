@@ -1,4 +1,4 @@
-# ooDialog on Linux: Qt6 renderer (v0.48.0)
+# ooDialog on Linux: Qt6 renderer (v0.49.0)
 
 - **Architecture:** Tom Dyer
 - **Coding:** Claude (Opus 5.5): `native/oodqt.cpp`, `src/js.cls`, `tools/oodqt_test.rex`, `tools/OodQtTest.cls`, `tools/oodqt_suite.rex`, `tools/oodqt_sweep.rex`, `tools/WindowsNames.cls` (a port of `site/oodfiles.js`, which is Claude (Fable 5.2)'s). Claude (Fable 5.2): `oodialog-wasm` (oodWeb.cls, the generated ooDialog.cls, the tests), all of which is used unchanged; its v0.33.0, v0.34.0 and v0.35.1 are Claude (Opus 5.5)'s. The ooDialog Designer (another Claude (Opus 5.5) chat) generated the three designer programs, used unchanged.
@@ -96,6 +96,14 @@ The runner plays each test's `.steps` inside the Qt event loop and compares the 
 Each program runs in a fresh directory under `TMPDIR`, as the page runs it in a fresh `/home/rexx`: the program, its `TEST.files/`, `ooDialog.cls`, `oodWeb.cls` and `ooShapes.cls`, and with `--tree DIR` that whole directory (upstream's samples), as the browser harness's `--tree` does. Nothing a test writes lands in the source tree, and the directory is removed afterwards. `/home/rexx` in the steps and in `.expect` means that directory. `tools/WindowsNames.cls` then adds the Windows file names the programs use (`::requires "parts\helper.cls"`), as the page's `site/oodfiles.js` does: an ooRexx port of it, with its own test.
 
 As in the browser harness, a program may return a value (2 when its Close button is IDCANCEL) once its output matches `.expect`; a Rexx error, a failed step, or a non-zero return without an `.expect` fails it.
+
+## v0.49.0 (2 Jan 2027): the keyboard comes back
+
+- **Mended:** when a modal dialog closed and no window manager was there to choose the next window, no window had the keyboard; an `assignFocus` after it had no effect. Now the dialog in front becomes active, with the control that had the keyboard before (found by the Designer chat, REQ-00019247). Under a window manager nothing changes. New test `tests/qt/t67_keysback`.
+- **Mended:** a program is told when an edit, a button, a list box or a combo box gets or loses the keyboard (`GOTFOCUS` and `LOSTFOCUS` of connectEditEvent, connectButtonEvent, connectListBoxEvent, connectComboBoxEvent). Until now only a one-line edit told that it lost it, and it did so on Enter too, which Windows does not. Seen on the folding sections of oorexx_oodialog_extensions, whose headings did not show that they had the keyboard. New test `tests/qt/t68_gotfocus`.
+- **Mended in the test player:** `press` pressed a key and never let it go, so Space on a button did nothing in a test. It lets go now, the modifiers after the key.
+- **Checks:** the whole suite on main `2aab6bd` (ooDialog/WASM v0.45.0): 143 of 143 offscreen and 143 of 143 on xcb.
+- Architecture: Tom Dyer. Coding: Claude (Opus 5.6). Written by: Claude (Opus 5.6).
 
 ## v0.48.0 (2 Jan 2027): a hidden drawing, lists and tick marks
 

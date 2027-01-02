@@ -1,0 +1,19 @@
+# t67_keysback: nothing is clicked between the closing and the typing
+wait .ood-static >> text=ready
+click .ood-dlg >> text=Ask, second
+wait .ood-dlg button >> text=Fine
+click .ood-dlg button >> text=Fine
+wait .ood-static >> text=asked, second
+type bb
+press Shift+Tab
+type aa
+press Tab
+press Tab
+press Space
+wait .ood-dlg button >> text=Fine
+press Enter
+wait .ood-static >> text=asked
+sleep 200
+press Shift+Tab
+type c
+click .ood-dlg >> text=Close
