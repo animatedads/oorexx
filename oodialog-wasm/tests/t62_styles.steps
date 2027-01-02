@@ -1,0 +1,32 @@
+wait .ood-dlg >> text=ready
+sleep 200
+# marks: two ends and four between; two ends and the one set; none; two ends on both sides
+expect [...document.querySelectorAll('.ood-trackbox')].map(b => b.querySelectorAll('.ood-tic').length).join(' ') ==> 6 3 0 4
+# only the first draws its range, from a fifth to three fifths of the way
+expect [...document.querySelectorAll('.ood-trackbox')].map(b => b.querySelectorAll('.ood-trksel').length).join(' ') ==> 1 0 0 0
+expect (() => { const b = document.querySelector('.ood-trackbox').getBoundingClientRect(), r = document.querySelector('.ood-trksel').getBoundingClientRect(), w = b.width - 16; return [Math.round((r.left - b.left - 8) / w * 50), Math.round((r.right - b.left - 8) / w * 50)].join(' '); })() ==> 10 30
+# a click near the top of the vertical one gives a low value, as on Windows
+mouse click .ood-track >> nth=3 @ 10 10
+expect Number(document.querySelectorAll('.ood-track')[3].value) < 10 ==> True
+# (by place: WebKit gives an item no box; these places are the same rows with rows of 17 to 20 pixels)
+# the lists: MULTI turns each item on and off, EXTSEL selects one alone
+mouse click .ood-dlg select >> nth=0 @ 20 8
+mouse click .ood-dlg select >> nth=0 @ 20 46
+mouse click .ood-dlg select >> nth=0 @ 20 64
+mouse click .ood-dlg select >> nth=0 @ 20 64
+press ArrowUp
+press ArrowUp
+press Space
+mouse click .ood-dlg select >> nth=1 @ 20 8
+mouse click .ood-dlg select >> nth=1 @ 20 46
+# the tabs: a click changes the page; only the second takes the focus
+click .ood-dlg input.ood-edit
+click .ood-tab >> nth=0 >> text=second
+expect document.activeElement.className.includes('ood-edit') ==> True
+expect document.querySelectorAll('.ood-tab')[0].querySelector('.ood-cur').textContent ==> second
+click .ood-tab >> nth=1 >> text=second
+expect document.activeElement.className.includes('ood-edit') ==> False
+shot styles
+click .ood-dlg >> text=Report
+wait .ood-dlg >> text=reported
+click .ood-dlg >> text=Close
