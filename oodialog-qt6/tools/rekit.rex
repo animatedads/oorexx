@@ -123,7 +123,9 @@ address system 'mkdir -p "'kit'/demos" && cp "'here'/tests/qt/t65_sounddemo.rex"
 address system 'rm -rf "'kit'/tests/kit" && cp -r "'here'/kit/tests/kit" "'kit'/tests/"'
 call copy here"/kit/README.md", kit"/"
 call rewrite kit"/README.md", "@VERSION@", opt.VERSION
-call rewrite kit"/NOTICE.txt", "Coding: Claude (Opus 5.5), Claude (Fable 5.2).", "Coding: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6)."     -- v0.47.0: everyone who coded
+if charin(kit"/NOTICE.txt", 1, chars(kit"/NOTICE.txt"))~pos("Coding: Claude (Opus 5.5), Claude (Fable 5.2).") > 0 then     -- v0.48.0: kits up to 0.32 only
+  call rewrite kit"/NOTICE.txt", "Coding: Claude (Opus 5.5), Claude (Fable 5.2).", "Coding: Claude (Opus 5.5, Fable 5.2, Sonnet 5.6, Opus 5.6)."     -- v0.47.0: everyone who coded
+call stream kit"/NOTICE.txt", "C", "CLOSE"
 call rewrite kit"/NOTICE.txt", "ooDialog Linux kit" baseVersion~strip "--", "ooDialog Linux kit" opt.VERSION "--"
 -- --extensions PACKAGE --designer PACKAGE (v0.44.0): the demos of oorexx_oodialog_extensions, with the classes of the
 -- ooDialog Designer it stands on, into extensions/
