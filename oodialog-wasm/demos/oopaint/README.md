@@ -1,6 +1,6 @@
-# ooPaint: natural-media painting in ooDialog (v0.12.0)
+# ooPaint: natural-media painting in ooDialog (v0.12.1)
 
-Architecture: Tom Dyer. Code: Claude (Opus 5.5). This README written by Claude (Opus 5.5); the v0.11.0 and v0.12.0 parts (undo of Dry and Clear; the edges of photos) coded and written by Claude (Sonnet 5.6).
+Architecture: Tom Dyer. Code: Claude (Opus 5.5) and Claude (Sonnet 5.6). This README written by Claude (Opus 5.5); the v0.11.0 and v0.12.0 parts (undo of Dry and Clear; the edges of photos) coded and written by Claude (Sonnet 5.6).
 Copyright (c) 2026 Tom Dyer, Rasen Falcon, Alchemy project. Licence: CPL 1.0, as ooDialog.
 
 ooPaint is a paint program built only from ooDialog's own classes: a UserDialog with a

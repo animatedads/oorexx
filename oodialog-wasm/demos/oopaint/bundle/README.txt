@@ -1,4 +1,4 @@
-ooPaint test release (ooPaint v0.12.0, ooDialog for ooRexx/WASM v0.43.2)
+ooPaint test release (ooPaint v0.12.1, ooDialog for ooRexx/WASM v0.43.2)
 ========================================================================
 
 Architecture: Tom Dyer.  Code: Claude (Opus 5.5); v0.11.0 and v0.12.0 Claude (Sonnet 5.6).
