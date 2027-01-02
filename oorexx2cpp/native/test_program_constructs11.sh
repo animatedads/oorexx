@@ -31,5 +31,6 @@ checkCases expose_ways "$OUT/src/expose_ways.rex" 1 2 3 4 5 6 7 8
 checkCases object_strings "$OUT/src/object_strings.rex" 1 2 3 4 5 6 7 8 9 10
 checkCases propagate_header "$OUT/src/propagate_header.rex" 1 2 3 4 5
 checkCases compound_novalue "$OUT/src/compound_novalue.rex" 1 2 3 4 5 6 7 8 9 10 11
+checkCases select_end "$OUT/src/select_end.rex" 1 2 3 4 5
 # (new lines above this one)
 echo "PASS program constructs (11): $(ls "$OUT"/*.expected | wc -l) programs, $(cat "$OUT"/*.expected | wc -l) lines identical to the interpreter"

@@ -135,7 +135,8 @@
     if traced & catchState \== .nil then ctx~line(depth + 1, '/*RX2CPP:ENDTRACE*/')
     /* (raised from the END, or the CATCH or FINALLY clause ahead) */
     lineCode = ''
-    if ctx~hasMethod('CLAUSELINECODE') then lineCode = ctx~clauseLineCode(s~peek)
+    /* (that clause is not inside the SELECT any more: one level less) */
+    if ctx~hasMethod('CLAUSELINECODE') then lineCode = ctx~clauseLineCode(s~peek, -1)
     ctx~line(depth + 1, lineCode 'throw rx::SyntaxCondition("7.3", "All WHEN expressions of SELECT are false; OTHERWISE expected", false);')
     ctx~line(depth, '}')
   end

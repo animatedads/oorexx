@@ -722,6 +722,21 @@ bool objectIdentityOp(const std::shared_ptr<InstanceState> &st, const std::strin
     known.emplace(key, identity);
     return identity;
 }
+/* Does the class define REQUEST or MAKESTRING although the method table has neither (a PROTECTED method is the
+   interpreter's to send, it is not in the table)? The interpreter is asked once per class. */
+bool definesStringRequest(const std::shared_ptr<InstanceState> &st) {
+    static thread_local std::map<std::string, bool> known;
+    auto it = known.find(st->dynamicClass);
+    if (it != known.end()) return it->second;
+    bool defines = !objectIdentityOp(st, "REQUEST");
+    if (!defines) {
+        ProxyHold hold;
+        void *mine = materializeState(st, &hold);
+        defines = !mine || rxobj::need()->HasMethod((RexxObjectPtr)mine, "MAKESTRING");
+    }
+    known.emplace(st->dynamicClass, defines);
+    return defines;
+}
 rx::Value nativeClassValue(const std::string &name);
 class NativeInstanceRef;
 /* A message to a compiled instance that its class has no compiled method for (from compiled code holding it, or SELF
@@ -749,7 +764,7 @@ public:
         if (st_->builtin || st_->classSide) return StringBy::Rules;
         if (lookupMethod(*st_, "REQUEST")) return StringBy::Request;
         if (Resolved *method = lookupMethod(*st_, "MAKESTRING")) return method->second.isPublic ? StringBy::Rules : StringBy::Request;
-        return stateDisposable(*st_) ? StringBy::String : StringBy::Request;
+        return stateDisposable(*st_) && !definesStringRequest(st_) ? StringBy::String : StringBy::Request;
     }
     NativeInstanceRef(const NativeInstanceRef &) = delete;
     NativeInstanceRef &operator=(const NativeInstanceRef &) = delete;
