@@ -120,8 +120,15 @@
           info~procedure = .true
           if self~lookAheadText(k + 1) == 'EXPOSE' then do
             k = k + 2
-            do while self~lookAheadKind(k) == 'IDENT'
-              info~expose~append(self~lookAheadText(k)); k = k + 1
+            /* ((name): a list, kept as "(NAME") */
+            do forever
+              if self~lookAheadKind(k) == 'IDENT' then do
+                info~expose~append(self~lookAheadText(k)); k = k + 1
+              end
+              else if self~lookAheadText(k) == '(' & self~lookAheadKind(k + 1) == 'IDENT' & self~lookAheadText(k + 2) == ')' then do
+                info~expose~append('(' || self~lookAheadText(k + 1)); k = k + 3
+              end
+              else leave
             end
           end
         end

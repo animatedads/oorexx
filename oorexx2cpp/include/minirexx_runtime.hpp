@@ -408,6 +408,11 @@ struct ObjectDispatch {
     // RexxInternalObject::isBaseClass false: an object of a class that is not built in. Compiled class instances, which
     // answer MAKESTRING directly, say so here (requestString's STRING answer check, r13624).
     virtual bool notBaseClass() const { return requestsString(); }
+    // How requestString asks an instance of a compiled class (RexxObject::requestRexx: MAKESTRING only when the object has
+    // it, so UNKNOWN never answers it): by MAKESTRING or REQUEST as the other answers here say, by REQUEST('STRING'), or
+    // by STRING at once (neither REQUEST nor MAKESTRING defined).
+    enum class StringBy { Rules, Request, String };
+    virtual StringBy stringBy() const { return StringBy::Rules; }
     virtual bool isNilObject() const { return false; }
     // The compiled stem object behind this (rx_compound_symbols.hpp), without a dynamic_cast.
     virtual StemObject *asStem() { return nullptr; }
@@ -2348,9 +2353,10 @@ inline Value stringAnswerOrDefault(const MessageResult &answer, const Value &rec
 inline Value requestString(const Value &v) {
     if (!v.isObject()) return v;
     MessageResult r;
-    bool viaString = v.object->noMakeString();
+    const ObjectDispatch::StringBy by = v.object->stringBy();
+    bool viaString = v.object->noMakeString() || by == ObjectDispatch::StringBy::String;
     // REQUEST and MAKESTRING can be redefined: no answer, or an answer with no string value, did not convert (r13624)
-    if (v.object->requestsString()) {
+    if (by == ObjectDispatch::StringBy::Request || v.object->requestsString()) {
         r = v.object->sendMessage("REQUEST", {Value::string("STRING")});
         if (!r || r->isObject()) { r = v.object->sendMessage("STRING", {}); viaString = true; }
     }

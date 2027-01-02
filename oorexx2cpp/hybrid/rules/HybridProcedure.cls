@@ -10,8 +10,13 @@
   s = ctx~stream
   s~expect('PROCEDURE')
   if \ctx~current~hasInternalCalls then s~fail('PROCEDURE is valid only as the first instruction of an internal routine')
-  if s~accept('EXPOSE') then do while s~peek~kind == 'IDENT'
-    s~next
+  if s~accept('EXPOSE') then do while s~peek~kind == 'IDENT' | s~is('(')
+    if s~accept('(') then do
+      if s~peek~kind \= 'IDENT' then s~fail('EXPOSE (name) requires a variable name')
+      s~next
+      s~expect(')')
+    end
+    else s~next
   end
   s~separator
   ctx~current~addRaw('if (!_rxInternal) throw rx::SyntaxCondition("17.1", "PROCEDURE is valid only when it is the first instruction executed after an internal CALL or function invocation", false);')

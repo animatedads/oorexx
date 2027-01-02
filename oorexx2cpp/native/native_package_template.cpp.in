@@ -744,6 +744,13 @@ public:
     }
     // an instance of a compiled class: not built in (rx::stringAnswerOrDefault, r13624)
     bool notBaseClass() const override { return true; }
+    // (a compiled public MAKESTRING: sent directly, as REQUEST would; an array part answers its own)
+    StringBy stringBy() const override {
+        if (st_->builtin || st_->classSide) return StringBy::Rules;
+        if (lookupMethod(*st_, "REQUEST")) return StringBy::Request;
+        if (Resolved *method = lookupMethod(*st_, "MAKESTRING")) return method->second.isPublic ? StringBy::Rules : StringBy::Request;
+        return stateDisposable(*st_) ? StringBy::String : StringBy::Request;
+    }
     NativeInstanceRef(const NativeInstanceRef &) = delete;
     NativeInstanceRef &operator=(const NativeInstanceRef &) = delete;
     void *materialize() override {
@@ -1924,7 +1931,9 @@ static RexxObjectPtr rx2cpp_uncaught(RexxCallContext *context) {
     if (top && (syntax || thrown)) {   // (a thrown condition of another name is error 4.1 when nothing catches it)
         // (the program's name: the launcher, which stands for the source file)
         RexxObjectPtr package = t->SendMessage0((RexxObjectPtr)context->GetCallerContext(), "PACKAGE");
-        if (package != NULLOBJECT) t->DirectoryPut(info, t->SendMessage0(package, "NAME"), "PROGRAM");
+        // (no POSITION: RAISE PROPAGATE left the program, MethodTraps::propagate; the message names no program then)
+        if (t->DirectoryAt(info, "POSITION") == NULLOBJECT) t->DirectoryRemove(info, "PROGRAM");
+        else if (package != NULLOBJECT) t->DirectoryPut(info, t->SendMessage0(package, "NAME"), "PROGRAM");
         raise();
         const wholenumber_t rc = t->DisplayCondition();
         t->ClearCondition();

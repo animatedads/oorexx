@@ -277,12 +277,7 @@
     target = 'vars'
     code = code || 'case ' || entry || ': { '
     if info~procedure then do
-      names = ''
-      do n over info~expose
-        if names \== '' then names = names || ', '
-        names = names || .RxQuote~cpp(n)
-      end
-      code = code || 'rx::Variables _rxProcVars(vars, std::vector<std::string>{' || names || '}); '
+      code = code || .RxExposeNames~procedurePool(info~expose)
       code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
       code = code || 'const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
       target = '_rxProcVars'
@@ -924,3 +919,4 @@
 ::requires 'rules/RxBuiltinRules.cls'
 ::requires 'rules/RxNative.cls'
 ::requires 'rules/CompoundSymbols.cls'
+::requires 'hybrid/rules/ExposeNames.cls'

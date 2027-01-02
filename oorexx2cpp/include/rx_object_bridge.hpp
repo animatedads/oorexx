@@ -1045,6 +1045,13 @@ struct EnvObject : ObjectDispatch {   // (SourcedExecutable below is one too: th
     }
     // A compiled stem object crosses once: it becomes an interpreter stem holding its contents, and the compiled object
     // forwards to that stem from then on (both sides share one stem), as in the hosted tier.
+    // (DropStemElement leaves an element that exists without a value, as DROP does; one that does not exist is made first)
+    static bool dropStemElement(RexxThreadContext *t, RexxStemObject stem, const std::string &tail) {
+        if (tail.find('\0') != std::string::npos) return false;
+        t->SetStemElement(stem, tail.c_str(), (RexxObjectPtr)t->NullString());
+        t->DropStemElement(stem, tail.c_str());
+        return true;
+    }
     static void *stemHandle(StemObject &st) {
         std::lock_guard<rx::SpinLock> g(st.lock);
         if (st.remote) {
@@ -1064,6 +1071,8 @@ struct EnvObject : ObjectDispatch {   // (SourcedExecutable below is one too: th
             if (t->CheckCondition()) { t->ClearCondition(); throw std::runtime_error("cannot set the stem default"); }
         }
         st.takeElements([&](const std::string &tail, const Value &v) { t->SetStemElement(stem, tail.c_str(), one(v)); });
+        // (an element dropped under the default stays without a value)
+        if (st.dflt) for (const std::string &tail : st.dropped) if (!st.aliasOf(tail)) dropStemElement(t, stem, tail);
         st.dflt.reset(); st.dropped.clear();
         st.remote = std::make_shared<EnvObject>(h);
         return h;
@@ -3096,6 +3105,7 @@ inline Value nativeArrayClass();
         raiseBecomesError(r);
         throw r;
     }
+    putLogical(object, "PROPAGATED", true);
     Value code = conditionEntry(object, "CODE");
     // (a RAISE without RETURN: in an internal routine for the top level only, RexxActivation::raiseExit)
     SyntaxCondition again(code.isObject() ? std::string("98.900") : code.bytes.str(), name, !returnForm);
@@ -3141,6 +3151,10 @@ inline Value nativeArrayClass();
             put("POSITION", Value::string(propagatedPosition().line));
             break;
         }
+        // no Rexx code called it (a compiled program's launcher is none of the program's): there is no clause any more, nor a
+        // program (Activity::reraiseException; rx2cpp_uncaught, which shows the error, takes the program away)
+        const ActivationScope *a = ActivationScope::current();
+        if (!propagatedPosition().object && a && a->programMain) object->sendMessage("REMOVE", {Value::string("POSITION")});
     }
     again.conditionObject = object;
     throw again;
@@ -5156,6 +5170,12 @@ inline void hostSay(const std::string &line) {
 }
 inline const bool hostSayInstalled = (sayHook() = &hostSay, true);
 inline void promoteStem(StemObject &st) { (void)EnvObject::stemHandle(st); }
+inline bool dropRemoteElement(ObjectDispatch &remote, const std::string &tail) {
+    EnvObject *env = remote.asEnv();
+    RexxThreadContext *t = rxobj::need();
+    return env && env->handle && t->IsStem((RexxObjectPtr)env->handle) && EnvObject::dropStemElement(t, (RexxStemObject)env->handle, tail);
+}
+inline const bool stemDropInstalled = (StemObject::dropHook() = &dropRemoteElement, true);
 inline const bool stemPromoteInstalled = (StemObject::promoteHook() = &promoteStem, true);
 inline bool foreignStem(const Value &v) {
     auto *e = v.isObject() ? rx::envOf(v.object.get()) : nullptr;

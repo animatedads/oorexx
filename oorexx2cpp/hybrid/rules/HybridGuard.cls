@@ -25,7 +25,7 @@
       if s~lookAheadKind(n) == 'IDENT' & ctx~current~hasMethod('EXPOSED') then do
         name = s~lookAheadText(n)~upper
         if pos('.', name) > 0 then name = name~left(pos('.', name))
-        if ctx~current~exposed~hasItem(name) | ctx~current~exposed~hasItem(s~lookAheadText(n)~upper) then exposed = .true
+        if ctx~current~exposed~hasItem(name) | ctx~current~exposeNames~hasItem(s~lookAheadText(n)~upper) then exposed = .true
       end
       n += 1
     end

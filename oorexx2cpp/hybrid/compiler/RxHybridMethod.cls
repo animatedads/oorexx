@@ -6,6 +6,7 @@
 ::attribute parameter get
 ::attribute parameters get
 ::attribute exposed get
+::attribute exposeNames get
 ::attribute instructions get
 ::attribute hasReturn get
 ::attribute seenStatement get
@@ -152,7 +153,7 @@
   expose guard
   use arg guard
 ::method init
-  expose selector parameter parameters exposed instructions hasReturn seenStatement guard attributeSetter options isAbstract labels trapped
+  expose selector parameter parameters exposed exposeNames instructions hasReturn seenStatement guard attributeSetter options isAbstract labels trapped
   use arg selector
   options = .nil
   isAbstract = .false
@@ -162,17 +163,24 @@
   parameter = ''
   parameters = .array~new
   exposed = .array~new
+  exposeNames = .array~new
   instructions = .array~new
   hasReturn = .false
   seenStatement = .false
   labels = .directory~new
   trapped = .false
+/* A name of EXPOSE. exposeNames: all of them in order, a (list) as "(NAME"; exposed: the variables and stems known
+   here (a list's own variable too; what a list names and a compound's element are known when it runs). A name given
+   twice is exposed once, as interpreted. */
 ::method addExpose
-  expose exposed seenStatement
+  expose exposed exposeNames seenStatement
   use arg name
   if seenStatement then raise syntax 40.1 array('rx2cpp: EXPOSE must precede executable instructions')
-  if exposed~hasItem(name) then raise syntax 40.1 array('rx2cpp: duplicate exposed variable ' || name)
-  exposed~append(name)
+  exposeNames~append(name)
+  name = name~strip('L', '(')
+  dot = name~pos('.')
+  if dot > 0 & dot < name~length then return
+  if \exposed~hasItem(name) then exposed~append(name)
 /* Positional USE ARG names, any number (ARGLIST ABI). `parameter` is the first name. */
 ::method setParameter
   expose parameter parameters seenStatement

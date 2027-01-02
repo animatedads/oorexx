@@ -123,13 +123,8 @@
   code = code || 'const rx::ActivationNumeric _rxSavedNumeric = vars.numeric; '
   target = 'vars'
   if info~procedure then do
-    names = ''
-    do n over info~expose
-      if names \== '' then names = names || ', '
-      names = names || .RxQuote~cpp(n)
-    end
     /* (the names made once, as a table: the pool points at it, no allocation per call) */
-    code = code || 'static const rx::ExposeTable _rxProcExposed{' || names || '}; rx::Variables _rxProcVars(vars, _rxProcExposed); '
+    code = code || .RxExposeNames~procedurePool(info~expose)
     /* (its own frame: the body's variables, the exposed ones the caller's) */
     code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); '
     /* (messages that take the sender's NUMERIC settings read them through rx::currentNumeric: this routine's own) */
@@ -280,3 +275,4 @@
 ::requires 'core/RxQuote.cls'
 ::requires 'rules/RxBuiltinRules.cls'
 ::requires 'rules/RxNative.cls'
+::requires 'hybrid/rules/ExposeNames.cls'

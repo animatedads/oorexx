@@ -106,13 +106,8 @@
     info = calls[name]
     if \info~isA(.directory) then iterate
     if \info~procedure then iterate
-    names = ''
-    do n over info~expose
-      if names \== '' then names = names || ', '
-      names = names || .RxQuote~cpp(n)
-    end
-    code = code || 'case ' || method~labels[name] || ': { static const rx::ExposeTable _rxProcExposed{' || names || '}; '
-    code = code || 'rx::Variables _rxProcVars(vars, _rxProcExposed); rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
+    code = code || 'case ' || method~labels[name] || ': { ' || .RxExposeNames~procedurePool(info~expose)
+    code = code || 'rx::Frame<std::remove_reference_t<decltype(_rxL)>::size> _rxProcF(_rxProcVars, _rxFN); const rx::NumericScope _rxProcNumeric(_rxProcVars.numeric); '
     code = code || '_rxIr = _rxRun(_rxProcVars); break; } '
   end
   code = code || 'default: _rxIr = _rxRun(vars); } '
@@ -124,3 +119,4 @@
 ::requires 'core/RxQuote.cls'
 ::requires 'rules/ExprAtom.cls'
 ::requires 'hybrid/rules/HybridFunctionCall.cls'
+::requires 'hybrid/rules/ExposeNames.cls'

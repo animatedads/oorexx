@@ -134,7 +134,12 @@
     end
     lines~append('    {')
     /* EXPOSEd names (and stems) alias the object's fields: every writer (assignment, PARSE, USE ARG, +=, stem tails) lands there. */
-    if method~exposed~items > 0 then do
+    if .RxExposeNames~dynamic(method~exposeNames) then do
+      lines~append('      static const rx::ExposeTable _rxExposed{};')
+      lines~append('      rx::Variables vars(fields_, _rxExposed);')
+      lines~append('      const rx::ExposedElements _rxExposedNames(vars, fields_, true, {' || .RxExposeNames~quoted(method~exposeNames) || '});')
+    end
+    else if method~exposed~items > 0 then do
       names = ''
       do field over method~exposed
         if names \== '' then names = names || ', '
@@ -299,3 +304,4 @@ dispatchLine:
   end
 ::requires 'core/RxQuote.cls'
 ::requires 'rules/RxBuiltinRules.cls'
+::requires 'hybrid/rules/ExposeNames.cls'
