@@ -3,6 +3,7 @@ sleep 400
 shot ar01_parts
 click .ood-dlg >> text=Open side by side
 wait .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=Difference 1 of
 sleep 700
 shot ar01_text
 click .ood-dlg >> nth=1 >> button:text-is("Close")

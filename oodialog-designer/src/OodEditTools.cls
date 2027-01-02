@@ -180,8 +180,8 @@
   ed~putLines(r[1], r[2], t, r[1], r[1] + t~items - 1)
 ::method columnsOf private
   use strict arg l, c, w
-  if w = 0 then return l~substr(c)
-  return l~substr(c, w)
+  if w = 0 then return l~substr(oodColAt(l, c))
+  return oodCellSub(l, c, w)
 ::method trimLines                        -- blanks at the ends of lines: the selected ones, else all
   use arg ed
   r = ed~touchedLines
@@ -249,12 +249,12 @@
   use arg ed, way
   p = .nil
   do s over ed~extra~copy~~append(ed~sel)
-    q = ed~buffer~posOf(s~caret)
+    q = ed~buffer~cellOf(s~caret)
     if p == .nil then p = q
     if q[1] * way > p[1] * way then p = q
   end
   n = ed~lineStep(p[1], way)
-  if n \= p[1] then ed~addCaret(ed~buffer~offsetOf(n, p[2]))
+  if n \= p[1] then ed~addCaret(ed~buffer~atCell(n, p[2]))
 ::method selectNextSame                   -- the word, then each next one like it, with a caret of its own
   use arg ed
   if ed~sel~isEmpty then do
@@ -301,10 +301,10 @@
 ::method blockEnd        -- the end of the longest line in it
   use arg ed
   k = ed~block
-  if k == .nil then do; p = ed~buffer~posOf(ed~sel~caret); a = p[1]; z = a; at = p[2]; end
+  if k == .nil then do; p = ed~buffer~cellOf(ed~sel~caret); a = p[1]; z = a; at = p[2]; end
   else do; a = k~top; z = k~bottom; at = k~c2; end
   n = 0
-  do i = a to z; n = max(n, ed~buffer~line(i)~length + 1); end
+  do i = a to z; l = ed~buffer~line(i); n = max(n, oodCell(l, l~length + 1)); end
   ed~moveBlock(0, n - at)
 ::method insertNumbers                    -- 1, 2, 3 ... down the block; a number selected on its first line is where it starts
   use arg ed
@@ -377,8 +377,8 @@
 ::method compare
   expose from width down
   use strict arg a, b
-  if width = 0 then do; x = a~substr(from); y = b~substr(from); end
-  else do; x = a~substr(from, width); y = b~substr(from, width); end
+  if width = 0 then do; x = a~substr(oodColAt(a, from)); y = b~substr(oodColAt(b, from)); end
+  else do; x = oodCellSub(a, from, width); y = oodCellSub(b, from, width); end
   r = 0
   if x~strip~dataType("N") & y~strip~dataType("N") then r = sign(x - y)   -- numbers as numbers
   if r = 0 then r = x~caselessCompareTo(y)

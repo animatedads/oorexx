@@ -1,0 +1,34 @@
+wait .ood-dlg >> text=Line 1 of 4
+sleep 800
+press Control+Home
+press ArrowRight
+press ArrowRight
+press ArrowRight
+press ArrowRight
+press Backspace
+sleep 200
+press Backspace
+sleep 200
+type öß
+sleep 300
+wait .ood-dlg >> text=column 5
+press Delete
+sleep 200
+type e
+sleep 200
+press Shift+ArrowLeft
+press Shift+ArrowLeft
+press Shift+ArrowLeft
+wait .ood-dlg >> text=3 selected
+sleep 300
+shot ew04_marked
+press ArrowDown
+press End
+sleep 200
+shot ew04_end
+type é
+sleep 300
+press Control+s
+sleep 600
+click .ood-menubar >> text=File
+click .ood-menu >> text=Exit

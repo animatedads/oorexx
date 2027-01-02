@@ -1,0 +1,11 @@
+wait .ood-dlg >> text=The first line is the document's text.
+sleep 400
+shot pd01_parts
+click .ood-dlg >> text=Open side by side
+wait .ood-dlg >> text=Copy to right
+wait .ood-dlg >> text=Difference 1 of
+sleep 700
+shot pd01_text
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+sleep 400
+click .ood-dlg >> button:text-is("Close")

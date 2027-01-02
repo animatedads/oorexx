@@ -106,7 +106,8 @@ call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/src"
 call layoutWhole "rpg", estate, "oorexx_asm_machine_v0.1-dev76/isa", "ibm-*.isa"      -- (the instruction sets are data)
 call layoutWhole "rpg", estate, "oorexx_pl1_interpreter_v0.45/src"                  -- (dev24: PL/I members)
 -- the comparison's archives and documents (v0.108, src/OodArchive.cls): no plugin, so no list; the studio's tree takes the whole folder
-do v over .array~of("oorexx_archive_v0.1-dev1", "oorexx_compress_v0.1-dev5")
+c = "oorexx_compress_v0.1-dev6"; if \SysIsFileDirectory(estate"/"c) then c = "oorexx_compress_v0.1-dev5"   -- (v0.109: dev6 unpacks in a tenth of the time)
+do v over .array~of("oorexx_archive_v0.1-dev1", c)
   call makeDirs dst"/estate/"v"/src"
   call SysFileTree estate"/"v"/src/*.cls", "ar.", "FO"
   do i = 1 to ar.0; call copy ar.i, dst"/estate/"v"/src/"ar.i~substr(ar.i~lastPos("/") + 1); end

@@ -47,11 +47,13 @@
      -design          two forms made with the designer: control by control
      -window          with -design: in its window, where a difference can be taken over
      -list            two folders, or three: what differs; two archives or documents: which parts
-     -text [FILE]     the text of one document (.docx .odt .pptx .odp; .xlsx .ods: its sheets; .zip: what
+     -text [FILE]     the text of one document (.pdf .docx .odt .pptx .odp; .xlsx .ods: its sheets; .zip: what
                       is in it); of two: what differs.  -patch and -report take it by themselves
      -merge           the merged text to into (else: the output); no window
                       three folders: into is needed; conflicts go in with git's marks
      -table           two tables (CSV, TSV) cell by cell; two workbooks: each sheet
+                      three (mine theirs base [into]): merged by their key; where both changed a cell
+                      mine stays, and it is named
      -key NAMES       with -table: the columns that say which row is which, "id" or "id,day"
                       (else: guessed); "" the rows in their order
      -numbers         with -table: 1.50 is 1.5
@@ -126,10 +128,10 @@ if names~items > 2 then if .File~new(names[3])~isDirectory \= folders then exit 
 select case do_
   when "LIST" then do
     if \folders then do
-      p = .context~package~loadPackage("OodArchive.cls"); k = p~findClass("OodArchive")
+      p = .context~package~loadPackage("OodPdf.cls"); k = p~findRoutine("oodHolds"); h = p~findRoutine("oodHolder")
       a = oodReadFile(names[1]); b = oodReadFile(names[2])
-      if \k~is(a) | \k~is(b) then exit wrong("-list is for folders, archives and documents")
-      c = p~findClass("OodArchiveCompare")~new(k~new(a), k~new(b))
+      if \k~call(a) | \k~call(b) then exit wrong("-list is for folders, archives and documents")
+      c = p~findClass("OodArchiveCompare")~new(h~call(a), h~call(b))
       do e over c~entries; if e[2] \== "SAME" then say e[2]~left(9) e[1]; end
       exit c~count("SAME") \= c~entries~items
     end
@@ -164,6 +166,20 @@ select case do_
     exit m~conflicts~items > 0
   end
   when "TABLE" then do
+    if names~items > 2 then do            -- (v0.109) mine theirs base [into]
+      p = .context~package~loadPackage("OodTableMerge.cls"); x = p~findClass("OodTableOptions")~new
+      if key \== .nil then x~keys = key~makeArray(",")
+      m = p~findClass("OodTableMerge3")~new(oodReadFile(names[3]), oodReadFile(names[1]), oodReadFile(names[2]), x)
+      if m~refuses \== "" then exit wrong(m~refuses)
+      do e over m~undecided
+        t = "CONFLICT" e~key e~column
+        if e~key \== "" & e~column \== "" then t = t": mine" '"'e~mine'"' "theirs" '"'e~theirs'"'
+        if names~items > 3 then say t; else .error~say(t)
+      end
+      if names~items > 3 then do; if \put(names[4], m~text) then exit wrong("not written:" names[4]); end
+      else call charout , m~text
+      exit m~undecided~items > 0
+    end
     p = .context~package~loadPackage("OodTableCompare.cls")
     t = p~findClass("OodTable"); x = p~findClass("OodTableOptions")~new
     x~numbers = numbers; x~ignoreCase = o~ignoreCase; x~ignoreBlanks = o~ignoreBlanks \== ""
@@ -257,10 +273,10 @@ failed:
   exit wrong(t)
 textOf: procedure                         -- always: what cannot be read stays as it is, and that is said
   use strict arg bytes, always = .false
-  p = .context~package~loadPackage("OodArchive.cls"); k = p~findClass("OodArchive")
-  if \k~is(bytes) then return bytes
+  p = .context~package~loadPackage("OodPdf.cls")
+  if \p~findRoutine("oodHolds")~call(bytes) then return bytes
   if always then signal on syntax name unread
-  return k~new(bytes)~asText
+  return p~findRoutine("oodHolder")~call(bytes)~asText
 unread:
   c = condition("O"); t = c~message; if c~additional \== .nil then if c~additional~items > 0 then t = c~additional[1]
   .error~say("oodcompare: not read as an archive:" t)

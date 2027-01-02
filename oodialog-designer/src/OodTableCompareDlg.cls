@@ -191,6 +191,98 @@
   if askDialog(.OodUi~text("cmp.askSave")) = 1 then return self~keepAll
   return .true
 
+/* three tables (v0.109): what one side alone changed is decided, the rest the person decides */
+::class OodTableMergeDlg public subclass UserDialog
+::constant MOST 3000
+::attribute asText get
+::method init
+  expose merge target name only shown asText saved
+  use strict arg merge, name, target      -- target: an OodCompareFile, where the result goes
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  only = merge~count("CONFLICT") > 0; asText = .false; shown = .array~new; saved = .nil
+  self~create(20, 20, 500, 262, .OodUi~text("tb.title3", filespec("name", name)), "CENTER THICKFRAME")
+::method defineDialog
+  self~createListView(100, 4, 5, 492, 212, "REPORT SHOWSELALWAYS")
+  self~createStaticText(190, 4, 222, 492, 10, "", "")
+  self~createPushButton(102, 4, 240, 78, 14, "", .OodUi~text("cmp.takeMine"), "onMine")
+  self~createPushButton(103, 86, 240, 78, 14, "", .OodUi~text("cmp.takeTheirs"), "onTheirs")
+  self~createPushButton(104, 168, 240, 74, 14, "", .OodUi~text("tb.everything"), "onOnly")
+  self~createPushButton(105, 246, 240, 58, 14, "", .OodUi~text("cmp.save"), "onSave")
+  self~createPushButton(106, 364, 240, 66, 14, "", .OodUi~text("tb.asText"), "onAsText")
+  self~createPushButton(IDCANCEL, 434, 240, 62, 14, "DEFAULT", .OodUi~text("btn.close"))
+::method initDialog
+  lv = self~newListView(100)
+  i = 0
+  do c over .array~of("tb.col.row 76", "tb.col.column 76", "tb.col.base 92", "tb.col.mine 92", "tb.col.theirs 92", "tb.col.take 50")
+    lv~insertColumn(i, .OodUi~text(c~word(1)), c~word(2)); i += 1
+  end
+  self~fill(1)
+::method fill unguarded private
+  expose merge only shown
+  use strict arg at, said = ""
+  lv = self~newListView(100); lv~deleteAll; shown = .array~new; more = 0
+  do e over merge~entries
+    if only & e~state \== "CONFLICT" then iterate
+    if shown~items >= self~MOST then do; more += 1; iterate; end
+    shown~append(e); v = .array~new
+    do x over .array~of(e~base, e~mine, e~theirs)
+      if x == .nil then v~append(.OodUi~text("tb.notThere"))
+      else if e~key == "" | e~column == "" then v~append(.OodUi~text("tb.there"))
+      else v~append(short(x))
+    end
+    lv~addRow(, , e~key, e~column, v[1], v[2], v[3], .OodUi~text("tb.take."e~take))
+  end
+  if shown~items > 0 then do; at = max(1, min(at, shown~items)) - 1; lv~select(at); lv~focus(at); lv~ensureVisible(at); end
+  t = said .OodUi~text("tb.state3", merge~undecided~items, merge~count("MINE"), merge~count("THEIRS"), merge~count("CONFLICT"))
+  if more > 0 then t = t .OodUi~text("tb.more", more)
+  self~newStatic(190)~setText(t~strip)
+  b = "tb.conflicts"; if only then b = "tb.everything"
+  self~newPushButton(104)~setText(.OodUi~text(b))
+::method onMine unguarded
+  return self~takes("MINE")
+::method onTheirs unguarded
+  return self~takes("THEIRS")
+::method takes unguarded private          -- the chosen lines; then on to the next that is not decided
+  expose shown
+  use strict arg what
+  lv = self~newListView(100); i = -1; last = 0
+  do shown~items
+    i = lv~nextSelected(i); if i < 0 then leave
+    shown[i + 1]~take = what; last = i + 1
+  end
+  if last = 0 then do; self~newStatic(190)~setText(.OodUi~text("tb.nothing")); return 0; end
+  next = last; do k = 1 to shown~items; j = (last + k - 1) // shown~items + 1; if shown[j]~take == "" then do; next = j; leave; end; end
+  self~fill(next)
+  lv~assignFocus
+  return 0
+::method onOnly unguarded
+  expose only
+  only = \only
+  self~fill(1)
+  return 0
+::method onSave unguarded
+  self~keep
+  return 0
+::method keep unguarded private
+  expose merge target saved
+  n = merge~undecided~items
+  if n > 0 then if askDialog(.OodUi~text("tb.askMine", n)) \= 1 then return .false
+  if target~isChangedOutside then if askDialog(.OodUi~text("tb.outside", target~name)) \= 1 then return .false
+  t = merge~text; why = target~keepExactly(t)
+  if why \== "" then do; self~newStatic(190)~setText(why); return .false; end
+  saved = t
+  self~newStatic(190)~setText(.OodUi~text("cmp.saved", target~name))
+  return .true
+::method onAsText unguarded
+  expose asText
+  asText = .true
+  return self~cancel:super
+::method cancel unguarded
+  expose merge saved
+  if merge~text \== saved then if askDialog(.OodUi~text("cmp.askSave")) = 1 then if \self~keep then return 0
+  return self~cancel:super
+
 ::routine short                           -- one line of a list
   use strict arg t
   t = t~changeStr("0a"x, " / ")

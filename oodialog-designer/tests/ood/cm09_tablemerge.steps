@@ -1,0 +1,14 @@
+wait .ood-dlg >> text=To decide: 2. Only mine changed: 2, only theirs: 2, both: 2.
+sleep 400
+shot cm09_conflicts
+click .ood-dlg >> text=Take theirs
+wait .ood-dlg >> text=To decide: 1.
+sleep 300
+click .ood-dlg >> text=Take mine
+wait .ood-dlg >> text=To decide: 0.
+click .ood-dlg >> text=Everything
+sleep 400
+shot cm09_all
+click .ood-dlg >> text=Save
+wait .ood-dlg >> text=Saved
+click .ood-dlg >> button:text-is("Close")

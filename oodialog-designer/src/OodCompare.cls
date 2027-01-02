@@ -975,7 +975,8 @@
 ::routine charsOf
   use strict arg t
   out = .array~new(t~length)
-  do i = 1 to t~length; out~append(t~substr(i, 1)); end
+  i = 1
+  do while i <= t~length; k = oodCharNext(t, i); out~append(t~substr(i, k - i)); i = k; end   -- (v0.109: whole characters of a UTF-8 text)
   return out
 ::routine html
   use strict arg t
@@ -1330,3 +1331,4 @@
   return out~string
 
 ::requires "OodSource.cls"
+::requires "OodCells.cls"

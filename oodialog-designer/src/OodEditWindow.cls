@@ -555,9 +555,10 @@ unread:
     self~newStatic(191)~setText(s "  "hex~charset~short)
     return
   end
-  p = ed~buffer~posOf(ed~sel~caret)
+  p = ed~buffer~cellOf(ed~sel~caret)
   s = .OodUi~text("ew.at", p[1], p[2], ed~buffer~lineCount)
   n = ed~sel~end - ed~sel~start
+  if n > 0 & n < 1000000 then n = oodCharCount(ed~buffer~substr(ed~sel~start, ed~sel~end))
   if n > 0 then s = s "  " || .OodUi~text("ew.selected", n)
   if ed~overwrite then s = s "  " || .OodUi~text("ew.OVR")
   if ed~columnMode then s = s "  " || .OodUi~text("ew.COL")

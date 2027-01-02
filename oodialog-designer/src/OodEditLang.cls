@@ -69,7 +69,7 @@
   return ""
 ::method isWordChar
   use strict arg c
-  return c \== "" & self~wordChars~pos(c) > 0
+  return c \== "" & (c >> "7f"x | self~wordChars~pos(c) > 0)   -- (v0.109: a letter that is no ASCII one is part of a word)
 
 ::class OodPlainLanguage public subclass OodLanguage
 

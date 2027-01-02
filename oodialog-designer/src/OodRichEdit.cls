@@ -174,15 +174,16 @@
     else ed~moveTo(s~end, .false)
     return
   end
-  ed~moveTo(s~caret + by, extend)
+  if by > 0 then ed~moveTo(ed~buffer~charNext(s~caret), extend)
+  else ed~moveTo(ed~buffer~charStart(max(1, s~caret - 1)), extend)
 ::method moveV
   use arg ed, by, extend
   s = ed~sel
-  p = ed~buffer~posOf(s~caret)
-  goal = s~goalCol
+  p = ed~buffer~cellOf(s~caret)
+  goal = s~goalCol                       -- (a cell)
   if goal = 0 then goal = p[2]
   line = ed~lineStep(p[1], by)
-  ed~moveTo(ed~buffer~offsetOf(line, goal), extend)
+  ed~moveTo(ed~buffer~atCell(line, goal), extend)
   ed~sel~goalCol = goal                  -- kept while moving up and down
 ::method homeOf                          -- first non-blank, or column 1 if already there
   use arg ed
@@ -221,13 +222,13 @@
   s = ed~sel
   if \s~isEmpty then do; ed~edit(s~start, s~end, ""); return; end
   if s~caret = 1 then return
-  ed~edit(s~caret - 1, s~caret, "")
+  ed~edit(ed~buffer~charStart(s~caret - 1), s~caret, "")
 ::method delete
   use arg ed
   s = ed~sel
   if \s~isEmpty then do; ed~edit(s~start, s~end, ""); return; end
   if s~caret > ed~buffer~length then return
-  ed~edit(s~caret, s~caret + 1, "")
+  ed~edit(s~caret, ed~buffer~charNext(s~caret), "")
 ::method newline                         -- a line end and the language's indent; Enter also accepts a proposal
   use arg ed
   if ed~proposal \== .nil then do; self~acceptAssist(ed); return; end
@@ -245,7 +246,7 @@
   end
   if \ed~sel~isEmpty then if ed~selectedText~pos("0a"x) > 0 then do; self~indentLines(ed); return; end
   p = ed~buffer~posOf(ed~sel~start)
-  n = 2 - (p[2] - 1) // 2
+  n = 2 - (ed~buffer~cellOf(ed~sel~start)[2] - 1) // 2
   ed~edit(ed~sel~start, ed~sel~end, copies(" ", n))
 -- Tab as a key: in the page the browser moves the focus out of the proxy and
 -- no tab reaches it; on Windows a tab reaches it as well.  So the key does
@@ -615,7 +616,7 @@
 ::method moveTo                          -- the caret to an offset; extend keeps the anchor
   expose sel buffer undoStack each
   use strict arg offset, extend = .false
-  offset = max(1, min(offset, buffer~length + 1))
+  offset = buffer~charStart(max(1, min(offset, buffer~length + 1)))
   if \each then self~oneCaret
   self~markSel
   if extend then sel~caret = offset
@@ -629,7 +630,10 @@
   use strict arg anchor, caret
   if \each then self~oneCaret
   self~markSel
-  sel~set(max(1, min(anchor, buffer~length + 1)), max(1, min(caret, buffer~length + 1)))
+  a = max(1, min(anchor, buffer~length + 1)); c = max(1, min(caret, buffer~length + 1))
+  lo = buffer~charStart(min(a, c)); hi = max(a, c)
+  if buffer~charStart(hi) < hi then hi = buffer~charNext(hi)   -- (whole characters)
+  if a <= c then sel~set(lo, hi); else sel~set(hi, lo)
   sel~goalCol = 0
   self~markSel
 ::method markSel private                 -- the selections' lines are dirty
@@ -983,7 +987,7 @@
   if n < 0 then n = buffer~lineCount + 1 + n   -- (-1: the last line)
   self~closeFind
   n = max(1, min(n, buffer~lineCount))
-  self~moveTo(buffer~offsetOf(n, max(1, c)))
+  self~moveTo(buffer~atCell(n, max(1, c)))
 ::method closeFind                        -- the bar closed, the keys back to the text
   expose findBar findField
   ahead = self~typeAhead
@@ -1268,6 +1272,8 @@
     if old~substr(old~length - q, 1) \== now~substr(now~length - q, 1) then leave
     q += 1
   end
+  do while p > 0 & (oodCharStart(old, p + 1) <= p | oodCharStart(now, p + 1) <= p); p -= 1; end   -- (whole characters: two may begin with the same byte)
+  do while q > 0 & (oodCharStart(old, old~length - q + 1) <= old~length - q | oodCharStart(now, now~length - q + 1) <= now~length - q); q -= 1; end
   a = proxyBase + p
   b = proxyBase + old~length - q
   text = now~substr(p + 1, now~length - p - q)
@@ -1330,7 +1336,9 @@
   self~recordTyping(text, b - a, \sel~isEmpty)
   if self~overwrite & a = b & origin == "USER" & text \== "" & text~pos("0a"x) = 0 then do   -- over what stands there, to the line's end at most
     p9 = self~buffer~posOf(a)
-    b = min(a + text~length, self~buffer~offsetOf(p9[1], 1) + self~buffer~line(p9[1])~length)
+    l9 = self~buffer~line(p9[1]); b = p9[2]
+    do oodCharCount(text) while b <= l9~length; b = oodCharNext(l9, b); end
+    b = a + b - p9[2]
   end
   self~edit(a, b, text, origin, origin == "USER")
   if origin == "USER" & text \== "" then self~afterTyping(text, hadList)
@@ -1674,12 +1682,12 @@
   if x >= sz[1] then col = view~leftCol + view~cols
   if self~columnMode then do
     k = self~block
-    if k == .nil then do; p = buffer~posOf(self~sel~anchor); self~setBlock(p[1], p[2], line, col); end
+    if k == .nil then do; p = buffer~cellOf(self~sel~anchor); self~setBlock(p[1], p[2], line, col); end
     else self~setBlock(k~l1, k~c1, line, col)
     self~after
     return
   end
-  self~moveTo(buffer~offsetOf(line, max(1, col)), .true)
+  self~moveTo(buffer~atCell(line, max(1, col)), .true)
   self~after
 ::method mouseUp                           -- copy: Ctrl was down (a dragged selection is copied, not moved)
   expose dragging pendingDrag draggingSel view
@@ -1977,14 +1985,14 @@
   l1 = max(1, min(l1, buffer~lineCount)); l2 = max(1, min(l2, buffer~lineCount))
   c1 = max(1, c1); c2 = max(1, c2)
   block = .OodEditBlock~new(l1, c1, l2, c2)
-  sel~set(buffer~offsetOf(l2, c2))
+  sel~set(buffer~atCell(l2, c2))
   self~dropProposal(.false)
   undoStack~close
   self~markSel
 ::method moveBlock                        -- its caret so many rows and columns on; none yet: one starts at the caret
   expose block buffer sel
   use strict arg rows, cols
-  if block == .nil then do; p = buffer~posOf(sel~caret); a = .OodEditBlock~new(p[1], p[2], p[1], p[2]); end
+  if block == .nil then do; p = buffer~cellOf(sel~caret); a = .OodEditBlock~new(p[1], p[2], p[1], p[2]); end
   else a = block
   line = a~l2
   if rows \= 0 then line = self~lineStep(line, rows)
@@ -1992,7 +2000,7 @@
 ::method blockTexts                       -- what stands in the block, a string for each line
   expose block buffer
   out = .array~new
-  do i = block~top to block~bottom; out~append(buffer~line(i)~substr(block~left, block~width)); end
+  do i = block~top to block~bottom; out~append(oodCellSub(buffer~line(i), block~left, block~width)); end
   return out
 ::method blockPut                         -- a text for each line in the block's place, one undo step; keep: they are the block now
   expose block buffer sel
@@ -2002,18 +2010,18 @@
   self~manyStart
   do i = k~bottom to k~top by -1
     t = texts[i - k~top + 1]
-    wide = max(wide, t~length)
-    l = buffer~line(i)
-    if l~length < c - 1 then do            -- the line ends before the block: made longer, if there is something to put
+    wide = max(wide, oodCell(t, t~length + 1) - 1)
+    l = buffer~line(i); cells = oodCell(l, l~length + 1) - 1
+    if cells < c - 1 then do            -- the line ends before the block: made longer, if there is something to put
       if t~strip == "" then iterate
       a = buffer~offsetOf(i, l~length + 1)
-      self~edit(a, a, copies(" ", c - 1 - l~length) || t, origin)
+      self~edit(a, a, copies(" ", c - 1 - cells) || t, origin)
     end
-    else self~edit(buffer~offsetOf(i, c), buffer~offsetOf(i, c + w), t, origin)
+    else self~edit(buffer~atCell(i, c), buffer~atCell(i, c + w), t, origin)
   end
   if keep then block = .OodEditBlock~new(k~l1, c, k~l2, c + wide)
   else block = .OodEditBlock~new(k~l1, c + wide, k~l2, c + wide)
-  sel~set(buffer~offsetOf(block~l2, block~c2))
+  sel~set(buffer~atCell(block~l2, block~c2))
   self~markSel
   self~manyEnd
 ::method blockCommand private             -- a command while a block stands, or in column mode: "" when it is done, else the name to run
@@ -2219,7 +2227,7 @@
   return max(1, trunc((self~size[1] - self~textX) / cellW))
 ::method ensureVisible                    -- scrolls to the caret; .true if it scrolled
   expose ed topRow leftCol
-  p = ed~buffer~posOf(ed~sel~caret)
+  p = ed~buffer~cellOf(ed~sel~caret)
   if ed~block \== .nil then p = .array~of(ed~block~l2, ed~block~c2)
   row = self~rowOf(p[1])
   t = topRow; l = leftCol
@@ -2291,16 +2299,17 @@
   end
   if strict then do                       -- the character under the pointer, not the gap nearest it
     col = leftCol + trunc((x - self~textX) / cellW) + 1
-    if x < self~textX | col > ed~buffer~line(line)~length then return .nil
-    return ed~buffer~offsetOf(line, col)
+    if x < self~textX then return .nil
+    l = ed~buffer~line(line); i = oodColAt(l, col - 1); if i > l~length | col >= oodCell(l, l~length + 1) then return .nil
+    return ed~buffer~offsetOf(line, oodCharNext(l, i))
   end
   col = leftCol + max(0, format((x - self~textX) / cellW, , 0))
-  return ed~buffer~offsetOf(line, col)
+  return ed~buffer~atCell(line, col)
 ::method pointOf                          -- an offset -> the pixels of its column's left edge and its row's top
   expose ed topRow leftCol cellW cellH
   use strict arg offset
   self~measure
-  p = ed~buffer~posOf(offset)
+  p = ed~buffer~cellOf(offset)
   return .array~of(trunc(self~textX + (p[2] - leftCol) * cellW), (self~rowOf(p[1]) - topRow) * cellH)
 -- overlays: the completion list and the tooltip, drawn over the lines.
 -- A rectangle is .array~of(left, top, right, bottom), or .nil.
@@ -2625,7 +2634,7 @@
   blue = self~rgb(173, 214, 255)
   k = ed~block
   if k \== .nil then do
-    if line >= k~top & line <= k~bottom & k~width > 0 then marks~append(.array~of(k~left, k~left + k~width, blue))
+    if line >= k~top & line <= k~bottom & k~width > 0 then marks~append(.array~of(k~left, k~left + k~width, blue, .true))   -- (cells)
   end
   else do s over ed~extra~copy~~append(ed~sel)
     if s~isEmpty then iterate
@@ -2635,7 +2644,9 @@
     marks~append(.array~of(max(1, s0), s1, blue))
   end
   fills = .array~of(.array~of(gw, width, base))
+  ascii = oodIsAscii(text)
   do m over marks
+    if \ascii then if m[4] == .nil then m = .array~of(oodCell(text, m[1]), oodCell(text, m[2]), m[3])
     if m[2] <= leftCol then iterate
     x0 = tx + (max(m[1], leftCol) - leftCol) * cellW
     x1 = min(width, tx + (m[2] - leftCol) * cellW)
@@ -2653,9 +2664,11 @@
   self~marginLine(dc, y, tx, gw, width)
   if ed~showBlanks then do                 -- what is seen of blanks and tabs
     grey = self~brush(self~rgb(170, 170, 170))
-    do c = leftCol to min(text~length, leftCol + self~cols)
-      ch = text~substr(c, 1)
-      x = trunc(tx + (c - leftCol) * cellW); m = y + cellH % 2
+    first = oodColAt(text, leftCol)
+    do c = first to min(text~length, first + self~cols * 4)
+      ch = text~substr(c, 1); if ch \== " " & ch \== "09"x then iterate
+      cell = c; if \ascii then cell = oodCell(text, c)
+      x = trunc(tx + (cell - leftCol) * cellW); m = y + cellH % 2
       if ch == " " then surface~fillRect(dc, R~new(trunc(x + cellW / 2) - 1, m, trunc(x + cellW / 2) + 1, m + 2), grey)
       else if ch == "09"x then surface~fillRect(dc, R~new(x + 1, m, trunc(x + cellW) - 1, m + 2), grey)
     end
@@ -2672,7 +2685,7 @@
   if folded > 0 then do                    -- how much is folded away, after the text
     surface~fontToDC(dc, fonts["NORMAL"])
     surface~fontColor(st~colour("ghost"), dc)
-    at = max(text~length + 2, leftCol)
+    at = max(oodCell(text, text~length + 2), leftCol)
     surface~writeDirect(dc, trunc(tx + (at - leftCol) * cellW), y + 1, "... (" || folded - line || ")")
   end
   -- finding marks: a line under the text, red for BLOCK, orange for WARN
@@ -2682,6 +2695,7 @@
     if line < fa[1] | line > fb[1] then iterate
     c0 = 1; if line = fa[1] then c0 = fa[2]
     c1 = text~length + 1; if line = fb[1] then c1 = fb[2]
+    c0 = oodCell(text, c0); c1 = oodCell(text, c1)
     colour = self~rgb(230, 120, 0)
     if f~severity == "BLOCK" then colour = self~rgb(220, 0, 0)
     surface~objectToDC(dc, self~pen(colour, 2))
@@ -2695,14 +2709,14 @@
     if bp[2] = 0 then colour = self~rgb(220, 0, 0)
     do o over bp
       if o < 1 then iterate
-      q = ed~buffer~posOf(o)
+      q = ed~buffer~cellOf(o)
       if q[1] \= line | q[2] < leftCol then iterate
       bx = trunc(tx + (q[2] - leftCol) * cellW)
       self~frame(dc, .array~of(bx, y + 1, trunc(bx + cellW) + 1, y + cellH), colour)
     end
   end
   if ed~dropMark > 0 then do                -- where a drop would go: a blue bar
-    q = ed~buffer~posOf(ed~dropMark)
+    q = ed~buffer~cellOf(ed~dropMark)
     if q[1] = line & q[2] >= leftCol then do
       surface~objectToDC(dc, self~pen(self~rgb(0, 90, 220), 3))
       dx = trunc(tx + (q[2] - leftCol) * cellW)
@@ -2713,7 +2727,7 @@
     cols = .array~new
     if k \== .nil then do; if line >= k~top & line <= k~bottom then cols~append(k~c2); end
     else do s over ed~extra
-      q = ed~buffer~posOf(s~caret)
+      q = ed~buffer~cellOf(s~caret)
       if q[1] = line then cols~append(q[2])
     end
     if cols~items > 0 then surface~objectToDC(dc, self~pen(0, 2))
@@ -2724,7 +2738,7 @@
     end
   end
   if k \== .nil then return
-  cp = ed~buffer~posOf(ed~sel~caret)
+  cp = ed~buffer~cellOf(ed~sel~caret)
   if cp[1] = line & cp[2] >= leftCol & ed~focused & ed~findField == "" then do
     cx = tx + (cp[2] - leftCol) * cellW
     p = ed~proposal
@@ -2751,15 +2765,22 @@
 ::method run private                       -- one run of text in a style, clipped to the columns shown
   expose ed surface fonts cellW leftCol
   use strict arg dc, y, text, col, len, style
-  if col + len <= leftCol then return
-  if col < leftCol then do; len -= leftCol - col; col = leftCol; end
+  ascii = oodIsAscii(text); first = leftCol
+  if \ascii then do                       -- from the first character that is whole in sight
+    first = oodColAt(text, leftCol); if oodCell(text, first) < leftCol then first = oodCharNext(text, first)
+  end
+  if col + len <= first then return
+  if col < first then do; len -= first - col; col = first; end
   piece = text~substr(col, len)~translate(" ", "09"x)
   if piece~strip == "" then return
   st = ed~styles
   if st~bold(style) then surface~fontToDC(dc, fonts["BOLD"])
   else surface~fontToDC(dc, fonts["NORMAL"])
   surface~fontColor(st~colour(style), dc)
-  surface~writeDirect(dc, self~textX + (col - leftCol) * cellW, y + 1, piece)
+  if ascii then surface~writeDirect(dc, self~textX + (col - leftCol) * cellW, y + 1, piece)
+  else do p over oodPieces(text~translate(" ", "09"x), col, len)
+    if p[2]~strip \== "" then surface~writeDirect(dc, self~textX + (p[1] - leftCol) * cellW, y + 1, p[2])
+  end
 
 ::requires "OodEditModel.cls"
 ::requires "OodEditLang.cls"

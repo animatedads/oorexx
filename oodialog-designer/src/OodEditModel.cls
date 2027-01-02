@@ -157,6 +157,25 @@
     else hi = mid - 1
   end
   return .array~of(lo, offset - st[lo] + 1)
+::method cellOf                          -- offset -> .array~of(line, cell) (OodCells.cls)
+  use strict arg o
+  p = self~posOf(o); t = self~line(p[1])
+  return .array~of(p[1], oodCell(t, p[2]))
+::method atCell                          -- (line, cell) -> offset
+  use strict arg line, cell
+  line = max(1, min(line, self~lineCount))
+  return self~offsetOf(line, oodColAt(self~line(line), max(1, cell)))
+::method charStart                       -- offset, or the begin of the character that it is inside of
+  use strict arg o
+  if o <= 1 | o > self~length then return o
+  if self~substr(o, o + 1)~verify(xrange("80"x, "bf"x)) > 0 then return o
+  p = self~posOf(o)
+  return o - p[2] + oodCharStart(self~line(p[1]), p[2])
+::method charNext                        -- where the next character begins; a line end is one
+  use strict arg o
+  c = self~substr(o, o + 1); if c << "80"x then return o + 1
+  p = self~posOf(o); l = self~line(p[1]); i = oodCharStart(l, p[2])
+  return o - p[2] + oodCharNext(l, i)
 ::method substr                        -- the text from offset a (included) to b (not included)
   use strict arg a, b
   if b <= a then return ""
@@ -361,3 +380,5 @@
   end
   done~append(step)
   return step["AFTER"]~copy
+
+::requires "OodCells.cls"

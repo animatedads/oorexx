@@ -50,6 +50,11 @@ A browser keeps F11, Ctrl+N, Ctrl+T and some others for itself; the menus always
 - **Kept** in `~/.ood-editor`: `templates.txt`, `macros.txt`, `session.txt`, plain texts
   that **Macros, Change the ...** opens like any other.
 
+**Characters** (v0.109, `src/OodCells.cls`). In a UTF-8 text the caret, Backspace, Delete, a selection, typing over, a
+block of columns and the line and column shown go by characters. One fills one cell, two (Chinese, Japanese,
+Korean, pictures) or none (an accent put over the one before; Backspace takes it alone). A byte that is no UTF-8, as in
+a Latin 1 text, is a character of one cell. Upper and lower case change the letters a to z only.
+
 **Templates.** `if`, `ife`, `do`, `over`, `while`, `select`, `case`, `class`, `method`,
 `routine`, `trap`, `read`, `dialog` for Rexx, `table` and `code` for Markdown. The name alone on
 its line and Tab, or Ctrl+Space, or the pane. Tab goes to the next place, Shift+Tab back.
@@ -169,4 +174,4 @@ is the window. Code: Claude (Opus 5.6).
 
 ## Next
 
-PDF in the comparison; two archives in which a part can be taken over; three tables merged by their key.
+Two archives in which a part can be taken over; Latin 1 and other character sets read and written as such.

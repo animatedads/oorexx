@@ -285,5 +285,127 @@
   self~compareAgain
   return done
 
+/* three tables (v0.109): a base, mine and theirs, their rows found by one key
+     m = .OodTableMerge3~new(base, mine, theirs)
+     m~refuses                              -- "" or why not: then they are merged as texts
+     m~entries                              -- OodTableChoice: each place where mine and theirs are not the same
+     m~undecided~items;  m~text             -- mine, with what is taken of theirs; where nothing is decided mine stays */
+::class OodTableChoice public
+::attribute key get                       -- the row's, "" for a column
+::attribute column get                    -- "" for a whole row
+::attribute state get                     -- MINE, THEIRS: only that side changed it; CONFLICT
+::attribute base get                      -- .nil: not there
+::attribute mine get
+::attribute theirs get
+::attribute item get                      -- as OodTableMerge~take wants it
+::attribute take                          -- MINE, THEIRS, or "": not decided
+::method init
+  expose key column state base mine theirs item take
+  use strict arg key, column, state, base, mine, theirs, item
+  take = state; if state == "CONFLICT" then take = ""
+::method renew package
+  expose item
+  use strict arg item
+
+::class OodTableMerge3 public
+::attribute entries get
+::attribute refuses get
+::attribute keys get
+::method init
+  expose entries refuses keys two
+  use strict arg base, mine, theirs, options = (.OodTableOptions~new)
+  entries = .array~new; refuses = ""; keys = .array~new; two = .nil
+  b = .OodTableText~new(base); if b~refuses \== "" then do; refuses = b~refuses; return; end
+  b = b~table
+  two = .OodTableMerge~new(mine, theirs, options)
+  if two~refuses \== "" then do; refuses = two~refuses; return; end
+  keys = two~comparison~keys
+  if keys~items = 0 | options~inOrder then do; refuses = .OodUi~text("tb.noKey3"); return; end
+  do k over keys; if \b~names~hasItem(k) then do; refuses = .OodUi~text("tb.noKey3"); return; end; end
+  m = .OodTable~new(mine); t = .OodTable~new(theirs); rows = .array~new
+  do x over .array~of(b, m, t)            -- each row by its key; a key that is there twice says nothing
+    d = .directory~new; cs = .array~new; do k over keys; cs~append(x~names~index(k)); end
+    do r over x~rows
+      q = ""; do c over cs; q = q || r[c] || "1F"x; end
+      if d~hasIndex(q) then do; refuses = .OodUi~text("tb.noKey3"); return; end
+      d[q] = r
+    end
+    rows~append(.array~of(d, x, cs))
+  end
+  c = two~comparison
+  do side = 1 to 2                        -- columns that one side only has
+    l = c~leftColumns; own = m; if side = 2 then do; l = c~rightColumns; own = t; end
+    do n over l
+      if \b~names~hasItem(n) then st = word("MINE THEIRS", side)      -- added there
+      else if sameColumn(n, rows[1], rows[side + 1]) then st = word("THEIRS MINE", side)   -- taken out by the other one
+      else st = "CONFLICT"
+      v = .array~of(.nil, .nil); v[side] = ""
+      w = .nil; if b~names~hasItem(n) then w = ""
+      entries~append(.OodTableChoice~new("", n, st, w, v[1], v[2], n))
+    end
+  end
+  do r over c~rows
+    own = m; i = r~left; cs = rows[2][3]; if r~kind == "RIGHT" then do; own = t; i = r~right; cs = rows[3][3]; end
+    q = ""; do k over cs; q = q || own~rows[i][k] || "1F"x; end
+    o = rows[1][1][q]
+    if r~kind == "CHANGED" then do j = 1 to r~cells~items
+      e = r~cells[j]; n = b~names~index(e[1]); w = .nil; if o \== .nil & n \== .nil then w = o[n]
+      if w == .nil then st = "CONFLICT"
+      else if w == e[2] then st = "THEIRS"
+      else if w == e[3] then st = "MINE"
+      else st = "CONFLICT"
+      entries~append(.OodTableChoice~new(r~key, e[1], st, w, e[2], e[3], .array~of(r, j)))
+    end
+    else do
+      side = 1; if r~kind == "RIGHT" then side = 2
+      if o == .nil then st = word("MINE THEIRS", side)
+      else if sameRow(b, o, own, own~rows[i]) then st = word("THEIRS MINE", side)
+      else st = "CONFLICT"
+      v = .array~of(.nil, .nil); v[side] = ""
+      w = .nil; if o \== .nil then w = ""
+      entries~append(.OodTableChoice~new(r~key, "", st, w, v[1], v[2], r))
+    end
+  end
+::method undecided
+  expose entries
+  out = .array~new; do e over entries; if e~take == "" then out~append(e); end
+  return out
+::method count
+  expose entries
+  use strict arg state
+  n = 0; do e over entries; if e~state == state then n += 1; end
+  return n
+::method text
+  expose entries two
+  items = .array~new; do e over entries; if e~take == "THEIRS" then items~append(e~item); end
+  if items~items = 0 then return two~text(1)
+  two~take(items, 1); t = two~text(1); two~undo
+  self~again
+  return t
+::method again private                    -- (after undo the comparison is a new one: the same rows in the same order)
+  expose entries two
+  c = two~comparison; rows = .directory~new
+  do r over c~rows; rows[r~kind r~left r~right] = r; end
+  do e over entries
+    x = e~item
+    if x~isA(.array) then x[1] = rows[x[1]~kind x[1]~left x[1]~right]
+    else if x~isA(.OodTableRow) then e~renew(rows[x~kind x~left x~right])
+  end
+
+::routine sameRow                         -- in the columns that both have
+  use strict arg a, x, b, y
+  do i = 1 to a~names~items
+    k = b~names~index(a~names[i]); if k == .nil then iterate
+    if x[i] \== y[k] then return .false
+  end
+  return .true
+::routine sameColumn                      -- where the row is in both
+  use strict arg n, base, side
+  i = base[2]~names~index(n); k = side[2]~names~index(n)
+  do q over side[1]~allIndexes
+    o = base[1][q]; if o \== .nil then if o[i] \== side[1][q][k] then return .false
+  end
+  return .true
+
 ::requires "OodUi.cls"
 ::requires "OodTableCompare.cls"

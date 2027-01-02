@@ -63,7 +63,6 @@
 ::constant module_version "0.1.0"
 ::constant module_lastChanged "2027-01-02"
 ::constant TEXTNAME "text.txt"
-::constant MOST 3000000                   -- bytes of one part that are read: oorexx_compress v0.1-dev5 needs about 30 s for so many, and four times that for twice as many
 ::method is class
   use strict arg bytes
   return bytes~left(4) == "504B0304"x | bytes~left(4) == "504B0506"x
@@ -90,11 +89,15 @@
 ::method names                            -- of the file's own parts
   expose sizes
   return sizes~allIndexes~sort
+::method most class                       -- bytes of one part that are read (v0.109): oorexx_compress up to v0.1-dev5 needs about
+  if \.local~hasEntry("OOD.ZIPFILES") then call oodZipPackage "ZipArchive.cls"   -- 30 s for 3 MB and four times that for twice as much; dev6 2 s and twice that
+  if versionKey(.local["OOD.COMPRESS"]) << versionKey("oorexx_compress_v0.1-dev6") then return 3000000
+  return 6000000                          -- (a sheet of 5.9 MB, 30,000 rows: 18 s in all)
 ::method read
   expose zip sizes
   use strict arg name
   if \sizes~hasIndex(name) then return ""
-  if sizes[name]~uncompressedSize > self~MOST then do; t = .OodUi~text("ar.tooLarge", name); raise syntax 93.900 array(t); end
+  if sizes[name]~uncompressedSize > .OodArchive~most then do; t = .OodUi~text("ar.tooLarge", name); raise syntax 93.900 array(t); end
   return zip~extractBytes(sizes[name])
 ::method parts
   expose sizes kind madeText why
@@ -454,10 +457,10 @@ unmade:
     if v~left(1)~lower == "x" then do; if v~substr(2)~dataType("X") & v~length < 8 then n = v~substr(2)~x2d; end
     else if v~dataType("W") & v~length < 8 then n = v
     if n < 0 then do; at = b; iterate; end
-    c = utf8(n); s = s~left(a - 1) || c || s~substr(b + 1); at = a + c~length
+    c = oodUtf8(n); s = s~left(a - 1) || c || s~substr(b + 1); at = a + c~length
   end
   return s~changeStr("&amp;", "&")
-::routine utf8
+::routine oodUtf8 public
   use strict arg n
   if n < 128 then return n~d2c
   if n < 2048 then return (192 + n % 64)~d2c || (128 + n // 64)~d2c
@@ -475,7 +478,7 @@ unmade:
   of = .array~of(.directory~new, .directory~new); order = .array~new; i = 0
   do a over .array~of(left, right)
     i += 1
-    do p over a~parts; if p~made then k = "1"p~name; else k = "2"p~name; of[i][k] = p; end
+    do p over a~parts; k = "2"p~name; if p~made then k = "1"p~name; if p~made & p~name == .OodArchive~TEXTNAME then k = "0"p~name; of[i][k] = p; end
   end
   seen = .set~new; do i = 1 to 2; do k over of[i]~allIndexes; seen~put(k); end; end
   entries = .array~new
@@ -522,6 +525,7 @@ unmade:
       if found \== "" then leave
     end
     if found == "" then do; t = .OodUi~text("view.err.noEstate", w); raise syntax 93.900 array(t); end
+    .local["OOD."w~substr(8)~upper] = filespec("name", found)
     call SysFileTree found || sep"src"sep"*.cls", "f.", "FO"
     do i = 1 to f.0
       s = .stream~new(f.i); s~open("READ"); files[filespec("name", f.i)] = s~arrayIn; s~close

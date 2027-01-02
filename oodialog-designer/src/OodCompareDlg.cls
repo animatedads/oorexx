@@ -39,7 +39,7 @@
      OodCompareDlg        two texts side by side, both to be edited
      OodMergeDlg          two versions of one base, and the result
      OodFolderCompareDlg  two folders; a file of them opens the comparison
-     OodArchiveCompareDlg two archives or documents (zip, Word, Excel, ...), to read
+     OodArchiveCompareDlg two archives or documents (zip, Word, Excel, PDF, ...), to read
      OodCompareOptionsDlg what counts as a difference
      OodCompareWhatDlg    which files or folders to compare
    oodCompareFiles and oodCompareFolders open them for names; the studio's
@@ -62,7 +62,11 @@
 
 /* a file on the disk as a side; its line ends are kept as they were */
 ::class OodCompareFile public subclass OodCompareSide
-::attribute path
+::attribute path get
+::method "path="                          -- what is written goes there; what was there before nobody has read
+  expose path bytes
+  use strict arg path
+  bytes = .nil
 ::method init
   expose path crlf bytes
   use strict arg path
@@ -71,6 +75,7 @@
   forward class (super) array (path, bytes, self)
 ::method isChangedOutside                 -- (v0.108) not any more as it was read, or last written here
   expose path bytes
+  if bytes == .nil then return .false
   if \SysFileExists(path) then return .true
   return oodReadFile(path) \== bytes
 ::method keepCompared
@@ -846,7 +851,7 @@ unwritten:
   lv~deleteAll
   shown = .array~new
   do e over cmp~entries
-    if only & e[2] == "SAME" & \e[5]~startsWith("1") then iterate   -- (the text and the sheets are always there)
+    if only & e[2] == "SAME" & e[5]~startsWith("2") then iterate   -- (the text and the sheets are always there)
     shown~append(e)
     lv~addRow(, , e[1], .OodUi~text("cmp.is."e[2]), e[3], e[4])
   end
@@ -1082,7 +1087,16 @@ refused:
   end
   else if base \== "" then do
     target = .OodCompareFile~new(left)
-    target~path = into; target~name = into
+    if into \== left then target~path = into
+    target~name = into
+    if oodIsTable(left) & oodIsTable(right) & oodIsTable(base) then do   -- (v0.109) cell by cell, if a key says the rows apart
+      m = .OodTableMerge3~new(oodReadFile(base), target~text, oodReadFile(right))
+      if m~refuses == "" then do
+        d = .OodTableMergeDlg~new(m, into, target)
+        d~execute("SHOWTOP")
+        if \d~asText then return ""
+      end
+    end
     .OodMergeDlg~new(.OodCompareFile~new(base), .OodCompareFile~new(left), .OodCompareFile~new(right), target)~execute("SHOWTOP")
   end
   else if .File~new(left)~isDirectory then .OodFolderCompareDlg~new(left, right, options)~execute("SHOWTOP")
@@ -1105,7 +1119,7 @@ refused:
 ::routine oodCompareContent public        -- (v0.108) two sides as what they hold: archives and documents, bytes, or texts
   use strict arg a, b, options = .nil
   why = ""; l = a~name; r = b~name
-  if .OodArchive~is(a~text) & .OodArchive~is(b~text) then do
+  if oodHolds(a~text) & oodHolds(b~text) then do
     two = archives(a~text, b~text)
     if two~isA(.array) then do
       d = .OodArchiveCompareDlg~new(l, two[1], r, two[2], options)
@@ -1119,7 +1133,7 @@ refused:
 ::routine archives                        -- two OodArchive, or why not
   use strict arg x, y
   signal on syntax
-  return .array~of(.OodArchive~new(x), .OodArchive~new(y))
+  return .array~of(oodHolder(x), oodHolder(y))
 syntax:
   c = condition("O"); t = c~message; if c~additional \== .nil then if c~additional~items > 0 then t = c~additional[1]
   return t~string
@@ -1145,6 +1159,7 @@ syntax:
 ::requires "OodFolderMerge.cls"
 ::requires "OodTableCompareDlg.cls"
 ::requires "OodArchive.cls"
+::requires "OodPdf.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodSplitter.cls"
 ::requires "OodSurfaceDlg.cls"

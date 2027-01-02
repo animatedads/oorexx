@@ -60,7 +60,8 @@ rexx oodcompare.rex -merge mine theirs base into
   text: headings with `#`, points of a list with `-`, a table's row as `| a | b |`; notes, headers, footers and comments behind
   it. What Word keeps as taken out is not in it, what is put in is. First for a workbook (`.xlsx`, `.ods`) are its sheets, cell by
   cell: values, not formulas; a date is the number it is stored as. To read only. Not read: encrypted files, ZIP64, names
-  that lead out of a folder, parts above 3,000,000 bytes (the estate's decompressor is slow there), PDF, `.doc`, `.xls`.
+  that lead out of a folder, parts above 6,000,000 bytes (a sheet of 30,000 rows takes
+  18 s; with oorexx_compress older than v0.1-dev6: 3,000,000), `.doc`, `.xls`.
   The reader is the estate's oorexx_archive with oorexx_compress, unchanged: it is looked for in ESTATE_PACKAGES, in
   `plugins/estate`, and beside this package; without it such files are shown as bytes, and the window says why.
 
@@ -71,6 +72,16 @@ rexx oodcompare.rex -list old.zip new.zip
 git config diff.ood.textconv "rexx oodcompare.rex -text"
 ```
 
+- **PDF files** (v0.109, `src/OodPdf.cls`) open in the same window: the text first, page by page, then `info.txt` (pages, title,
+  dates, producer) and the pictures. Lines are found by where the letters stand, in the order the page writes
+  them: columns are not put together, a table's cells are parted by blanks. Measured against pdftotext on 15 PDF files of
+  LibreOffice, reportlab, matplotlib and TeX with ordinary text: 97 to 100% of the words the same; less for
+  formulas and for fonts whose letters only the font file itself names. Not read: encrypted files, LZW; a scanned
+  page has no text. A Word file can be compared with its PDF.
+- **Three tables** (v0.109, `OodTableMerge3`, `OodTableMergeDlg`): a merge of `.csv`, `.tsv` or `.tab` opens cell by cell if one key says the
+  rows apart in all three. What one side alone changed is taken; where both changed a cell, or one took out
+  a row that the other changed, a person decides. Mine keeps its bytes wherever nothing of theirs is taken. Without
+  such a key, or with **As text**, the merge of texts opens as before. `rexx oodcompare.rex -table mine.csv theirs.csv base.csv into.csv`
 - **Bytes** that are no text are shown as dumps, to read only. Since v0.106 they are lined up
   (`src/OodByteDiff.cls`): a byte put in moves nothing else. What one side has not is `..` on the left and `--` on the
   right; a long stretch that is the same is one line that says how long. Where they part, eight bytes that both
