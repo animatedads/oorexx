@@ -43,6 +43,22 @@ New in the player: `input` is a one-line edit control and `textarea` a multi-lin
 first edit control, which sent t21's keys to the wrong control); F1 to F12; `button:text-is("T")`;
 `expect dlgHas TEXT`. The runner lays upstream's sample bitmaps under a test that names them.
 
+## Results at dev36 (2 January 2027, Claude (Opus 5.6), layer v0.45.0)
+
+All 65 natively (`results-dev36-native-20270102.tsv`): 37 pass, 26 probed, none
+stopped, 2 with no expected output (t02, t44). dev36 is the renderer of dev35.
+
+All 65 on rexxj at dev35 (`results-dev35-rexxj-20270102.tsv`): 35 pass, 26
+probed, 2 stopped, 2 with no expected output; each test in the same class as
+natively. t31 and t35, the two that stopped, pass on rexxj with the steps below.
+t61 needs a sound device or a null sink.
+
+New: t31 and t35 have steps of their own for Java (`steps/`). The page's read
+the name of a picture and its place in the strip, which Swing has not. These
+read the pixels drawn: `pictures`, `msgIcon`, `lvPics`, `tvPics`, `lvPlaces`
+(described in the player). Each was seen to fail with one number changed.
+Also new, since dev35: `mouse click` at a place, and the colour at a place.
+
 ## Results at dev32 (1 January 2027, Claude (Opus 5.6), layer v0.44.0)
 
 All 64 natively: 32 pass, 26 probed, 4 stopped (t31, t35, t60, t61), 2 with no

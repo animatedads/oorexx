@@ -29,6 +29,8 @@ for prog in "$@"; do
   else
     # the Qt6 runner's dialect of the steps where there is one: the page's JavaScript steps said by control kind
     q=$HERE/../../../oodialog-qt6/tests/steps/$name.qt.steps; [ -f $q ] && cp $q $steps
+    # dev36: a dialect of its own where a check can only be made on what Swing shows
+    q=$HERE/steps/$name.java.steps; [ -f $q ] && cp $q $steps
     # PLAY unless a step is outside what the player knows (it then stops with UNSUPPORTED, never a silent pass)
     if ! grep -v "^#" $steps | grep -qE "^(eval|mouse [^c]|select|viewport|drag|upload|resize|marklayout|dropfiles|dblclick|screenarea|output)"; then mode=PLAY; fi
   fi

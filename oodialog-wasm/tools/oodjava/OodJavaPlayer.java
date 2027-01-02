@@ -250,6 +250,34 @@ public class OodJavaPlayer extends Thread {
                 for (Component c : top) if ("ood-mc-title".equals(c.getName()) && c.isShowing()) return "\u25C2" + plain(((JLabel) c).getText()) + "\u25B8";
                 return "no calendar"; }
             case "fontWeight": { for (Component c : top) if (c instanceof JLabel && c.isShowing() && !inPicker(c) && !((JLabel) c).getText().isEmpty()) return c.getFont().isBold() ? "700" : "400"; return "no text"; }
+            /* dev36: what is seen of pictures, read from the pixels drawn (the page reads names and offsets, which Swing has not).
+               pictures: the labels that show a picture with something in it.  msgIcon: the message box's picture, its size and
+               whether it is Swing's own.  lvPics N W COLOUR...: in the first W pixels of each row of the Nth list view, each of
+               these colours that is there, the box round it and how many pixels; tvPics W COLOUR...: the same of the first tree.
+               lvPlaces: where the first list view puts its rows. */
+            case "pictures": { int k = 0; for (Component c : top) if (c instanceof JLabel && c.isShowing() && inked(((JLabel) c).getIcon())) k++; return String.valueOf(k); }
+            case "msgIcon": { for (Component c : top) if (c instanceof JLabel && c.isShowing() && ((JLabel) c).getIcon() != null) { Icon i = ((JLabel) c).getIcon(), own = UIManager.getIcon("OptionPane.questionIcon");
+                return i.getIconWidth() + "x" + i.getIconHeight() + " drawn " + inked(i) + " swing's own " + (own != null && Arrays.equals(pixels(i), pixels(own))); } return "none"; }
+            case "lvPics": case "lvPlaces": case "tvPics": {
+                String[] w = arg.trim().split("\\s+"); JComponent view = null; int k = what.equals("lvPics") ? Integer.parseInt(w[0]) : 0, at = what.equals("lvPics") ? 1 : 0;
+                if (what.equals("tvPics")) { for (Component c : top) if (c instanceof JTree && c.isShowing() && view == null) view = (JComponent) c; }
+                else for (Component c : top) if (isListView(c) && k-- == 0) view = (JComponent) c;
+                if (view == null) return "no such view";
+                List<Rectangle> cell = new ArrayList<>();
+                if (view instanceof JTable) { JTable t = (JTable) view; for (int i = 0; i < t.getRowCount(); i++) cell.add(t.getCellRect(i, 0, true)); }
+                else if (view instanceof JList) { JList<?> l = (JList<?>) view; for (int i = 0; i < l.getModel().getSize(); i++) cell.add(l.getCellBounds(i, i)); }
+                else { JTree t = (JTree) view; for (int i = 0; i < t.getRowCount(); i++) cell.add(t.getRowBounds(i)); }
+                if (what.equals("lvPlaces")) { if (cell.size() < 7) return "fewer than 7 rows"; Rectangle a = cell.get(0), b = cell.get(1), g = cell.get(6);
+                    return "second " + (b.y == a.y && b.x > a.x ? "beside" : b.x == a.x && b.y > a.y ? "below" : "elsewhere") + ", seventh " + (g.y > a.y && g.x < b.x + b.width && g.y > b.y ? g.x == a.x && b.y > a.y ? "in one column" : "on a later line" : g.x > a.x ? "in a later column" : "elsewhere"); }
+                java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(Math.max(1, view.getWidth()), Math.max(1, view.getHeight()), java.awt.image.BufferedImage.TYPE_INT_RGB);
+                Graphics2D g = im.createGraphics(); view.paint(g); g.dispose(); int wide = Integer.parseInt(w[at]);
+                for (Rectangle c : cell) { StringBuilder o = new StringBuilder();
+                    for (int q = at + 1; q < w.length; q++) { String[] z = w[q].split(","); int want = Integer.parseInt(z[0]) << 16 | Integer.parseInt(z[1]) << 8 | Integer.parseInt(z[2]); Rectangle box = null; int count = 0;
+                        for (int y = Math.max(0, c.y); y < Math.min(im.getHeight(), c.y + c.height); y++) for (int x = Math.max(0, c.x); x < Math.min(im.getWidth(), c.x + Math.min(wide, c.width)); x++)
+                            if ((im.getRGB(x, y) & 0xffffff) == want) { count++; if (box == null) box = new Rectangle(x, y, 1, 1); else box.add(new Rectangle(x, y, 1, 1)); }
+                        if (box != null) o.append(o.length() > 0 ? " " : "").append(w[q]).append(' ').append(box.width).append('x').append(box.height).append(' ').append(count); }
+                    v.add(o.length() == 0 ? "none" : o.toString()); }
+                return String.join(" | ", v); }
             case "seenColors": { List<String> l = new ArrayList<>(seen); Collections.sort(l); return String.join(" ", l); }
             default: return null;
         }
@@ -319,6 +347,7 @@ public class OodJavaPlayer extends Thread {
         if (s.equals(".ood-dlg button.ood-def")) return "defbutton";
         if (s.equals(".ood-track")) return "track";                   // dev35: the track bars and the list boxes, in the order they were added
         if (s.equals(".ood-dlg select")) return "list";
+        if (s.equals(".ood-lv")) return "listview";                   // dev36
         if (s.equals(".ood-dlg .ood-c")) return "ctl";                // the dialog's controls, in the order they were added
         if (s.matches("\\.ood-(dlg|child) textarea")) return "editm";                      // a multi-line one
         if (s.matches("\\.ood-(dlg|child) \\.ood-edit")) return "edit";
@@ -358,7 +387,7 @@ public class OodJavaPlayer extends Thread {
                                : kind.equals("udup") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(0) == c
                                : kind.equals("uddown") ? c instanceof JButton && c.getParent() != null && "ood-ud".equals(c.getParent().getName()) && c.getParent().getComponent(c.getParent().getComponentCount() - 1) == c
                                : kind.equals("ownbutton") ? c instanceof JButton && !inChild(c)
-                               : kind.equals("track") ? c instanceof JSlider : kind.equals("list") ? c instanceof JList && !(SwingUtilities.getWindowAncestor(c) instanceof JWindow)
+                               : kind.equals("track") ? c instanceof JSlider : kind.equals("listview") ? isListView(c) : kind.equals("list") ? c instanceof JList && !isListView(c) && !(SwingUtilities.getWindowAncestor(c) instanceof JWindow)
                                : kind.equals("sbar") ? c instanceof JScrollBar && !(c.getParent() instanceof JScrollPane)
                                : c instanceof JLabel || (c instanceof JTextComponent && !((JTextComponent) c).isEditable());
                     if (is && filled && String.join("", texts(c)).isEmpty()) is = false;
@@ -380,6 +409,13 @@ public class OodJavaPlayer extends Thread {
             return null;
         });
     }
+    /** a list view's table, or the list it shows its icon, small icon and list views in (a list box's list is never wrapped) */
+    private static boolean isListView(Component c) { return c.isShowing() && (c instanceof JTable || c instanceof JList && ((JList<?>) c).getLayoutOrientation() != JList.VERTICAL); }
+    private static int[] pixels(Icon i) {
+        java.awt.image.BufferedImage b = new java.awt.image.BufferedImage(Math.max(1, i.getIconWidth()), Math.max(1, i.getIconHeight()), java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = b.createGraphics(); i.paintIcon(new JLabel(), g, 0, 0); g.dispose(); return b.getRGB(0, 0, b.getWidth(), b.getHeight(), null, 0, b.getWidth());
+    }
+    private static boolean inked(Icon i) { if (i == null) return false; for (int p : pixels(i)) if (p >>> 24 > 128) return true; return false; }
     private static String dialogPixel(int x, int y) {
         List<Window> ws = windows(); if (ws.isEmpty() || !(ws.get(ws.size() - 1) instanceof RootPaneContainer)) return "no dialog";
         Container c = ((RootPaneContainer) ws.get(ws.size() - 1)).getContentPane(); if (x >= c.getWidth() || y >= c.getHeight()) return "outside " + c.getWidth() + "x" + c.getHeight();
@@ -512,7 +548,7 @@ public class OodJavaPlayer extends Thread {
                     if (left.equals("document.querySelector('.ood-dlg input[readonly]').value")) { what = "value"; left = "value .ood-dlg input[readonly]"; }
                     Matcher has = Pattern.compile("^document\\.querySelector\\('\\.ood-dlg'\\)\\.innerText\\.includes\\('(.*)'\\)$").matcher(left);
                     final boolean includes = has.matches(); if (includes) what = "dlgHas";
-                    if (cut < 0 || !what.matches("dtpTexts|dtpText|dtpOff|dtpCbWidth|dtpPops|dtpPopHead|fontWeight|bmpButton|imageShown|gdiPixels|seenColors|text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
+                    if (cut < 0 || !what.matches("dtpTexts|dtpText|dtpOff|dtpCbWidth|dtpPops|dtpPopHead|fontWeight|bmpButton|imageShown|gdiPixels|seenColors|text|value|title|tabsCur|statics|lvRows|lvFirsts|dlgCount|childCount|childShown|tabCur|gbTitle|lvHead|stbAll|dlgHas|stbDocked|tbDocked|stbText|stbPartWidths|stbPartText|stbPartTip|clientBg|lvColors|buttonTexts|counts|tbButtons|tbPushed|tbDisabled|childInTab|listItems|pictures|msgIcon|lvPics|tvPics|lvPlaces|fontFamily|size")) { say("RESULT UNSUPPORTED line " + n + ": " + line); closeAll(6000); return; }
                     value = rest.substring(Math.min(rest.length(), cut + 5)).trim();
                     if (what.matches("text|value") && left.startsWith(what + " ")) argOf = left.substring(what.length()).trim();
                     if (includes) argOf = has.group(1);
