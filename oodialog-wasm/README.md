@@ -1,4 +1,4 @@
-# ooDialog for ooRexx/WASM — v0.44.0
+# ooDialog for ooRexx/WASM — v0.45.0
 
 Architecture: Tom Dyer. Code: Claude (Fable 5.2) to v0.32.0 and from v0.35.0; Claude (Opus 5.5) v0.33.0, v0.34.0, v0.35.1, v0.38.x and v0.39.0. Runtime: Josep Maria Blasco's
 ooRexx/WASM (`oorexxwasm` 0.2.5, ooRexx 5.3.0 trunk r13591, which has CATCH,
@@ -78,6 +78,19 @@ directory made by `tools/oodpdfkit.rex`; without it the print test is left out):
 Every sample of the demo page, in each browser engine that is installed:
 
     python3 tools/ooddemo.py
+
+## State on 2027-01-02 (v0.45.0)
+
+- v0.45.0 (Claude (Opus 5.6)): styles the page did not honour. The first four were named by the Qt6 chat (REQ-00018051).
+  - Track bar: tick marks (`AUTOTICKS`, `NOTICKS`, `TOP`, `LEFT`, `BOTH`, and those the program sets) and the selection range with `ENABLESELRANGE` are drawn. `countTicks` and `getTick` know the marks of `AUTOTICKS`; `setTickFrequency` is of use only with that style.
+  - Tab control: `FOCUSNEVER`.
+  - List box: `MULTI` turns one item on or off with a click or the space bar and leaves the others; the arrows move the caret only. Before, it worked as `EXTSEL`. `EXTSEL` by itself now allows several items, in the shared layer too.
+  - **A vertical track bar was upside down:** the low end is now at the top, as on Windows and Qt6. A program that turned its values round for the page must not do so any more.
+  - Sound in the middle plays a one-channel file at its full level; it was at 0.7 of it.
+- Not measured against real Windows: the look of the marks, and the caret of a `MULTI` list.
+- Test `t62_styles`, on all three engines.
+- Natives: 1,182 of 1,182, none added.
+- Tests: 121 of 121 on each of Chromium, Firefox and WebKit (Playwright's headless builds, 2 Jan 2027). Not yet run on Qt6. Sound was recorded and measured in Chromium and Firefox, not in WebKit.
 
 ## State on 2027-01-01 (v0.44.0)
 

@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.44.0"
+  return "0.45.0"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -2580,11 +2580,16 @@ noPackage:
     when kind == "TREEVIEW" then return self~ctlOp(d, id, "tv.text", self~ctlOp(d, id, "tv.special", "SELECTED"))
     when kind == "DATETIMEPICKER" | kind == "MONTHCALENDAR" | kind == "SCROLLBAR" | kind == "PROGRESS" then return ""
     when kind == "LIST" then do
-      if self~kindOpts(d, id)~pos("MULTI") > 0 then return self~ctlOp(d, id, "selItems")
+      if self~listMulti(d, id) then return self~ctlOp(d, id, "selItems")
       return self~ctlOp(d, id, "getText")
     end
     otherwise return self~ctlOp(d, id, "getText")
   end
+
+::method listMulti unguarded           -- may a list box have several items selected?  (EXTSEL by itself too, v0.45.0)
+  use arg d, id
+  opts = self~kindOpts(d, id)
+  return opts~pos("MULTI") > 0 | opts~pos("EXTSEL") > 0
 
 ::method setData unguarded
   use arg d, id, kind, data
@@ -2594,7 +2599,7 @@ noPackage:
       else self~winMsg(d, id, 241, 0)
     end
     when kind == "LIST" then do
-      if self~kindOpts(d, id)~pos("MULTI") > 0 then do
+      if self~listMulti(d, id) then do
         self~winMsg(d, id, 389, 0, -1)
         do n over data~makeArray(" ")
           if n~datatype("W") then if n > 0 then self~winMsg(d, id, 389, 1, n - 1)
@@ -8787,7 +8792,7 @@ noPackage:
   at = 0
   if a~hasIndex(1) then at = a[1]
   p = self_~oodPeer
-  if self~kindOpts(p~dlg, p~id)~pos("MULTI") > 0 then do
+  if self~listMulti(p~dlg, p~id) then do
     if at == 0 then self~winMsg(p~dlg, p~id, 389, 0, -1)
     else self~winMsg(p~dlg, p~id, 389, 1, at - 1)
     return at
@@ -8803,7 +8808,7 @@ noPackage:
 ::method lb_isSingleSelection unguarded
   use arg self_
   p = self_~oodPeer
-  return self~kindOpts(p~dlg, p~id)~pos("MULTI") == 0
+  return \self~listMulti(p~dlg, p~id)
 
 ::method cb_add unguarded
   forward message "lb_add"
@@ -11115,7 +11120,9 @@ select.ood-c{border:1px solid #7a7a7a;background:#fff;color:#000;border-radius:0
 .ood-image.ood-imgcenter{display:flex;align-items:center;justify-content:center}
 .ood-image img{display:block;image-rendering:auto}
 button.ood-c.ood-bmp:hover{background-color:transparent}
-.ood-track{margin:0;padding:0}
+.ood-track{margin:0;padding:0;width:100%;height:100%;display:block;box-sizing:border-box}
+.ood-trackmarks,.ood-trackmarks>div{position:absolute;pointer-events:none}.ood-trackmarks{inset:0}.ood-tic{background:#666}.ood-trksel{background:Highlight;opacity:.6}
+option.ood-caret{outline:1px dotted currentColor;outline-offset:-1px}
 .ood-ud{display:flex;flex-direction:column}
 .ood-ud button{flex:1;min-height:0;padding:0;border:1px solid #adadad;background:#e1e1e1;font-size:.6em;line-height:1;color:#000;cursor:default}
 .ood-ud button:hover{background:#e5f1fb;border-color:#0078d7}
@@ -11545,7 +11552,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('blur', () => { c.typing = false; cmd(dlg, c, 0x200); });
         break;
       case 'LIST':
-        el = main = D.createElement('select'); main.size = 2; main.multiple = has(o, 'MULTI');
+        el = main = D.createElement('select'); main.size = 2; main.multiple = has(o, 'MULTI') || has(o, 'EXTSEL');
+        if (has(o, 'MULTI') && !has(o, 'EXTSEL')) { c.main = main; listToggles(dlg, c); }
         c.sort = has(o, 'SORT');
         main.addEventListener('change', () => cmd(dlg, c, 1));
         main.addEventListener('dblclick', () => cmd(dlg, c, 2));
@@ -11592,6 +11600,8 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         c.strip = D.createElement('div'); c.strip.className = 'ood-tabstrip'; c.page = D.createElement('div'); c.page.className = 'ood-tabpage';
         el.append(c.strip, c.page); tabWire(dlg, c);
         c.strip.addEventListener('keydown', (e) => note(dlg, c, 'KEYDOWN', e.keyCode));   // TCN_KEYDOWN
+        c.noFocus = has(o, 'FOCUSNEVER');                    // TCS_FOCUSNEVER (v0.45.0): neither a click nor Tab gives it the focus
+        if (c.noFocus) c.strip.addEventListener('mousedown', (e) => e.preventDefault());
         break;
       case 'SCROLLBAR': {                                    // a scroll bar of its own
         /* The thumb's place is the program's: it changes only by the op sb.pos.  What the user
@@ -11629,9 +11639,13 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
         main.addEventListener('pointerup', () => { if (dragging && Number(main.value) === c.pos) { dragging = false; c.dragging = false; } });   // (a click that moved nothing)
         break; }
       case 'TRACKBAR':
-        el = main = D.createElement('input'); main.type = 'range'; main.min = 0; main.max = 100; main.value = 0; main.className = 'ood-track';
-        c.page = 20; c.line = 1;
-        if (has(o, 'VERTICAL')) { main.style.writingMode = 'vertical-lr'; main.style.direction = 'rtl'; }
+        el = D.createElement('div'); el.className = 'ood-trackbox';
+        main = D.createElement('input'); main.type = 'range'; main.min = 0; main.max = 100; main.value = 0; main.className = 'ood-track';
+        c.page = 20; c.line = 1; c.marks = D.createElement('div'); c.marks.className = 'ood-trackmarks'; el.append(main, c.marks);
+        if (has(o, 'VERTICAL')) main.style.writingMode = 'vertical-lr';              // the low end is at the top, as Windows' (v0.45.0; it was at the bottom)
+        c.style = { auto: word(o, 'AUTOTICKS'), none: word(o, 'NOTICKS'), sel: word(o, 'ENABLESELRANGE'), vert: has(o, 'VERTICAL'),
+                    first: word(o, 'BOTH') || word(o, 'TOP') || word(o, 'LEFT'), second: word(o, 'BOTH') || !(word(o, 'TOP') || word(o, 'LEFT')) };
+        c.freq = 1; c.main = main; tbTics(c); tbDraw(c);
         /* Keys move the thumb as Windows' track bar does, not as the browser's range: left and up
            go down by the line size (TB_LINEUP), right and down up by it (TB_LINEDOWN), Page Up down
            by the page size (TB_PAGEUP), Page Down up by it, Home to the low end (TB_TOP), End to
@@ -12555,11 +12569,37 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
   function tabRender(c) {
     c.strip.textContent = '';
     c.tabs.forEach((t, i) => {
-      const b = D.createElement('button'); b.type = 'button'; b.className = 'ood-tabbtn'; b.tabIndex = i === c.cur ? 0 : -1;
+      const b = D.createElement('button'); b.type = 'button'; b.className = 'ood-tabbtn'; b.tabIndex = i === c.cur && !c.noFocus ? 0 : -1;
       if (c.minTab != null) b.style.minWidth = c.minTab + 'px';
       label(b, t.text); { const ic = iconEl(c, t.img, 'NORMAL'); if (ic) b.prepend(ic); }
       if (i === c.cur) b.classList.add('ood-cur'); c.strip.appendChild(b);
     });
+  }
+  /* The tick marks and the selection range of a track bar (v0.45.0).  Windows always marks the two ends, and NOTICKS none.
+     AUTOTICKS adds one for every step of the frequency, which is 1 until set.  Without it the program sets them.  They are
+     below or right; TOP and LEFT put them on the other side, BOTH on both.  Only ENABLESELRANGE draws the range. */
+  const word = (o, w) => String(o).toUpperCase().split(/\s+/).includes(w);
+  function tbTics(c) {                                         // the marks between the ends
+    if (!c.style.auto) return;
+    const lo = Number(c.main.min), hi = Number(c.main.max); c.tics = [];
+    if (c.freq > 0) for (let v = lo + c.freq; v < hi && c.tics.length < 65536; v += c.freq) c.tics.push(v);
+  }
+  function tbDraw(c) {
+    const s = c.style, lo = Number(c.main.min), hi = Number(c.main.max), box = c.marks; box.textContent = '';
+    const at = (v) => 'calc(8px + (100% - 16px) * ' + (hi > lo ? (v - lo) / (hi - lo) : 0) + ')';
+    const put = (cls, css) => { const d = D.createElement('div'); d.className = cls; d.style.cssText = css; box.appendChild(d); };
+    if (!s.none) {
+      const long = Math.max(1, (s.vert ? c.cy : c.cx) * 2), all = [lo, ...(c.tics || []), hi], every = Math.max(1, Math.ceil(all.length / (long / 2)));   // (marks nearer than two pixels would only make a bar)
+      all.forEach((v, i) => {
+        if (i % every && i !== all.length - 1) return;
+        const n = i === 0 || i === all.length - 1 ? 4 : 3;
+        if (s.first) put('ood-tic', s.vert ? 'left:0;height:1px;width:' + n + 'px;top:' + at(v) : 'top:0;width:1px;height:' + n + 'px;left:' + at(v));
+        if (s.second) put('ood-tic', s.vert ? 'right:0;height:1px;width:' + n + 'px;top:' + at(v) : 'bottom:0;width:1px;height:' + n + 'px;left:' + at(v));
+      });
+    }
+    const a = Math.max(lo, c.selStart || 0), b = Math.min(hi, c.selEnd || 0);
+    if (s.sel && b > a) put('ood-trksel', s.vert ? 'left:calc(50% - 2px);width:4px;top:' + at(a) + ';height:calc((100% - 16px) * ' + (b - a) / (hi - lo) + ')'
+      : 'top:calc(50% - 2px);height:4px;left:' + at(a) + ';width:calc((100% - 16px) * ' + (b - a) / (hi - lo) + ')');
   }
   function tabWire(dlg, c) {
     c.strip.addEventListener('click', (e) => {
@@ -12567,6 +12607,30 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const i = Array.prototype.indexOf.call(c.strip.children, b); if (i === c.cur) return;
       note(dlg, c, 'SELCHANGING', ''); c.cur = i; tabRender(c); note(dlg, c, 'SELCHANGE', '');
     });
+  }
+
+  /* MULTI without EXTSEL (LBS_MULTIPLESEL, v0.45.0): a click or the space bar turns one item on or off and leaves the
+     others; the arrows move the caret only.  The browser's own list works as EXTSEL: a click selects that item alone,
+     Ctrl and Shift add to it. */
+  function listToggles(dlg, c) {
+    const m = c.main; c.caret = 0;
+    const show = () => { for (const x of m.options) x.classList.toggle('ood-caret', x === m.options[c.caret] && D.activeElement === m); };
+    const flip = (i) => { const x = m.options[i]; if (!x) return; c.caret = i; x.selected = !x.selected; show(); cmd(dlg, c, 1); };
+    m.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !(e.target instanceof HTMLOptionElement)) return;
+      e.preventDefault(); if (m.disabled) return;
+      const top = m.scrollTop; m.focus(); flip(e.target.index); m.scrollTop = top;
+    });
+    m.addEventListener('keydown', (e) => {
+      const last = m.options.length - 1; if (last < 0) return;
+      const top = (i) => m.options[i].getBoundingClientRect().top, high = last > 0 ? top(1) - top(0) : 0;   // (WebKit gives an item no height)
+      const page = Math.max(1, Math.floor(m.clientHeight / (high > 0 ? high : 16)) - 1);
+      const to = { ArrowUp: c.caret - 1, ArrowLeft: c.caret - 1, ArrowDown: c.caret + 1, ArrowRight: c.caret + 1, PageUp: c.caret - page, PageDown: c.caret + page, Home: 0, End: last }[e.key];
+      if (e.key === ' ') { e.preventDefault(); flip(c.caret); return; }
+      if (to === undefined) return;
+      e.preventDefault(); c.caret = Math.max(0, Math.min(last, to)); show(); m.options[c.caret].scrollIntoView({ block: 'nearest' });
+    });
+    m.addEventListener('focus', show); m.addEventListener('blur', show);
   }
 
   /* list helpers: positions are zero-based here, as in the Win32 messages */
@@ -12795,24 +12859,24 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       case 0x401: return String(m.min);                                                // TBM_GETRANGEMIN
       case 0x402: return String(m.max);                                                // TBM_GETRANGEMAX
       case 0x405: m.value = l; return '0';                                             // TBM_SETPOS
-      case 0x406: m.min = l & 0xFFFF; m.max = l >>> 16; return '0';                    // TBM_SETRANGE
-      case 0x407: m.min = l; return '0';                                               // TBM_SETRANGEMIN
-      case 0x408: m.max = l; return '0';                                               // TBM_SETRANGEMAX
+      case 0x406: m.min = l & 0xFFFF; m.max = l >>> 16; tbTics(c); tbDraw(c); return '0';   // TBM_SETRANGE
+      case 0x407: m.min = l; tbTics(c); tbDraw(c); return '0';                         // TBM_SETRANGEMIN
+      case 0x408: m.max = l; tbTics(c); tbDraw(c); return '0';                         // TBM_SETRANGEMAX
       case 0x415: { const old = tbPage(c); c.page = l; c.pageSet = true; return String(old); }   // TBM_SETPAGESIZE
       case 0x416: return String(tbPage(c));                                            // TBM_GETPAGESIZE: a fifth of the range until set, as Windows
       case 0x417: { const old = c.line; c.line = l; m.step = l; return String(old); }  // TBM_SETLINESIZE
       case 0x418: return String(c.line);
-      case 0x40A: c.selStart = l & 0xFFFF; c.selEnd = l >>> 16; return '0';            // TBM_SETSEL
-      case 0x40B: c.selStart = l; return '0';                                          // TBM_SETSELSTART
-      case 0x40C: c.selEnd = l; return '0';                                            // TBM_SETSELEND
+      case 0x40A: c.selStart = l & 0xFFFF; c.selEnd = l >>> 16; tbDraw(c); return '0'; // TBM_SETSEL
+      case 0x40B: c.selStart = l; tbDraw(c); return '0';                               // TBM_SETSELSTART
+      case 0x40C: c.selEnd = l; tbDraw(c); return '0';                                 // TBM_SETSELEND
       case 0x411: return String(c.selStart || 0);                                      // TBM_GETSELSTART
       case 0x412: return String(c.selEnd || 0);                                        // TBM_GETSELEND
-      case 0x413: c.selStart = 0; c.selEnd = 0; return '0';                            // TBM_CLEARSEL
-      case 0x403: { const t = (c.tics || []).slice().sort((a, b) => a - b); return String(w >= 0 && w < t.length ? t[w] : -1); } // TBM_GETTIC: the tic w set by TBM_SETTIC
-      case 0x404: if (l < Number(m.min) || l > Number(m.max)) return '0'; (c.tics = c.tics || []).push(l); return '1'; // TBM_SETTIC
-      case 0x409: c.tics = []; return '0';                                             // TBM_CLEARTICS
-      case 0x414: c.freq = w; return '0';                                              // TBM_SETTICFREQ
-      case 0x410: return String(c.freq > 0 ? Math.floor((Number(m.max) - Number(m.min)) / c.freq) + 1 : 2 + (c.tics || []).length); // TBM_GETNUMTICS
+      case 0x413: c.selStart = 0; c.selEnd = 0; tbDraw(c); return '0';                 // TBM_CLEARSEL
+      case 0x403: { const t = (c.tics || []).slice().sort((a, b) => a - b); return String(w >= 0 && w < t.length ? t[w] : -1); } // TBM_GETTIC: the tic w between the ends
+      case 0x404: if (l < Number(m.min) || l > Number(m.max)) return '0'; (c.tics = c.tics || []).push(l); tbDraw(c); return '1'; // TBM_SETTIC
+      case 0x409: c.tics = []; tbDraw(c); return '0';                                  // TBM_CLEARTICS
+      case 0x414: c.freq = w; tbTics(c); tbDraw(c); return '0';                        // TBM_SETTICFREQ: of use only with AUTOTICKS
+      case 0x410: return String(c.style.none ? 0 : 2 + (c.tics || []).length);         // TBM_GETNUMTICS
     }
     if (c.kind === 'UPDOWN') switch (msg) {
       case 0x471: { const old = c.pos; udSet(dlg, c, l); return String(old); }         // UDM_SETPOS32
@@ -14064,8 +14128,9 @@ button.ood-c.ood-bmp:hover{background-color:transparent}
       const num = (x, lo, hi, d) => { const k = x === undefined || x === '' ? d : Number(x); return Number.isFinite(k) ? Math.min(hi, Math.max(lo, k)) : d; };
       const src = audio.createBufferSource(); src.buffer = b; src.loop = String(loop) === '1';
       const gain = audio.createGain(); gain.gain.value = num(volume, 0, 1, 1);
-      const side = audio.createStereoPanner(); side.pan.value = num(pan, -1, 1, 0);
-      src.connect(gain).connect(side).connect(audio.destination);
+      const where = num(pan, -1, 1, 0);                  // (v0.45.0: a panner in the middle plays a one-channel sound at 0.7 of its level)
+      if (where === 0) src.connect(gain).connect(audio.destination);
+      else { const side = audio.createStereoPanner(); side.pan.value = where; src.connect(gain).connect(side).connect(audio.destination); }
       const one = { name: String(name), src }; sounding.add(one); src.onended = () => sounding.delete(one);
       src.start(); return '1';
     } catch (e) { return '0'; }

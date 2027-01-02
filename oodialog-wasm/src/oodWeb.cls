@@ -37,7 +37,7 @@ signal off syntax
 /*============================================================================*/
 ::class OodDlg
 ::method module_version class
-  return "0.44.0"
+  return "0.45.0"
 ::method module_lastChanged class
   return "2026-12-29"
 ::attribute key unguarded
@@ -2580,11 +2580,16 @@ noPackage:
     when kind == "TREEVIEW" then return self~ctlOp(d, id, "tv.text", self~ctlOp(d, id, "tv.special", "SELECTED"))
     when kind == "DATETIMEPICKER" | kind == "MONTHCALENDAR" | kind == "SCROLLBAR" | kind == "PROGRESS" then return ""
     when kind == "LIST" then do
-      if self~kindOpts(d, id)~pos("MULTI") > 0 then return self~ctlOp(d, id, "selItems")
+      if self~listMulti(d, id) then return self~ctlOp(d, id, "selItems")
       return self~ctlOp(d, id, "getText")
     end
     otherwise return self~ctlOp(d, id, "getText")
   end
+
+::method listMulti unguarded           -- may a list box have several items selected?  (EXTSEL by itself too, v0.45.0)
+  use arg d, id
+  opts = self~kindOpts(d, id)
+  return opts~pos("MULTI") > 0 | opts~pos("EXTSEL") > 0
 
 ::method setData unguarded
   use arg d, id, kind, data
@@ -2594,7 +2599,7 @@ noPackage:
       else self~winMsg(d, id, 241, 0)
     end
     when kind == "LIST" then do
-      if self~kindOpts(d, id)~pos("MULTI") > 0 then do
+      if self~listMulti(d, id) then do
         self~winMsg(d, id, 389, 0, -1)
         do n over data~makeArray(" ")
           if n~datatype("W") then if n > 0 then self~winMsg(d, id, 389, 1, n - 1)
@@ -8787,7 +8792,7 @@ noPackage:
   at = 0
   if a~hasIndex(1) then at = a[1]
   p = self_~oodPeer
-  if self~kindOpts(p~dlg, p~id)~pos("MULTI") > 0 then do
+  if self~listMulti(p~dlg, p~id) then do
     if at == 0 then self~winMsg(p~dlg, p~id, 389, 0, -1)
     else self~winMsg(p~dlg, p~id, 389, 1, at - 1)
     return at
@@ -8803,7 +8808,7 @@ noPackage:
 ::method lb_isSingleSelection unguarded
   use arg self_
   p = self_~oodPeer
-  return self~kindOpts(p~dlg, p~id)~pos("MULTI") == 0
+  return \self~listMulti(p~dlg, p~id)
 
 ::method cb_add unguarded
   forward message "lb_add"
