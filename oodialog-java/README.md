@@ -5,6 +5,38 @@ implementation, written against the existing ooDialog/WASM v0.42.1
 renderer seam. It is not a second implementation of the upstream 1,182
 native methods.
 
+## dev35 (2 January 2027, Claude (Opus 5.6))
+
+The count of a track bar's tick marks is now the Windows one, by the ruling of
+the clarify chat (REQ-00019193):
+
+| a track bar from 0 to 100 | dev34 | dev35 |
+| --- | --- | --- |
+| NOTICKS, with marks set by the program | 4 | 0 |
+| NOTICKS, after TBM_CLEARTICS | 2 | 0 |
+| a frequency of 25 without AUTOTICKS | 5 | 2 |
+| a frequency of 5 without AUTOTICKS, range 0 to 15 | 5 | 2 |
+| the marks drawn after TBM_CLEARTICS | none | the first and the last |
+
+From Microsoft's documentation and Wine, not measured on Windows. Microsoft's
+page also gives the count as the range over the frequency, plus 2. Taken to the
+letter that is one more than the marks that show when the frequency divides the
+range (0 to 50 by 10: 7, and there are 6). This renderer gives 6, as Wine and
+the page do.
+
+The old numbers were expectations in TrackbarPaintTest and Layer411Test, both
+ChatGPT's. The changed ones are my change: each is marked `dev35` with the name
+of the page it follows, and every other check there is as it was. New in
+TrackbarPaintTest: TBM_GETNUMTICS (which counts the two ends) and TBM_GETTIC
+(which leaves them out) are checked together for 15 sets of marks.
+
+The player of the port's tests knows two more steps, `mouse click` at a place
+of a control and the colour at a place of the dialog, so t60, t61 and t62 are
+played to the end and compared: 35 tests of 65 now pass in full, 2 have nothing
+to compare, 2 stop at a step the player does not know, and 26 are only probed (a
+window shows and closes), which is not a pass. t61 needs a sound device or a
+null sink, so the package does not expect it.
+
 ## dev34 (2 January 2027, Claude (Opus 5.6))
 
 - A vertical track bar was upside down: the low end is now at the top, as on
@@ -16,10 +48,6 @@ native methods.
 
 New: StylesTest, 20 assertions. Its mouse and key part needs a display that
 answers and says so when there is none.
-
-Known difference: the count of a track bar's tick marks (a frequency without
-AUTOTICKS, NOTICKS, the ends). TrackbarPaintTest holds today's numbers; asked of
-the clarify chat, REQ-00019121.
 
 ## dev33 (1 January 2027, Claude (Opus 5.6))
 

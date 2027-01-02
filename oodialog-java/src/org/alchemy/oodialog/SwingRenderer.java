@@ -102,7 +102,7 @@ public final class SwingRenderer implements AutoCloseable {
         Control parentCtl;int[] tabStops;final List<Integer> optionIds=new ArrayList<>();int nextOption;
         StandardControls.Limit textLimit;int horizontalExtent;
         int state, step = 10, line=1, page=20, selStart, selEnd;
-        int scrollPosition,scrollLast;boolean scrollDragged;int ccVersion=6,tickFrequency;boolean unicode=true,pageSet,trackKey;final List<Integer> ticks=new ArrayList<>();
+        int scrollPosition,scrollLast;boolean scrollDragged;int ccVersion=6,tickFrequency=1;boolean unicode=true,pageSet,trackKey;final List<Integer> ticks=new ArrayList<>();
         boolean adjusting;
         Control(String id, String kind, String opts, String text) {
             this.id=id; this.kind=kind; this.opts=opts; this.text=text;
@@ -1087,18 +1087,18 @@ public final class SwingRenderer implements AutoCloseable {
             c.mute=true;try{return switch(n){
                 case 0x400->s(slider.getValue());case 0x401->s(slider.getMinimum());case 0x402->s(slider.getMaximum());
                 case 0x405->{slider.setValue(l);yield "0";}
-                case 0x406->{int min=l&65535,max=l>>>16;slider.setMinimum(min);slider.setMaximum(max);yield "0";}
-                case 0x407->{slider.setMinimum(l);yield "0";}case 0x408->{slider.setMaximum(l);yield "0";}
+                case 0x406->{int min=l&65535,max=l>>>16;slider.setMinimum(min);slider.setMaximum(max);((Trackbar)slider).cleared(false);yield "0";}
+                case 0x407->{slider.setMinimum(l);((Trackbar)slider).cleared(false);yield "0";}case 0x408->{slider.setMaximum(l);((Trackbar)slider).cleared(false);yield "0";}
                 case 0x415->{int old=trackPage(c,slider);c.page=l;c.pageSet=true;yield s(old);}case 0x416->s(trackPage(c,slider));
                 case 0x417->{int old=c.line;c.line=l;yield s(old);}case 0x418->s(c.line);
                 case 0x40A->{c.selStart=l&65535;c.selEnd=l>>>16;yield "0";}
                 case 0x40B->{c.selStart=l;yield "0";}case 0x40C->{c.selEnd=l;yield "0";}
                 case 0x411->s(c.selStart);case 0x412->s(c.selEnd);case 0x413->{c.selStart=c.selEnd=0;yield "0";}
-                case 0x414->{c.tickFrequency=Math.max(0,w);yield "0";}
+                case 0x414->{c.tickFrequency=Math.max(0,w);((Trackbar)slider).cleared(false);yield "0";}
                 case 0x404->{if(l<slider.getMinimum()||l>slider.getMaximum())yield "0";c.ticks.add(l);yield "1";}
-                case 0x409->{c.ticks.clear();yield "0";}
-                case 0x403->{List<Integer> sorted=new ArrayList<>(c.ticks);Collections.sort(sorted);yield s(valid(w,sorted.size())?sorted.get(w):-1);}
-                case 0x410->String.valueOf(c.tickFrequency>0?((long)slider.getMaximum()-slider.getMinimum())/c.tickFrequency+1:2+c.ticks.size());
+                case 0x409->{c.ticks.clear();((Trackbar)slider).cleared(true);yield "0";}
+                case 0x403->((Trackbar)slider).tick(w,c.ticks);
+                case 0x410->((Trackbar)slider).count(c.ticks);
                 default->throw unsupported("trackbar message "+n);
             };}finally{if(n==0x404||n>=0x406&&n<=0x40C||n==0x413||n==0x414)((Trackbar)slider).configure(c.ticks,c.tickFrequency,c.selStart,c.selEnd);c.mute=false;}
         }

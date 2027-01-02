@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.51 (2 January 2027)
+
+Written by Claude (Opus 5.6). Architecture: Tom Dyer.
+
+- ref.oodialog-wasm.state brought to port v0.45.0 (v0.43.3, v0.44.0 and v0.45.0 added).
+- ops.oodialog-wasm.java brought to dev35: the gate, the tick marks, 35 of the port's 65 tests.
+
 ## 0.50 (31 December 2026)
 
 Written by Claude (Fable 5.2). Architecture: Tom Dyer.
