@@ -798,6 +798,142 @@ unwritten:
   if SysFileCopy(src, dst) \= 0 then self~newStatic(190)~setText(.OodUi~text("cmp.notWritten", dst))
   else self~compareAgain
 
+/* ---- three folders (v0.107, OodFolderMerge.cls) ---- */
+::class OodFolderMergeDlg public subclass UserDialog
+::method init
+  expose base mine theirs into options only open
+  use strict arg base, mine, theirs, into = "", options = .nil
+  forward class (super) arguments (.array~new) continue
+  self~noAutoDetection
+  only = .true; open = .false
+  self~create(20, 20, 490, 262, .OodUi~text("fm.title", shortName(mine)), "CENTER THICKFRAME")
+::method defineDialog
+  self~createListView(100, 4, 5, 482, 190, "REPORT SHOWSELALWAYS SINGLESEL")
+  self~createStaticText(190, 4, 199, 482, 10, "", "")
+  self~createPushButton(102, 4, 214, 60, 14, "DEFAULT", .OodUi~text("fm.open"), "onOpenFile")
+  self~createPushButton(104, 68, 214, 76, 14, "", .OodUi~text("cmp.takeMine"), "onMine")
+  self~createPushButton(105, 148, 214, 76, 14, "", .OodUi~text("cmp.takeTheirs"), "onTheirs")
+  self~createPushButton(103, 228, 214, 90, 14, "", .OodUi~text("cmp.all"), "onAll")
+  self~createStaticText(-1, 4, 240, 84, 10, "", .OodUi~text("fm.into"))
+  self~createEdit(110, 90, 238, 228, 12, "AUTOSCROLLH")
+  self~createPushButton(111, 322, 237, 62, 14, "", .OodUi~text("fm.write"), "onWrite")
+  self~createPushButton(IDCANCEL, 424, 237, 62, 14, "", .OodUi~text("btn.close"))
+::method initDialog
+  expose base mine theirs into options merge
+  lv = self~newListView(100)
+  lv~insertColumn(0, .OodUi~text("cmp.col.name"), 190)
+  lv~insertColumn(1, .OodUi~text("cmp.col.state"), 170)
+  lv~insertColumn(2, .OodUi~text("fm.col.take"), 90)
+  self~connectListViewEvent(100, "ACTIVATE", "onOpenFile")
+  self~newEdit(110)~setText(into)
+  merge = .OodFolderMerge~new(base, mine, theirs, options)
+  self~fill(1)
+::method fill unguarded private
+  expose merge only shown
+  use strict arg at, said = ""
+  lv = self~newListView(100)
+  lv~deleteAll
+  shown = .array~new
+  do e over merge~entries
+    if only & e~state == "SAME" then iterate
+    shown~append(e)
+    did = .array~of("", "")
+    if e~mine \== "" then did[1] = .OodUi~text("fm.did."e~mine)
+    if e~theirs \== "" then did[2] = .OodUi~text("fm.did."e~theirs)
+    if e~state == "THEIRS" then did[1] = did[2]
+    take = e~take; if e~gone then take = "gone"
+    lv~addRow(, , e~name, .OodUi~text("fm.is."e~state, did[1], did[2]), .OodUi~text("fm.take."take))
+  end
+  at = min(at, shown~items)
+  if at > 0 then do; lv~select(at - 1); lv~focus(at - 1); end
+  t = .OodUi~text("fm.state", merge~count("MINE"), merge~count("THEIRS"), merge~count("MERGED"), merge~count("CONFLICT"), merge~count("SAME"), merge~undecided~items)
+  if said \== "" then t = said
+  self~newStatic(190)~setText(t)
+::method chosenAt unguarded private       -- 0: none
+  expose shown
+  i = self~newListView(100)~selected
+  if \i~dataType("W") then return 0
+  if i < 0 | i >= shown~items then return 0
+  return i + 1
+::method onAll unguarded
+  expose only
+  only = \only
+  b = "cmp.all"; if \only then b = "cmp.onlyDifferent"
+  self~newPushButton(103)~setText(.OodUi~text(b))
+  self~fill(1)
+  return 0
+::method onMine unguarded
+  return self~takes("MINE")
+::method onTheirs unguarded
+  return self~takes("THEIRS")
+::method takes unguarded private          -- and on to the next that is not decided
+  expose shown open
+  use strict arg what
+  i = self~chosenAt
+  if i = 0 then return 0
+  shown[i]~take = what; open = .true
+  self~onward(i)
+  return 0
+::method onward unguarded private
+  expose shown
+  use strict arg i
+  do k over .array~of(i + 1, 1)
+    do n = k to shown~items; if shown[n]~take == "" then do; self~fill(n); return; end; end
+  end
+  self~fill(i)
+::method side unguarded private
+  expose merge
+  use strict arg which, e
+  p = merge~path(which, e~name)
+  if \merge~has(which, e~name) then return .OodCompareSide~new(p, "")
+  return .OodCompareSide~new(p, merge~read(which, e~name))
+::method onOpenFile unguarded
+  expose merge shown open
+  i = self~chosenAt
+  if i = 0 then return 0
+  e = shown[i]
+  both = e~state == "MERGED" | e~state == "CONFLICT"
+  if both & \e~binary & e~mine \== "DELETED" & e~theirs \== "DELETED" then do
+    target = .OodCompareSide~new(e~name, "", .OodMergeKeeper~new(e), .OodLanguages~forFile(e~name))
+    .OodMergeDlg~new(self~side("BASE", e), self~side("MINE", e), self~side("THEIRS", e), target)~execute("SHOWTOP")
+    if target~keeper~kept then do; open = .true; self~onward(i); end
+    return 0
+  end
+  l = "BASE"; r = "MINE"
+  if e~state == "THEIRS" then r = "THEIRS"
+  if both then l = "MINE"
+  if both then r = "THEIRS"
+  a = self~side(l, e); b = self~side(r, e)
+  if oodIsBinary(a~text) | oodIsBinary(b~text) then call oodCompareBytes a~name, .OodBytes~new(a~text), b~name, .OodBytes~new(b~text)
+  else call oodCompareSides a, b
+  return 0
+::method onWrite unguarded
+  expose merge open
+  into = self~newEdit(110)~getText~strip
+  r = merge~write(into)
+  if r[1] \== "" then do; self~newStatic(190)~setText(r[1]); return 0; end
+  open = .false
+  t = .OodUi~text("fm.written", r[2])
+  if r[3]~items > 0 then t = t .OodUi~text("fm.kept", r[3]~makeString("L", ", "))
+  if r[4]~items > 0 then t = t .OodUi~text("fm.bad", r[4]~makeString("L", ", "))
+  self~newStatic(190)~setText(t)
+  return 0
+::method cancel unguarded
+  expose open
+  if open then if askDialog(.OodUi~text("fm.askLost")) \= 1 then return 0
+  return self~cancel:super
+::class OodMergeKeeper                    -- what the merge window saves is this file's result
+::attribute kept get
+::method init
+  expose e kept
+  use strict arg e
+  kept = .false
+::method keepCompared
+  expose e kept
+  use strict arg side, text
+  e~text = text; e~take = "TEXT"; kept = .true
+  return ""
+
 /* ---- what to compare ---- */
 ::class OodCompareWhatDlg public subclass UserDialog
 ::attribute names get                     -- left, right, base
@@ -845,14 +981,18 @@ unwritten:
   if left == "" | right == "" then return .OodUi~text("cmp.two")
   a = .File~new(left)~isDirectory; b = .File~new(right)~isDirectory
   if a \= b then return .OodUi~text("cmp.fileFolder")
-  if a & base \== "" then return .OodUi~text("cmp.noBase")
+  if base \== "" then if .File~new(base)~isDirectory \= a then return .OodUi~text("cmp.noBase")
   return ""
 ::routine oodCompareNames public          -- files, folders, or two files with their base (the result goes to into, or to left)
   use strict arg left, right, base = "", options = .nil, into = (left)
   why = oodCompareWhy(left, right, base)
   if why \== "" then return why
   signal on syntax name refused
-  if base \== "" then do
+  if base \== "" & .File~new(left)~isDirectory then do
+    if into == left then into = ""
+    .OodFolderMergeDlg~new(base, left, right, into, options)~execute("SHOWTOP")
+  end
+  else if base \== "" then do
     target = .OodCompareFile~new(left)
     target~path = into; target~name = into
     .OodMergeDlg~new(.OodCompareFile~new(base), .OodCompareFile~new(left), .OodCompareFile~new(right), target)~execute("SHOWTOP")
@@ -867,6 +1007,11 @@ refused:
 ::routine oodCompareFiles public
   use strict arg left, right, options = .nil
   a = .OodCompareFile~new(left); b = .OodCompareFile~new(right)
+  if oodIsTable(left) & oodIsTable(right) then do   -- (v0.107) cell by cell, unless the person wants the text
+    d = .OodTableCompareDlg~new(left, a~text, right, b~text)
+    d~execute("SHOWTOP")
+    if \d~asText then return
+  end
   if oodIsBinary(a~text) | oodIsBinary(b~text) then call oodCompareBytes left, .OodBytes~new(a~text), right, .OodBytes~new(b~text)
   else call oodCompareSides a, b, options
 ::routine oodCompareBytes public          -- (v0.106) their dumps, lined up (OodByteDiff.cls), the offsets left out
@@ -888,6 +1033,8 @@ refused:
 ::requires "OodCompareParts.cls"
 ::requires "OodBytes.cls"
 ::requires "OodByteDiff.cls"
+::requires "OodFolderMerge.cls"
+::requires "OodTableCompareDlg.cls"
 ::requires "OodLanguages.cls"
 ::requires "OodSplitter.cls"
 ::requires "OodSurfaceDlg.cls"

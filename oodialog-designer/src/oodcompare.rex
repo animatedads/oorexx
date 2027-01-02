@@ -38,6 +38,7 @@
    without a window.
      rexx oodcompare.rex [options] left right          the window: two files, or two folders
      rexx oodcompare.rex [options] mine theirs base [into]   a merge; its result goes to into (else: mine)
+                                                       three folders: into is asked for, or given here
    Without a window:
      -patch           a unified diff on the output
      -report FILE     an HTML page
@@ -45,8 +46,13 @@
                       renamed, moved, or only on one side (-all: every one)
      -design          two forms made with the designer: control by control
      -window          with -design: in its window, where a difference can be taken over
-     -list            two folders: what differs
+     -list            two folders, or three: what differs
      -merge           the merged text to into (else: the output); no window
+                      three folders: into is needed; conflicts go in with git's marks
+     -table           two tables (CSV, TSV) cell by cell
+     -key NAMES       with -table: the columns that say which row is which, "id" or "id,day"
+                      (else: guessed); "" the rows in their order
+     -numbers         with -table: 1.50 is 1.5
    What counts:  -i the letters' case does not, -b how many blanks does not,
      -w blanks do not at all, -B empty lines do not, -columns 7-72,
      -starting S, -containing S, -ending S leave out such lines (each may be repeated)
@@ -63,7 +69,7 @@
 signal on syntax name failed
 args = .syscargs
 o = .OodCompareOptions~new
-names = .array~new; do_ = "WINDOW"; to = ""; every = .false; window = .false
+names = .array~new; do_ = "WINDOW"; to = ""; every = .false; window = .false; key = .nil; numbers = .false
 i = 1
 do while i <= args~items
   a = args[i]
@@ -75,6 +81,9 @@ do while i <= args~items
     when "-design" then do_ = "DESIGN"
     when "-window" then window = .true
     when "-merge" then do_ = "MERGE"
+    when "-table" then do_ = "TABLE"
+    when "-key" then do; i += 1; key = args[i]; end
+    when "-numbers" then numbers = .true
     when "-report" then do; do_ = "REPORT"; i += 1; to = args[i]; end
     when "-i" then o~ignoreCase = .true
     when "-b" then o~ignoreBlanks = "CHANGE"
@@ -103,21 +112,52 @@ do n over names~section(1, min(3, names~items)); if \SysFileExists(n) then exit 
 if o~check \== "" then exit wrong(o~check)
 folders = .File~new(names[1])~isDirectory
 if folders \= .File~new(names[2])~isDirectory then exit wrong("a file and a folder cannot be compared")
-if folders & wordPos(do_, "PATCH REPORT MERGE PARTS DESIGN") > 0 then exit wrong("folders: the window, or -list")
+if folders & wordPos(do_, "PATCH REPORT PARTS DESIGN TABLE") > 0 then exit wrong("folders: the window, -list or -merge")
+if names~items > 2 then if .File~new(names[3])~isDirectory \= folders then exit wrong("the base is a file and they are folders, or the other way round")
 select case do_
   when "LIST" then do
     if \folders then exit wrong("-list is for folders")
+    if names~items > 2 then do
+      p = .context~package~loadPackage("OodFolderMerge.cls")
+      m = p~findClass("OodFolderMerge")~new(names[3], names[1], names[2])
+      do e over m~entries; if e~state \== "SAME" then say e~state~left(9) e~name "(" || (e~mine e~theirs)~space || ")"; end
+      exit m~count("SAME") \= m~entries~items
+    end
     f = .OodFolderCompare~new(names[1], names[2], o)
     do e over f~entries; if e[2] \== "SAME" then say e[2]~left(9) e[1]; end
     exit f~count("SAME") + f~count("LAYOUT") \= f~entries~items
   end
   when "MERGE" then do
     if names~items < 3 then exit wrong("a merge needs mine, theirs and base")
+    if folders then do
+      if names~items < 4 then exit wrong("the merge of folders needs mine, theirs, base and into")
+      p = .context~package~loadPackage("OodFolderMerge.cls")
+      m = p~findClass("OodFolderMerge")~new(names[3], names[1], names[2])
+      r = m~write(names[4], .true)
+      if r[1] \== "" then exit wrong(r[1])
+      do e over m~undecided; say "CONFLICT " e~name "(" || (e~mine e~theirs)~space || ")"; end
+      do n over r[3]; say "not deleted:" n; end
+      do n over r[4]; say "not written:" n; end
+      if r[4]~items > 0 then exit 2
+      exit m~undecided~items > 0
+    end
     m = .OodMerge3~new(oodReadFile(names[3]), oodReadFile(names[1]), oodReadFile(names[2]), o~forFile(names[1]))
     t = m~text(names[1], names[2])
     if names~items > 3 then do; if \put(names[4], t) then exit wrong("not written:" names[4]); end
     else call charout , t
     exit m~conflicts~items > 0
+  end
+  when "TABLE" then do
+    p = .context~package~loadPackage("OodTableCompare.cls")
+    t = p~findClass("OodTable"); x = p~findClass("OodTableOptions")~new
+    x~numbers = numbers; x~ignoreCase = o~ignoreCase; x~ignoreBlanks = o~ignoreBlanks \== ""
+    if key \== .nil then do
+      if key~strip == "" then x~inOrder = .true
+      else x~keys = key~makeArray(",")
+    end
+    c = p~findClass("OodTableCompare")~new(t~new(oodReadFile(names[1])), t~new(oodReadFile(names[2])), x)
+    do l over c~report; say l; end
+    exit \c~isEqual
   end
   when "PARTS" then do
     a = oodReadFile(names[1]); b = oodReadFile(names[2])
@@ -148,8 +188,8 @@ select case do_
     if oodIsBinary(a) | oodIsBinary(b) then do
       if a == b then exit 0
       if do_ == "PATCH" then do; say "the files" names[1] "and" names[2] "differ (no text)"; exit 1; end
-      p = .context~package~loadPackage("OodByteDiff.cls"); call .context~package~loadPackage("OodBytes.cls")
-      r = p~findRoutine("oodByteSides")~call(.OodBytes~new(a), .OodBytes~new(b))
+      p = .context~package~loadPackage("OodByteDiff.cls"); q = .context~package~loadPackage("OodBytes.cls")~findClass("OodBytes")
+      r = p~findRoutine("oodByteSides")~call(q~new(a), q~new(b))
       a = r[1]; b = r[2]; o~columns = "11-58"
     end
     c = .OodCompare~new(a, b, o~forFile(names[1], a))

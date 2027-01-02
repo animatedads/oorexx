@@ -33,6 +33,23 @@ git config mergetool.ood.cmd 'rexx oodcompare.rex "$LOCAL" "$REMOTE" "$BASE" "$M
 - **Two folders** (`OodFolderCompareDlg`): the bytes decide, not the times. A
   file opens side by side, or is copied over (asked before one is replaced).
   Nothing is ever deleted. `.git`, `.svn` and `CVS` are left out.
+- **Three folders** (v0.107, `OodFolderMergeDlg`): a base, mine and theirs. What only one side changed, added or
+  deleted is taken from that side; what both changed is merged, and where they clash a person decides: in the merge
+  window, or by taking mine or theirs. The result is written into a new or empty folder, or into mine itself.
+  Nothing is ever deleted: in mine itself a file that only theirs deleted stays, and is named. Files that are no text, and a
+  file that one side deleted and the other changed, are always asked about. In **Compare files or folders** the
+  base is the third folder. Without a window:
+
+```
+rexx oodcompare.rex -list mine theirs base
+rexx oodcompare.rex -merge mine theirs base into
+```
+
+- **Tables** (v0.107, `OodTableCompareDlg`): two files `.csv`, `.tsv` or `.tab` open cell by cell. Columns are found by their name,
+  rows by a key, wherever they stand. The key is guessed: the first column, or two of the first six, whose values say
+  each row apart on both sides; another can be chosen, or none. Numbers by value (2.50 is 2.5), case and blanks as
+  wished. To read only; **As text** opens the two texts, where changes are made. The list shows 3000 rows. 100,000 rows of four
+  columns take about 4 seconds. Without a window: `rexx oodcompare.rex -table -key id -numbers a.csv b.csv`
 - **Bytes** that are no text are shown as dumps, to read only. Since v0.106 they are lined up
   (`src/OodByteDiff.cls`): a byte put in moves nothing else. What one side has not is `..` on the left and `--` on the
   right; a long stretch that is the same is one line that says how long. Where they part, eight bytes that both

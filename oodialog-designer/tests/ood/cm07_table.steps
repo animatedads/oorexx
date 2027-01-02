@@ -1,0 +1,11 @@
+wait .ood-dlg >> text=2 rows changed, 1 only on the left, 1 only on the right, 1 the same.
+sleep 500
+shot cm07_open
+click .ood-dlg >> text=Numbers by value
+wait .ood-dlg >> text=1 rows changed, 1 only on the left, 1 only on the right, 2 the same.
+sleep 300
+shot cm07_numbers
+click .ood-dlg >> text=As text
+wait .ood-dlg >> text=Copy to right
+sleep 500
+click .ood-dlg >> button:text-is("Close")

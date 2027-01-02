@@ -1252,28 +1252,14 @@
       end
     end
   end
-::method filesOf private                  -- relative name -> size
+::method filesIn class                    -- (v0.107, OodFolderMerge.cls) a folder's files: relative name -> size
+  use strict arg root, skip = ".git .svn CVS"
+  if \.File~new(root)~isDirectory then raise syntax 93.900 array("no folder:" root)
+  return filesOf(root, skip)
+::method filesOf private
   expose skip
   use strict arg root
-  sep = .File~separator
-  out = .directory~new
-  todo = .queue~of("")
-  do while \todo~isEmpty
-    rel = todo~pull
-    full = root
-    if rel \== "" then full = root || sep || rel
-    list = .File~new(full)~listFiles
-    if list == .nil then iterate          -- (a folder that may not be read)
-    do f over list
-      n = f~name
-      r = n; if rel \== "" then r = rel"/"n
-      if f~isDirectory then do
-        if skip~wordPos(n) = 0 then todo~queue(r)
-      end
-      else out[r] = f~length
-    end
-  end
-  return out
+  return filesOf(root, skip)
 ::method how private                      -- (sameFile's) the same byte for byte, or only as code?
   expose bytesSame options
   if bytesSame | options == .nil then return "SAME"
@@ -1298,6 +1284,27 @@
   c = 0
   do e over entries; if e[2] == status then c += 1; end
   return c
+::routine filesOf                         -- a folder's files: relative name -> size
+  use strict arg root, skip
+  sep = .File~separator
+  out = .directory~new
+  todo = .queue~of("")
+  do while \todo~isEmpty
+    rel = todo~pull
+    full = root
+    if rel \== "" then full = root || sep || rel
+    list = .File~new(full)~listFiles
+    if list == .nil then iterate          -- (a folder that may not be read)
+    do f over list
+      n = f~name
+      r = n; if rel \== "" then r = rel"/"n
+      if f~isDirectory then do
+        if skip~wordPos(n) = 0 then todo~queue(r)
+      end
+      else out[r] = f~length
+    end
+  end
+  return out
 ::routine oodReadFile public              -- a file's bytes
   use strict arg f
   s = .stream~new(f)

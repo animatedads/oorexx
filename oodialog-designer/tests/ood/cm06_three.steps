@@ -1,0 +1,30 @@
+wait .ood-dlg >> text=To decide: 2.
+sleep 500
+shot cm06_open
+click .ood-dlg >> text=left.rex
+sleep 300
+click .ood-dlg >> text=Take theirs
+wait .ood-dlg >> text=To decide: 1.
+sleep 300
+click .ood-dlg >> text=one.rex
+sleep 300
+click .ood-dlg >> button:text-is("Open")
+wait .ood-dlg >> text=Still to decide: 1
+sleep 500
+shot cm06_merge
+click .ood-dlg >> nth=1 >> text=Take both
+sleep 400
+click .ood-dlg >> nth=1 >> text=Save
+wait .ood-dlg >> text=Saved:
+click .ood-dlg >> nth=1 >> button:text-is("Close")
+wait .ood-dlg >> text=To decide: 0.
+sleep 400
+mouse down .ood-dlg >> input @ 20 6
+mouse up .ood-dlg >> input @ 20 6
+sleep 200
+type cm06o
+click .ood-dlg >> button:text-is("Write")
+wait .ood-dlg >> text=Written: 5 files.
+sleep 300
+shot cm06_written
+click .ood-dlg >> button:text-is("Close")

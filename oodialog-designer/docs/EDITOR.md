@@ -139,10 +139,11 @@ Said as it is on 30 Dec 2026. "Yes" is tested (`tests/t47_edittools.rex`,
 | Find a piece of code however it is laid out, `$1` for its parts | yes, since v0.92 | - |
 | Find only in, or not in, comments and strings | yes, five choices | SlickEdit, by every colour |
 | Three texts merged, the conflicts decided, git's marks | yes | UltraCompare, SlickEdit |
-| Two folders | yes, two | UltraCompare: three as well |
+| Two folders, three folders merged | yes; three since v0.107 (`docs/COMPARE.md`) | UltraCompare |
 | Patch, HTML report, command line, git difftool and mergetool | yes | UltraCompare |
 | Bytes | dumps, lined up, since v0.106 | UltraCompare |
-| Tables, PDF, Word, archives, FTP | **no** | UltraCompare |
+| Tables, cell by cell | CSV and TSV, since v0.107 | UltraCompare |
+| PDF, Word, archives, FTP | **no** | UltraCompare |
 | Compared by what is in it: methods and classes, not lines | yes, since v0.101, 8 languages and Markdown (`docs/COMPARE.md`) | SlickEdit |
 | A design (a form) against another, control by control, and taken over | yes, since v0.102 and v0.103 (`docs/COMPARE.md`) | - |
 
@@ -168,4 +169,4 @@ is the window. Code: Claude (Opus 5.6).
 
 ## Next
 
-Tables, PDF, Word and archives in the comparison; three folders.
+Word, PDF and archives in the comparison; changes taken over from table to table.
